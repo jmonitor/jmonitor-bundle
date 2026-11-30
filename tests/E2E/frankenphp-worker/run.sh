@@ -70,11 +70,9 @@ captures_round() {
     hit /boom 500
     hit /boom 500
     expect_page /jmonitor/cache-http 'data-jm-pool="cache.app" data-jm-reads="3"' "round $1: the Cache & HTTP screen did not list 3 reads of cache.app"
-    printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">3 cache reads (' || fail "round $1: the Cache & HTTP screen does not sum up 3 cache reads in its lead"
-    printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-text">No pool with a low hit rate in the last hour.<' || fail "round $1: the Cache & HTTP screen does not say that no pool has a low hit rate"
-    if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
-        fail "round $1: the Cache & HTTP screen flags a check without a low hit rate, a call without answer or an error response"
-    fi
+    [ "$(tile_value "$(part_tile "$page" cache Reads)")" = 3 ] || fail "round $1: the Reads tile of the Cache part does not count 3 reads"
+    tile_value "$(part_tile "$page" cache 'Hit rate')" | grep -q ' %$' || fail "round $1: the Hit rate tile of the Cache part shows no rate"
+    [ -z "$(tags_of "$(part_tiles "$page" cache)$(part_tiles "$page" http)")" ] || fail "round $1: a tile of the Cache & HTTP screen carries a tag without a low hit rate, a call without answer or an error response"
     expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' "round $1: the Exceptions screen did not list 2 RuntimeException"
     printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">2 exceptions in the last hour' || fail "round $1: the Exceptions screen does not sum up 2 exceptions in its lead"
     printf '%s\n' "$page" | grep -q 'data-jm-check="requests.server_errors" data-jm-severity="bad"' || fail "round $1: the Exceptions screen does not show the server errors of the route that threw"
@@ -142,6 +140,14 @@ tile_value() {
 
 tags_of() {
     printf '%s\n' "$1" | grep -o 'class="jm-tag[^"]*"[^>]*>[^<]*<' | sed 's/.*>\(.*\)</\1/' || true
+}
+
+part_tiles() {
+    flat "$1" | sed -n "s|.*<section class=\"jm-part\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
+}
+
+part_tile() {
+    part_tiles "$1" "$2" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$3<" || true
 }
 
 route_row() {
@@ -631,4 +637,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP, Exceptions and Background screens sum up the period, Exceptions with the server errors of the route that threw, the others with nothing to flag, Background also inside EasyAdmin; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP, worth a look, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions and Background screens sum up the period, Exceptions with the server errors of the route that threw, Background with nothing to flag, also inside EasyAdmin; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP, worth a look, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"

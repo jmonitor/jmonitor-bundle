@@ -89,6 +89,14 @@ tags_of() {
     printf '%s\n' "$1" | grep -o 'class="jm-tag[^"]*"[^>]*>[^<]*<' | sed 's/.*>\(.*\)</\1/' || true
 }
 
+part_tiles() {
+    flat "$1" | sed -n "s|.*<section class=\"jm-part\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
+}
+
+part_tile() {
+    part_tiles "$1" "$2" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$3<" || true
+}
+
 route_row() {
     flat "$1" | sed 's/<tr[ >]/\n&/g' | grep "data-jm-route=\"$2\"" || true
 }
@@ -180,12 +188,9 @@ status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$(tags_of "$(tile "$admin" 'Server errors')")" = Critical ] || fail "the Server errors tile of the Requests screen inside EasyAdmin is not tagged Critical"
 
 expect_page /jmonitor/cache-http 'data-jm-pool="cache.app" data-jm-reads="3"' 'the Cache & HTTP screen did not list 3 reads of cache.app'
-printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">3 cache reads (67 % found) in the last hour.<' || fail "the Cache & HTTP screen does not sum up 3 cache reads in its lead"
-printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-title">Nothing to flag<' || fail 'the Cache & HTTP screen does not say "Nothing to flag" without a low hit rate, a call without answer or an error response'
-printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-text">No pool with a low hit rate in the last hour.<' || fail "the Cache & HTTP screen does not say that no pool has a low hit rate"
-if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
-    fail "the Cache & HTTP screen flags a check without a low hit rate, a call without answer or an error response"
-fi
+[ "$(tile_value "$(part_tile "$page" cache Reads)")" = 3 ] || fail "the Reads tile of the Cache part does not count 3 reads"
+[ "$(tile_value "$(part_tile "$page" cache 'Hit rate')")" = '67 %' ] || fail "the Hit rate tile of the Cache part does not say 67 %"
+[ -z "$(tags_of "$(part_tiles "$page" cache)$(part_tiles "$page" http)")" ] || fail "a tile of the Cache & HTTP screen carries a tag without a low hit rate, a call without answer or an error response"
 expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' 'the Exceptions screen did not list 2 RuntimeException'
 printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">2 exceptions in the last hour' || fail "the Exceptions screen does not sum up 2 exceptions in its lead"
 printf '%s\n' "$page" | grep -q 'data-jm-check="requests.server_errors" data-jm-severity="bad"' || fail "the Exceptions screen does not show the server errors of the route that threw"
@@ -346,4 +351,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP, Exceptions and Background screens sum up the period, flag the server errors on Exceptions, and have nothing else to flag, also inside EasyAdmin; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions and Background screens sum up the period, flag the server errors on Exceptions, and have nothing else to flag, Background also inside EasyAdmin; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line, in a process that ends, without recording it"
