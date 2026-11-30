@@ -15,17 +15,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
-use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -38,6 +34,7 @@ final class QueriesScreen implements StorageScreenInterface
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
     private const SLOW = 'queries.slow';
     private const REPEATED = 'queries.repeated';
+    private const REPEATED_TABLE = 'nplus1';
 
     /** @var array<string, array{string, 'count'|'sum'|'max'|'avg'}> sort id => sort metric and field */
     private const SORTS = [
@@ -100,7 +97,7 @@ final class QueriesScreen implements StorageScreenInterface
         $report = $reader->read(new ReportQuery($period, $now, Family::Query, $metric, $field, $descending, self::LIMIT, Metric::QUERY_DURATION));
 
         if ($report->rows === [] && $report->other === null) {
-            return new ScreenView([], [new Table('queries', 'Queries', self::queryColumns(), [], 0, 'query', 'queries')]);
+            return new ScreenView([], [self::queriesTable([], 0)]);
         }
 
         $raised = $this->checks->raised($reader, $period, $now);
@@ -116,107 +113,55 @@ final class QueriesScreen implements StorageScreenInterface
             }
         }
 
-        $reports = $repeats === null ? [] : [self::REPEATED => $repeats];
-        if ($sort === 'problems' && $descending) {
-            $reports[self::SLOW] = $report;
-        }
-
-        $findings = $this->checks->findings($reader, $period, $now, $raised, [self::SLOW, self::REPEATED], $reports);
-        $repeated = $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats);
-        $periodText = strtolower(Format::period($period));
-
-        $tables = [new Table(
-            'queries',
-            'Queries',
-            self::queryColumns(),
-            self::queryRows($report, array_fill_keys(array_values($texts), true)),
-            max(0, $report->keyCount - \count($report->rows)),
-            'query',
-            'queries',
-            note: $sort === 'total' && $direction === 'desc' ? 'the most expensive first' : null,
-        )];
+        $tables = [self::queriesTable(self::queryRows($report, array_fill_keys(array_values($texts), true)), max(0, $report->keyCount - \count($report->rows)))];
         $repeatedTable = $repeats === null ? null : self::repeatedQueries($repeats, $texts);
         if ($repeatedTable !== null && $repeatedTable->rows !== []) {
             $tables[] = $repeatedTable;
         }
 
         return new ScreenView(
-            $this->cards($report, $repeated),
-            $tables,
-            self::lead($report, $repeated, $period, $periodText),
-            new CheckList(
-                $this->checks->lines($findings, $this->id(), $period),
-                'Nothing to flag',
-                'No slow query and no repeated query in the ' . $periodText . '.',
-                'Worth a look',
-            ),
-            $this->guide(),
-            $raised,
+            tables: $tables,
+            raised: $raised,
+            tiles: $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats)),
         );
     }
 
-    /** @return list<Card> */
-    private function cards(Report $report, int $repeated): array
+    /** @return list<Tile> */
+    private function tiles(Report $report, int $repeated): array
     {
-        $slow = $report->totals[Metric::QUERY_SLOW]->count ?? 0;
-
         return [
-            new Card('Queries', Format::number($report->totals[Metric::QUERY_DURATION]->count ?? 0), 'Run through Doctrine DBAL.'),
-            new Card('SQL time', Format::duration($report->totals[Metric::QUERY_DURATION]->sum ?? 0), 'Time your code spent waiting for the database.'),
-            new Card('Slow queries', Format::number($slow), 'Took ' . $this->slowThresholdMs . ' ms or more. The limit is yours to set.', $slow > 0 ? 'warn' : null),
-            new Card('Repeated queries', Format::number($repeated), 'Same SELECT ' . $this->nPlusOneThreshold . ' times or more in one request, command or message.', $repeated > 0 ? 'warn' : null),
+            new Tile('Queries', Format::number($report->totals[Metric::QUERY_DURATION]->count ?? 0), series: $report->series, namesPage: true),
+            new Tile('SQL time', Format::duration($report->totals[Metric::QUERY_DURATION]->sum ?? 0), 'Time your code spent waiting for the database.'),
+            $this->problem('Slow queries', $report->totals[Metric::QUERY_SLOW]->count ?? 0, Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, sort: 'problems'),
+            $this->problem('Repeated queries', $repeated, 'The same SELECT ' . $this->nPlusOneThreshold . ' times or more in one request, command, message or task.', self::REPEATED, table: self::REPEATED_TABLE),
         ];
     }
 
-    private static function lead(Report $report, int $repeated, Period $period, string $periodText): Lead
+    private function problem(string $label, int $count, string $definition, string $check, ?string $sort = null, ?string $table = null): Tile
     {
-        $executions = $report->totals[Metric::QUERY_DURATION]->count ?? 0;
-        $slow = $report->totals[Metric::QUERY_SLOW]->count ?? 0;
+        $severity = $count > 0 ? $this->checks->severity($check) : null;
 
-        $sentence = sprintf(
-            '%s in the %s, %s in total.',
-            $executions === 1 ? '1 SQL query' : Format::number($executions) . ' SQL queries',
-            $periodText,
-            Format::duration($report->totals[Metric::QUERY_DURATION]->sum ?? 0),
+        return new Tile(
+            $label,
+            Format::number($count),
+            $definition,
+            $severity === null ? null : new Tag($severity->label(), $severity->tone()),
+            sort: $severity === null ? null : $sort,
+            table: $severity === null ? null : $table,
         );
-
-        $detail = match ($slow) {
-            0 => 'None was slow',
-            1 => '1 was slow',
-            default => Format::number($slow) . ' were slow',
-        } . '. ' . match ($repeated) {
-            0 => 'None is repeated inside one request',
-            1 => '1 query is repeated many times inside the same request',
-            default => Format::number($repeated) . ' queries are repeated many times inside the same request',
-        } . '.';
-
-        return new Lead($sentence, $detail, $report->series, 'queries', Format::periodStart($period));
     }
 
-    private function guide(): Guide
+    /** @param list<Row> $rows */
+    private static function queriesTable(array $rows, int $remaining): Table
     {
-        return new Guide([
-            new GuideItem('One line, one shape of query.', 'The values are replaced by ?, so the same query with other values counts on the same line.'),
-            new GuideItem('Fast but frequent.', 'A 2 ms query run 420 times costs more than a 44 ms one run 7 times. Look at the total before the average.'),
-            new GuideItem(
-                'Slow.',
-                'A query counts as slow from ' . $this->slowThresholdMs . ' ms. For those, look at the indexes of the tables in its WHERE. The server itself is on Stack.',
-                ['Stack' => 'stack'],
-            ),
-        ]);
-    }
-
-    /** @return list<Column> */
-    private static function queryColumns(): array
-    {
-        return [
-            new Column('query', 'Query', false),
+        return new Table('queries', 'Queries', [
+            new Column('sql', 'Query', false),
             new Column('executions', 'Executions', sort: 'count'),
-            new Column('total', 'Total time', sort: 'total'),
+            new Column('total', 'Total time', sort: 'total', definition: 'Executions × average.'),
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('max', 'Max', sort: 'max'),
             new Column('problems', 'Problems', false, 'problems'),
-        ];
+        ], $rows, $remaining, 'query', 'queries', titled: false);
     }
 
     /**
@@ -248,11 +193,11 @@ final class QueriesScreen implements StorageScreenInterface
             $tags[] = new Tag(Format::number($slow) . ' slow', 'warn');
         }
         if ($nPlusOne) {
-            $tags[] = new Tag('N+1', 'warn');
+            $tags[] = new Tag('N+1', 'warn', table: self::REPEATED_TABLE);
         }
 
         return new Row($row->hash, [
-            'query' => $other ? new Cell('Other queries') : self::sqlCell($row->label),
+            'sql' => $other ? new Cell('Other queries') : self::sqlCell($row->label),
             'executions' => new Cell(Format::number($executions)),
             'total' => Cell::bar(Format::duration($total), $largest > 0 ? $total / $largest : 0.0),
             'avg' => new Cell(Format::duration($executions === 0 ? 0 : $total / $executions)),
@@ -290,37 +235,34 @@ final class QueriesScreen implements StorageScreenInterface
 
             $rows[] = self::repeatedRow($row, $key->unitType === Entry::TYPE_TASK ? (TaskKey::parse($key->unitKey)->label ?? $key->unitKey) : $key->unitKey, [
                 'where' => Cell::entryPoint($key->unitType, $key->unitKey),
-                'query' => self::sqlCell($texts[$key->subject] ?? null),
+                'sql' => self::sqlCell($texts[$key->subject] ?? null),
             ]);
         }
         if ($report->other !== null) {
             $rows[] = self::repeatedRow($report->other, Aggregator::OTHER, ['where' => new Cell('Other repeated queries')], true);
         }
 
-        return new Table('nplus1', 'Repeated queries (N+1)', [
+        return new Table(self::REPEATED_TABLE, 'Repeated queries (N+1)', [
             new Column('where', 'Where', false),
-            new Column('query', 'Query', false),
-            new Column('calls', 'Calls'),
-            new Column('avg_repeats', 'Avg repeats'),
-            new Column('max_repeats', 'Max repeats'),
+            new Column('sql', 'Query', false),
+            new Column('calls', 'Calls', definition: 'Requests, commands, messages or tasks that repeated it.'),
+            new Column('repeats', 'Repeats', definition: 'Executions in one call, on average.'),
             new Column('total', 'Total time'),
-        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries');
+        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries', counted: false);
     }
 
     /** @param array<string, Cell> $cells */
     private static function repeatedRow(ReportRow $row, string $entryPoint, array $cells, bool $other = false): Row
     {
         $calls = $row->count(Metric::NPLUS1_CALLS);
-        $maxRepeats = (int) $row->max(Metric::NPLUS1_CALLS);
 
         return new Row($row->hash, $cells + [
             'calls' => new Cell(Format::number($calls)),
-            'avg_repeats' => new Cell(Format::number($calls === 0 ? 0 : $row->sum(Metric::NPLUS1_CALLS) / $calls, 1)),
-            'max_repeats' => new Cell(Format::number($maxRepeats)),
+            'repeats' => new Cell(Format::number($calls === 0 ? 0 : $row->sum(Metric::NPLUS1_CALLS) / $calls, 1)),
             'total' => new Cell(Format::duration($row->sum(Metric::NPLUS1_DURATION))),
         ], [
             'data-jm-nplus1' => $entryPoint,
-            'data-jm-repeats-max' => (string) $maxRepeats,
+            'data-jm-repeats-max' => (string) (int) $row->max(Metric::NPLUS1_CALLS),
         ], $other);
     }
 

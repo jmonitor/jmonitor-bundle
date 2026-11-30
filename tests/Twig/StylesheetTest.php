@@ -654,10 +654,14 @@ final class StylesheetTest extends TestCase
         static::assertSame([['grid-column', 'span 3']], self::declarationsOf($five . ' > .jm-card:nth-child(n + 4)', $at));
     }
 
-    public function testTheQueryColumnBesideABarIsNarrower(): void
+    public function testTheColumnOfTheRecordedQueriesIsNarrowerWithoutHas(): void
     {
-        static::assertSame([['min-width', '320px']], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', null));
-        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', '@media (max-width: 720px)'));
+        static::assertSame([['min-width', '360px']], self::declarationsOf('.jm-col-query', null));
+        static::assertSame([['min-width', '320px']], self::declarationsOf('.jm-col-sql', null));
+        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-col-query', '@media (max-width: 720px)'));
+        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-col-sql', '@media (max-width: 720px)'));
+        static::assertSame([['font-style', 'italic']], self::declarationsOf('.jm-table .jm-col-sql.jm-zero', null));
+        static::assertSame([], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', null));
     }
 
     public function testTheWordsOfASplitStayInTheScrollingBoxOfItsTable(): void
@@ -970,11 +974,12 @@ final class StylesheetTest extends TestCase
         static::assertCount(4, $steps);
         foreach ($steps as $at => $margin) {
             static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-table-wrap', $at === '' ? null : $at), $at);
+            static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-panel', $at === '' ? null : $at), $at);
         }
 
         foreach (self::rules() as $rule) {
             foreach ($rule['selectors'] as $selector) {
-                if (str_contains($selector, '.jm-table-wrap') && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
+                if ((str_contains($selector, '.jm-table-wrap') || str_contains($selector, '.jm-panel')) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
                     static::assertStringStartsWith('body.jm ', $selector, 'without the sticky header of the standalone page, nothing holds the table back');
                 }
             }

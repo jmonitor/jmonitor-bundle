@@ -28,6 +28,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
@@ -48,7 +49,7 @@ final class ReadCostTest extends KernelTestCase
     /** @var array<string, int> screen id => SQL statements read to display it once, the flush aside */
     private const BUDGET = [
         'requests' => 8,
-        'queries' => 15,
+        'queries' => 11,
         'exceptions' => 14,
         'users' => 8,
     ];
@@ -156,14 +157,14 @@ final class ReadCostTest extends KernelTestCase
                 $recorder->statements = [];
                 $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-                static::assertNotNull($view->checks);
-                static::assertSame(['queries.slow', 'queries.repeated'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
+                static::assertSame(['Warning', 'Warning'], [$view->tiles[2]->tag?->text, $view->tiles[3]->tag?->text]);
+                static::assertSame(['queries', 'nplus1'], array_map(static fn(Table $table): string => $table->id, $view->tables));
                 $reads[$sort . ' ' . $direction] = \count($recorder->statements);
             }
         }
 
         static::assertSame(
-            ['total desc' => 15, 'total asc' => 15, 'count desc' => 15, 'count asc' => 15, 'avg desc' => 15, 'avg asc' => 15, 'max desc' => 15, 'max asc' => 15, 'problems desc' => 11, 'problems asc' => 15],
+            array_fill_keys(array_keys($reads), self::BUDGET['queries']),
             $reads,
         );
     }

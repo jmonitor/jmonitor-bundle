@@ -358,11 +358,11 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
         $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
         static::assertSame(
-            ['jm-tile jm-tile--series', 'jm-tile', 'jm-tile jm-tile--bad', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--zero'],
+            ['jm-tile jm-tile--series', 'jm-tile', 'jm-tile jm-tile--bad', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'],
             $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')),
         );
         static::assertSame('Requests', $tiles->eq(0)->filter('h2.jm-tile__label')->text());
-        static::assertSame(['div', 'div', 'a', 'a', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame(['div', 'div', 'a', 'a', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame('/back-office/monitoring/gallery?menu=3#jm-gallery-routes-wrap', $tiles->eq(2)->attr('href'));
         $table = $crawler->filter('#jm-gallery-slim-wrap');
         static::assertSame('Routes without their line of title', $table->attr('aria-label'));
@@ -376,6 +376,29 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['a', 'span', 'span'], $table->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertStringStartsWith('/back-office/monitoring/gallery?', (string) $table->filter('a.jm-tag')->attr('href'));
         static::assertSame('Requests that matched no route.', $table->filter('code.jm-route--unmatched')->attr('title'));
+    }
+
+    public function testTheGalleryShowsLinksToATableAndATableWithoutItsCount(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('/back-office/monitoring/gallery?menu=3#jm-gallery-repeated-wrap', $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile')->eq(6)->attr('href'));
+        $table = $crawler->filter('#jm-gallery-repeated-wrap');
+        static::assertSame('jm-gallery-repeated-title', $table->attr('aria-labelledby'));
+        $panel = $table->closest('.jm-panel');
+        static::assertNotNull($panel);
+        static::assertSame(['section', 'jm-gallery-repeated-title'], [$panel->nodeName(), $panel->attr('aria-labelledby')]);
+        static::assertSame('Repeated queries without their count', $panel->filter('.jm-panel__header > h2')->text());
+        static::assertCount(0, $panel->filter('.jm-panel__meta'));
+        static::assertSame('2 more queries not shown', $panel->filter('.jm-panel__footer')->text());
+        static::assertSame(['a', 'span', 'a'], $table->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame(
+            ['/back-office/monitoring/gallery?menu=3#jm-gallery-routes-wrap', '/back-office/monitoring/gallery-composed?menu=3#jm-failing-wrap'],
+            $table->filter('a.jm-tag')->each(static fn(Crawler $a): string => (string) $a->attr('href')),
+        );
     }
 
     public function testTheGalleryShowsASectionInEachState(): void

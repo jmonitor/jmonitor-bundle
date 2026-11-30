@@ -16,7 +16,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
-use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
@@ -105,15 +104,6 @@ final class DbalReaderTest extends TestCase
 
         static::assertSame([3, 3], [$page->rows[0]->count(Metric::QUERY_SLOW), $page->rows[1]->count(Metric::QUERY_SLOW)], 'Two queries share the most slow executions.');
         static::assertSame($culprit->rows[0]->key, $page->rows[0]->key);
-
-        $screen = new QueriesScreen(true, new ApplicationChecks([$check]), 100, 10);
-        $codes = [];
-        foreach ([['problems', 'desc'], ['problems', 'asc'], ['total', 'desc']] as [$sort, $direction]) {
-            $view = $screen->build($reader, Period::OneHour, self::NOW, $sort, $direction);
-            static::assertNotNull($view->checks);
-            $codes[] = $view->checks->lines[0]->code;
-        }
-        static::assertSame(array_fill(0, 3, $culprit->rows[0]->label), $codes);
     }
 
     #[DataProvider('connections')]

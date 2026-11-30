@@ -268,7 +268,7 @@ final class RequestsScreen implements StorageScreenInterface
         }
 
         if ($route['nPlusOne']) {
-            $tags[] = new Tag('N+1', 'warn', 'queries');
+            $tags[] = new Tag('N+1', 'warn', 'queries', 'nplus1');
         }
 
         return $tags;

@@ -52,6 +52,8 @@ The `/jmonitor` page, its screens and their blocks:
 - A composed screen and the Overview screen are `RecordedScreenInterface`: `PageRenderer` flushes the buffer before they read.
 - Every variable a block template reads is set by the bundle, by `PageRenderer` or by the `include()` of the block (`block`, `page_title`, and `section`, `null` outside a section), so that a Twig global of the host never stands in for one.
 - A link of a block to a screen (a check, a guide, a tag of a table) is only rendered when that screen is available (`screens`, set by `PageRenderer`); otherwise its text stays without the link.
+- A tag can lead to a table (`Tag::$table`), on the screen of its path or else on the current page, where it is only a link while that table is on the page (`Page::showsTable()`); a link to a table of the current page keeps its period, its sort and its connection.
+- The anchor of a table (`jm-<id>-wrap`) is its panel while the panel shows its title, so that a link to it shows the title; otherwise, and in a section, it is its scrolling box. Both stop under the sticky header of the standalone page (`scroll-margin-top`).
 - A check of the application (`src/Dashboard/Check/`) is raised by one entry of one of its metrics in the period, or by its keys when it is judged key by key, and only through `ApplicationChecks`. Its texts live in its class, the same wherever it shows.
 - A check reads its culprit through a read restricted to the metrics it looks at (`ReportQuery::$metrics`); a screen that already holds the report of the family hands it over instead.
 - A check judged key by key implements `KeyedCheckInterface`: its metrics are read key by key in the statement of the other totals, which stays one query.
@@ -70,10 +72,12 @@ The `/jmonitor` page, its screens and their blocks:
 - The `Messages` box only exists while the messages are recorded (`MessagesSection::recordsMessages()`).
 - The map is laid out by its own width, with container queries, and stacked by default: a browser without them still reads it.
 - A part of a split and a tag always carry their word: neither is told by colour alone.
-- A tile is framed by its tone only when it carries a tag of that tone, and is a link to the table, sorted by its sort, only while it carries both a tag and a sort. A tile at `0` has neither tag nor link.
+- A tile is framed by its tone only when it carries a tag of that tone, and is a link only while it carries a tag and either a sort or a table: it leads to the table it names (`Tile::$table`), only while that table is on the page, or else to the first table of the page that is ready; sorted by its sort when it has one. A tile at `0` has neither tag nor link.
 - The hidden name of a legend header and the room of the table of routes hold without `:has()`: `_legend.html.twig` and `table.html.twig` set the classes they need (`jm-legend-heading`, `jm-table--legend`).
 - The figures of the tiles of Requests are read in the report its table reads, the `Other routes` row included, never in the totals of the checks.
-- On Requests, a check shows on its tile and on the tag of its route, never as a line of checks; `queries.repeated` only as the `N+1` tag of a listed route.
+- On Requests, a check shows on its tile and on the tag of its route, never as a line of checks; `queries.repeated` only as the `N+1` tag of a listed route, which leads to the table of repeated queries of Queries.
+- The figures of the tiles of Queries are read in the reports its tables read: the totals of the report of the table of queries, the `Other queries` row included, and the report of the repeated queries; never in the totals of the checks.
+- On Queries, a check shows on its tile and on the tag of its query, never as a line of checks. The culprit of `queries.slow` is not read; the report of the repeated queries is, for the `N+1` tags and its table.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 

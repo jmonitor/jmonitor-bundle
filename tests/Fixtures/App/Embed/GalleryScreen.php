@@ -50,7 +50,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Every block of the live stack in every state, the blocks that guide the reading of a screen, a status in each tone and
- * cards of checks worth a look, tiles and a table without its line of title, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
+ * cards of checks worth a look, tiles and a table without its line of title, a table without its count whose tags lead to
+ * other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -234,6 +235,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Tile('Slow requests', '4', '1 s or more.', new Tag('Warning', 'warn'), sort: 'problems'),
                 new Tile('Failed', '3', tag: new Tag('Warning', 'warn')),
                 new Tile('Timeouts', '0', 'Calls that got no answer.'),
+                new Tile('Repeated queries', '2', 'The same SELECT 10 times or more in one request.', new Tag('Warning', 'warn'), table: 'gallery-repeated'),
             ]),
             Block::table(new Table('gallery-slim', 'Routes without their line of title', [
                 new Column('route', 'Route', false),
@@ -246,6 +248,14 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Row('search', ['route' => Cell::route('GET app_search'), 'requests' => new Cell('68'), 'p95' => new Cell('1.1 s', 'warn'), 'split' => Cell::split(['php' => 78.0, 'sql' => 10.0, 'http' => 98.0], 'HTTP 98 ms'), 'problems' => Cell::tags([new Tag('4 slow', 'warn')])]),
                 new Row('unmatched', ['route' => Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), 'requests' => new Cell('590'), 'p95' => new Cell('25 ms'), 'split' => Cell::split(['php' => 9.0, 'sql' => 0.0, 'http' => 0.0], ''), 'problems' => Cell::tags([])]),
             ], 3, 'route', titled: false)),
+            Block::table(new Table('gallery-repeated', 'Repeated queries without their count', [
+                new Column('query', 'Query', false),
+                new Column('calls', 'Calls'),
+                new Column('problems', 'Problems', false),
+            ], [
+                new Row('food', ['query' => new Cell('SELECT f.id, f.name FROM food f WHERE f.id = ?', kind: 'sql'), 'calls' => new Cell('14'), 'problems' => Cell::tags([new Tag('Routes', 'warn', table: 'gallery-routes'), new Tag('Missing table', 'warn', table: 'gallery-missing')])]),
+                new Row('consumption', ['query' => new Cell('SELECT c.id FROM consumption c WHERE c.user_id = ?', kind: 'sql'), 'calls' => new Cell('3'), 'problems' => Cell::tags([new Tag('3 failed', 'bad', 'gallery-composed', 'failing')])]),
+            ], 2, 'query', 'queries', counted: false)),
             Block::guide(new Guide([
                 new GuideItem('Total time', 'adds up the time of every request of the route: a route called often can weigh more than a slow one.'),
                 new GuideItem('Time split', 'shows where an average request spends its time: your PHP code, SQL queries, outgoing HTTP calls.', ['See the gallery' => 'gallery', 'See a missing screen' => 'missing']),

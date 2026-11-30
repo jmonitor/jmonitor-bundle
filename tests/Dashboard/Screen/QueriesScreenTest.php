@@ -10,21 +10,22 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\CheckInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Finding;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -115,6 +116,26 @@ final class QueriesScreenTest extends TestCase
         static::assertTrue($reader->queries[0]->descending);
     }
 
+    public function testTheScreenShowsItsTilesThenItsTablesAndNothingElse(): void
+    {
+        $view = $this->build(
+            [$this->query('h1', self::SQL, 12, 1500.0, 450.0, 3)],
+            nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)],
+            labels: [self::QUERY_ID => self::SQL],
+        );
+
+        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], array_map(static fn(Tile $tile): string => $tile->label, $view->tiles));
+        static::assertSame(['queries', 'nplus1'], array_map(static fn(Table $table): string => $table->id, $view->tables));
+        static::assertSame([], $view->cards);
+        static::assertNull($view->lead);
+        static::assertNull($view->checks);
+        static::assertNull($view->guide);
+        static::assertNull($view->brief);
+        static::assertNotNull($view->raised);
+        static::assertSame([0, 2], [$view->raised->badge('queries')?->critical, $view->raised->badge('queries')?->warning]);
+        static::assertNull($view->raised->badge('requests'));
+    }
+
     public function testTheCellsOfAQuery(): void
     {
         $table = $this->table($this->build([$this->query('h1', self::SQL, 12, 60.0, 30.0, 2)]));
@@ -122,17 +143,20 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame('queries', $table->id);
         static::assertSame('Queries', $table->title);
+        static::assertFalse($table->titled);
         static::assertSame('query', $table->noun);
+        static::assertSame('queries', $table->nounFor(2));
+        static::assertNull($table->note);
         static::assertSame(
             [
-                ['query', 'Query', false, null],
-                ['executions', 'Executions', true, 'count'],
-                ['total', 'Total time', true, 'total'],
-                ['avg', 'Avg', true, 'avg'],
-                ['max', 'Max', true, 'max'],
-                ['problems', 'Problems', false, 'problems'],
+                ['sql', 'Query', false, null, null],
+                ['executions', 'Executions', true, 'count', null],
+                ['total', 'Total time', true, 'total', 'Executions × average.'],
+                ['avg', 'Avg', true, 'avg', null],
+                ['max', 'Max', true, 'max', null],
+                ['problems', 'Problems', false, 'problems', null],
             ],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
         static::assertFalse($table->partsLegend);
         static::assertNull($table->footnote);
@@ -140,13 +164,13 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(['data-jm-query' => 'h1', 'data-jm-executions' => '12'], $row->attributes);
         static::assertFalse($row->muted);
         static::assertSame(
-            ['query' => self::SQL, 'executions' => '12', 'total' => '60 ms', 'avg' => '5 ms', 'max' => '30 ms', 'problems' => ''],
+            ['sql' => self::SQL, 'executions' => '12', 'total' => '60 ms', 'avg' => '5 ms', 'max' => '30 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
-        static::assertSame('sql', $row->cells['query']->kind);
+        static::assertSame('sql', $row->cells['sql']->kind);
         static::assertSame('bar', $row->cells['total']->kind);
         static::assertSame('tags', $row->cells['problems']->kind);
-        static::assertSame([['2 slow', 'warn']], self::tags($row));
+        static::assertSame([['2 slow', 'warn', null, null]], self::tags($row));
         static::assertSame('warn', $row->cells['max']->tone);
         static::assertNull($row->cells['total']->tone);
     }
@@ -163,8 +187,9 @@ final class QueriesScreenTest extends TestCase
     {
         $row = $this->table($this->build([$this->query('h1', null)]))->rows[0];
 
-        static::assertSame('(query text unavailable)', $row->cells['query']->text);
-        static::assertSame('text', $row->cells['query']->kind);
+        static::assertSame('(query text unavailable)', $row->cells['sql']->text);
+        static::assertSame('text', $row->cells['sql']->kind);
+        static::assertSame('zero', $row->cells['sql']->tone);
         static::assertSame('h1', $row->attributes['data-jm-query']);
     }
 
@@ -176,8 +201,8 @@ final class QueriesScreenTest extends TestCase
         static::assertCount(3, $table->rows);
         static::assertSame(['h1', 'h2', 'ho'], array_map(static fn(Row $row): string => $row->key, $table->rows));
         static::assertTrue($table->rows[2]->muted);
-        static::assertSame('Other queries', $table->rows[2]->cells['query']->text);
-        static::assertSame('text', $table->rows[2]->cells['query']->kind);
+        static::assertSame('Other queries', $table->rows[2]->cells['sql']->text);
+        static::assertSame('text', $table->rows[2]->cells['sql']->kind);
         static::assertSame('50', $table->rows[2]->cells['executions']->text);
         static::assertSame(128, $table->remaining);
     }
@@ -189,14 +214,16 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(0, $table->remaining);
     }
 
-    public function testTheNoteSaysTheMostExpensiveComeFirstOnTheDefaultSortOnly(): void
+    public function testTheTableOfQueriesHasNoLineOfTitleWhateverTheSort(): void
     {
         $rows = [$this->query('h1', 'SELECT 1')];
 
-        static::assertSame('the most expensive first', $this->table($this->build($rows, 'total', 'desc'))->note);
-        static::assertNull($this->table($this->build($rows, 'total', 'asc'))->note);
-        static::assertNull($this->table($this->build($rows, 'count', 'desc'))->note);
-        static::assertNull($this->table($this->build($rows, 'problems', 'desc'))->note);
+        foreach ([['total', 'desc'], ['total', 'asc'], ['count', 'desc'], ['problems', 'desc']] as [$sort, $direction]) {
+            $table = $this->table($this->build($rows, $sort, $direction));
+
+            static::assertFalse($table->titled, $sort . ' ' . $direction);
+            static::assertNull($table->note, $sort . ' ' . $direction);
+        }
     }
 
     public function testTheBarIsTheShareOfTheLargestTotalShown(): void
@@ -214,7 +241,7 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(['0', '0'], array_map(static fn(Row $row): string => $row->cells['total']->data['share'], $table->rows));
     }
 
-    public function testTheTagsSaySlowThenNPlusOne(): void
+    public function testTheTagsSaySlowThenNPlusOneWhichLeadsToTheTableOfRepeatedQueries(): void
     {
         $other = new ReportRow('ho', Aggregator::OTHER, self::SQL, [
             Metric::QUERY_DURATION => new MetricValue(50, 500.0, 400.0),
@@ -229,14 +256,15 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame(
             [
-                [['1,234 slow', 'warn'], ['N+1', 'warn']],
-                [['1 slow', 'warn']],
-                [['N+1', 'warn']],
+                [['1,234 slow', 'warn', null, null], ['N+1', 'warn', null, 'nplus1']],
+                [['1 slow', 'warn', null, null]],
+                [['N+1', 'warn', null, 'nplus1']],
                 [],
-                [['3 slow', 'warn']],
+                [['3 slow', 'warn', null, null]],
             ],
             array_map(self::tags(...), $this->table($view)->rows),
         );
+        static::assertSame('nplus1', $view->tables[1]->id);
     }
 
     public function testARepeatedQueryWithoutItsTextIsNotTagged(): void
@@ -247,62 +275,14 @@ final class QueriesScreenTest extends TestCase
         );
 
         static::assertSame([[], []], array_map(self::tags(...), $this->table($view)->rows));
-        static::assertSame('(query text unavailable)', $view->tables[1]->rows[0]->cells['query']->text);
+        static::assertSame('(query text unavailable)', $view->tables[1]->rows[0]->cells['sql']->text);
     }
 
-    /**
-     * @return iterable<string, array{int, int, int, string, string}>
-     */
-    public static function leads(): iterable
-    {
-        yield 'one query, none slow, none repeated' => [1, 0, 0, '1 SQL query in the last hour, 4 ms in total.', 'None was slow. None is repeated inside one request.'];
-        yield 'one slow, one repeated' => [12, 1, 1, '12 SQL queries in the last hour, 4 ms in total.', '1 was slow. 1 query is repeated many times inside the same request.'];
-        yield 'several slow, several repeated' => [1234, 17, 3, '1,234 SQL queries in the last hour, 4 ms in total.', '17 were slow. 3 queries are repeated many times inside the same request.'];
-    }
-
-    #[DataProvider('leads')]
-    public function testTheLeadSumsUpThePeriod(int $executions, int $slow, int $repeated, string $sentence, string $detail): void
-    {
-        $nPlusOne = [];
-        for ($i = 1; $i <= $repeated; ++$i) {
-            $nPlusOne[] = $this->nPlusOne('n' . $i, 'GET app_' . $i, self::QUERY_ID);
-        }
-
-        $view = $this->build([$this->query('h1', 'SELECT 1')], nPlusOne: $nPlusOne, totals: self::totals($executions, 4.0, $slow));
-
-        static::assertNotNull($view->lead);
-        static::assertSame($sentence, $view->lead->sentence);
-        static::assertSame($detail, $view->lead->detail);
-    }
-
-    /**
-     * @return iterable<string, array{Period, string, string}>
-     */
-    public static function seriesStarts(): iterable
-    {
-        yield '1 hour' => [Period::OneHour, '1 h ago', 'last hour'];
-        yield '6 hours' => [Period::SixHours, '6 h ago', 'last 6 hours'];
-        yield '24 hours' => [Period::OneDay, '24 h ago', 'last 24 hours'];
-        yield '7 days' => [Period::SevenDays, '7 d ago', 'last 7 days'];
-    }
-
-    #[DataProvider('seriesStarts')]
-    public function testTheLeadDrawsTheQueriesOfThePeriod(Period $period, string $start, string $periodText): void
+    public function testTheTilesDefineTheirFigures(): void
     {
         $series = range(1, 60);
-        $view = $this->build([$this->query('h1', 'SELECT 1', 3, 1500.0)], series: $series, period: $period);
-
-        static::assertNotNull($view->lead);
-        static::assertSame('3 SQL queries in the ' . $periodText . ', 1.5 s in total.', $view->lead->sentence);
-        static::assertSame($series, $view->lead->series);
-        static::assertSame('queries', $view->lead->seriesLabel);
-        static::assertSame($start, $view->lead->seriesStart);
-    }
-
-    public function testTheCardsDefineTheirFigures(): void
-    {
         $view = (new QueriesScreen(true, self::checks(), 250, 7))->build(
-            $this->reader([$this->query('h1', 'SELECT 1', 12, 60.0, 30.0, 2), $this->query('h2', 'SELECT 2', 3, 1500.0, 900.0, 1)], nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)], totals: self::totals(25, 1600.0, 3)),
+            $this->reader([$this->query('h1', 'SELECT 1', 12, 60.0, 30.0, 2), $this->query('h2', 'SELECT 2', 3, 1500.0, 900.0, 1)], series: $series, nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)], totals: self::totals(25, 1600.0, 3)),
             Period::SixHours,
             self::NOW,
             'total',
@@ -311,29 +291,66 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['Queries', '25', 'Run through Doctrine DBAL.', null],
-                ['SQL time', '1.6 s', 'Time your code spent waiting for the database.', null],
-                ['Slow queries', '3', 'Took 250 ms or more. The limit is yours to set.', 'warn'],
-                ['Repeated queries', '1', 'Same SELECT 7 times or more in one request, command or message.', 'warn'],
+                ['Queries', '25', '', null, null, null, true, $series],
+                ['SQL time', '1.6 s', 'Time your code spent waiting for the database.', null, null, null, false, []],
+                ['Slow queries', '3', '250 ms or more.', ['Warning', 'warn'], 'problems', null, false, []],
+                ['Repeated queries', '1', 'The same SELECT 7 times or more in one request, command, message or task.', ['Warning', 'warn'], null, 'nplus1', false, []],
             ],
-            array_map(static fn(Card $card): array => [$card->label, $card->value, $card->hint, $card->tone], $view->cards),
+            array_map(self::tile(...), $view->tiles),
         );
-        foreach ($view->cards as $card) {
-            static::assertFalse($card->wide);
-            static::assertSame([], $card->series);
-        }
     }
 
-    public function testCardsWithoutSlowOrRepeatedQueriesStayNeutral(): void
+    public function testTilesWithoutSlowOrRepeatedQueriesSayZeroWithoutTagNorLink(): void
     {
         $view = $this->build([$this->query('h1', 'SELECT 1')]);
 
-        static::assertSame(['0', '0'], [$view->cards[2]->value, $view->cards[3]->value]);
-        static::assertNull($view->cards[2]->tone);
-        static::assertNull($view->cards[3]->tone);
+        static::assertSame(
+            [
+                ['Slow queries', '0', '100 ms or more.', null, null, null, false, []],
+                ['Repeated queries', '0', 'The same SELECT 10 times or more in one request, command, message or task.', null, null, null, false, []],
+            ],
+            array_map(self::tile(...), \array_slice($view->tiles, 2)),
+        );
     }
 
-    public function testTheCardsTakeTheTotalsOfThePeriodAndNotTheRowsShownWhateverTheSort(): void
+    public function testEachProblemTileIsRaisedAlone(): void
+    {
+        $slow = $this->build([$this->query('h1', 'SELECT 1', 3, 600.0, 300.0, 2)]);
+
+        static::assertSame([['Warning', 'warn'], null], [self::tile($slow->tiles[2])[3], self::tile($slow->tiles[3])[3]]);
+        static::assertSame(['problems', null], [$slow->tiles[2]->sort, $slow->tiles[3]->table]);
+
+        $repeated = $this->build([$this->query('h1', 'SELECT 1')], nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)]);
+
+        static::assertSame([null, ['Warning', 'warn']], [self::tile($repeated->tiles[2])[3], self::tile($repeated->tiles[3])[3]]);
+        static::assertSame([null, 'nplus1'], [$repeated->tiles[2]->sort, $repeated->tiles[3]->table]);
+        static::assertNull($repeated->tiles[3]->sort);
+    }
+
+    public function testEachProblemTileCarriesTheSeverityOfItsOwnCheck(): void
+    {
+        $rows = [$this->query('h1', 'SELECT 1', 3, 600.0, 300.0, 2)];
+        $nPlusOne = [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)];
+
+        foreach ([[Severity::Critical, Severity::Warning], [Severity::Warning, Severity::Critical]] as [$slow, $repeated]) {
+            $checks = new ApplicationChecks([self::withSeverity(new SlowQueriesCheck(100), $slow), self::withSeverity(new RepeatedQueriesCheck(10), $repeated)]);
+            $view = (new QueriesScreen(true, $checks, 100, 10))->build($this->reader($rows, nPlusOne: $nPlusOne), Period::OneHour, self::NOW, 'total', 'desc');
+
+            static::assertSame(
+                [[$slow->label(), $slow->tone()], [$repeated->label(), $repeated->tone()]],
+                [self::tile($view->tiles[2])[3], self::tile($view->tiles[3])[3]],
+            );
+        }
+    }
+
+    public function testTheThresholdOfSlowQueriesIsWrittenAsADuration(): void
+    {
+        $view = (new QueriesScreen(true, self::checks(), 1000, 10))->build($this->reader([$this->query('h1', 'SELECT 1')]), Period::OneHour, self::NOW, 'total', 'desc');
+
+        static::assertSame('1.0 s or more.', $view->tiles[2]->definition);
+    }
+
+    public function testTheTilesTakeTheTotalsOfThePeriodAndNotTheRowsShownWhateverTheSort(): void
     {
         $rows = [$this->query('h1', 'SELECT 1', 12, 600.0, 90.0, 0), $this->query('h2', 'SELECT 2', 3, 300.0, 200.0, 2)];
 
@@ -341,17 +358,30 @@ final class QueriesScreenTest extends TestCase
             foreach (['desc', 'asc'] as $direction) {
                 $view = $this->screen()->build($this->reader($rows, keyCount: 250, series: [1, 2], totals: self::totals(500, 4200.0, 17)), Period::OneHour, self::NOW, $sort, $direction);
 
-                static::assertSame(['500', '4.2 s', '17'], [$view->cards[0]->value, $view->cards[1]->value, $view->cards[2]->value], $sort . ' ' . $direction);
-                static::assertSame('warn', $view->cards[2]->tone);
+                static::assertSame(['500', '4.2 s', '17'], [$view->tiles[0]->value, $view->tiles[1]->value, $view->tiles[2]->value], $sort . ' ' . $direction);
+                static::assertSame('warn', $view->tiles[2]->tag?->tone);
             }
         }
 
         $view = $this->build($rows, totals: []);
-        static::assertSame(['0', '<1 ms', '0'], [$view->cards[0]->value, $view->cards[1]->value, $view->cards[2]->value]);
+        static::assertSame(['0', '<1 ms', '0'], [$view->tiles[0]->value, $view->tiles[1]->value, $view->tiles[2]->value]);
+    }
+
+    public function testTheTilesCountTheOtherQueries(): void
+    {
+        $other = new ReportRow('ho', Aggregator::OTHER, null, [
+            Metric::QUERY_DURATION => new MetricValue(50, 1500.0, 400.0),
+            Metric::QUERY_SLOW => new MetricValue(3, 0.0, 0.0),
+        ]);
+        $view = $this->build([$this->query('h1', 'SELECT 1', 2, 10.0, 6.0, 1)], other: $other);
+
+        static::assertSame(['52', '1.5 s', '4'], [$view->tiles[0]->value, $view->tiles[1]->value, $view->tiles[2]->value]);
+        static::assertSame(['1 slow'], array_map(static fn(Tag $tag): string => $tag->text, $this->table($view)->rows[0]->cells['problems']->tags));
+        static::assertSame(['3 slow'], array_map(static fn(Tag $tag): string => $tag->text, $this->table($view)->rows[1]->cells['problems']->tags));
     }
 
     /**
-     * @return iterable<string, array{list<ReportRow>, ?ReportRow, int, string, string}>
+     * @return iterable<string, array{list<ReportRow>, ?ReportRow, int, string}>
      */
     public static function repeatedCounts(): iterable
     {
@@ -360,74 +390,43 @@ final class QueriesScreenTest extends TestCase
         $unreadable = new ReportRow('n3', 'malformed', 'malformed', [Metric::NPLUS1_CALLS => new MetricValue(1, 10.0, 10.0)]);
         $other = new ReportRow('no', Aggregator::OTHER, null, [Metric::NPLUS1_CALLS => new MetricValue(4, 60.0, 20.0)]);
 
-        yield 'one' => [[$one], null, 1, '1', 'Repeated query (N+1)'];
-        yield 'two' => [[$one, $two], null, 2, '2', '2 repeated queries (N+1)'];
-        yield 'beyond the lines read' => [[$one], null, 130, '130', '130 repeated queries (N+1)'];
-        yield 'a line whose key does not read' => [[$one, $unreadable], null, 2, '2', '2 repeated queries (N+1)'];
-        yield 'the other key alone' => [[], $other, 0, '1', 'Repeated query (N+1)'];
-        yield 'one and the other key' => [[$one], $other, 1, '2', '2 repeated queries (N+1)'];
-        yield 'two and the other key' => [[$one, $two], $other, 2, '3', '3 repeated queries (N+1)'];
+        yield 'one' => [[$one], null, 1, '1'];
+        yield 'two' => [[$one, $two], null, 2, '2'];
+        yield 'beyond the lines read' => [[$one], null, 130, '130'];
+        yield 'a line whose key does not read' => [[$one, $unreadable], null, 2, '2'];
+        yield 'the other key alone' => [[], $other, 0, '1'];
+        yield 'one and the other key' => [[$one], $other, 1, '2'];
+        yield 'two and the other key' => [[$one, $two], $other, 2, '3'];
     }
 
     /**
      * @param list<ReportRow> $nPlusOne
      */
     #[DataProvider('repeatedCounts')]
-    public function testTheRepeatedQueriesAreCountedOnceForTheCheckTheLeadAndTheCard(array $nPlusOne, ?ReportRow $other, int $keyCount, string $card, string $title): void
+    public function testTheRepeatedQueriesTileCountsAsItsCheck(array $nPlusOne, ?ReportRow $other, int $keyCount, string $tile): void
     {
+        $repeated = new Report($nPlusOne, $other, $keyCount);
         $view = $this->build([$this->query('h1', 'SELECT 1')], nPlusOne: $nPlusOne, nPlusOneKeyCount: $keyCount, nPlusOneOther: $other);
 
-        static::assertSame($card, $view->cards[3]->value);
-        static::assertSame('warn', $view->cards[3]->tone);
-        static::assertNotNull($view->checks);
-        static::assertSame($title, $view->checks->lines[0]->title);
-        static::assertNotNull($view->lead);
-        static::assertStringEndsWith($card === '1' ? ' 1 query is repeated many times inside the same request.' : ' ' . $card . ' queries are repeated many times inside the same request.', $view->lead->detail);
+        static::assertSame((string) RepeatedQueriesCheck::count($repeated), $tile);
+        static::assertSame($tile, $view->tiles[3]->value);
+        static::assertSame(['Warning', 'warn'], self::tile($view->tiles[3])[3]);
+        static::assertSame('nplus1', $view->tiles[3]->table);
     }
 
-    public function testTheChecksOfQueriesAreTold(): void
-    {
-        $reader = $this->reader(
-            [$this->query('h1', self::SQL, 12, 1500.0, 450.0, 3), $this->query('h2', 'SELECT 2', 3, 300.0, 150.0, 1)],
-            nPlusOne: [$this->nPlusOne('n1', 'app:import', self::QUERY_ID, 2, 40.0, 30.0, unitType: Entry::TYPE_COMMAND), $this->nPlusOne('n2', 'GET app_list', self::QUERY_ID)],
-            labels: [self::QUERY_ID => self::SQL],
-        );
-
-        $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc');
-
-        static::assertNotNull($view->checks);
-        static::assertSame('Worth a look', $view->checks->title);
-        static::assertSame(
-            [
-                ['queries.slow', 'warn', 'Warning', '4 slow queries', 'The one slow most often took 100 ms or more 3 times, 450 ms at worst.', self::SQL, '', null, 'Run it with EXPLAIN and look at the indexes of the tables in its WHERE and ORDER BY.'],
-                ['queries.repeated', 'warn', 'Warning', '2 repeated queries (N+1)', 'Command app:import runs the same query 20 times on average, 30 at worst. 1 more is listed on Queries.', null, '', null, 'Load the related rows in one query: a join in the first query, or one WHERE id IN (…) for the whole list.'],
-            ],
-            array_map(static fn(CheckLine $line): array => [$line->id, $line->mark->tone, $line->mark->label, $line->title, $line->sentence, $line->code, $line->where, $line->path, $line->action], $view->checks->lines),
-        );
-        static::assertNotNull($view->raised);
-        static::assertSame([0, 2], [$view->raised->badge('queries')?->critical, $view->raised->badge('queries')?->warning]);
-        static::assertNull($view->raised->badge('requests'));
-    }
-
-    public function testTheCulpritOfTheSlowCheckIsNotReadTwiceWhenThePageIsSortedByProblems(): void
+    public function testNoCulpritIsReadWhateverTheSort(): void
     {
         $rows = [$this->query('h1', self::SQL, 12, 1500.0, 450.0, 3), $this->query('h2', 'SELECT 2', 3, 300.0, 150.0, 1)];
-        $slowFirst = new SlowQueriesCheck(100);
 
-        $reader = $this->reader($rows);
-        $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'problems', 'desc');
-        static::assertSame([Family::Query], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertNotNull($view->checks);
-        static::assertSame(self::SQL, $view->checks->lines[0]->code);
-
-        foreach ([['problems', 'asc'], ['total', 'desc'], ['count', 'desc'], ['avg', 'asc']] as [$sort, $direction]) {
+        foreach ([['problems', 'desc'], ['problems', 'asc'], ['total', 'desc'], ['count', 'desc'], ['avg', 'asc']] as [$sort, $direction]) {
             $reader = $this->reader($rows);
             $view = $this->screen()->build($reader, Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertCount(2, $reader->queries, $sort . ' ' . $direction);
-            static::assertEquals($slowFirst->query(Period::OneHour, self::NOW), $reader->queries[1], $sort . ' ' . $direction);
-            static::assertNotNull($view->checks);
-            static::assertSame(['queries.slow'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
+            static::assertSame([Family::Query], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries), $sort . ' ' . $direction);
+            static::assertCount(1, $reader->totalRequests, $sort . ' ' . $direction);
+            static::assertSame('4', $view->tiles[2]->value);
+            static::assertNotNull($view->raised);
+            static::assertTrue($view->raised->has('queries.slow'));
         }
     }
 
@@ -441,7 +440,7 @@ final class QueriesScreenTest extends TestCase
         static::assertSame([], $reader->labelRequests);
         static::assertCount(1, $reader->totalRequests);
         static::assertCount(1, $view->tables);
-        static::assertSame('0', $view->cards[3]->value);
+        static::assertSame('0', $view->tiles[3]->value);
     }
 
     public function testTheRepeatedQueriesAreReadAsTheirCheckReadsThem(): void
@@ -453,36 +452,17 @@ final class QueriesScreenTest extends TestCase
         static::assertSame([Family::Query, Family::NPlusOne], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
         static::assertEquals((new RepeatedQueriesCheck(10))->query(Period::SixHours, self::NOW), $reader->queries[1]);
         static::assertSame([[self::QUERY_ID]], $reader->labelRequests);
-        static::assertNotNull($view->checks);
-        static::assertSame(['queries.repeated'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
+        static::assertCount(1, $reader->totalRequests);
+        static::assertCount(2, $view->tables);
     }
 
-    public function testWithoutCheckTheScreenSaysWhatWasChecked(): void
+    public function testWithoutCheckTheRaisedChecksAreStillGiven(): void
     {
         $view = $this->build([$this->query('h1', 'SELECT 1')], period: Period::SixHours);
 
-        static::assertNotNull($view->checks);
-        static::assertSame([], $view->checks->lines);
-        static::assertSame('Worth a look', $view->checks->title);
-        static::assertSame('Nothing to flag', $view->checks->emptyTitle);
-        static::assertSame('No slow query and no repeated query in the last 6 hours.', $view->checks->emptyText);
         static::assertNotNull($view->raised);
         static::assertNull($view->raised->badge('queries'));
-    }
-
-    public function testTheGuideExplainsTheTable(): void
-    {
-        $view = (new QueriesScreen(true, self::checks(), 250, 10))->build($this->reader([$this->query('h1', 'SELECT 1')]), Period::OneHour, self::NOW, 'total', 'desc');
-
-        static::assertNotNull($view->guide);
-        static::assertSame(
-            [
-                ['One line, one shape of query.', 'The values are replaced by ?, so the same query with other values counts on the same line.', []],
-                ['Fast but frequent.', 'A 2 ms query run 420 times costs more than a 44 ms one run 7 times. Look at the total before the average.', []],
-                ['Slow.', 'A query counts as slow from 250 ms. For those, look at the indexes of the tables in its WHERE. The server itself is on Stack.', ['Stack' => 'stack']],
-            ],
-            array_map(static fn(GuideItem $item): array => [$item->term, $item->text, $item->links], $view->guide->items),
-        );
+        static::assertNull($view->checks);
     }
 
     public function testAnEmptyScreenReadsNoCheck(): void
@@ -494,8 +474,10 @@ final class QueriesScreenTest extends TestCase
         static::assertTrue($view->isEmpty());
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
+        static::assertSame([], $view->tiles);
         static::assertSame([], $view->cards);
         static::assertCount(1, $view->tables);
+        static::assertSame('queries', $view->tables[0]->id);
         static::assertNull($view->lead);
         static::assertNull($view->checks);
         static::assertNull($view->guide);
@@ -509,12 +491,11 @@ final class QueriesScreenTest extends TestCase
         $view = $this->build([], other: $other);
 
         static::assertFalse($view->isEmpty());
-        static::assertSame(['Other queries'], array_map(static fn(Row $row): string => $row->cells['query']->text, $this->table($view)->rows));
-        static::assertNotNull($view->lead);
-        static::assertSame('50 SQL queries in the last hour, 500 ms in total.', $view->lead->sentence);
+        static::assertSame(['Other queries'], array_map(static fn(Row $row): string => $row->cells['sql']->text, $this->table($view)->rows));
+        static::assertSame(['50', '500 ms'], [$view->tiles[0]->value, $view->tiles[1]->value]);
     }
 
-    public function testTheSecondTableIsUnchanged(): void
+    public function testTheTableOfRepeatedQueries(): void
     {
         $reader = $this->reader(
             [$this->query('h1', self::SQL)],
@@ -532,13 +513,21 @@ final class QueriesScreenTest extends TestCase
         $table = $view->tables[1];
         static::assertSame('nplus1', $table->id);
         static::assertSame('Repeated queries (N+1)', $table->title);
+        static::assertTrue($table->titled);
+        static::assertFalse($table->counted);
         static::assertSame('query', $table->noun);
         static::assertSame('queries', $table->nounFor(2));
         static::assertNull($table->note);
         static::assertFalse($table->partsLegend);
         static::assertSame(
-            [['where', 'Where', false, null], ['query', 'Query', false, null], ['calls', 'Calls', true, null], ['avg_repeats', 'Avg repeats', true, null], ['max_repeats', 'Max repeats', true, null], ['total', 'Total time', true, null]],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
+            [
+                ['where', 'Where', false, null, null],
+                ['sql', 'Query', false, null, null],
+                ['calls', 'Calls', true, null, 'Requests, commands, messages or tasks that repeated it.'],
+                ['repeats', 'Repeats', true, null, 'Executions in one call, on average.'],
+                ['total', 'Total time', true, null, null],
+            ],
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
         static::assertCount(2, $table->rows);
         static::assertSame([[self::QUERY_ID, 'fedcba9876543210']], $reader->labelRequests);
@@ -547,17 +536,17 @@ final class QueriesScreenTest extends TestCase
         static::assertSame('n1', $row->key);
         static::assertSame(['data-jm-nplus1' => 'GET app_home', 'data-jm-repeats-max' => '15'], $row->attributes);
         static::assertSame(
-            ['where' => 'app_home', 'query' => self::SQL, 'calls' => '3', 'avg_repeats' => '13.3', 'max_repeats' => '15', 'total' => '90 ms'],
+            ['where' => 'app_home', 'sql' => self::SQL, 'calls' => '3', 'repeats' => '13.3', 'total' => '90 ms'],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('route', $row->cells['where']->kind);
         static::assertSame(['method' => 'GET'], $row->cells['where']->data);
-        static::assertSame('sql', $row->cells['query']->kind);
+        static::assertSame('sql', $row->cells['sql']->kind);
         static::assertFalse($row->muted);
 
-        static::assertSame('(query text unavailable)', $table->rows[1]->cells['query']->text);
-        static::assertSame('text', $table->rows[1]->cells['query']->kind);
-        static::assertSame('10.0', $table->rows[1]->cells['avg_repeats']->text);
+        static::assertSame('(query text unavailable)', $table->rows[1]->cells['sql']->text);
+        static::assertSame('text', $table->rows[1]->cells['sql']->kind);
+        static::assertSame('10.0', $table->rows[1]->cells['repeats']->text);
     }
 
     public function testRepeatedQueriesOfACommandShowTheCommand(): void
@@ -603,7 +592,7 @@ final class QueriesScreenTest extends TestCase
         static::assertSame('no', $last->key);
         static::assertSame(['data-jm-nplus1' => Aggregator::OTHER, 'data-jm-repeats-max' => '20'], $last->attributes);
         static::assertSame(
-            ['where' => 'Other repeated queries', 'calls' => '4', 'avg_repeats' => '15.0', 'max_repeats' => '20', 'total' => '120 ms'],
+            ['where' => 'Other repeated queries', 'calls' => '4', 'repeats' => '15.0', 'total' => '120 ms'],
             array_map(static fn(Cell $cell): string => $cell->text, $last->cells),
         );
         static::assertSame('text', $last->cells['where']->kind);
@@ -617,14 +606,7 @@ final class QueriesScreenTest extends TestCase
         static::assertCount(2, $view->tables);
         static::assertCount(1, $view->tables[1]->rows);
         static::assertTrue($view->tables[1]->rows[0]->muted);
-        static::assertNotNull($view->checks);
-        static::assertSame(
-            [['queries.repeated', 'Repeated query (N+1)', 'Queries repeated 10 times or more inside one request in the last hour.']],
-            array_map(static fn(CheckLine $line): array => [$line->id, $line->title, $line->sentence], $view->checks->lines),
-        );
-        static::assertNotNull($view->lead);
-        static::assertSame('None was slow. 1 query is repeated many times inside the same request.', $view->lead->detail);
-        static::assertSame(['1', 'warn'], [$view->cards[3]->value, $view->cards[3]->tone]);
+        static::assertSame(['1', 'nplus1'], [$view->tiles[3]->value, $view->tiles[3]->table]);
     }
 
     public function testRepeatedQueriesBeyondTheLimitAreCounted(): void
@@ -632,7 +614,7 @@ final class QueriesScreenTest extends TestCase
         $view = $this->build([$this->query('h1', 'SELECT 1')], nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)], nPlusOneKeyCount: 130);
 
         static::assertSame(129, $view->tables[1]->remaining);
-        static::assertSame('130', $view->cards[3]->value);
+        static::assertSame('130', $view->tiles[3]->value);
     }
 
     public function testThePanelOfRepeatedQueriesIsLeftOutWhenThereAreNone(): void
@@ -642,6 +624,11 @@ final class QueriesScreenTest extends TestCase
         static::assertCount(1, $view->tables);
         static::assertFalse($view->isEmpty());
         static::assertTrue($this->build([])->isEmpty());
+
+        $unreadable = $this->build([$this->query('h1', 'SELECT 1')], nPlusOne: [new ReportRow('n3', 'malformed', 'malformed', [Metric::NPLUS1_CALLS => new MetricValue(1, 10.0, 10.0)])]);
+
+        static::assertCount(1, $unreadable->tables);
+        static::assertSame(['1', 'nplus1'], [$unreadable->tiles[3]->value, $unreadable->tiles[3]->table]);
     }
 
     private function screen(): QueriesScreen
@@ -736,10 +723,63 @@ final class QueriesScreenTest extends TestCase
         return $totals;
     }
 
-    /** @return list<array{string, string}> */
+    /** @return list<array{string, string, ?string, ?string}> */
     private static function tags(Row $row): array
     {
-        return array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $row->cells['problems']->tags);
+        return array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path, $tag->table], $row->cells['problems']->tags);
+    }
+
+    private static function withSeverity(CheckInterface $check, Severity $severity): CheckInterface
+    {
+        return new class ($check, $severity) implements CheckInterface {
+            public function __construct(private readonly CheckInterface $check, private readonly Severity $severity) {}
+
+            public function id(): string
+            {
+                return $this->check->id();
+            }
+
+            public function severity(): Severity
+            {
+                return $this->severity;
+            }
+
+            public function screen(): string
+            {
+                return $this->check->screen();
+            }
+
+            public function screenLabel(): string
+            {
+                return $this->check->screenLabel();
+            }
+
+            public function metrics(): array
+            {
+                return $this->check->metrics();
+            }
+
+            public function query(Period $period, int $now): ReportQuery
+            {
+                return $this->check->query($period, $now);
+            }
+
+            public function headline(array $totals): string
+            {
+                return $this->check->headline($totals);
+            }
+
+            public function finding(Report $report, array $totals, Period $period): Finding
+            {
+                return $this->check->finding($report, $totals, $period);
+            }
+        };
+    }
+
+    /** @return array{string, string, string, ?array{string, string}, ?string, ?string, bool, list<int>} */
+    private static function tile(Tile $tile): array
+    {
+        return [$tile->label, $tile->value, $tile->definition, $tile->tag === null ? null : [$tile->tag->text, $tile->tag->tone], $tile->sort, $tile->table, $tile->namesPage, $tile->series];
     }
 
     private function table(ScreenView $view): Table
