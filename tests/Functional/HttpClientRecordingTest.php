@@ -102,7 +102,8 @@ final class HttpClientRecordingTest extends WebTestCase
         static::assertSame(['div', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame('jm-tile jm-tile--bad', $tiles->eq(3)->attr('class'));
         static::assertSame('Critical', $tiles->eq(3)->filter('.jm-tag--bad')->text());
-        static::assertSame('/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-hosts-wrap', $tiles->eq(3)->attr('href'));
+        static::assertSame('/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-http', $tiles->eq(3)->attr('href'));
+        static::assertSame('jm-http-tile-4', $tiles->eq(3)->attr('id'));
 
         $hosts = self::hostRows($crawler)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host'));
         sort($hosts);

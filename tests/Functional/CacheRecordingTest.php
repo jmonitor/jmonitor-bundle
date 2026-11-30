@@ -79,7 +79,7 @@ final class CacheRecordingTest extends WebTestCase
         static::assertSame(['Reads 23', 'Hit rate 8.7 %', 'Pools under 50 % 1 Warning'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
         static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--warn'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame('/jmonitor/cache-http?period=1h&sort=cache.problems&dir=desc#jm-pools-wrap', $tiles->eq(2)->attr('href'));
+        static::assertSame('/jmonitor/cache-http?period=1h&sort=cache.problems&dir=desc#jm-cache', $tiles->eq(2)->attr('href'));
 
         $row = $crawler->filter('section#jm-cache tr[data-jm-pool="cache.app"]');
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));

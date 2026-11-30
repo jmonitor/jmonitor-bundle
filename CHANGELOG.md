@@ -52,7 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
 - Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
-- Cache & HTTP screen: the pools can be sorted by problems.
 - A `× 5xx` answer from another site is a warning, on Cache & HTTP and on the Overview.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
 

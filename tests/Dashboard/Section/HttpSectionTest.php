@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -22,6 +23,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\Check\OtherSeverityCheck;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\TestCase;
 
@@ -263,6 +265,19 @@ final class HttpSectionTest extends TestCase
             new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'http.problems', table: 'hosts'),
             new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'http.problems', table: 'hosts'),
         ], $view->tiles);
+    }
+
+    public function testTheProblemTilesCarryTheSeverityOfTheirChecks(): void
+    {
+        $section = new HttpSection(true, new ApplicationChecks([
+            new OtherSeverityCheck(new HttpFailuresCheck(), Severity::Warning),
+            new OtherSeverityCheck(new HttpErrorsCheck(), Severity::Critical),
+        ]));
+        $reader = new FixedReader(self::report([self::host('h1', 'a.example', 5, clientErrors: 1, failures: 1)]));
+
+        $tiles = $section->build($reader, Period::OneHour, self::NOW, 'total', 'desc', self::raised())->tiles;
+
+        static::assertEquals([new Tag('Critical', 'bad'), new Tag('Warning', 'warn')], [$tiles[2]->tag, $tiles[3]->tag]);
     }
 
     public function testTheOtherHostsCountInTheTiles(): void

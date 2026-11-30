@@ -473,7 +473,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(0, $crawler->filter('.jm-screen > .jm-lead, .jm-screen > .jm-checks, .jm-screen > .jm-guide, .jm-screen > .jm-cards'));
         static::assertSame(['h2', 'div', 'div'], $crawler->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         static::assertSame(['a'], $crawler->filter('#jm-uploads a.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads-wrap', $crawler->filter('#jm-uploads a.jm-tile')->attr('href'));
+        static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $crawler->filter('#jm-uploads a.jm-tile')->attr('href'));
         static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'], $crawler->filter('#jm-uploads .jm-tile')->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
         static::assertSame(['h2', 'div'], $crawler->filter('#jm-webhooks')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         static::assertCount(0, $crawler->filter('#jm-webhooks a, #jm-webhooks table'));

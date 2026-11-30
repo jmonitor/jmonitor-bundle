@@ -222,9 +222,12 @@ final class ScreenBuilder
 
             if ($view !== null && !$view->isEmpty()) {
                 $content = [...$own, ...self::sectionFigures($view)];
-                $shown[] = $view;
 
-                if ($view->brief !== null) {
+                if (!$tiled) {
+                    $shown[] = $view;
+                }
+
+                if (!$tiled && $view->brief !== null) {
                     $briefed[] = [$section, $view, $view->brief];
                 }
             } elseif ($view !== null && $cause === null && $tiled) {

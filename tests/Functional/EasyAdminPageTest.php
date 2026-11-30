@@ -281,7 +281,7 @@ final class EasyAdminPageTest extends WebTestCase
         $tile = $crawler->filter('.jm section#jm-http a.jm-tile');
         static::assertCount(1, $tile);
         static::assertSame(['No answer', '1', 'Critical'], [$tile->filter('.jm-tile__label')->text(), $tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag--bad')->text()]);
-        static::assertSame('/admin/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-hosts-wrap', $tile->attr('href'));
+        static::assertSame('/admin/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-http', $tile->attr('href'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
 
         $sorted = $client->request('GET', (string) $tile->attr('href'));

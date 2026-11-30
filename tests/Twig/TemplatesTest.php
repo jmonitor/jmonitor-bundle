@@ -887,7 +887,7 @@ final class TemplatesTest extends TestCase
     public function testASectionIsNamedByItsTitleAndItsTableHasNoTitleOfItsOwn(): void
     {
         $table = $this->table([new Row('k1', ['name' => new Cell('a'), 'count' => new Cell('3')])]);
-        $section = new Section('commands', 'Commands', 'Runs of bin/console, by cron, a deploy or by hand.', [Block::cards([new Card('Runs', '3')]), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
+        $section = new Section('commands', 'Commands', 'Runs of bin/console, by cron, a deploy or by hand.', [Block::notice(new Notice('info', 'No transport to count')), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
 
         $html = $this->composed(Block::section($section));
         $crawler = new Crawler($html);
@@ -898,15 +898,15 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-section-commands-title', $element->attr('aria-labelledby'));
         static::assertSame('Commands', $element->filter('h2#jm-section-commands-title')->text());
         static::assertSame('Runs of bin/console, by cron, a deploy or by hand.', $element->filter('.jm-section__summary')->text());
-        static::assertSame('3', $element->filter('.jm-cards .jm-card__value')->text());
+        static::assertStringContainsString('No transport to count', $element->filter('.jm-notice')->text());
         static::assertCount(0, $element->filter('.jm-panel h2'));
         static::assertSame('div', $element->filter('.jm-panel')->nodeName());
         static::assertNull($element->filter('.jm-panel')->attr('aria-labelledby'));
         static::assertSame('jm-section-commands-title', $element->filter('.jm-table-wrap')->attr('aria-labelledby'));
         static::assertSame('1 row', $element->filter('.jm-panel__meta')->text());
         static::assertStringNotContainsString('Stubs', $html);
-        static::assertLessThan((int) strpos($html, 'jm-cards'), (int) strpos($html, 'jm-section__title'));
-        static::assertLessThan((int) strpos($html, 'jm-panel'), (int) strpos($html, 'jm-cards'));
+        static::assertLessThan((int) strpos($html, 'jm-notice'), (int) strpos($html, 'jm-section__title'));
+        static::assertLessThan((int) strpos($html, 'jm-panel'), (int) strpos($html, 'jm-notice'));
 
         $alone = new Crawler($this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$table])), 'block' => Block::table($table)]));
 
@@ -934,7 +934,7 @@ final class TemplatesTest extends TestCase
         $html = $this->composed(Block::section(new Section('tasks', 'Scheduled tasks', '', [], empty: ['title' => 'No scheduled task is declared.', 'text' => ''])));
 
         static::assertStringContainsString('<p class="jm-section__empty"><strong>No scheduled task is declared.</strong></p>', $html);
-        static::assertStringNotContainsString('jm-section__empty', $this->composed(Block::section(new Section('tasks', 'Scheduled tasks', '', [Block::cards([])]))));
+        static::assertStringNotContainsString('jm-section__empty', $this->composed(Block::section(new Section('tasks', 'Scheduled tasks', '', [$own]))));
     }
 
     public function testTheTextsOfASectionAreEscaped(): void
@@ -1170,7 +1170,7 @@ final class TemplatesTest extends TestCase
     public function testALeadInASectionIsASecondLevelHeading(): void
     {
         $lead = Block::lead(new Lead('Sentence of the section', 'Detail.', [1, 3, 2], 'runs per minute', '1 hour ago'));
-        $section = new Section('commands', 'Commands', 'Runs of bin/console.', [$lead, Block::cards([new Card('Runs', '3')])]);
+        $section = new Section('commands', 'Commands', 'Runs of bin/console.', [$lead, Block::table($this->table([new Row('k1', ['name' => new Cell('a')])]))]);
         $crawler = new Crawler($this->composed(Block::section($section)));
 
         static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
@@ -1191,7 +1191,7 @@ final class TemplatesTest extends TestCase
         $blocks = [Block::lead(new Lead('Sentence', 'Detail', [1, 4, 2], 'requests per minute', '1 hour ago')), Block::checks($checks), Block::cards([new Card('Hits', '3')]), Block::table($table), Block::guide($guide)];
         $tabs = new SubNav('Application', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Other', 'other')]);
         $screen = (new Page(new StubScreen(), $blocks, Period::OneHour, 'name', 'asc', (new StubScreen())->sorts()))->withTabs($tabs);
-        $section = new Section('commands', 'Commands', 'Runs of bin/console.', $blocks, 'total', 'desc', ['total' => 'desc', 'name' => 'asc']);
+        $section = new Section('commands', 'Commands', 'Runs of bin/console.', array_values(array_filter($blocks, static fn(Block $block): bool => $block->type !== Block::CARDS)), 'total', 'desc', ['total' => 'desc', 'name' => 'asc']);
         $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
         foreach (['screen' => [$screen, 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
@@ -1250,7 +1250,7 @@ final class TemplatesTest extends TestCase
             new Row('k1-a', ['name' => new Cell('GET app_home'), 'count' => new Cell('3')], nested: true),
         ]);
         $checks = new CheckList([], 'Nothing to flag', 'No failed message in the last hour.', 'Worth a look');
-        $section = new Section('messages', 'Messages', 'Work handed to Messenger.', [Block::cards([new Card('Sent', '4'), new Card('Failed', '1', tone: 'bad')]), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
+        $section = new Section('messages', 'Messages', 'Work handed to Messenger.', [Block::notice(new Notice('info', 'No transport to count')), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
         $blocks = [
             Block::lead(new Lead('4 messages handled in the last hour.', '1 message failed.')),
             Block::checks($checks),
@@ -2210,13 +2210,13 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $simple->filter('.jm-tiles--fit'));
     }
 
-    public function testATileOfASectionLeadsToTheTableOfItsSectionSortedByItsOwnSort(): void
+    public function testATileOfASectionLeadsToTheTopOfItsSectionWithItsTableSortedByItsOwnSort(): void
     {
         $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 1)));
         $tiles = $crawler->filter('#jm-cache .jm-tile');
 
         static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('/host/page/background?menu=3&period=1h&sort=cache.problems&dir=desc#jm-pools-wrap', $tiles->eq(2)->attr('href'));
+        static::assertSame('/host/page/background?menu=3&period=1h&sort=cache.problems&dir=desc#jm-cache', $tiles->eq(2)->attr('href'));
         static::assertSame('jm-tile jm-tile--warn', $tiles->eq(2)->attr('class'));
         static::assertCount(1, $crawler->filter('#jm-pools-wrap'));
 
@@ -2236,11 +2236,45 @@ final class TemplatesTest extends TestCase
             $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'cache-http', 'badges' => [], 'screens' => ['cache-http']];
             $expected = $this->render('_screen.html.twig', $context);
 
-            static::assertStringContainsString('href="/host/page/cache-http?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-pools-wrap"', $expected, (string) $i);
+            static::assertStringContainsString('id="jm-cache-tile-3" href="/host/page/cache-http?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-cache"', $expected, (string) $i);
             foreach (['a string', ['cache-http', 'pools'], new \ArrayObject(['id' => 'x', 'tiled' => false, 'title' => 'x', 'summary' => 'x', 'blocks' => [], 'empty' => null, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
-                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'opening', 'lead_titles', 'title_id', 'inner', 'row', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'page_title', 'screens'], $global)), (string) $i);
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'opening', 'lead_titles', 'title_id', 'inner', 'row', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'page_title', 'screens'], $global)), (string) $i);
             }
         }
+    }
+
+    public function testEachLinkedTileHasAnIdOfItsOwnThatNoOtherIdOfThePageTakes(): void
+    {
+        $part = Block::section(new Section('cache', 'Cache', '', [Block::tiles([
+            new Tile('Reads', '12'),
+            new Tile('Error responses', '2', tag: new Tag('Warning', 'warn'), sort: 'cache.problems', table: 'pools'),
+            new Tile('No answer', '1', tag: new Tag('Critical', 'bad'), sort: 'cache.problems', table: 'pools'),
+        ]), Block::table(new Table('pools', 'Pools', [new Column('name', 'Name', false, 'name')], [new Row('k1', ['name' => new Cell('a')])], titled: false))], tiled: true));
+        $crawler = new Crawler($this->composed($part, self::tiledPart('http', 'HTTP', rows: 1)));
+        $tiles = $crawler->filter('#jm-cache .jm-tile');
+
+        static::assertSame([null, 'jm-cache-tile-2', 'jm-cache-tile-3'], $tiles->each(static fn(Crawler $tile): ?string => $tile->attr('id')));
+        static::assertSame($tiles->eq(1)->attr('href'), $tiles->eq(2)->attr('href'));
+        static::assertSame([null, null, 'jm-http-tile-3'], $crawler->filter('#jm-http .jm-tile')->each(static fn(Crawler $tile): ?string => $tile->attr('id')));
+        $ids = $crawler->filter('[id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
+        static::assertSame($ids, array_values(array_unique($ids)));
+        static::assertContains('jm-cache', $ids);
+        static::assertContains('jm-pools-wrap', $ids);
+        static::assertContains('jm-section-cache-title', $ids);
+
+        $page = new Crawler($this->tilesPage([Block::tiles(self::requestTiles()), Block::table(self::slimTable())]));
+
+        static::assertSame([null, null, 'jm-tile-3', null, null], $page->filter('.jm-tiles > .jm-tile')->each(static fn(Crawler $tile): ?string => $tile->attr('id')));
+        $ids = $page->filter('[id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
+        static::assertSame($ids, array_values(array_unique($ids)));
+    }
+
+    public function testATileWithoutValueIsMutedLikeATileAtZero(): void
+    {
+        $tiles = (new Crawler($this->tilesPage([Block::tiles([new Tile('Hit rate', Tile::NO_VALUE), new Tile('Reads', '0'), new Tile('Hit rate', '0 %'), new Tile('Name', '-')])])))->filter('.jm-tile');
+
+        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile', 'jm-tile'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame('—', Tile::NO_VALUE);
     }
 
     private static function tiledPart(string $id, string $title, int $rows): Block
@@ -2334,7 +2368,7 @@ final class TemplatesTest extends TestCase
     private function sectionPage(SectionInterface $section, ScreenView $view, string $sort, string $direction): Page
     {
         $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [$section]);
-        $block = Block::section(new Section($section->id(), $section->title(), $section->summary(), $this->blocks($view), $sort, $direction, $section->sorts()));
+        $block = Block::section(new Section($section->id(), $section->title(), $section->summary(), array_map(Block::table(...), $view->tables), $sort, $direction, $section->sorts()));
 
         return new Page($screen, [$block], Period::OneHour, '', '', []);
     }

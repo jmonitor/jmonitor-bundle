@@ -28,7 +28,7 @@ final class CacheSection implements SectionInterface
     private const LIMIT = 100;
     private const CHECK = 'cache.low_hit_rate';
     private const OTHER_POOLS = 'Other pools';
-    private const NO_RATE = '—';
+    private const NO_RATE = Tile::NO_VALUE;
     private const HIT_RATE = 'Reads found in the cache.';
 
     public function __construct(

@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CacheSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -22,6 +23,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\Check\OtherSeverityCheck;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -124,6 +126,7 @@ final class CacheSectionTest extends TestCase
             new Tile('Hit rate', '—', 'Reads found in the cache.'),
             new Tile('Pools under 50 %', '0', 'With 20 reads or more.'),
         ], $view->tiles);
+        static::assertSame([true, true, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
     }
 
     public function testTheTilesOfAQuietPeriod(): void
@@ -145,6 +148,17 @@ final class CacheSectionTest extends TestCase
         static::assertEquals(new Tile('Hit rate', '66 %', 'Reads found in the cache.'), $view->tiles[1]);
         static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'cache.problems', table: 'pools'), $view->tiles[2]);
         static::assertSame('pools', $view->tables[0]->id);
+    }
+
+    public function testTheTileOfTheLowPoolsCarriesTheSeverityOfTheCheck(): void
+    {
+        $rows = [self::pool('h1', 'app.cold', 2, 30)];
+        $section = new CacheSection(true, new ApplicationChecks([new OtherSeverityCheck(new CacheHitRateCheck(), Severity::Critical)]));
+
+        $tile = $section->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows))->tiles[2];
+
+        static::assertEquals(new Tag('Critical', 'bad'), $tile->tag);
+        static::assertSame(['cache.problems', 'pools'], [$tile->sort, $tile->table]);
     }
 
     public function testOtherPoolsCountInTheTotalsButNeverAsALowPool(): void

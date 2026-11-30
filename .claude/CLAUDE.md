@@ -76,6 +76,9 @@ The `/jmonitor` page, its screens and their blocks:
 - The map is laid out by its own width, with container queries, and stacked by default: a browser without them still reads it.
 - A part of a split and a tag always carry their word: neither is told by colour alone.
 - A tile is framed by its tone only when it carries a tag of that tone, and is a link only while it carries a tag and either a sort or a table: it leads to the table it names (`Tile::$table`), only while that table is on the page, or else to the first table of the page that is ready; sorted by its sort when it has one. A tile at `0` has neither tag nor link.
+- In a section, a tile leads to the anchor of its section (`#jm-<section>`), sorted by its sort, named by the section (`<section>.<column>`); the table it names only decides whether it is a link.
+- A tile that is a link carries an `id` set by `tiles.html.twig` from its section and its rank in its row, never from its value, so that the keyboard focus stays on it across a refresh.
+- A tile at `0` or without value (`Tile::NO_VALUE`) is muted (`Tile::isMuted()`).
 - The hidden name of a legend header and the room of the table of routes hold without `:has()`: `_legend.html.twig` and `table.html.twig` set the classes they need (`jm-legend-heading`, `jm-table--legend`).
 - The figures of the tiles of Requests are read in the report its table reads, the `Other routes` row included, never in the totals of the checks.
 - On Requests, a check shows on its tile and on the tag of its route, never as a line of checks; `queries.repeated` only as the `N+1` tag of a listed route, which leads to the table of repeated queries of Queries.
@@ -83,7 +86,7 @@ The `/jmonitor` page, its screens and their blocks:
 - On Queries, a check shows on its tile and on the tag of its query, never as a line of checks. The culprit of `queries.slow` is not read; the report of the repeated queries is, for the `N+1` tags and its table.
 - The figures of the tiles of a section of Cache & HTTP are read in the report its table reads, the `Other pools` or `Other hosts` row included, never in the totals of the checks.
 - On Cache & HTTP, a check shows on its tile and on the tag of its pool or host, never as a line of checks, and no culprit is read.
-- The `× 5xx` tag of a host is in the tone of the severity of `http.errors`, on Cache & HTTP and on the Overview; only `no answer` is in the bad tone.
+- The `× 5xx` and `× 4xx` tags of a host are warnings (`warn`), like the `http.errors` check; only `no answer` is in the bad tone; on Cache & HTTP and on the Overview.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 

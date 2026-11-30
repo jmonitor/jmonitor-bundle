@@ -1153,6 +1153,43 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['Messages'], array_map(static fn(GuideItem $item): string => $item->term, $guide->items));
     }
 
+    public function testATiledSectionBringsNothingToTheTopOfThePageEvenWithABriefAChecklistAndAGuide(): void
+    {
+        $tiled = new StubSection('cache', static fn(): ScreenView => new ScreenView(
+            tables: [self::tiledTable(1)],
+            checks: new CheckList([self::line('cache.low_hit_rate', 'warn')], emptyText: 'no pool with a low hit rate'),
+            guide: new Guide([new GuideItem('Reads', 'Text')]),
+            brief: new Brief('9', '9 cache reads', standout: '1 pool has a low hit rate.'),
+            tiles: [new Tile('Reads', '9')],
+        ));
+        $messages = $this->briefed('messages', new Brief('4', '4 messages handled'), new CheckList([self::line('messages.failed', 'bad')]), new Guide([new GuideItem('Messages', 'Text')]));
+
+        $page = $this->builder()->create(self::composed($tiled, $messages), null, null, null);
+
+        static::assertSame(['lead ready', 'checks ready', 'section cache', 'section messages', 'guide ready'], self::shape($page));
+        static::assertEquals(new Lead('4 messages handled in the last hour.'), $page->blocks[0]->content);
+        $checks = $page->blocks[1]->content;
+        static::assertInstanceOf(CheckList::class, $checks);
+        static::assertSame(['messages.failed'], array_map(static fn(CheckLine $line): string => $line->id, $checks->lines));
+        $guide = $page->blocks[4]->content;
+        static::assertInstanceOf(Guide::class, $guide);
+        static::assertSame(['Messages'], array_map(static fn(GuideItem $item): string => $item->term, $guide->items));
+        static::assertSame(['section cache'], self::shape($this->builder()->create(self::composed($tiled), null, null, null)));
+    }
+
+    public function testTheOwnBlocksOfAnEmptyTiledSectionComeBeforeItsTiles(): void
+    {
+        $notice = Block::notice(new Notice('info', 'Own'));
+
+        $page = $this->builder()->create(self::composed(new StubSourceSection($this->tiled('cache', rows: 0), [$notice])), null, null, null);
+
+        $cache = self::sectionOf($page, 'cache');
+        static::assertSame([Block::NOTICE, Block::TILES], self::types($cache->blocks));
+        static::assertSame($notice, $cache->blocks[0]);
+        static::assertTrue($cache->tiled);
+        static::assertNull($cache->empty);
+    }
+
     private static function composed(SectionInterface ...$sections): ComposedScreen
     {
         return new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, $sections);
