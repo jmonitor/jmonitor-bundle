@@ -298,8 +298,10 @@ final class TemplatesTest extends TestCase
         $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$table])), 'block' => Block::table($table)]);
         $escaped = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$hostile])), 'block' => Block::table($hostile)]);
 
-        static::assertStringContainsString('<div class="jm-table-wrap" id="jm-stubs-wrap" role="region"', $html);
+        static::assertStringContainsString('<section class="jm-panel" id="jm-stubs-wrap" ', $html);
+        static::assertStringContainsString('<div class="jm-table-wrap" id="jm-stubs-scroll" role="region"', $html);
         static::assertStringContainsString('id="jm-&quot;&gt;&lt;i&gt;-wrap"', $escaped);
+        static::assertStringContainsString('id="jm-&quot;&gt;&lt;i&gt;-scroll"', $escaped);
         static::assertStringNotContainsString('"><i>', $escaped);
     }
 
@@ -1853,6 +1855,28 @@ final class TemplatesTest extends TestCase
         static::assertSame('/host/page/stub?menu=3&period=6h#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
     }
 
+    public function testALinkToATitledTableArrivesOnItsPanelSoThatItsTitleShows(): void
+    {
+        $titled = self::repeatedTable();
+        $page = new Page(new StubScreen(), [Block::table(self::slimTable()), Block::table($titled)], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts());
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+
+        $panel = $crawler->filter('#jm-nplus1-wrap');
+        static::assertSame(['section', 'jm-panel', 'jm-nplus1-title'], [$panel->nodeName(), $panel->attr('class'), $panel->attr('aria-labelledby')]);
+        static::assertSame('Repeated queries', $panel->filter('.jm-panel__header > h2')->text());
+        static::assertSame(['jm-nplus1-scroll', 'region', 'jm-nplus1-title'], [$panel->filter('.jm-table-wrap')->attr('id'), $panel->filter('.jm-table-wrap')->attr('role'), $panel->filter('.jm-table-wrap')->attr('aria-labelledby')]);
+
+        $untitled = $crawler->filter('#jm-routes-wrap');
+        static::assertSame(['div', 'jm-table-wrap'], [$untitled->nodeName(), $untitled->attr('class')]);
+        static::assertNull($untitled->closest('.jm-panel')?->attr('id'));
+
+        $inSection = new Crawler($this->composed(Block::section(new Section('commands', 'Commands', 'Console commands.', [Block::table($titled)]))));
+        static::assertSame(['div', 'jm-table-wrap'], [$inSection->filter('#jm-nplus1-wrap')->nodeName(), $inSection->filter('#jm-nplus1-wrap')->attr('class')]);
+        static::assertNull($inSection->filter('.jm-panel')->attr('id'));
+        static::assertCount(1, $inSection->filter('[id$="-wrap"]'));
+        static::assertCount(2, $crawler->filter('.jm-table-wrap[id]'));
+    }
+
     public function testATileThatNamesATableMissingFromThePageIsNotALink(): void
     {
         $tiles = Block::tiles([
@@ -1934,7 +1958,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('Repeated queries', $crawler->filter('h2#jm-nplus1-title.jm-panel__title')->text());
         static::assertCount(0, $crawler->filter('.jm-panel__meta'));
         static::assertStringNotContainsString('Calls of the period', $crawler->html());
-        static::assertSame(['region', 'jm-nplus1-title', null], [$crawler->filter('#jm-nplus1-wrap')->attr('role'), $crawler->filter('#jm-nplus1-wrap')->attr('aria-labelledby'), $crawler->filter('#jm-nplus1-wrap')->attr('aria-label')]);
+        static::assertSame(['region', 'jm-nplus1-title', null], [$crawler->filter('#jm-nplus1-scroll')->attr('role'), $crawler->filter('#jm-nplus1-scroll')->attr('aria-labelledby'), $crawler->filter('#jm-nplus1-scroll')->attr('aria-label')]);
         static::assertSame('2 more queries not shown', $panel->filter('.jm-panel__footer')->text());
 
         $inSection = new Crawler($this->composed(Block::section(new Section('commands', 'Commands', 'Console commands.', [Block::table($table)]))));

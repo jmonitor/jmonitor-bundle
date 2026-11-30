@@ -10,8 +10,11 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\CheckInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Finding;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
@@ -322,6 +325,29 @@ final class QueriesScreenTest extends TestCase
         static::assertSame([null, ['Warning', 'warn']], [self::tile($repeated->tiles[2])[3], self::tile($repeated->tiles[3])[3]]);
         static::assertSame([null, 'nplus1'], [$repeated->tiles[2]->sort, $repeated->tiles[3]->table]);
         static::assertNull($repeated->tiles[3]->sort);
+    }
+
+    public function testEachProblemTileCarriesTheSeverityOfItsOwnCheck(): void
+    {
+        $rows = [$this->query('h1', 'SELECT 1', 3, 600.0, 300.0, 2)];
+        $nPlusOne = [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)];
+
+        foreach ([[Severity::Critical, Severity::Warning], [Severity::Warning, Severity::Critical]] as [$slow, $repeated]) {
+            $checks = new ApplicationChecks([self::withSeverity(new SlowQueriesCheck(100), $slow), self::withSeverity(new RepeatedQueriesCheck(10), $repeated)]);
+            $view = (new QueriesScreen(true, $checks, 100, 10))->build($this->reader($rows, nPlusOne: $nPlusOne), Period::OneHour, self::NOW, 'total', 'desc');
+
+            static::assertSame(
+                [[$slow->label(), $slow->tone()], [$repeated->label(), $repeated->tone()]],
+                [self::tile($view->tiles[2])[3], self::tile($view->tiles[3])[3]],
+            );
+        }
+    }
+
+    public function testTheThresholdOfSlowQueriesIsWrittenAsADuration(): void
+    {
+        $view = (new QueriesScreen(true, self::checks(), 1000, 10))->build($this->reader([$this->query('h1', 'SELECT 1')]), Period::OneHour, self::NOW, 'total', 'desc');
+
+        static::assertSame('1.0 s or more.', $view->tiles[2]->definition);
     }
 
     public function testTheTilesTakeTheTotalsOfThePeriodAndNotTheRowsShownWhateverTheSort(): void
@@ -701,6 +727,53 @@ final class QueriesScreenTest extends TestCase
     private static function tags(Row $row): array
     {
         return array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path, $tag->table], $row->cells['problems']->tags);
+    }
+
+    private static function withSeverity(CheckInterface $check, Severity $severity): CheckInterface
+    {
+        return new class ($check, $severity) implements CheckInterface {
+            public function __construct(private readonly CheckInterface $check, private readonly Severity $severity) {}
+
+            public function id(): string
+            {
+                return $this->check->id();
+            }
+
+            public function severity(): Severity
+            {
+                return $this->severity;
+            }
+
+            public function screen(): string
+            {
+                return $this->check->screen();
+            }
+
+            public function screenLabel(): string
+            {
+                return $this->check->screenLabel();
+            }
+
+            public function metrics(): array
+            {
+                return $this->check->metrics();
+            }
+
+            public function query(Period $period, int $now): ReportQuery
+            {
+                return $this->check->query($period, $now);
+            }
+
+            public function headline(array $totals): string
+            {
+                return $this->check->headline($totals);
+            }
+
+            public function finding(Report $report, array $totals, Period $period): Finding
+            {
+                return $this->check->finding($report, $totals, $period);
+            }
+        };
     }
 
     /** @return array{string, string, string, ?array{string, string}, ?string, ?string, bool, list<int>} */

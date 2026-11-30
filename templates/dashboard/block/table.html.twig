@@ -4,7 +4,7 @@
 {% set title_id = section ? 'jm-section-' ~ section.id ~ '-title' : 'jm-' ~ table.id ~ '-title' %}
 {% set shown = table.rows|filter(row => not row.muted and not row.nested)|length + table.remaining %}
 {% set panel = section or not table.titled ? 'div' : 'section' %}
-<{{ panel }} class="jm-panel"{% if panel == 'section' %} aria-labelledby="{{ title_id }}"{% endif %}>
+<{{ panel }} class="jm-panel"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
 {% if table.titled and (not section or table.counted or table.partsLegend) %}
     <div class="jm-panel__header">
 {% if not section %}
@@ -22,7 +22,7 @@
 {% endif %}
     </div>
 {% endif %}
-    <div class="jm-table-wrap" id="jm-{{ table.id }}-wrap" role="region" {% if section or table.titled %}aria-labelledby="{{ title_id }}"{% else %}aria-label="{{ table.title }}"{% endif %} tabindex="0">
+    <div class="jm-table-wrap" id="jm-{{ table.id }}-{{ panel == 'section' ? 'scroll' : 'wrap' }}" role="region" {% if section or table.titled %}aria-labelledby="{{ title_id }}"{% else %}aria-label="{{ table.title }}"{% endif %} tabindex="0">
         <table class="jm-table{{ table.columns|filter(column => column.legend) is not empty ? ' jm-table--legend' }}">
             <thead>
                 <tr>

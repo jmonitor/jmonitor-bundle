@@ -974,11 +974,12 @@ final class StylesheetTest extends TestCase
         static::assertCount(4, $steps);
         foreach ($steps as $at => $margin) {
             static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-table-wrap', $at === '' ? null : $at), $at);
+            static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-panel', $at === '' ? null : $at), $at);
         }
 
         foreach (self::rules() as $rule) {
             foreach ($rule['selectors'] as $selector) {
-                if (str_contains($selector, '.jm-table-wrap') && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
+                if ((str_contains($selector, '.jm-table-wrap') || str_contains($selector, '.jm-panel')) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
                     static::assertStringStartsWith('body.jm ', $selector, 'without the sticky header of the standalone page, nothing holds the table back');
                 }
             }

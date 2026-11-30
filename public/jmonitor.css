@@ -1017,6 +1017,7 @@ body.jm .jm-header {
 }
 
 body.jm .jm-section,
+body.jm .jm-panel,
 body.jm .jm-table-wrap {
     scroll-margin-top: 84px;
 }
@@ -2702,6 +2703,7 @@ body.jm .jm-table-wrap {
 
 @media (max-width: 1080px) {
     body.jm .jm-section,
+    body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 128px;
     }
@@ -2828,6 +2830,7 @@ body.jm .jm-table-wrap {
     }
 
     body.jm .jm-section,
+    body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 168px;
     }
@@ -2960,6 +2963,7 @@ body.jm .jm-table-wrap {
 
 @media (max-width: 560px) {
     body.jm .jm-section,
+    body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 204px;
     }
