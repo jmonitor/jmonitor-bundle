@@ -306,7 +306,7 @@ final class RequestsScreenTest extends TestCase
         static::assertSame(['php' => 77.0, 'sql' => 10.0, 'http' => 57.0], $last->cells['split']->parts);
     }
 
-    public function testTheTagsComeInOrderAndLeadToTheirScreen(): void
+    public function testTheTagsComeInOrderAndLeadToTheirScreenAndTable(): void
     {
         $rows = [
             $this->route('GET app_all', 10, 1000.0, 5000.0, errors: 1234, slow: 2),
@@ -317,11 +317,11 @@ final class RequestsScreenTest extends TestCase
 
         static::assertSame(
             [
-                [['1,234 × 5xx', 'bad', 'exceptions'], ['2 slow', 'warn', null], ['N+1', 'warn', 'queries']],
-                [['1 slow', 'warn', null]],
-                [['N+1', 'warn', 'queries']],
+                [['1,234 × 5xx', 'bad', 'exceptions', null], ['2 slow', 'warn', null, null], ['N+1', 'warn', 'queries', 'nplus1']],
+                [['1 slow', 'warn', null, null]],
+                [['N+1', 'warn', 'queries', 'nplus1']],
             ],
-            array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path], $row->cells['problems']->tags), $table->rows),
+            array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path, $tag->table], $row->cells['problems']->tags), $table->rows),
         );
     }
 

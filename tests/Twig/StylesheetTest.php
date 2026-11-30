@@ -654,10 +654,14 @@ final class StylesheetTest extends TestCase
         static::assertSame([['grid-column', 'span 3']], self::declarationsOf($five . ' > .jm-card:nth-child(n + 4)', $at));
     }
 
-    public function testTheQueryColumnBesideABarIsNarrower(): void
+    public function testTheColumnOfTheRecordedQueriesIsNarrowerWithoutHas(): void
     {
-        static::assertSame([['min-width', '320px']], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', null));
-        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', '@media (max-width: 720px)'));
+        static::assertSame([['min-width', '360px']], self::declarationsOf('.jm-col-query', null));
+        static::assertSame([['min-width', '320px']], self::declarationsOf('.jm-col-sql', null));
+        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-col-query', '@media (max-width: 720px)'));
+        static::assertSame([['min-width', '280px']], self::declarationsOf('.jm-col-sql', '@media (max-width: 720px)'));
+        static::assertSame([['font-style', 'italic']], self::declarationsOf('.jm-table .jm-col-sql.jm-zero', null));
+        static::assertSame([], self::declarationsOf('.jm-table:has(.jm-bar) .jm-col-query', null));
     }
 
     public function testTheWordsOfASplitStayInTheScrollingBoxOfItsTable(): void

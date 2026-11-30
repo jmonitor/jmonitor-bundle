@@ -240,6 +240,30 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
+    public function testTheQueriesScreenLeadsFromItsTilesToItsTablesUnderEasyAdmin(): void
+    {
+        $client = $this->client(['jmonitor' => ['recording' => ['sql' => ['slow_threshold' => 60000]]]]);
+
+        $client->request('GET', '/n-plus-one');
+        static::assertResponseIsSuccessful();
+        $crawler = self::requestUntil($client, '/admin/jmonitor/queries', 'tr[data-jm-nplus1="GET app_n_plus_one"][data-jm-repeats-max="12"]');
+
+        static::assertCount(1, $crawler->filter('h1'));
+        static::assertSame('Queries', $crawler->filter('.jm .jm-tiles h1.jm-tile__label')->text());
+        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $crawler->filter('.jm .jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm [data-jm-check], .jm .jm-guide, .jm .jm-heading, .jm .jm-cards'));
+        $tile = $crawler->filter('.jm a.jm-tile.jm-tile--warn');
+        static::assertSame(['1', 'Warning'], [$tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag')->text()]);
+        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $tile->attr('href'));
+        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $crawler->filter('.jm tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
+        static::assertSame('Repeated queries (N+1)', $crawler->filter('.jm h2#jm-nplus1-title')->text());
+        static::assertCount(0, $crawler->filter('.jm .jm-panel__meta'));
+
+        $requests = $client->request('GET', '/admin/jmonitor/requests');
+        static::assertResponseIsSuccessful();
+        static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $requests->filter('.jm tr[data-jm-route="GET app_n_plus_one"] a.jm-tag--warn')->attr('href'));
+    }
+
     public function testTheCacheAndHttpScreenReadsFromTheSentenceToTheGuideUnderEasyAdmin(): void
     {
         $client = $this->client();
