@@ -39,13 +39,16 @@ The `/jmonitor` page, its screens and their blocks:
 
 - Every screen says its space (`ScreenInterface::space()`): `Overview`, `Application` or `Stack`. The header lists the spaces that have an available screen, and a space with more than one available screen gets tabs, built by `PageRenderer`.
 - A tab is a card whose icon is decorative and found by its name (`SubNavItem::$icon`, `_icon.html.twig`); a card without a known icon shows without one.
-- The tabs and the title of a screen are in the refreshed part (`_screen.html.twig`), never in `page.html.twig`. A lead or a status that comes first is the `h1` of the page, in place of the title; so is the label of the tile that names the page (`Tile::$namesPage`) when a row of tiles comes first with one.
+- The tabs and the title of a screen are in the refreshed part (`_screen.html.twig`), never in `page.html.twig`. A lead or a status that comes first is the `h1` of the page, in place of the title; so is the label of the tile that names the page (`Tile::$namesPage`) when a row of tiles comes first with one. When a section with tiles comes first, the name of the screen is the `h1`, read but not shown (`jm-visually-hidden`), without its subtitle.
 - The Overview screen (`OverviewScreen`) is the default screen, the first available one, whatever the storage. It is addressed by the empty path, which stays the path of the page: the links of a page opened by `/jmonitor` stay on `/jmonitor`, its actions post to the id of the screen, and `/jmonitor/overview` answers the same page.
 - The reading order of a screen is set by `ScreenBuilder` alone: status, lead, cards worth a look, checks, map, tiles or cards, tables, guide, places. A screen with nothing to show keeps its empty state, without lead nor guide.
 - A composed screen (`ComposedScreen`) is made of sections (`SectionInterface`, in `src/Dashboard/Section/`). It is available while one of its sections is; an unavailable section does not exist for the page.
 - A section never replaces the page. A cause that touches the whole page is told once, above the sections: no connection, a failed flush, a read that throws and, as soon as one section is empty, recording off or an unusable buffer directory.
 - A composed screen reads its raised checks before its sections, which receive them. A read that throws, the checks or a section, stops the next ones: a database that does not answer makes the page wait once.
-- A section brings its part of the top of the page (`Brief`, its check lines, its guide items) and only renders its own blocks, its cards and its table.
+- A section without tiles brings its part of the top of the page (`Brief`, its check lines, its guide items) and only renders its own blocks and its tables.
+- A section whose view brings tiles (`Section::$tiled`) shows its title, its row of tiles and each table in its own panel, without frame nor summary, and brings nothing to the top of the page. Without data and without a cause of the page, it shows its title, its own blocks and its tiles, without a table.
+- A section renders no cards: `ScreenBuilder::sectionFigures()` only renders its tiles and its tables.
+- In a section, the row of tiles is not a named region of its own, and its tiles keep the width of their content (`jm-tiles--fit`, set by the template).
 - `ScreenBuilder` alone assembles the sentence, the block of checks, the anchor cards and the guide of a composed screen.
 - The own blocks of a section (`BlockSourceInterface`) are read even without storage; one that throws only breaks its section.
 - One sort is chosen per page, named by its section (`sort=<section>.<column>`). The other sections keep their default sort, and an invalid sort chooses nothing.
@@ -57,7 +60,7 @@ The `/jmonitor` page, its screens and their blocks:
 - A check of the application (`src/Dashboard/Check/`) is raised by one entry of one of its metrics in the period, or by its keys when it is judged key by key, and only through `ApplicationChecks`. Its texts live in its class, the same wherever it shows.
 - A check reads its culprit through a read restricted to the metrics it looks at (`ReportQuery::$metrics`); a screen that already holds the report of the family hands it over instead.
 - A check judged key by key implements `KeyedCheckInterface`: its metrics are read key by key in the statement of the other totals, which stays one query.
-- The threshold of the cache hit rate lives in `CacheHitRateCheck`, which the check, the tag of a pool and the card share.
+- The threshold of the cache hit rate lives in `CacheHitRateCheck`, which the check, the tag and the hit rate of a pool, and the tile of the low pools with its label and its definition share.
 - A check of the application has one screen, whose tab carries its badge. Shown on another screen, it carries the link to its own and does not count in the badge of that tab.
 - The badge of the `Application` entry counts the checks of the available screens of its space, so it is, count by count, the sum of the badges of its tabs. The `Overview` entry has none.
 - A badge (`NavBadge`) tells its critical checks and its warnings apart, one pill each, never their sum.
@@ -73,11 +76,17 @@ The `/jmonitor` page, its screens and their blocks:
 - The map is laid out by its own width, with container queries, and stacked by default: a browser without them still reads it.
 - A part of a split and a tag always carry their word: neither is told by colour alone.
 - A tile is framed by its tone only when it carries a tag of that tone, and is a link only while it carries a tag and either a sort or a table: it leads to the table it names (`Tile::$table`), only while that table is on the page, or else to the first table of the page that is ready; sorted by its sort when it has one. A tile at `0` has neither tag nor link.
+- In a section, a tile leads to the anchor of its section (`#jm-<section>`), sorted by its sort, named by the section (`<section>.<column>`); the table it names only decides whether it is a link.
+- A tile that is a link carries an `id` set by `tiles.html.twig` from its section and its rank in its row, never from its value, so that the keyboard focus stays on it across a refresh.
+- A tile at `0` or without value (`Tile::NO_VALUE`) is muted (`Tile::isMuted()`).
 - The hidden name of a legend header and the room of the table of routes hold without `:has()`: `_legend.html.twig` and `table.html.twig` set the classes they need (`jm-legend-heading`, `jm-table--legend`).
 - The figures of the tiles of Requests are read in the report its table reads, the `Other routes` row included, never in the totals of the checks.
 - On Requests, a check shows on its tile and on the tag of its route, never as a line of checks; `queries.repeated` only as the `N+1` tag of a listed route, which leads to the table of repeated queries of Queries.
 - The figures of the tiles of Queries are read in the reports its tables read: the totals of the report of the table of queries, the `Other queries` row included, and the report of the repeated queries; never in the totals of the checks.
 - On Queries, a check shows on its tile and on the tag of its query, never as a line of checks. The culprit of `queries.slow` is not read; the report of the repeated queries is, for the `N+1` tags and its table.
+- The figures of the tiles of a section of Cache & HTTP are read in the report its table reads, the `Other pools` or `Other hosts` row included, never in the totals of the checks.
+- On Cache & HTTP, a check shows on its tile and on the tag of its pool or host, never as a line of checks, and no culprit is read.
+- The `× 5xx` and `× 4xx` tags of a host are warnings (`warn`), like the `http.errors` check; only `no answer` is in the bad tone; on Cache & HTTP and on the Overview.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 

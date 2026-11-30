@@ -10,17 +10,13 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\View\Brief;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -29,7 +25,6 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 final class HttpSection implements SectionInterface
 {
     private const LIMIT = 100;
-    private const SCREEN = 'cache-http';
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';
@@ -56,7 +51,7 @@ final class HttpSection implements SectionInterface
 
     public function title(): string
     {
-        return 'Outgoing HTTP';
+        return 'HTTP';
     }
 
     public function summary(): string
@@ -94,36 +89,9 @@ final class HttpSection implements SectionInterface
         $largest = $shown === [] ? 0.0 : max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::HTTP_DURATION), $shown));
         $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
 
-        $table = new Table(
-            'hosts',
-            'Hosts',
-            self::columns(),
-            $rows,
-            max(0, $report->keyCount - \count($report->rows)),
-            'host',
-            note: $sort === 'total' && $descending ? 'the most expensive first' : null,
-            footnote: 'A host appears here the first time your code calls it.',
-        );
-
-        if ($rows === []) {
-            return new ScreenView([], [$table]);
-        }
-
-        $findings = $this->checks->findings($reader, $period, $now, $raised, [self::FAILURES, self::ERRORS], [self::FAILURES => $report, self::ERRORS => $report]);
-
         return new ScreenView(
-            self::cards($report),
-            [$table],
-            checks: new CheckList($this->checks->lines($findings, self::SCREEN, $period), emptyText: 'no call without an answer, no error response'),
-            guide: new Guide([
-                new GuideItem(
-                    'Time in outgoing calls.',
-                    'Your request waits while the other site answers. A slow host makes your own routes slow: look at the HTTP part of their bars.',
-                    ['Requests' => 'requests'],
-                ),
-                new GuideItem('Three kinds of problem.', '4xx: the other side refused the call. 5xx: the other side failed. No answer: a timeout or a network error.'),
-            ]),
-            brief: self::brief($report),
+            tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host', titled: false)],
+            tiles: $this->tiles($report),
         );
     }
 
@@ -135,53 +103,35 @@ final class HttpSection implements SectionInterface
             new Column('calls', 'Calls', sort: 'calls'),
             new Column('total', 'Total time', sort: 'total'),
             new Column('avg', 'Avg', sort: 'avg'),
-            new Column('max', 'Max', sort: 'max'),
+            new Column('max', 'Max', sort: 'max', definition: 'The slowest call.'),
             new Column('problems', 'Problems', false, 'problems'),
         ];
     }
 
-    /** @return list<Card> */
-    private static function cards(Report $report): array
+    /** @return list<Tile> */
+    private function tiles(Report $report): array
     {
         $calls = $report->totals[Metric::HTTP_DURATION]->count ?? 0;
-        $total = $report->totals[Metric::HTTP_DURATION]->sum ?? 0.0;
-        $errors = self::errors($report);
-        $failures = self::failures($report);
 
         return [
-            new Card('Calls', Format::number($calls), self::hosts($report)),
-            new Card('Time in calls', Format::duration($total), Format::duration($calls === 0 ? 0 : $total / $calls) . ' per call on average.'),
-            new Card('Error responses', Format::number($errors), 'Answers with a 4xx or 5xx status.', $errors > 0 ? 'warn' : null),
-            new Card('No answer', Format::number($failures), 'Timeouts and network errors.', $failures > 0 ? 'bad' : null),
+            new Tile('Calls', Format::number($calls), 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'),
+            new Tile('Time in calls', $calls === 0 ? '0' : Format::duration($report->totals[Metric::HTTP_DURATION]->sum ?? 0.0), 'Time your code waited for other sites.'),
+            $this->problem('Error responses', self::errors($report), 'Answers with a 4xx or 5xx status.', self::ERRORS),
+            $this->problem('No answer', self::failures($report), 'Timeouts and network errors.', self::FAILURES),
         ];
     }
 
-    private static function hosts(Report $report): string
+    private function problem(string $label, int $count, string $definition, string $check): Tile
     {
-        $hosts = $report->keyCount + ($report->other === null ? 0 : 1);
+        $severity = $count > 0 ? $this->checks->severity($check) : null;
 
-        return 'To ' . ($hosts === 1 ? '1 host' : Format::number($hosts) . ' hosts') . ($report->other === null ? '.' : ' or more.');
-    }
-
-    private static function brief(Report $report): Brief
-    {
-        $calls = $report->totals[Metric::HTTP_DURATION]->count ?? 0;
-        $errors = self::errors($report);
-        $failures = self::failures($report);
-        $standouts = [];
-
-        if ($failures > 0) {
-            $standouts[] = ($failures === 1 ? '1 call' : Format::number($failures) . ' calls') . ' got no answer.';
-        }
-
-        if ($errors > 0) {
-            $standouts[] = ($errors === 1 ? '1 error response' : Format::number($errors) . ' error responses') . '.';
-        }
-
-        return new Brief(
-            Format::number($calls),
-            $calls === 1 ? '1 outgoing call' : Format::number($calls) . ' outgoing calls',
-            standout: implode(' ', $standouts),
+        return new Tile(
+            $label,
+            Format::number($count),
+            $definition,
+            $severity === null ? null : new Tag($severity->label(), $severity->tone()),
+            sort: $severity === null ? null : $this->id() . '.problems',
+            table: $severity === null ? null : 'hosts',
         );
     }
 
@@ -223,7 +173,7 @@ final class HttpSection implements SectionInterface
         }
 
         if ($row->count(self::SERVER_ERRORS) > 0) {
-            $tags[] = new Tag(Format::number($row->count(self::SERVER_ERRORS)) . ' × 5xx', 'bad');
+            $tags[] = new Tag(Format::number($row->count(self::SERVER_ERRORS)) . ' × 5xx', 'warn');
         }
 
         if ($row->count(self::CLIENT_ERRORS) > 0) {

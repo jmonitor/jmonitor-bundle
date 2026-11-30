@@ -410,7 +410,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $sections = $crawler->filter('.jm-screen > section.jm-section');
         static::assertSame(['jm-full', 'jm-quiet', 'jm-counting'], $sections->each(static fn(Crawler $section): string => (string) $section->attr('id')));
-        static::assertCount(1, $sections->eq(0)->filter('.jm-cards'));
+        static::assertCount(0, $crawler->filter('.jm-section .jm-cards'));
         static::assertCount(1, $sections->eq(0)->filter('table'));
         static::assertCount(0, $sections->eq(0)->filter('.jm-panel h2'));
         static::assertStringEndsWith('#jm-full', (string) $sections->eq(0)->filter('a.jm-sort')->attr('href'));
@@ -454,9 +454,36 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['45', '12'], $anchors->filter('.jm-card__value')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('.jm-screen > section.jm-section')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertCount(0, $crawler->filter('.jm-section .jm-lead, .jm-section .jm-checks, .jm-section .jm-guide'));
-        static::assertCount(4, $crawler->filter('#jm-steady > .jm-cards > .jm-card'));
+        static::assertCount(0, $crawler->filter('.jm-section .jm-cards'));
+        static::assertSame(['', '', 'jm-row--nested'], $crawler->filter('#jm-steady tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('class')));
         static::assertSame(['Deliveries.', 'Imports.', 'Rows.'], $crawler->filter('.jm-screen > .jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()));
         static::assertSame('jm-guide', $crawler->filter('.jm-screen > section:last-of-type')->attr('class'));
+    }
+
+    public function testTheGalleryShowsATiledSectionWithItsTableAndOneWithoutData(): void
+    {
+        $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery-tiled');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame(['Gallery tiled'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(1, $crawler->filter('h1'));
+        static::assertSame(['section#jm-uploads.jm-part', 'section#jm-webhooks.jm-part'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        static::assertCount(0, $crawler->filter('.jm-screen > .jm-lead, .jm-screen > .jm-checks, .jm-screen > .jm-guide, .jm-screen > .jm-cards'));
+        static::assertSame(['h2', 'div', 'div'], $crawler->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['a'], $crawler->filter('#jm-uploads a.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $crawler->filter('#jm-uploads a.jm-tile')->attr('href'));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'], $crawler->filter('#jm-uploads .jm-tile')->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame(['h2', 'div'], $crawler->filter('#jm-webhooks')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertCount(0, $crawler->filter('#jm-webhooks a, #jm-webhooks table'));
+        static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
+        static::assertCount(0, $crawler->filter('[aria-label="Summary"], .jm-section, .jm-section__summary'));
+
+        $sorted = $client->request('GET', '/back-office/monitoring/gallery-tiled?period=1h&sort=uploads.problems&dir=desc');
+
+        static::assertSame('descending', $sorted->filter('#jm-uploads-wrap th[aria-sort]')->attr('aria-sort'));
+        static::assertSame('Problems', trim($sorted->filter('#jm-uploads-wrap th[aria-sort] a.jm-sort > span')->first()->text()));
     }
 
     public function testTheGalleryShowsTheMapAndThePlaces(): void

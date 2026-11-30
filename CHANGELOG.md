@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requests screen: where the average request goes, between your PHP code, SQL and outgoing HTTP calls.
 - `recording.sql` option: turns SQL recording off or changes its slow query and N+1 thresholds.
 - `/jmonitor` Cache & HTTP tab: outgoing calls of the `http_client` service and scoped clients, per host.
-- `/jmonitor` Cache & HTTP tab: reads, hit rate, misses, writes and deletes per cache pool.
+- `/jmonitor` Cache & HTTP tab: reads, hit rate and writes per cache pool.
 - `/jmonitor` Exceptions screen: the exceptions behind 5xx responses, per class and per route.
 - `/jmonitor` Users screen: requests, time and errors per signed-in user.
 - `recording.exceptions`, `recording.users`, `recording.http_client` and `recording.cache` options: each turns its recording off.
@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stack` options `postgresql` and `redis`.
 - `/jmonitor` navigation: three entries, Overview, Application and Stack, with tabs drawn as cards with an icon; Background is a tab of Application.
 - Live indicator: says how old the figures are, and when a refresh failed.
-- `/jmonitor` screens, Overview, Requests and Queries aside: a sentence that sums up the period, what is worth a look with why it matters and what to do, and a guide to read the screen.
+- `/jmonitor` screens, Overview, Requests, Queries and Cache & HTTP aside: a sentence that sums up the period, what is worth a look with why it matters and what to do, and a guide to read the screen.
 - `/jmonitor` tabs: a badge when something is worth a look, with the critical checks and the warnings counted apart.
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
 - Background screen: where the average message and command go, between your PHP code, SQL and outgoing HTTP calls.
@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stack screen: a sentence that sums it up, every point with its explanation in view, and what each component is for.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
+- Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
 
 ### Changed

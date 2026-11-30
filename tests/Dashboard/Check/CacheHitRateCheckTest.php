@@ -33,6 +33,16 @@ final class CacheHitRateCheckTest extends TestCase
         static::assertSame('Cache & HTTP', $check->screenLabel());
         static::assertSame([Metric::CACHE_HIT, Metric::CACHE_MISS], $check->metrics());
         static::assertSame(20, CacheHitRateCheck::MIN_READS);
+        static::assertSame(0.5, CacheHitRateCheck::LOW_RATE);
+    }
+
+    public function testTheLabelAndTheDefinitionOfTheLowPoolsSayTheRuleOfIsLow(): void
+    {
+        static::assertSame('Pools under 50 %', CacheHitRateCheck::lowPoolsLabel());
+        static::assertSame('With 20 reads or more.', CacheHitRateCheck::lowPoolsDefinition());
+        static::assertFalse(CacheHitRateCheck::isLow(9, CacheHitRateCheck::MIN_READS - 1));
+        static::assertTrue(CacheHitRateCheck::isLow(9, CacheHitRateCheck::MIN_READS));
+        static::assertFalse(CacheHitRateCheck::isLow((int) (CacheHitRateCheck::MIN_READS * CacheHitRateCheck::LOW_RATE), CacheHitRateCheck::MIN_READS));
     }
 
     public function testItReadsEveryPool(): void

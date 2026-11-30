@@ -11,6 +11,7 @@ final class Section
      * @param string                                  $sort   the sort applied to its table
      * @param array<string, 'asc'|'desc'>             $sorts  sort id => default direction
      * @param array{title: string, text: string}|null $empty  the line shown in place of its figures
+     * @param bool                                    $tiled  whether its view brings tiles, which gives it neither frame nor summary
      */
     public function __construct(
         public readonly string $id,
@@ -21,6 +22,7 @@ final class Section
         public readonly string $direction = '',
         public readonly array $sorts = [],
         public readonly ?array $empty = null,
+        public readonly bool $tiled = false,
     ) {}
 
     public function directionFor(string $sort): string

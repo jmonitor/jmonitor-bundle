@@ -55,13 +55,14 @@ final class Cell
     }
 
     /**
-     * @param float $share of the largest value shown, from 0 to 1
+     * @param float             $share of the largest value shown, from 0 to 1
+     * @param 'warn'|'bad'|null $tone  of its text, its bar keeping its colour
      */
-    public static function bar(string $text, float $share): self
+    public static function bar(string $text, float $share, ?string $tone = null): self
     {
         $share = is_finite($share) ? max(0.0, min(1.0, $share)) : 0.0;
 
-        return new self($text, kind: 'bar', data: ['share' => (string) (int) round($share * 100)]);
+        return new self($text, $tone, 'bar', ['share' => (string) (int) round($share * 100)]);
     }
 
     /**

@@ -537,27 +537,12 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheCardsOfASectionShareTheWidthLikeTheCardsOfTheScreen(): void
+    public function testNoRuleIsLeftForCardsInsideAFramedSection(): void
     {
-        $equal = ':not(:has(> .jm-card--wide))';
-        $four = $equal . ':has(> .jm-card:nth-child(4):last-child)';
-        $five = $equal . ':has(> .jm-card:nth-child(5):last-child)';
-
-        foreach ([
-            [$equal, null],
-            [$equal, '@media (max-width: 1080px)'],
-            [$four, '@media (max-width: 1080px)'],
-            [$five, '@media (min-width: 721px) and (max-width: 1080px)'],
-            [$five . ' > .jm-card', '@media (min-width: 721px) and (max-width: 1080px)'],
-            [$five . ' > .jm-card:nth-child(n + 4)', '@media (min-width: 721px) and (max-width: 1080px)'],
-            [$equal, '@media (max-width: 720px)'],
-            [$equal, '@media (max-width: 380px)'],
-            [$four, '@media (max-width: 380px)'],
-        ] as [$rest, $at]) {
-            $screen = self::declarationsOf('.jm-screen > .jm-cards' . $rest, $at);
-
-            static::assertNotSame([], $screen, $rest . ' ' . $at);
-            static::assertSame($screen, self::declarationsOf('.jm-section > .jm-cards' . $rest, $at), $rest . ' ' . $at);
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                static::assertStringNotContainsString('.jm-section > .jm-cards', $selector, 'no section brings cards');
+            }
         }
     }
 
@@ -565,9 +550,7 @@ final class StylesheetTest extends TestCase
     {
         $at = '@media (min-width: 721px) and (max-width: 1080px)';
 
-        foreach (['.jm-screen', '.jm-section'] as $parent) {
-            static::assertSame([['grid-template-columns', 'none'], ['grid-auto-flow', 'column']], self::declarationsOf($parent . ' > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card:nth-child(-n + 2):last-child)', $at), $parent);
-        }
+        static::assertSame([['grid-template-columns', 'none'], ['grid-auto-flow', 'column']], self::declarationsOf('.jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card:nth-child(-n + 2):last-child)', $at));
         static::assertContains(['grid-auto-columns', 'minmax(0, 1fr)'], self::declarationsOf('.jm-screen > .jm-cards:not(:has(> .jm-card--wide))', null));
     }
 
@@ -908,6 +891,44 @@ final class StylesheetTest extends TestCase
         static::assertContains(['min-width', '168px'], self::declarationsOf('.jm-tile--bad', null));
         static::assertContains(['flex', '1 1 0'], self::declarationsOf('.jm-tile .jm-sparkline', null));
         static::assertContains(['max-width', 'none'], self::declarationsOf('.jm-tile .jm-sparkline', null));
+    }
+
+    public function testTheTilesOfATiledSectionKeepTheWidthOfTheirContentWithoutHas(): void
+    {
+        static::assertSame([['margin-bottom', '0']], self::declarationsOf('.jm-tiles--fit', null));
+        static::assertSame([['flex', '0 0 auto']], self::declarationsOf('.jm-tiles--fit > .jm-tile', null), 'set by the template, so that the rows of Requests and Queries keep sharing their width');
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-tiles--fit') || str_contains($selector, 'jm-part')) {
+                    static::assertStringNotContainsString(':has(', $selector);
+                }
+            }
+        }
+    }
+
+    public function testATiledSectionStacksItsTitleItsTilesAndItsTablesWithoutFrame(): void
+    {
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '12px']], self::declarationsOf('.jm-part', null));
+        static::assertSame([['margin-top', '36px']], self::declarationsOf('.jm-part + .jm-part', null));
+        static::assertSame([], self::declarationsOf('.jm-section + .jm-part', null), 'no screen shows both kinds of section');
+        static::assertSame([], self::declarationsOf('.jm-part + .jm-section', null));
+        static::assertSame([['color', 'var(--jm-text-strong)'], ['font-size', '15px'], ['font-weight', '600']], self::declarationsOf('.jm .jm-part__title', null));
+        static::assertSame([], self::declarationsOf('.jm-part__title', null), 'a title loses its rules to the reset of the headings unless they go through .jm');
+        static::assertSame([['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius)'], ['background', 'var(--jm-surface)'], ['overflow', 'hidden']], self::declarationsOf('.jm-panel', null), 'the table of a tiled section is an ordinary panel');
+    }
+
+    public function testATiledSectionReachedByItsAnchorStopsUnderTheStickyHeaderLikeASection(): void
+    {
+        $steps = 0;
+        foreach (self::rules() as $rule) {
+            if (\in_array('body.jm .jm-section', $rule['selectors'], true) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
+                static::assertContains('body.jm .jm-part', $rule['selectors'], (string) $rule['at']);
+                ++$steps;
+            }
+        }
+
+        static::assertSame(4, $steps);
+        static::assertSame(self::declarationsOf('body.jm .jm-section', null), self::declarationsOf('body.jm .jm-part', null));
     }
 
     public function testTheLabelOfATileIsInMutedSmallCapitalsAndItsValueInTabularFigures(): void

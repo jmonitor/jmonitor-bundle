@@ -8,7 +8,6 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Brief;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
@@ -48,7 +47,7 @@ final class GallerySection implements SectionInterface
     {
         return match ($this->id) {
             'failing' => 'A section in alert: its anchor card is in the bad tone.',
-            'steady' => 'A steady section, with four cards that share the width.',
+            'steady' => 'A steady section, whose table nests a row under another.',
             'unbriefed' => 'A section without brief: no part of the sentence, no anchor card.',
         };
     }
@@ -81,14 +80,14 @@ final class GallerySection implements SectionInterface
                 brief: new Brief('45', '45 deliveries', 'handled, 48 sent, 3 failed', '3 deliveries failed.', 'bad'),
             ),
             'steady' => new ScreenView(
-                [new Card('Runs', '12', 'in the last hour'), new Card('Imports', '2', 'Declared'), new Card('Failed', '0', 'None failed'), new Card('Rows', '1,204', 'Read from the files')],
+                [],
                 [$this->table([['import:prices', '8', '0'], ['import:stock', '4', '0']], [1 => [['import:stock --full', '1', '0']]])],
                 checks: new CheckList([], emptyText: 'no failed import'),
                 guide: new Guide([new GuideItem('Imports.', 'Run by the scheduler, every hour.'), new GuideItem('Rows.', 'What the imports read, whatever they kept.'), new GuideItem('A fourth item.', 'Left out: a guide keeps the first three.')]),
                 brief: new Brief('12', '12 imports', 'runs of 2 imports'),
             ),
             'unbriefed' => new ScreenView(
-                [new Card('Reports', '4', 'in the last hour', series: [1, 0, 2, 1], wide: true), new Card('Pages', '38', 'Rendered')],
+                [],
                 [$this->table([['report:weekly', '4', '0']])],
                 guide: new Guide([new GuideItem('Reports.', 'Left out: this section brings no brief.')]),
             ),

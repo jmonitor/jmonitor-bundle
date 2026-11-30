@@ -332,7 +332,7 @@ final class OverviewScreen implements RecordedScreenInterface
             $read->count(Metric::HTTP_DURATION),
             [
                 ...($failed > 0 ? [new Tag(Format::number($failed) . ' no answer', 'bad')] : []),
-                ...($server > 0 ? [new Tag(Format::number($server) . ' × 5xx', 'bad')] : []),
+                ...($server > 0 ? [new Tag(Format::number($server) . ' × 5xx', 'warn')] : []),
                 ...($client > 0 ? [new Tag(Format::number($client) . ' × 4xx', 'warn')] : []),
             ],
             'cache-http',
