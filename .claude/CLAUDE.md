@@ -77,7 +77,7 @@ The `/jmonitor` page, its screens and their blocks:
 - The figures of the tiles of Requests are read in the report its table reads, the `Other routes` row included, never in the totals of the checks.
 - On Requests, a check shows on its tile and on the tag of its route, never as a line of checks; `queries.repeated` only as the `N+1` tag of a listed route, which leads to the table of repeated queries of Queries.
 - The figures of the tiles of Queries are read in the reports its tables read: the totals of the report of the table of queries, the `Other queries` row included, and the report of the repeated queries; never in the totals of the checks.
-- On Queries, a check shows on its tile and on the tag of its query, never as a line of checks: the screen reads no culprit.
+- On Queries, a check shows on its tile and on the tag of its query, never as a line of checks. The culprit of `queries.slow` is not read; the report of the repeated queries is, for the `N+1` tags and its table.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 
