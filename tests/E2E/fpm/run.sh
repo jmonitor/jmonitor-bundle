@@ -190,6 +190,7 @@ status="$(printf '%s\n' "$admin" | tail -n 1)"
 expect_page /jmonitor/cache-http 'data-jm-pool="cache.app" data-jm-reads="3"' 'the Cache & HTTP screen did not list 3 reads of cache.app'
 [ "$(tile_value "$(part_tile "$page" cache Reads)")" = 3 ] || fail "the Reads tile of the Cache part does not count 3 reads"
 [ "$(tile_value "$(part_tile "$page" cache 'Hit rate')")" = '67 %' ] || fail "the Hit rate tile of the Cache part does not say 67 %"
+[ "$(tile_value "$(part_tile "$page" http Calls)")" = 0 ] || fail "the Calls tile of the HTTP part does not count 0 outgoing calls"
 [ -z "$(tags_of "$(part_tiles "$page" cache)$(part_tiles "$page" http)")" ] || fail "a tile of the Cache & HTTP screen carries a tag without a low hit rate, a call without answer or an error response"
 expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' 'the Exceptions screen did not list 2 RuntimeException'
 printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">2 exceptions in the last hour' || fail "the Exceptions screen does not sum up 2 exceptions in its lead"

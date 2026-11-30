@@ -72,6 +72,7 @@ captures_round() {
     expect_page /jmonitor/cache-http 'data-jm-pool="cache.app" data-jm-reads="3"' "round $1: the Cache & HTTP screen did not list 3 reads of cache.app"
     [ "$(tile_value "$(part_tile "$page" cache Reads)")" = 3 ] || fail "round $1: the Reads tile of the Cache part does not count 3 reads"
     tile_value "$(part_tile "$page" cache 'Hit rate')" | grep -q ' %$' || fail "round $1: the Hit rate tile of the Cache part shows no rate"
+    [ "$(tile_value "$(part_tile "$page" http Calls)")" = 0 ] || fail "round $1: the Calls tile of the HTTP part does not count 0 outgoing calls"
     [ -z "$(tags_of "$(part_tiles "$page" cache)$(part_tiles "$page" http)")" ] || fail "round $1: a tile of the Cache & HTTP screen carries a tag without a low hit rate, a call without answer or an error response"
     expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' "round $1: the Exceptions screen did not list 2 RuntimeException"
     printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">2 exceptions in the last hour' || fail "round $1: the Exceptions screen does not sum up 2 exceptions in its lead"

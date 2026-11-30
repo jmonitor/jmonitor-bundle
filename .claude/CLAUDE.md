@@ -46,7 +46,7 @@ The `/jmonitor` page, its screens and their blocks:
 - A section never replaces the page. A cause that touches the whole page is told once, above the sections: no connection, a failed flush, a read that throws and, as soon as one section is empty, recording off or an unusable buffer directory.
 - A composed screen reads its raised checks before its sections, which receive them. A read that throws, the checks or a section, stops the next ones: a database that does not answer makes the page wait once.
 - A section without tiles brings its part of the top of the page (`Brief`, its check lines, its guide items) and only renders its own blocks and its tables.
-- A section whose view brings tiles (`Section::$tiled`) shows its title, its row of tiles and each table in its own panel, without frame nor summary, and brings nothing to the top of the page. Without data and without a cause of the page, it shows its title and its tiles alone.
+- A section whose view brings tiles (`Section::$tiled`) shows its title, its row of tiles and each table in its own panel, without frame nor summary, and brings nothing to the top of the page. Without data and without a cause of the page, it shows its title, its own blocks and its tiles, without a table.
 - A section renders no cards: `ScreenBuilder::sectionFigures()` only renders its tiles and its tables.
 - In a section, the row of tiles is not a named region of its own, and its tiles keep the width of their content (`jm-tiles--fit`, set by the template).
 - `ScreenBuilder` alone assembles the sentence, the block of checks, the anchor cards and the guide of a composed screen.
