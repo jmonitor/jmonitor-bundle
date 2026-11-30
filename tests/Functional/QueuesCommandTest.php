@@ -15,6 +15,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 
 final class QueuesCommandTest extends KernelTestCase
 {
@@ -34,11 +36,12 @@ final class QueuesCommandTest extends KernelTestCase
     public function testEachTransportOfTheApplicationIsCountedOnce(): void
     {
         $tester = $this->console(['stack' => self::COUNTING]);
+        $inMemory = is_a(InMemoryTransport::class, MessageCountAwareInterface::class, true) ? '0' : 'null';
 
         self::assertSame(0, $tester->run(['command' => 'jmonitor:stack:queues']));
         self::assertSame([
             '{"transports":["async","batch","counted"]}',
-            '{"name":"async","count":null}',
+            '{"name":"async","count":' . $inMemory . '}',
             '{"name":"batch","count":null}',
             '{"name":"counted","count":12}',
         ], self::lines($tester));
