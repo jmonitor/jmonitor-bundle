@@ -1799,6 +1799,147 @@ final class TemplatesTest extends TestCase
         }
     }
 
+    public function testATileThatNamesATableLeadsToItsAnchorKeepingTheSortOfThePageOrItsOwn(): void
+    {
+        $blocks = [Block::tiles([
+            new Tile('Repeated queries', '2', tag: new Tag('Warning', 'warn'), table: 'nplus1'),
+            new Tile('Slow queries', '3', tag: new Tag('Warning', 'warn'), sort: 'problems', table: 'nplus1'),
+        ]), Block::table(self::slimTable()), Block::table(self::repeatedTable())];
+
+        $tiles = (new Crawler($this->tilesPage($blocks)))->filter('.jm-tiles > .jm-tile');
+
+        static::assertSame(['a', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame(
+            ['/host/page/stub?menu=3&period=1h&sort=count&dir=desc#jm-nplus1-wrap', '/host/page/stub?menu=3&period=1h&sort=problems&dir=desc#jm-nplus1-wrap'],
+            $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('href')),
+        );
+        static::assertSame(['jm-tile jm-tile--warn', 'jm-tile jm-tile--warn'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+
+        $ascending = new Page(new StubScreen(), $blocks, Period::SixHours, 'avg', 'asc', (new StubScreen())->sorts());
+        $tile = (new Crawler($this->render('_screen.html.twig', ['page' => $ascending, 'path' => 'stub/mirror', 'badges' => [], 'screens' => ['stub']])))->filter('.jm-tile')->first();
+
+        static::assertSame('/host/page/stub/mirror?menu=3&period=6h&sort=avg&dir=asc#jm-nplus1-wrap', $tile->attr('href'));
+
+        $withoutPeriod = (new Crawler($this->tilesPage($blocks, null)))->filter('.jm-tiles > .jm-tile');
+
+        static::assertSame(['/host/page/stub?menu=3#jm-nplus1-wrap', '/host/page/stub?menu=3#jm-nplus1-wrap'], $withoutPeriod->each(static fn(Crawler $tile): string => (string) $tile->attr('href')));
+    }
+
+    public function testATileThatNamesATableMissingFromThePageIsNotALink(): void
+    {
+        $tiles = Block::tiles([
+            new Tile('Repeated queries', '2', tag: new Tag('Warning', 'warn'), table: 'nplus1'),
+            new Tile('Slow queries', '3', tag: new Tag('Warning', 'warn'), sort: 'problems', table: 'nplus1'),
+        ]);
+
+        foreach ([[], [Block::unavailable(Block::TABLE, BlockState::Error)], [Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing yet')]] as $others) {
+            $crawler = new Crawler($this->tilesPage([$tiles, Block::table(self::slimTable()), ...$others]));
+
+            static::assertSame(['div', 'div'], $crawler->filter('.jm-tiles > .jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
+            static::assertCount(0, $crawler->filter('.jm-tiles [href]'));
+        }
+
+        $untagged = new Crawler($this->tilesPage([Block::tiles([new Tile('Repeated queries', '0', table: 'nplus1')]), Block::table(self::repeatedTable())]));
+
+        static::assertSame('div', $untagged->filter('.jm-tile')->nodeName());
+    }
+
+    public function testATagThatNamesATableOfThePageLeadsToItsAnchorKeepingThePeriodAndTheSort(): void
+    {
+        $table = self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1'), new Tag('slow', 'warn', table: 'missing')]);
+        $page = new Page(new StubScreen(), [Block::table($table), Block::table(self::repeatedTable())], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
+        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub/mirror', 'badges' => [], 'screens' => ['stub']])))->filter('#jm-stubs-wrap td.jm-col-problems');
+
+        static::assertSame(['a', 'span'], $cell->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame('/host/page/stub/mirror?menu=3&period=1h&sort=name&dir=asc#jm-nplus1-wrap', $cell->filter('a')->attr('href'));
+        static::assertSame(['jm-tag jm-tag--warn', 'jm-tag jm-tag--warn'], $cell->children()->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        static::assertSame('N+1 slow', $cell->text());
+
+        $withoutPeriod = new Page(new StubBlockScreen('stack'), [Block::table($table), Block::table(self::repeatedTable())], null, '', '', [], ['connection' => 'cache']);
+        $bare = (new Crawler($this->render('_screen.html.twig', ['page' => $withoutPeriod, 'path' => 'stack', 'badges' => []])))->filter('#jm-stubs-wrap td.jm-col-problems a');
+
+        static::assertSame('/host/page/stack?menu=3&connection=cache#jm-nplus1-wrap', $bare->attr('href'));
+
+        foreach ([[], [Block::unavailable(Block::TABLE, BlockState::Error)]] as $others) {
+            $missing = new Page(new StubScreen(), [Block::table($table), ...$others], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
+            $spans = (new Crawler($this->render('_screen.html.twig', ['page' => $missing, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']])))->filter('td.jm-col-problems');
+
+            static::assertSame(['span', 'span'], $spans->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        }
+    }
+
+    public function testATagThatNamesATableInAnotherSectionKeepsTheSortOfThePage(): void
+    {
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]);
+        $page = new Page($screen, [
+            Block::section(new Section('commands', 'Commands', 'Console commands.', [Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1')]))], 'runs', 'asc', ['runs' => 'desc'])),
+            Block::section(new Section('messages', 'Messages', 'Messenger messages.', [Block::table(self::repeatedTable())])),
+        ], Period::OneHour, 'commands.runs', 'asc', []);
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'background', 'badges' => [], 'screens' => ['background']]));
+
+        static::assertSame('/host/page/background?menu=3&period=1h&sort=commands.runs&dir=asc#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
+        static::assertCount(1, $crawler->filter('#jm-messages #jm-nplus1-wrap'));
+    }
+
+    public function testATagThatNamesATableOfAnotherScreenLeadsToItsAnchorOnlyWhenTheScreenIsAvailable(): void
+    {
+        $table = self::taggedTable([new Tag('N+1', 'warn', 'queries', 'nplus1'), new Tag('12 × 5xx', 'bad', 'exceptions')]);
+        $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
+        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'queries', 'exceptions']])))->filter('td.jm-col-problems');
+
+        static::assertSame(['/host/page/queries?menu=3&period=1h#jm-nplus1-wrap', '/host/page/exceptions?menu=3&period=1h'], $cell->filter('a')->each(static fn(Crawler $a): string => (string) $a->attr('href')));
+
+        $unavailable = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'exceptions']])))->filter('td.jm-col-problems');
+
+        static::assertSame(['span', 'a'], $unavailable->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame('jm-tag jm-tag--warn', $unavailable->filter('span')->attr('class'));
+    }
+
+    public function testATitledTableCanLeaveOutItsCountAndKeepItsTitle(): void
+    {
+        $table = self::repeatedTable();
+        $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$table])), 'block' => Block::table($table)]));
+        $panel = $crawler->filter('.jm-panel');
+
+        static::assertSame(['section', 'jm-nplus1-title'], [$panel->nodeName(), $panel->attr('aria-labelledby')]);
+        static::assertSame(['h2'], $panel->filter('.jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame('Repeated queries', $crawler->filter('h2#jm-nplus1-title.jm-panel__title')->text());
+        static::assertCount(0, $crawler->filter('.jm-panel__meta'));
+        static::assertStringNotContainsString('Calls of the period', $crawler->html());
+        static::assertSame(['region', 'jm-nplus1-title', null], [$crawler->filter('#jm-nplus1-wrap')->attr('role'), $crawler->filter('#jm-nplus1-wrap')->attr('aria-labelledby'), $crawler->filter('#jm-nplus1-wrap')->attr('aria-label')]);
+        static::assertSame('2 more queries not shown', $panel->filter('.jm-panel__footer')->text());
+
+        $inSection = new Crawler($this->composed(Block::section(new Section('commands', 'Commands', 'Console commands.', [Block::table($table)]))));
+
+        static::assertCount(0, $inSection->filter('.jm-panel__header'));
+        static::assertSame('jm-section-commands-title', $inSection->filter('#jm-nplus1-wrap')->attr('aria-labelledby'));
+
+        $legend = new Table('nplus1', 'Repeated queries', $table->columns, $table->rows, partsLegend: true, counted: false);
+        $withLegend = new Crawler($this->composed(Block::section(new Section('commands', 'Commands', 'Console commands.', [Block::table($legend)]))));
+
+        static::assertSame(['div'], $withLegend->filter('.jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertCount(1, $withLegend->filter('.jm-panel__header > .jm-legend'));
+    }
+
+    public function testAHostGlobalDoesNotStandInForAVariableOfALinkToATable(): void
+    {
+        $blocks = [
+            Block::tiles([new Tile('Repeated queries', '2', tag: new Tag('Warning', 'warn'), table: 'nplus1'), new Tile('Slow queries', '3', tag: new Tag('Warning', 'warn'), sort: 'problems', table: 'nplus1')]),
+            Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1'), new Tag('slow', 'warn', table: 'missing'), new Tag('N+1', 'warn', 'queries', 'nplus1')])),
+            Block::table(self::repeatedTable()),
+        ];
+        $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'queries']];
+        $expected = $this->render('_screen.html.twig', $context);
+
+        static::assertStringContainsString('href="/host/page/stub?menu=3&amp;period=1h&amp;sort=count&amp;dir=desc#jm-nplus1-wrap"', $expected);
+        static::assertStringContainsString('href="/host/page/stub?menu=3&amp;period=1h&amp;sort=problems&amp;dir=desc#jm-nplus1-wrap"', $expected);
+        static::assertStringContainsString('href="/host/page/queries?menu=3&amp;period=1h#jm-nplus1-wrap"', $expected);
+        static::assertStringContainsString('<h2 class="jm-panel__title" id="jm-nplus1-title">Repeated queries</h2>', $expected);
+        foreach (['a string', ['stub', 'queries', 'nplus1'], new \ArrayObject(['id' => 'missing', 'path' => 'queries', 'table' => 'missing', 'sort' => 'name', 'tone' => 'bad', 'text' => 'x', 'counted' => true, 'titled' => true]), new \stdClass(), true, false, null] as $global) {
+            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'chip', 'chip_linked', 'chip_here', 'chip_query', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'section', 'page_title', 'screens'], $global)));
+        }
+    }
+
     public function testASplitWithoutTextOnlySpeaksItsParts(): void
     {
         $html = $this->render('_split.html.twig', ['cell' => Cell::split(['php' => 12.0, 'sql' => 0.0, 'http' => 0.0], '')]);
@@ -1942,6 +2083,24 @@ final class TemplatesTest extends TestCase
             new Row('k1', ['route' => Cell::route('GET app_checkout'), 'problems' => Cell::tags([new Tag('12 × 5xx', 'bad', 'exceptions'), new Tag('N+1', 'warn', 'queries')])]),
             new Row('k2', ['route' => Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), 'problems' => Cell::tags([])]),
         ], 3, 'route', footnote: 'A note under the table.', titled: false);
+    }
+
+    private static function repeatedTable(): Table
+    {
+        return new Table('nplus1', 'Repeated queries', [
+            new Column('query', 'Query', false),
+            new Column('calls', 'Calls'),
+        ], [
+            new Row('q1', ['query' => new Cell('SELECT * FROM food WHERE id = ?', kind: 'sql'), 'calls' => new Cell('4')]),
+        ], 2, 'query', 'queries', 'Calls of the period', counted: false);
+    }
+
+    /** @param list<Tag> $tags */
+    private static function taggedTable(array $tags): Table
+    {
+        return new Table('stubs', 'Stubs', [new Column('name', 'Name', false), new Column('problems', 'Problems', false)], [
+            new Row('k1', ['name' => new Cell('a'), 'problems' => Cell::tags($tags)]),
+        ]);
     }
 
     /** @param list<Block> $blocks */

@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 
 final class Page
 {
@@ -99,6 +100,19 @@ final class Page
         foreach ($this->blocks as $block) {
             if ($block->reading) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function showsTable(string $id): bool
+    {
+        foreach ($this->blocks as $block) {
+            foreach ($block->content instanceof Section ? $block->content->blocks : [$block] as $inner) {
+                if ($inner->state === BlockState::Ready && $inner->content instanceof Table && $inner->content->id === $id) {
+                    return true;
+                }
             }
         }
 
