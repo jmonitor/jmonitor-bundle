@@ -5,7 +5,9 @@
 {% if page.tabs %}
     {{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}}) }}
 {% endif %}
-{% if not lead_titles %}
+{% if opening is not null and opening.type == 'section' and opening.content.tiled %}
+    <h1 class="jm-visually-hidden">{{ page.screen.label }}</h1>
+{% elseif not lead_titles %}
     <div class="jm-heading">
         <h1 class="jm-heading__title">{{ page.screen.label }}</h1>
         <p class="jm-heading__text">{{ page.screen.heading }}{% if page.period %}, {{ page.period|jmonitor_period|lower }}{% endif %}.</p>

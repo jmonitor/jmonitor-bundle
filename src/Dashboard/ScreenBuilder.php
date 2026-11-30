@@ -216,6 +216,7 @@ final class ScreenBuilder
 
         foreach ($parts as $i => [$section, $own, $sectionSort, $sectionDirection]) {
             $view = $views[$i] ?? null;
+            $tiled = $view !== null && $view->tiles !== [];
             $content = $own;
             $empty = null;
 
@@ -226,13 +227,15 @@ final class ScreenBuilder
                 if ($view->brief !== null) {
                     $briefed[] = [$section, $view, $view->brief];
                 }
+            } elseif ($view !== null && $cause === null && $tiled) {
+                $content = [...$own, Block::tiles($view->tiles)];
             } elseif ($view !== null && $cause === null) {
                 $empty = $section->emptyState($period);
             } elseif ($own === []) {
                 continue;
             }
 
-            $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty));
+            $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty, $tiled));
         }
 
         if ($cause !== null) {
@@ -366,6 +369,10 @@ final class ScreenBuilder
     /** @return list<Block> */
     private static function sectionFigures(ScreenView $view): array
     {
+        if ($view->tiles !== []) {
+            return [Block::tiles($view->tiles), ...array_map(Block::table(...), $view->tables)];
+        }
+
         return [...($view->cards === [] ? [] : [Block::cards($view->cards)]), ...array_map(Block::table(...), $view->tables)];
     }
 

@@ -910,6 +910,44 @@ final class StylesheetTest extends TestCase
         static::assertContains(['max-width', 'none'], self::declarationsOf('.jm-tile .jm-sparkline', null));
     }
 
+    public function testTheTilesOfATiledSectionKeepTheWidthOfTheirContentWithoutHas(): void
+    {
+        static::assertSame([['margin-bottom', '0']], self::declarationsOf('.jm-tiles--fit', null));
+        static::assertSame([['flex', '0 0 auto']], self::declarationsOf('.jm-tiles--fit > .jm-tile', null), 'set by the template, so that the rows of Requests and Queries keep sharing their width');
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-tiles--fit') || str_contains($selector, 'jm-part')) {
+                    static::assertStringNotContainsString(':has(', $selector);
+                }
+            }
+        }
+    }
+
+    public function testATiledSectionStacksItsTitleItsTilesAndItsTablesWithoutFrame(): void
+    {
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '12px']], self::declarationsOf('.jm-part', null));
+        static::assertSame([['margin-top', '36px']], self::declarationsOf('.jm-part + .jm-part', null));
+        static::assertSame([['margin-top', '36px']], self::declarationsOf('.jm-section + .jm-part', null));
+        static::assertSame([['margin-top', '36px']], self::declarationsOf('.jm-part + .jm-section', null));
+        static::assertSame([['color', 'var(--jm-text-strong)'], ['font-size', '15px'], ['font-weight', '600']], self::declarationsOf('.jm .jm-part__title', null));
+        static::assertSame([], self::declarationsOf('.jm-part__title', null), 'a title loses its rules to the reset of the headings unless they go through .jm');
+        static::assertSame([['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius)'], ['background', 'var(--jm-surface)'], ['overflow', 'hidden']], self::declarationsOf('.jm-panel', null), 'the table of a tiled section is an ordinary panel');
+    }
+
+    public function testATiledSectionReachedByItsAnchorStopsUnderTheStickyHeaderLikeASection(): void
+    {
+        $steps = 0;
+        foreach (self::rules() as $rule) {
+            if (\in_array('body.jm .jm-section', $rule['selectors'], true) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
+                static::assertContains('body.jm .jm-part', $rule['selectors'], (string) $rule['at']);
+                ++$steps;
+            }
+        }
+
+        static::assertSame(4, $steps);
+        static::assertSame(self::declarationsOf('body.jm .jm-section', null), self::declarationsOf('body.jm .jm-part', null));
+    }
+
     public function testTheLabelOfATileIsInMutedSmallCapitalsAndItsValueInTabularFigures(): void
     {
         $label = self::declarationsOf('.jm .jm-tile__label', null);

@@ -46,6 +46,7 @@ use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\BackOfficeController;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\BackOfficeUrls;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryScreen;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GallerySection;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryTiledSection;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\ProbeScreen;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\BatchPing;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\BatchPingHandler;
@@ -535,6 +536,19 @@ final class TestKernel extends Kernel
                     true,
                 ])
                 ->tag('jmonitor.screen', ['priority' => 4]);
+            $services->set('jmonitor.fixture.gallery_tiled', ComposedScreen::class)
+                ->args([
+                    'gallery-tiled',
+                    'Gallery tiled',
+                    'A composed screen of tiled sections',
+                    Space::Application,
+                    [
+                        inline_service(GalleryTiledSection::class)->args(['uploads']),
+                        inline_service(GalleryTiledSection::class)->args(['webhooks']),
+                        inline_service(GallerySection::class)->args(['unbriefed']),
+                    ],
+                ])
+                ->tag('jmonitor.screen', ['priority' => 3]);
         }
         if ($this->withEasyAdmin) {
             foreach ([AdminDashboard::class, StaffDashboard::class] as $dashboard) {

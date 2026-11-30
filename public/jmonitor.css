@@ -800,6 +800,10 @@ body.jm .jm-header {
     margin-bottom: 20px;
 }
 
+.jm-tiles--fit {
+    margin-bottom: 0;
+}
+
 .jm-tile {
     display: flex;
     flex: 1 0 auto;
@@ -822,6 +826,10 @@ body.jm .jm-header {
 
 .jm-tile--series {
     flex: 1000 1 200px;
+}
+
+.jm-tiles--fit > .jm-tile {
+    flex: 0 0 auto;
 }
 
 .jm-tile--warn,
@@ -1017,6 +1025,7 @@ body.jm .jm-header {
 }
 
 body.jm .jm-section,
+body.jm .jm-part,
 body.jm .jm-panel,
 body.jm .jm-table-wrap {
     scroll-margin-top: 84px;
@@ -1068,6 +1077,24 @@ body.jm .jm-table-wrap {
 .jm-section__empty strong {
     color: var(--jm-text);
     font-weight: 650;
+}
+
+.jm-part {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.jm-part + .jm-part,
+.jm-section + .jm-part,
+.jm-part + .jm-section {
+    margin-top: 36px;
+}
+
+.jm .jm-part__title {
+    color: var(--jm-text-strong);
+    font-size: 15px;
+    font-weight: 600;
 }
 
 .jm-table-wrap {
@@ -2703,6 +2730,7 @@ body.jm .jm-table-wrap {
 
 @media (max-width: 1080px) {
     body.jm .jm-section,
+    body.jm .jm-part,
     body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 128px;
@@ -2830,6 +2858,7 @@ body.jm .jm-table-wrap {
     }
 
     body.jm .jm-section,
+    body.jm .jm-part,
     body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 168px;
@@ -2963,6 +2992,7 @@ body.jm .jm-table-wrap {
 
 @media (max-width: 560px) {
     body.jm .jm-section,
+    body.jm .jm-part,
     body.jm .jm-panel,
     body.jm .jm-table-wrap {
         scroll-margin-top: 204px;

@@ -2114,6 +2114,150 @@ final class TemplatesTest extends TestCase
         }
     }
 
+    public function testATiledSectionShowsItsTitleItsTilesThenItsTableInItsOwnPanelWithoutFrameNorSentence(): void
+    {
+        $html = $this->composed(self::tiledPart('cache', 'Cache', rows: 2));
+        $crawler = new Crawler($html);
+        $part = $crawler->filter('.jm-screen > section#jm-cache');
+
+        static::assertSame('jm-part', $part->attr('class'));
+        static::assertSame('jm-section-cache-title', $part->attr('aria-labelledby'));
+        static::assertSame(['h2', 'div', 'div'], $part->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $part->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('Cache', $part->filter('h2#jm-section-cache-title')->text());
+        static::assertStringNotContainsString('What the cache part shows.', $html);
+        static::assertCount(0, $crawler->filter('.jm-section, .jm-section__header, .jm-section__summary, .jm-section__empty, .jm-panel__header'));
+        static::assertSame(['Reads 1,204', 'Hit rate 92 %', 'Pools under 50 % 1 Warning'], $part->filter('.jm-tiles > .jm-tile')->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertNull($part->filter('.jm-tiles')->attr('aria-label'));
+        static::assertSame('jm-section-cache-title', $part->filter('.jm-panel > .jm-table-wrap')->attr('aria-labelledby'));
+        static::assertSame('jm-pools-wrap', $part->filter('.jm-panel > .jm-table-wrap')->attr('id'));
+        static::assertCount(2, $part->filter('tbody tr'));
+        static::assertCount(0, $crawler->filter('[aria-label="Summary"]'));
+    }
+
+    public function testAnEmptyTiledSectionShowsItsTitleAndItsTilesAlone(): void
+    {
+        $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 0)));
+        $part = $crawler->filter('.jm-screen > section#jm-cache');
+
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $part->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-section__empty'));
+        static::assertSame(['div', 'div', 'div'], $part->filter('.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertCount(0, $crawler->filter('[href*="#jm-pools-wrap"]'));
+    }
+
+    public function testASectionWithoutTilesIsRenderedAsBefore(): void
+    {
+        $section = new Section('tasks', 'Scheduled tasks', 'What Symfony Scheduler starts by the clock.', [Block::notice(new Notice('info', 'No transport'))], empty: ['title' => 'No scheduled task is declared.', 'text' => 'Tasks show up here.']);
+
+        static::assertSame(<<<'HTML'
+            <div class="jm-screen" data-jm-state="mixed">
+                <div class="jm-heading">
+                    <h1 class="jm-heading__title">Background</h1>
+                    <p class="jm-heading__text">Work done in the background, last hour.</p>
+                </div>
+                <section class="jm-section" id="jm-tasks" aria-labelledby="jm-section-tasks-title">
+                <div class="jm-section__header">
+                    <h2 class="jm-section__title" id="jm-section-tasks-title">Scheduled tasks</h2>
+                    <p class="jm-section__summary">What Symfony Scheduler starts by the clock.</p>
+                </div>
+                <div class="jm-notice jm-notice--info" data-jm-notice="info">
+                <p class="jm-notice__title"><span class="jm-mark jm-mark--info">Note</span> <strong>No transport</strong></p>
+                </div>
+
+                <p class="jm-section__empty"><strong>No scheduled task is declared.</strong> Tasks show up here.</p>
+            </section>
+
+            </div>
+
+            HTML, $this->composed(Block::section($section)));
+    }
+
+    public function testAPageThatOpensOnATiledSectionNamesItselfWithAHiddenFirstLevelHeading(): void
+    {
+        $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 1), self::tiledPart('http', 'HTTP', rows: 1)));
+
+        static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertSame(['h1', 'section', 'section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__text'));
+        static::assertSame(['Cache', 'HTTP'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertCount(0, $crawler->filter('[aria-label="Summary"]'));
+        static::assertCount(1, (new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 0))))->filter('h1.jm-visually-hidden'));
+    }
+
+    public function testAPageThatDoesNotOpenOnATiledSectionKeepsItsVisibleTitleAndItsSubtitle(): void
+    {
+        $plain = Block::section(new Section('commands', 'Commands', 'Runs of bin/console.', [Block::table($this->table([new Row('k1', ['name' => new Cell('a')])]))]));
+
+        foreach ([
+            'a cause first' => [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)],
+            'a section without tiles first' => [$plain, self::tiledPart('cache', 'Cache', rows: 1)],
+        ] as $case => $blocks) {
+            $crawler = new Crawler($this->composed(...$blocks));
+
+            static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $case);
+            static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $case);
+            static::assertSame('Work done in the background, last hour.', $crawler->filter('.jm-heading > .jm-heading__text')->text(), $case);
+            static::assertCount(0, $crawler->filter('.jm-visually-hidden'), $case);
+        }
+
+        $simple = new Crawler($this->tilesPage([Block::tiles([new Tile('Average', '7 ms')]), Block::table(self::slimTable())]));
+
+        static::assertSame(['Stub'], $simple->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(1, $simple->filter('.jm-heading > .jm-heading__text'));
+        static::assertCount(1, $simple->filter('.jm-screen > section.jm-tiles[aria-label="Summary"]'));
+        static::assertCount(0, $simple->filter('.jm-tiles--fit'));
+    }
+
+    public function testATileOfASectionLeadsToTheTableOfItsSectionSortedByItsOwnSort(): void
+    {
+        $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 1)));
+        $tiles = $crawler->filter('#jm-cache .jm-tile');
+
+        static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame('/host/page/background?menu=3&period=1h&sort=cache.problems&dir=desc#jm-pools-wrap', $tiles->eq(2)->attr('href'));
+        static::assertSame('jm-tile jm-tile--warn', $tiles->eq(2)->attr('class'));
+        static::assertCount(1, $crawler->filter('#jm-pools-wrap'));
+
+        $raised = Block::tiles([new Tile('Pools under 50 %', '1', tag: new Tag('Warning', 'warn'), sort: 'cache.problems', table: 'pools')]);
+        $withoutTable = new Crawler($this->composed(Block::section(new Section('cache', 'Cache', '', [$raised], tiled: true)), self::tiledPart('http', 'HTTP', rows: 1)));
+
+        static::assertSame('div', $withoutTable->filter('#jm-cache .jm-tile')->nodeName());
+        static::assertNull($withoutTable->filter('#jm-cache .jm-tile')->attr('href'));
+        static::assertCount(0, $withoutTable->filter('#jm-pools-wrap'));
+    }
+
+    public function testAHostGlobalDoesNotStandInForAVariableOfATiledSection(): void
+    {
+        $screen = new ComposedScreen('cache-http', 'Cache & HTTP', 'Cache and outgoing calls', Space::Application, [new StubSection('cache')]);
+
+        foreach ([[self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 0)], [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)]] as $i => $blocks) {
+            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'cache-http', 'badges' => [], 'screens' => ['cache-http']];
+            $expected = $this->render('_screen.html.twig', $context);
+
+            static::assertStringContainsString('href="/host/page/cache-http?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-pools-wrap"', $expected, (string) $i);
+            foreach (['a string', ['cache-http', 'pools'], new \ArrayObject(['id' => 'x', 'tiled' => false, 'title' => 'x', 'summary' => 'x', 'blocks' => [], 'empty' => null, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'opening', 'lead_titles', 'title_id', 'inner', 'row', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'page_title', 'screens'], $global)), (string) $i);
+            }
+        }
+    }
+
+    private static function tiledPart(string $id, string $title, int $rows): Block
+    {
+        $table = new Table($id === 'cache' ? 'pools' : 'hosts', 'Rows', [new Column('name', 'Name', false, 'name'), new Column('reads', 'Reads', sort: 'reads')], array_map(
+            static fn(int $i): Row => new Row('k' . $i, ['name' => new Cell('row ' . $i, kind: 'code'), 'reads' => new Cell((string) $i)]),
+            $rows === 0 ? [] : range(1, $rows),
+        ), titled: false);
+        $tiles = Block::tiles([
+            new Tile('Reads', $rows === 0 ? '0' : '1,204', 'Times your code asked the cache.'),
+            new Tile('Hit rate', $rows === 0 ? '—' : '92 %'),
+            $rows === 0 ? new Tile('Pools under 50 %', '0', sort: $id . '.problems', table: $table->id) : new Tile('Pools under 50 %', '1', tag: new Tag('Warning', 'warn'), sort: $id . '.problems', table: $table->id),
+        ]);
+
+        return Block::section(new Section($id, $title, 'What the ' . $id . ' part shows.', $rows === 0 ? [$tiles] : [$tiles, Block::table($table)], 'reads', 'desc', ['reads' => 'desc', 'name' => 'asc', 'problems' => 'desc'], tiled: true));
+    }
+
     /** @return list<Tile> */
     private static function requestTiles(): array
     {
