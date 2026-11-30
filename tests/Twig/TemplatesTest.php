@@ -1825,6 +1825,34 @@ final class TemplatesTest extends TestCase
         static::assertSame(['/host/page/stub?menu=3#jm-nplus1-wrap', '/host/page/stub?menu=3#jm-nplus1-wrap'], $withoutPeriod->each(static fn(Crawler $tile): string => (string) $tile->attr('href')));
     }
 
+    public function testALinkToATableOfThePageKeepsTheChosenConnection(): void
+    {
+        $blocks = [
+            Block::tiles([new Tile('Repeated queries', '2', tag: new Tag('Warning', 'warn'), table: 'nplus1')]),
+            Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1')])),
+            Block::table(self::repeatedTable()),
+        ];
+        $page = new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts(), ['connection' => 'cache']);
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+
+        static::assertSame('/host/page/stub?menu=3&period=1h&sort=count&dir=desc&connection=cache#jm-nplus1-wrap', $crawler->filter('a.jm-tile')->attr('href'));
+        static::assertSame('/host/page/stub?menu=3&period=1h&sort=count&dir=desc&connection=cache#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
+    }
+
+    public function testALinkToATableOfAPageWithoutSortKeepsOnlyThePeriod(): void
+    {
+        $blocks = [
+            Block::tiles([new Tile('Repeated queries', '2', tag: new Tag('Warning', 'warn'), table: 'nplus1')]),
+            Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1')])),
+            Block::table(self::repeatedTable()),
+        ];
+        $page = new Page(new StubScreen(), $blocks, Period::SixHours, '', '', []);
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+
+        static::assertSame('/host/page/stub?menu=3&period=6h#jm-nplus1-wrap', $crawler->filter('a.jm-tile')->attr('href'));
+        static::assertSame('/host/page/stub?menu=3&period=6h#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
+    }
+
     public function testATileThatNamesATableMissingFromThePageIsNotALink(): void
     {
         $tiles = Block::tiles([

@@ -110,7 +110,7 @@ final class Page
     {
         foreach ($this->blocks as $block) {
             foreach ($block->content instanceof Section ? $block->content->blocks : [$block] as $inner) {
-                if ($inner->state === BlockState::Ready && $inner->content instanceof Table && $inner->content->id === $id) {
+                if ($inner->content instanceof Table && $inner->content->id === $id) {
                     return true;
                 }
             }
