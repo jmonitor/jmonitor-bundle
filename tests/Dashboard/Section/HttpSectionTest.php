@@ -13,19 +13,16 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HttpSectionTest extends TestCase
@@ -39,7 +36,7 @@ final class HttpSectionTest extends TestCase
         $screen = self::section();
 
         static::assertSame('http', $screen->id());
-        static::assertSame('Outgoing HTTP', $screen->title());
+        static::assertSame('HTTP', $screen->title());
         static::assertSame('Calls your code makes to other sites and APIs through the Symfony HTTP client.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
@@ -106,19 +103,17 @@ final class HttpSectionTest extends TestCase
         $table = $this->build([self::host('h1', 'api.example.com:8443', 12, 3000.0, 900.0, 2, 1, 3)])->tables[0];
         $row = $table->rows[0];
 
-        static::assertSame('hosts', $table->id);
-        static::assertSame('Hosts', $table->title);
-        static::assertSame('host', $table->noun);
+        static::assertSame(['hosts', 'Hosts', 'host', false], [$table->id, $table->title, $table->noun, $table->titled]);
         static::assertSame(
             [
-                ['host', 'Host', false, null],
-                ['calls', 'Calls', true, 'calls'],
-                ['total', 'Total time', true, 'total'],
-                ['avg', 'Avg', true, 'avg'],
-                ['max', 'Max', true, 'max'],
-                ['problems', 'Problems', false, 'problems'],
+                ['host', 'Host', false, null, null],
+                ['calls', 'Calls', true, 'calls', null],
+                ['total', 'Total time', true, 'total', null],
+                ['avg', 'Avg', true, 'avg', null],
+                ['max', 'Max', true, 'max', 'The slowest call.'],
+                ['problems', 'Problems', false, 'problems', null],
             ],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
         static::assertSame('h1', $row->key);
         static::assertFalse($row->muted);
@@ -129,7 +124,7 @@ final class HttpSectionTest extends TestCase
         );
         static::assertSame(['bar', ['share' => '100']], [$row->cells['total']->kind, $row->cells['total']->data]);
         static::assertSame(
-            [['3 no answer', 'bad'], ['1 × 5xx', 'bad'], ['2 × 4xx', 'warn']],
+            [['3 no answer', 'bad'], ['1 × 5xx', 'warn'], ['2 × 4xx', 'warn']],
             array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $row->cells['problems']->tags),
         );
     }
@@ -141,7 +136,7 @@ final class HttpSectionTest extends TestCase
         static::assertSame(['tags', []], [$row->cells['problems']->kind, $row->cells['problems']->tags]);
     }
 
-    public function testEachKindOfProblemIsTaggedAlone(): void
+    public function testEachKindOfProblemIsTaggedAloneWithoutLink(): void
     {
         $rows = $this->build([
             self::host('h1', 'a.example', 5, 50.0, failures: 1),
@@ -150,9 +145,14 @@ final class HttpSectionTest extends TestCase
         ])->tables[0]->rows;
 
         static::assertSame(
-            [[['1 no answer', 'bad']], [['1,200 × 5xx', 'bad']], [['4 × 4xx', 'warn']]],
+            [[['1 no answer', 'bad']], [['1,200 × 5xx', 'warn']], [['4 × 4xx', 'warn']]],
             array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $row->cells['problems']->tags), $rows),
         );
+        foreach ($rows as $row) {
+            foreach ($row->cells['problems']->tags as $tag) {
+                static::assertSame([null, null], [$tag->path, $tag->table]);
+            }
+        }
     }
 
     public function testTheBarIsAShareOfTheLargestTotalShownOtherHostsIncluded(): void
@@ -174,16 +174,15 @@ final class HttpSectionTest extends TestCase
         static::assertSame(73, $table->remaining);
     }
 
-    public function testTheNoteAndTheFootnote(): void
+    public function testTheTableHasNeitherHeaderNorNotes(): void
     {
         $rows = [self::host('h1', 'a.example')];
 
-        foreach (['total desc' => 'the most expensive first', 'total asc' => null, 'calls desc' => null, 'problems desc' => null] as $order => $note) {
+        foreach (['total desc', 'total asc', 'calls desc', 'problems desc'] as $order) {
             [$sort, $direction] = explode(' ', $order);
             $table = $this->build($rows, sort: $sort, direction: $direction)->tables[0];
 
-            static::assertSame($note, $table->note, $order);
-            static::assertSame('A host appears here the first time your code calls it.', $table->footnote, $order);
+            static::assertSame([false, null, null], [$table->titled, $table->note, $table->footnote], $order);
         }
     }
 
@@ -229,139 +228,93 @@ final class HttpSectionTest extends TestCase
         static::assertSame(['z.example', 'a.example'], array_map(static fn(Row $row): string => $row->cells['host']->text, $this->build($rows, sort: 'calls', direction: 'asc')->tables[0]->rows));
     }
 
-    public function testTheCards(): void
+    public function testTheTilesAtZero(): void
+    {
+        $view = $this->build([self::host('h1', 'a.example')], totals: self::totals(0, 0.0, 0, 0, 0));
+
+        static::assertEquals([
+            new Tile('Calls', '0', 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'),
+            new Tile('Time in calls', '0', 'Time your code waited for other sites.'),
+            new Tile('Error responses', '0', 'Answers with a 4xx or 5xx status.'),
+            new Tile('No answer', '0', 'Timeouts and network errors.'),
+        ], $view->tiles);
+    }
+
+    public function testTheTilesOfACalmPeriod(): void
+    {
+        $view = $this->build([self::host('h1', 'a.example', 68, 6188.0), self::host('h2', 'b.example', 20, 0.4)]);
+
+        static::assertSame([['Calls', '88', null], ['Time in calls', '6.2 s', null], ['Error responses', '0', null], ['No answer', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
+        static::assertSame('<1 ms', $this->build([self::host('h1', 'a.example', 2, 0.4)])->tiles[1]->value);
+    }
+
+    public function testTheProblemsLeadToTheTableSortedByProblemsWithTheSeverityOfTheirCheck(): void
     {
         $view = $this->build(
             [self::host('h1', 'a.example', 12, 3000.0, 900.0, 2, 1, 3)],
+            other: self::host('ho', Aggregator::OTHER, 4, 100.0, 50.0, 1, 0, 1),
             keyCount: 4,
             totals: self::totals(250, 10000.0, 6, 4, 5),
         );
 
-        static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], array_map(static fn(Card $card): string => $card->label, $view->cards));
-        static::assertSame(['250', '10 s', '10', '5'], array_map(static fn(Card $card): string => $card->value, $view->cards));
-        static::assertSame(
-            ['To 4 hosts.', '40 ms per call on average.', 'Answers with a 4xx or 5xx status.', 'Timeouts and network errors.'],
-            array_map(static fn(Card $card): string => $card->hint, $view->cards),
-        );
-        static::assertSame([[], [], [], []], array_map(static fn(Card $card): array => $card->series, $view->cards));
-        static::assertSame([false, false, false, false], array_map(static fn(Card $card): bool => $card->wide, $view->cards));
-        static::assertSame([null, null, 'warn', 'bad'], array_map(static fn(Card $card): ?string => $card->tone, $view->cards));
+        static::assertEquals([
+            new Tile('Calls', '250', 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'),
+            new Tile('Time in calls', '10 s', 'Time your code waited for other sites.'),
+            new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'http.problems', table: 'hosts'),
+            new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'http.problems', table: 'hosts'),
+        ], $view->tiles);
     }
 
-    public function testCardsWithoutProblemsStayNeutral(): void
+    public function testTheOtherHostsCountInTheTiles(): void
     {
-        $view = $this->build([self::host('h1', 'a.example')]);
+        $view = $this->build([self::host('h1', 'a.example', 2)], other: self::host('ho', Aggregator::OTHER, 3, 40.0, 20.0, 1, 1, 1));
 
-        static::assertSame(['1', '20 ms', '0', '0'], array_map(static fn(Card $card): string => $card->value, $view->cards));
-        static::assertSame('To 1 host.', $view->cards[0]->hint);
-        static::assertSame([null, null, null, null], array_map(static fn(Card $card): ?string => $card->tone, $view->cards));
+        static::assertSame(['5', '60 ms', '2', '1'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
+        static::assertSame(['Warning', 'Critical'], [$view->tiles[2]->tag?->text, $view->tiles[3]->tag?->text]);
     }
 
-    /**
-     * @return iterable<string, array{list<ReportRow>, ?ReportRow, int, string}>
-     */
-    public static function provideHosts(): iterable
+    public function testEachProblemTileIsRaisedAlone(): void
     {
-        $other = self::host('ho', Aggregator::OTHER, 2);
+        $errors = $this->build([self::host('h1', 'a.example', 5, clientErrors: 1)]);
+        $failures = $this->build([self::host('h1', 'a.example', 5, failures: 1)]);
 
-        yield 'one host' => [[self::host('h1', 'a.example')], null, 1, 'To 1 host.'];
-        yield 'hosts' => [[self::host('h1', 'a.example'), self::host('h2', 'b.example')], null, 1200, 'To 1,200 hosts.'];
-        yield 'only the other line' => [[], $other, 0, 'To 1 host or more.'];
-        yield 'one host and the other line' => [[self::host('h1', 'a.example')], $other, 1, 'To 2 hosts or more.'];
-        yield 'hosts and the other line' => [[self::host('h1', 'a.example'), self::host('h2', 'b.example')], $other, 75, 'To 76 hosts or more.'];
+        static::assertSame(['Warning', null], [$errors->tiles[2]->tag?->text, $errors->tiles[3]->tag]);
+        static::assertSame([null, null], [$errors->tiles[3]->sort, $errors->tiles[3]->table]);
+        static::assertSame([null, 'Critical'], [$failures->tiles[2]->tag, $failures->tiles[3]->tag?->text]);
+        static::assertSame([null, null], [$failures->tiles[2]->sort, $failures->tiles[2]->table]);
     }
 
-    /**
-     * @param list<ReportRow> $rows
-     */
-    #[DataProvider('provideHosts')]
-    public function testTheCallsCardCountsTheHostsBehindTheOtherLine(array $rows, ?ReportRow $other, int $keyCount, string $hint): void
+    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
     {
-        $view = $this->build($rows, other: $other, keyCount: $keyCount);
+        $view = $this->build([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)], raised: self::raised(failures: true, errors: true));
 
-        static::assertSame(['Calls', $hint], [$view->cards[0]->label, $view->cards[0]->hint]);
+        static::assertSame([], $view->cards);
+        static::assertCount(1, $view->tables);
+        static::assertCount(4, $view->tiles);
+        static::assertSame([null, null, null, null], [$view->brief, $view->checks, $view->guide, $view->lead]);
     }
 
-    /**
-     * @return iterable<string, array{int, int, int, int, string, string, string}>
-     */
-    public static function provideBrief(): iterable
-    {
-        yield 'one call' => [1, 0, 0, 0, '1', '1 outgoing call', ''];
-        yield 'calls' => [1300, 0, 0, 0, '1,300', '1,300 outgoing calls', ''];
-        yield 'one without answer' => [13, 0, 0, 1, '13', '13 outgoing calls', '1 call got no answer.'];
-        yield 'some without answer' => [13, 0, 0, 2, '13', '13 outgoing calls', '2 calls got no answer.'];
-        yield 'one error response' => [13, 1, 0, 0, '13', '13 outgoing calls', '1 error response.'];
-        yield 'error responses' => [13, 1, 1, 0, '13', '13 outgoing calls', '2 error responses.'];
-        yield 'both' => [13, 2, 1, 1, '13', '13 outgoing calls', '1 call got no answer. 3 error responses.'];
-    }
-
-    #[DataProvider('provideBrief')]
-    public function testTheBrief(int $calls, int $clientErrors, int $serverErrors, int $failures, string $count, string $clause, string $standout): void
-    {
-        $brief = $this->build([self::host('h1', 'a.example')], totals: self::totals($calls, 100.0, $clientErrors, $serverErrors, $failures))->brief;
-
-        static::assertNotNull($brief);
-        static::assertSame([$count, $clause, '', $standout, null], [$brief->count, $brief->clause, $brief->figures, $brief->standout, $brief->tone]);
-    }
-
-    public function testTheCheckLinesComeFromTheReportOfTheSection(): void
-    {
-        $rows = [self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1), self::host('h2', 'b.example', 5, clientErrors: 3)];
-        $view = $this->build($rows, raised: self::raised(failures: true, errors: true));
-
-        static::assertNotNull($view->checks);
-        static::assertSame('no call without an answer, no error response', $view->checks->emptyText);
-        static::assertSame(
-            [
-                ['http.failures', 'bad', '2 calls without an answer', 'a.example did not answer 2 times.', '', null],
-                ['http.errors', 'warn', '4 error responses', 'b.example answered with a 4xx or 5xx status 3 times. 1 other host did too.', '', null],
-            ],
-            array_map(static fn(CheckLine $line): array => [$line->id, $line->mark->tone, $line->title, $line->sentence, $line->where, $line->path], $view->checks->lines),
-        );
-    }
-
-    public function testWithoutRaisedCheckThereIsNoLine(): void
-    {
-        $view = $this->build([self::host('h1', 'a.example', failures: 2)]);
-
-        static::assertNotNull($view->checks);
-        static::assertSame([], $view->checks->lines);
-    }
-
-    public function testTheChecksReadNothingMore(): void
+    public function testTheSectionReadsNothingMore(): void
     {
         foreach (array_keys(self::section()->sorts()) as $sort) {
             $reader = new FixedReader(self::report([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)]));
 
-            $view = self::section()->build($reader, Period::OneHour, self::NOW, $sort, 'desc', self::raised(failures: true, errors: true));
+            self::section()->build($reader, Period::OneHour, self::NOW, $sort, 'desc', self::raised(failures: true, errors: true));
 
-            static::assertNotNull($view->checks);
-            static::assertCount(2, $view->checks->lines, $sort);
             static::assertCount(1, $reader->queries, $sort);
             static::assertSame([], $reader->totalRequests, $sort);
+            static::assertSame([], $reader->labelRequests, $sort);
         }
     }
 
-    public function testTheGuide(): void
-    {
-        $guide = $this->build([self::host('h1', 'a.example')])->guide;
-
-        static::assertNotNull($guide);
-        static::assertSame(
-            [
-                ['Time in outgoing calls.', 'Your request waits while the other site answers. A slow host makes your own routes slow: look at the HTTP part of their bars.', ['Requests' => 'requests']],
-                ['Three kinds of problem.', '4xx: the other side refused the call. 5xx: the other side failed. No answer: a timeout or a network error.', []],
-            ],
-            array_map(static fn(GuideItem $item): array => [$item->term, $item->text, $item->links], $guide->items),
-        );
-    }
-
-    public function testAnEmptyPeriodShowsTheEmptyState(): void
+    public function testAnEmptyPeriodShowsItsTilesAndATableWithoutRow(): void
     {
         $view = $this->build([]);
 
         static::assertTrue($view->isEmpty());
+        static::assertSame([], $view->tables[0]->rows);
+        static::assertSame([['Calls', '0'], ['Time in calls', '0'], ['Error responses', '0'], ['No answer', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
+        static::assertSame([null, null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
         static::assertNull($view->brief);
         static::assertFalse($this->build([self::host('h1', 'a.example')])->isEmpty());
     }

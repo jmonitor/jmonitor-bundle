@@ -55,12 +55,12 @@ final class CacheRecordingTest extends WebTestCase
         static::assertSame(['cache.app'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
         static::assertSame(['3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
         static::assertSame(
-            ['3', '67 %', '1', '1', '0', ''],
+            ['3', '67 %', '1', ''],
             $rows->filter('td')->each(static fn(Crawler $cell): string => trim($cell->text())),
         );
     }
 
-    public function testALowHitRateIsWorthALookAndBadgesTheTab(): void
+    public function testALowHitRateRaisesItsTileTagsItsPoolAndBadgesTheTab(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
@@ -70,31 +70,31 @@ final class CacheRecordingTest extends WebTestCase
         }
         $client->request('GET', '/cache-misses', ['count' => '20']);
         static::assertResponseIsSuccessful();
-        self::requestUntil($client, '/jmonitor/cache-http', '[data-jm-check="cache.low_hit_rate"]');
+        self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache a.jm-tile--warn');
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="23"]');
 
-        static::assertSame('23 cache reads (8.7 % found) in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        static::assertSame('1 pool has a low hit rate.', $crawler->filter('.jm-lead__detail')->text());
-        $check = $crawler->filter('[data-jm-check="cache.low_hit_rate"]');
-        static::assertCount(1, $check);
-        static::assertSame(['cache.low_hit_rate'], $crawler->filter('[data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')));
-        static::assertSame('Worth a look', $crawler->filter('.jm-screen > section.jm-checks')->attr('aria-label'));
-        static::assertSame('warn', $check->attr('data-jm-severity'));
-        static::assertSame('1 pool with a low hit rate · cache.app found 8.7 % of its 23 reads.', $check->filter('.jm-check__sentence')->text());
-        static::assertSame('Warning', $check->filter('.jm-check__mark')->text());
-        static::assertCount(0, $check->filter('.jm-check__where'));
+        static::assertSame(['Cache & HTTP'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card'));
+        $tiles = $crawler->filter('section#jm-cache .jm-tiles > .jm-tile');
+        static::assertSame(['Reads 23', 'Hit rate 8.7 %', 'Pools under 50 % 1 Warning'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--warn'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame('/jmonitor/cache-http?period=1h&sort=cache.problems&dir=desc#jm-pools-wrap', $tiles->eq(2)->attr('href'));
 
         $row = $crawler->filter('section#jm-cache tr[data-jm-pool="cache.app"]');
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertSame('8.7 %', $row->filter('.jm-bar__value')->text());
-        $rate = $crawler->filter('section#jm-cache .jm-card')->eq(1);
-        static::assertSame('Hit rate', $rate->filter('.jm-card__label')->text());
-        static::assertStringContainsString('jm-card--warn', (string) $rate->attr('class'));
+        static::assertSame('8.7 %', $row->filter('td.jm-warn .jm-bar__value')->text());
 
         $badge = $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge');
         static::assertCount(1, $badge);
         static::assertSame('1 warning in the last hour', $badge->attr('title'));
         static::assertStringContainsString('jm-nav__badge--warn', (string) $badge->attr('class'));
+
+        $sorted = $client->request('GET', (string) $tiles->eq(2)->attr('href'));
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('descending', $sorted->filter('#jm-pools-wrap th.jm-col-problems')->attr('aria-sort'));
+        static::assertCount(1, $sorted->filter('#jm-pools-wrap'));
     }
 
     public function testAHostilePoolNameIsShownEscaped(): void

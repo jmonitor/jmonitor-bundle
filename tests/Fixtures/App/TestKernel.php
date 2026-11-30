@@ -545,7 +545,6 @@ final class TestKernel extends Kernel
                     [
                         inline_service(GalleryTiledSection::class)->args(['uploads']),
                         inline_service(GalleryTiledSection::class)->args(['webhooks']),
-                        inline_service(GallerySection::class)->args(['unbriefed']),
                     ],
                 ])
                 ->tag('jmonitor.screen', ['priority' => 3]);

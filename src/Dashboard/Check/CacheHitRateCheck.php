@@ -16,6 +16,9 @@ final class CacheHitRateCheck implements KeyedCheckInterface
 {
     public const MIN_READS = 20;
 
+    /** the share of its reads under which a pool is low */
+    public const LOW_RATE = 0.5;
+
     public function id(): string
     {
         return 'cache.low_hit_rate';
@@ -48,7 +51,17 @@ final class CacheHitRateCheck implements KeyedCheckInterface
 
     public static function isLow(int $hits, int $reads): bool
     {
-        return $reads >= self::MIN_READS && $hits * 2 < $reads;
+        return $reads >= self::MIN_READS && $hits < $reads * self::LOW_RATE;
+    }
+
+    public static function lowPoolsLabel(): string
+    {
+        return 'Pools under ' . Format::percent(self::LOW_RATE);
+    }
+
+    public static function lowPoolsDefinition(): string
+    {
+        return 'With ' . self::MIN_READS . ' reads or more.';
     }
 
     public function raisedBy(array $keys): bool
@@ -88,7 +101,7 @@ final class CacheHitRateCheck implements KeyedCheckInterface
             $sentence = sprintf('%s found %s of its %s reads.', $culprit->key, Format::percent($culprit->count(Metric::CACHE_HIT) / $reads), Format::number($reads));
 
             if ($count > 1) {
-                $sentence .= ' ' . Culprit::others($count - 1, 'other pool is', 'other pools are') . ' under 50 % too.';
+                $sentence .= ' ' . Culprit::others($count - 1, 'other pool is', 'other pools are') . ' under ' . Format::percent(self::LOW_RATE) . ' too.';
             }
         }
 
@@ -101,7 +114,7 @@ final class CacheHitRateCheck implements KeyedCheckInterface
                 default => Format::number($count) . ' pools with a low hit rate',
             },
             $sentence,
-            'A miss means the work was done again, then written to the cache. Under 50 %, a pool costs more than it saves.',
+            'A miss means the work was done again, then written to the cache. Under ' . Format::percent(self::LOW_RATE) . ', a pool costs more than it saves.',
             'Look at how its keys are built and how long its items live: a key that changes on every request never hits.',
             $this->screen(),
         );

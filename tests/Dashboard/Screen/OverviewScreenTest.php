@@ -316,7 +316,8 @@ final class OverviewScreenTest extends TestCase
             Metric::HTTP_FAILED => self::counted(2),
             self::HTTP_5XX => self::counted(1),
             self::HTTP_4XX => self::counted(3),
-        ], new MapBox('Other sites and APIs', '84', [new Tag('2 no answer', 'bad'), new Tag('1 × 5xx', 'bad'), new Tag('3 × 4xx', 'warn')], 'cache-http', 'http', 'bad')];
+        ], new MapBox('Other sites and APIs', '84', [new Tag('2 no answer', 'bad'), new Tag('1 × 5xx', 'warn'), new Tag('3 × 4xx', 'warn')], 'cache-http', 'http', 'bad')];
+        yield 'calls answered 5xx' => ['Other sites and APIs', [], [Metric::HTTP_DURATION => new MetricValue(5, 50.0, 10.0), self::HTTP_5XX => self::counted(2)], new MapBox('Other sites and APIs', '5', [new Tag('2 × 5xx', 'warn')], 'cache-http', 'http', 'warn')];
         yield 'calls answered 4xx' => ['Other sites and APIs', [], [Metric::HTTP_DURATION => new MetricValue(2, 20.0, 10.0), self::HTTP_4XX => self::counted(1)], new MapBox('Other sites and APIs', '2', [new Tag('1 × 4xx', 'warn')], 'cache-http', 'http', 'warn')];
         yield 'no call' => ['Other sites and APIs', [], [], new MapBox('Other sites and APIs', '0', [], 'cache-http', 'http')];
     }

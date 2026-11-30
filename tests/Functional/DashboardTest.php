@@ -748,8 +748,9 @@ final class DashboardTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('Application', $cacheHttp->filter('.jm-nav__item[aria-current="page"]')->text());
         static::assertSame('Cache & HTTP', $cacheHttp->filter('.jm-subnav__item[aria-current="page"]')->text());
-        static::assertSame('Cache & HTTP', $cacheHttp->filter('.jm-heading h1')->text());
-        static::assertSame('What your code waits for besides the database, last hour.', $cacheHttp->filter('.jm-heading p')->text());
+        static::assertSame(['Cache & HTTP'], $cacheHttp->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(1, $cacheHttp->filter('h1'));
+        static::assertCount(0, $cacheHttp->filter('.jm-heading'));
     }
 
     public function testTheApplicationEntryCountsTheCriticalAndTheWarningChecksOfItsSixCards(): void
@@ -943,20 +944,17 @@ final class DashboardTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-http tr[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
 
         static::assertResponseIsSuccessful();
-        $sections = $crawler->filter('.jm-screen > section.jm-section');
+        $sections = $crawler->filter('.jm-screen > section.jm-part');
         static::assertSame(['jm-cache', 'jm-http'], $sections->each(static fn(Crawler $section): string => (string) $section->attr('id')));
-        static::assertSame(['Cache', 'Outgoing HTTP'], $sections->each(static fn(Crawler $section): string => $section->filter('h2.jm-section__title')->text()));
-        static::assertSame(
-            ['What your code keeps aside to avoid computing or fetching it again.', 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'],
-            $sections->each(static fn(Crawler $section): string => $section->filter('.jm-section__summary')->text()),
-        );
+        static::assertSame(['Cache', 'HTTP'], $sections->each(static fn(Crawler $section): string => $section->filter('h2.jm-part__title')->text()));
+        static::assertCount(0, $crawler->filter('.jm-section, .jm-section__summary'));
         static::assertSame(['cache.app'], $crawler->filter('section#jm-cache tr[data-jm-pool]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-pool')));
         static::assertSame(['3'], $crawler->filter('section#jm-cache tr[data-jm-pool]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-reads')));
         static::assertSame(['api.example.com:8443'], $crawler->filter('section#jm-http tr[data-jm-host]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
         static::assertSame('Cache & HTTP', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
     }
 
-    public function testCacheAndHttpReadsFromTheSentenceToTheGuide(): void
+    public function testCacheAndHttpShowsTwoPartsOfTilesAndTablesWithoutAnyText(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
@@ -971,42 +969,40 @@ final class DashboardTest extends WebTestCase
         self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="3"]');
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-http tr[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
 
+        static::assertSame(['jm-part', 'jm-part'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertSame(['Cache & HTTP'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-checks, .jm-guide, .jm-cards, .jm-section__summary, .jm-panel__header, .jm-panel__meta, .jm-panel__footnote, .jm-tag, a.jm-tile'));
+        foreach (['cache', 'http'] as $part) {
+            static::assertSame(['h2', 'div', 'div'], $crawler->filter('#jm-' . $part)->children()->each(static fn(Crawler $child): string => $child->nodeName()), $part);
+            static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('#jm-' . $part)->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $part);
+        }
+        $cache = $crawler->filter('section#jm-cache .jm-tile');
+        static::assertSame(['Reads', 'Hit rate', 'Pools under 50 %'], $cache->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertSame(['3', '67 %', '0'], $cache->filter('.jm-tile__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['Times your code asked the cache.', 'Reads found in the cache.', 'With 20 reads or more.'], $cache->each(static fn(Crawler $tile): string => (string) $tile->attr('title')));
+        $http = $crawler->filter('section#jm-http .jm-tile');
+        static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $http->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertSame(['2', '0', '0'], [$http->eq(0)->filter('.jm-tile__value')->text(), $http->eq(2)->filter('.jm-tile__value')->text(), $http->eq(3)->filter('.jm-tile__value')->text()]);
         static::assertSame(
-            ['jm-lead', 'jm-checks', 'jm-section', 'jm-section', 'jm-guide'],
-            $crawler->filter('.jm-screen > section')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
+            ['Calls your code makes to other sites and APIs through the Symfony HTTP client.', 'Time your code waited for other sites.', 'Answers with a 4xx or 5xx status.', 'Timeouts and network errors.'],
+            $http->each(static fn(Crawler $tile): string => (string) $tile->attr('title')),
         );
-        static::assertCount(1, $crawler->filter('h1'));
-        static::assertCount(0, $crawler->filter('.jm-heading'));
-        static::assertSame('3 cache reads (67 % found) and 2 outgoing calls in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        static::assertCount(0, $crawler->filter('.jm-lead__detail'));
-        static::assertSame('Worth a look', $crawler->filter('section.jm-checks')->attr('aria-label'));
-        static::assertSame('Nothing to flag', $crawler->filter('.jm-checks__empty-title')->text());
-        static::assertSame('No pool with a low hit rate, no call without an answer, no error response in the last hour.', $crawler->filter('.jm-checks__empty-text')->text());
-        static::assertSame(['Reads', 'Hit rate', 'Writes', 'Deletes'], $crawler->filter('section#jm-cache .jm-card__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $crawler->filter('section#jm-http .jm-card__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame('To 1 host.', $crawler->filter('section#jm-http .jm-card__hint')->first()->text());
         static::assertSame(
-            ['Pool', 'Reads', 'Hit rate', 'Misses', 'Writes', 'Deletes', 'Problems'],
+            ['Pool', 'Reads', 'Hit rate', 'Writes', 'Problems'],
             $crawler->filter('section#jm-cache thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text())),
         );
+        static::assertSame([null, null, 'Reads found in the cache.', 'Items saved.', null], $crawler->filter('section#jm-cache thead th')->each(static fn(Crawler $th): ?string => $th->attr('title')));
         static::assertSame(
             ['Host', 'Calls', 'Total time', 'Avg', 'Max', 'Problems'],
             $crawler->filter('section#jm-http thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text())),
         );
-        static::assertSame('1 host, the most expensive first', $crawler->filter('section#jm-http .jm-panel__meta')->text());
-        static::assertSame('A host appears here the first time your code calls it.', $crawler->filter('section#jm-http .jm-panel__footnote')->text());
+        static::assertSame([null, null, null, null, 'The slowest call.', null], $crawler->filter('section#jm-http thead th')->each(static fn(Crawler $th): ?string => $th->attr('title')));
         static::assertSame('67 %', $crawler->filter('section#jm-cache tr[data-jm-pool="cache.app"] .jm-bar__value')->text());
         static::assertCount(1, $crawler->filter('section#jm-http tr[data-jm-host="api.example.com:8443"] .jm-bar'));
-        static::assertCount(0, $crawler->filter('.jm-section .jm-lead, .jm-section .jm-checks, .jm-section .jm-guide, .jm-tag'));
-        static::assertSame('How to read this screen', $crawler->filter('.jm-guide__title')->text());
-        static::assertSame(
-            ['Hit rate.', 'Time in outgoing calls.', 'Three kinds of problem.'],
-            $crawler->filter('.jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()),
-        );
-        static::assertSame(['/jmonitor/requests?period=1h'], $crawler->filter('.jm-guide a')->each(static fn(Crawler $link): string => (string) $link->attr('href')));
         static::assertCount(0, $crawler->filter('.jm-subnav .jm-nav__badge'));
 
-        foreach (['cache.hits', 'http.4xx', 'http.5xx', 'http.failed'] as $removed) {
+        foreach (['cache.hits', 'cache.misses', 'cache.deletes', 'http.4xx', 'http.5xx', 'http.failed'] as $removed) {
             $old = $client->request('GET', '/jmonitor/cache-http', ['sort' => $removed, 'dir' => 'asc']);
 
             static::assertResponseIsSuccessful($removed);
@@ -1016,6 +1012,13 @@ final class DashboardTest extends WebTestCase
                 $removed,
             );
         }
+
+        $problems = $client->request('GET', '/jmonitor/cache-http', ['sort' => 'cache.problems', 'dir' => 'desc']);
+
+        static::assertSame(
+            [['Problems', 'descending'], ['Total time', 'descending']],
+            $problems->filter('th.is-sorted')->each(static fn(Crawler $th): array => [$th->filter('.jm-sort span')->first()->text(), (string) $th->attr('aria-sort')]),
+        );
     }
 
     public function testTheFormerAddressesAreNotFound(): void
@@ -1059,11 +1062,10 @@ final class DashboardTest extends WebTestCase
         static::assertSame('No command ran in the last 7 days.', $week->filter('section#jm-commands .jm-section__empty strong')->text());
 
         $cacheHttp = $client->request('GET', '/jmonitor/cache-http');
-        static::assertSame(
-            ['No cache read or write in the last hour.', 'No outgoing call in the last hour.'],
-            $cacheHttp->filter('.jm-screen > section.jm-section .jm-section__empty strong')->each(static fn(Crawler $line): string => $line->text()),
-        );
-        static::assertCount(0, $cacheHttp->filter('.jm-state, .jm-cards, table'));
+        static::assertSame(['jm-cache', 'jm-http'], $cacheHttp->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $part): string => (string) $part->attr('id')));
+        static::assertSame(['0', '—', '0'], $cacheHttp->filter('section#jm-cache .jm-tile__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['0', '0', '0', '0'], $cacheHttp->filter('section#jm-http .jm-tile__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertCount(0, $cacheHttp->filter('.jm-state, .jm-cards, table, .jm-section__empty, .jm-tag, a.jm-tile'));
     }
 
     public function testBackgroundDisappearsWithoutAnyOfItsSections(): void
@@ -1097,7 +1099,7 @@ final class DashboardTest extends WebTestCase
         $client = static::createClient(['jmonitor' => ['recording' => ['cache' => false] + $this->recording()['recording']]]);
         $crawler = $client->request('GET', '/jmonitor/cache-http');
         static::assertResponseIsSuccessful();
-        static::assertSame(['jm-http'], $crawler->filter('.jm-screen > section.jm-section')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
+        static::assertSame(['jm-http'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
     }
 
     public function testSortingCommandsLeavesMessagesAndTasksAlone(): void

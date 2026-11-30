@@ -93,12 +93,12 @@ final class EasyAdminPageTest extends WebTestCase
     {
         $client = $this->client(['messenger' => true, 'scheduler' => true]);
 
-        foreach (['background' => ['jm-messages', 'jm-tasks', 'jm-commands'], 'cache-http' => ['jm-cache', 'jm-http']] as $id => $sections) {
+        foreach (['background' => ['jm-section', ['jm-messages', 'jm-tasks', 'jm-commands']], 'cache-http' => ['jm-part', ['jm-cache', 'jm-http']]] as $id => [$class, $sections]) {
             $crawler = $client->request('GET', '/admin/jmonitor/' . $id);
 
             static::assertResponseIsSuccessful($id);
             static::assertCount(1, $crawler->filter('body.ea'), $id);
-            static::assertSame($sections, $crawler->filter('.jm .jm-screen > section.jm-section')->each(static fn(Crawler $section): string => (string) $section->attr('id')), $id);
+            static::assertSame($sections, $crawler->filter('.jm .jm-screen > section.' . $class)->each(static fn(Crawler $section): string => (string) $section->attr('id')), $id);
         }
 
         foreach (['commands', 'messages', 'scheduler', 'http-client', 'cache'] as $address) {
@@ -264,7 +264,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $requests->filter('.jm tr[data-jm-route="GET app_n_plus_one"] a.jm-tag--warn')->attr('href'));
     }
 
-    public function testTheCacheAndHttpScreenReadsFromTheSentenceToTheGuideUnderEasyAdmin(): void
+    public function testTheCacheAndHttpScreenLeadsFromItsTileToItsTableUnderEasyAdmin(): void
     {
         $client = $this->client();
 
@@ -275,14 +275,19 @@ final class EasyAdminPageTest extends WebTestCase
         self::requestUntil($client, '/admin/jmonitor/cache-http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
         $crawler = self::requestUntil($client, '/admin/jmonitor/cache-http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
 
-        static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame('2 outgoing calls in the last hour.', $crawler->filter('.jm h1.jm-lead__title')->text());
-        static::assertSame('1 call got no answer.', $crawler->filter('.jm .jm-lead__detail')->text());
-        static::assertSame('Worth a look', $crawler->filter('.jm section.jm-checks')->attr('aria-label'));
-        static::assertSame(['http.failures'], $crawler->filter('.jm [data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')));
-        static::assertSame('How to read this screen', $crawler->filter('.jm .jm-guide__title')->text());
-        static::assertSame(['/admin/jmonitor/requests?period=1h'], $crawler->filter('.jm .jm-guide a')->each(static fn(Crawler $link): string => (string) $link->attr('href')));
+        static::assertSame(['Cache & HTTP'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-visually-hidden', $crawler->filter('.jm h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm .jm-guide, .jm [data-jm-check]'));
+        $tile = $crawler->filter('.jm section#jm-http a.jm-tile');
+        static::assertCount(1, $tile);
+        static::assertSame(['No answer', '1', 'Critical'], [$tile->filter('.jm-tile__label')->text(), $tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag--bad')->text()]);
+        static::assertSame('/admin/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-hosts-wrap', $tile->attr('href'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
+
+        $sorted = $client->request('GET', (string) $tile->attr('href'));
+
+        static::assertResponseIsSuccessful();
+        static::assertSame(['down.example.com', 'api.example.com:8443'], $sorted->filter('.jm #jm-hosts-wrap tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
     }
 
     public function testTheNavigationHasThreeEntriesAndBackgroundIsACardOfApplicationUnderEasyAdmin(): void

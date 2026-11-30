@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
@@ -68,7 +69,7 @@ final class ReadCostTest extends KernelTestCase
 
     /** @var array<string, list<string>> composed screen id => the types of its blocks, in order */
     private const COMPOSED_BLOCKS = [
-        'cache-http' => [Block::LEAD, Block::CHECKS, Block::SECTION, Block::SECTION, Block::GUIDE],
+        'cache-http' => [Block::SECTION, Block::SECTION],
         'background' => [Block::LEAD, Block::CHECKS, Block::CARDS, Block::SECTION, Block::SECTION, Block::SECTION, Block::GUIDE],
     ];
 
@@ -247,17 +248,26 @@ final class ReadCostTest extends KernelTestCase
         \assert($registry instanceof ScreenRegistry);
         $reads = [];
 
-        foreach (['cache.reads', 'http.total', 'http.problems'] as $sort) {
+        foreach (['cache.reads', 'cache.problems', 'http.total', 'http.problems'] as $sort) {
             $recorder->statements = [];
             $page = $builder->create($registry->get('cache-http'), Period::OneHour->label(), $sort, 'desc');
 
-            $checks = $page->blocks[1]->content;
-            static::assertInstanceOf(CheckList::class, $checks);
-            static::assertSame(['http.failures', 'cache.low_hit_rate', 'http.errors'], array_map(static fn(CheckLine $line): string => $line->id, $checks->lines), $sort);
+            static::assertSame([Block::SECTION, Block::SECTION], array_map(static fn(Block $block): string => $block->type, $page->blocks), $sort);
+            $raised = [];
+            foreach ($page->blocks as $block) {
+                \assert($block->content instanceof Section);
+                foreach ($block->content->blocks[0]->content as $tile) {
+                    \assert($tile instanceof Tile);
+                    if ($tile->tag !== null) {
+                        $raised[] = $tile->label . ' ' . $tile->tag->text;
+                    }
+                }
+            }
+            static::assertSame(['Pools under 50 % Warning', 'Error responses Warning', 'No answer Critical'], $raised, $sort);
             $reads[$sort] = \count($recorder->statements);
         }
 
-        static::assertSame(['cache.reads' => 7, 'http.total' => 7, 'http.problems' => 7], $reads);
+        static::assertSame(['cache.reads' => 7, 'cache.problems' => 7, 'http.total' => 7, 'http.problems' => 7], $reads);
 
         $screen = $registry->get('cache-http');
         \assert($screen instanceof ComposedScreen);
