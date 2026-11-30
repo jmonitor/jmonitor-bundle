@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Navigation: a badge on Application when something is worth a look.
 - Stack screen: a sentence that sums it up, every point with its explanation in view, and what each component is for.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
+- Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
+- The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
 
 ### Changed
 - Requires PHP 8.2.

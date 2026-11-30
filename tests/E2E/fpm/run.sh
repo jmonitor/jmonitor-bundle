@@ -144,10 +144,13 @@ for _ in $(seq 1 30); do
 done
 [ "$repeated" = 1 ] || fail 'the Queries screen did not list the N+1 of "GET app_n_plus_one" within 30 s'
 
-expect_page /jmonitor/queries 'class="jm-heading__title jm-lead__title">39 SQL queries in the last hour, ' 'the Queries screen did not sum up 39 SQL queries in its lead'
-printf '%s\n' "$page" | grep -q 'aria-label="Worth a look"' || fail 'the Queries screen has no "Worth a look" block with a repeated query'
-printf '%s\n' "$page" | grep -q 'data-jm-check="queries.repeated" data-jm-severity="warn"' || fail "the Queries screen does not flag the repeated query"
-printf '%s\n' "$page" | grep -q '<strong>Repeated query (N+1)</strong> · GET app_n_plus_one runs the same query 12 times on average, 12 at worst.' || fail "the Queries screen does not name GET app_n_plus_one as the route that repeats a query 12 times"
+expect_tile /jmonitor/queries Queries 39 'the Queries tile of the Queries screen did not count 39 SQL queries'
+tile "$page" Queries | grep -q '<h1[ >]' || fail "the Queries tile does not title the Queries screen"
+repeated_tile="$(tile "$page" 'Repeated queries')"
+[ "$(tile_value "$repeated_tile")" = 1 ] || fail "the Repeated queries tile of the Queries screen does not count 1 repeated query: $repeated_tile"
+[ "$(tags_of "$repeated_tile")" = Warning ] || fail "the Repeated queries tile of the Queries screen is not tagged Warning: $repeated_tile"
+printf '%s\n' "$repeated_tile" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the Repeated queries tile does not lead to the table of repeated queries: $repeated_tile"
+printf '%s\n' "$page" | grep -Eq 'data-jm-nplus1="GET app_n_plus_one"[^>]*data-jm-repeats-max="12"' || fail "the table of repeated queries does not name GET app_n_plus_one as the route that repeats a query 12 times"
 
 for _ in 1 2 3; do
     curl -sf -o /dev/null "$BASE/cached" || fail "GET /cached did not return 2xx"
@@ -167,7 +170,7 @@ boom="$(route_row "$page" 'GET app_boom')"
 printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 × 5xx<' || fail "the 2 × 5xx tag of GET app_boom does not lead to the Exceptions screen: $boom"
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
-printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries[?"][^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the Queries screen: $n_plus_one"
+printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
 printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application">.*title="1 critical in the last hour".*title="1 warning in the last hour"' || fail "the Application entry of the Requests screen does not count 1 critical check, the server errors, and 1 warning, the repeated query"
 [ "$(printf '%s\n' "$page" | grep -o 'class="jm-nav__item"' | wc -l)" = 3 ] || fail "the navigation of the Requests screen does not have three entries"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
@@ -343,4 +346,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes; the Queries, Cache & HTTP, Exceptions and Background screens sum up the period, flag the server errors on Exceptions and the repeated query on Queries, and have nothing else to flag, also inside EasyAdmin; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP, Exceptions and Background screens sum up the period, flag the server errors on Exceptions, and have nothing else to flag, also inside EasyAdmin; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line, in a process that ends, without recording it"
