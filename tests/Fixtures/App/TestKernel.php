@@ -375,8 +375,8 @@ final class TestKernel extends Kernel
             $container->extension('framework', ['profiler' => ['enabled' => true, 'collect' => false]]);
         }
 
-        if ($this->withMessenger || $this->withScheduler) {
-            $container->extension('framework', ['messenger' => [
+        $container->extension('framework', [
+            'messenger' => $this->withMessenger || $this->withScheduler ? [
                 'enabled' => true,
                 'transports' => [
                     'async' => ['dsn' => 'in-memory://', 'retry_strategy' => ['max_retries' => 1, 'delay' => 0]],
@@ -384,12 +384,9 @@ final class TestKernel extends Kernel
                     ...array_map(static fn(string $dsn): array => ['dsn' => $dsn], $this->transports),
                 ],
                 'routing' => [Ping::class => 'async', BatchPing::class => 'batch'],
-            ]]);
-        }
-
-        if ($this->withScheduler) {
-            $container->extension('framework', ['scheduler' => ['enabled' => true]]);
-        }
+            ] : ['enabled' => false],
+            'scheduler' => ['enabled' => $this->withScheduler],
+        ]);
 
         $container->extension('jmonitor', $this->jmonitorConfig);
 
