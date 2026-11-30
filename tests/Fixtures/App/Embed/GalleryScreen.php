@@ -266,8 +266,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Card('A section without activity', '0', 'nothing ran', anchor: 'quiet'),
                 new Card('Not a link', '12', 'A card without anchor'),
             ]),
-            Block::section(new Section('full', 'A section with figures', 'Cards and a table, sorted within the section.', [
-                Block::cards([new Card('Runs', '1,284', 'in the last hour', series: [3, 5, 4, 8, 6]), new Card('Failed', '3', tone: 'bad'), new Card('Slowest', '4.2 s'), new Card('Commands', '12')]),
+            Block::section(new Section('full', 'A section with figures', 'A table, sorted within the section.', [
                 Block::table(new Table('gallery-full', 'Commands', [
                     new Column('command', 'Command', false, 'command'),
                     new Column('runs', 'Runs', sort: 'runs'),

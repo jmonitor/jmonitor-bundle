@@ -371,15 +371,15 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => $screen) {
             $page = $this->builder()->create($screen, null, null, null);
 
-            static::assertSame([Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'plain')->blocks), $case);
-            static::assertSame([Block::NOTICE, Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'guided')->blocks), $case);
-            static::assertSame([$notice, [$card]], [self::sectionOf($page, 'guided')->blocks[0], self::sectionOf($page, 'guided')->blocks[1]->content], $case);
+            static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'plain')->blocks), $case);
+            static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'guided')->blocks), $case);
+            static::assertSame($notice, self::sectionOf($page, 'guided')->blocks[0], $case);
             static::assertSame([], self::sectionOf($page, 'quiet')->blocks, $case);
             static::assertNotNull(self::sectionOf($page, 'quiet')->empty, $case);
             static::assertSame([], self::sectionOf($page, 'bare')->blocks, $case);
         }
 
-        static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'briefed')->blocks), 'A section without card has no block of cards.');
+        static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'briefed')->blocks));
         static::assertSame([Block::LEAD, Block::CHECKS], \array_slice(self::types($page->blocks), 0, 2));
         static::assertSame([Block::GUIDE], \array_slice(self::types($page->blocks), -1));
     }
@@ -418,7 +418,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['', '', []], [$page->sort, $page->direction, $page->sorts]);
         $section = self::sectionOf($page, 'first');
         static::assertSame(['First', 'What the first section shows.'], [$section->title, $section->summary]);
-        static::assertSame([Block::CARDS, Block::TABLE], self::types($section->blocks));
+        static::assertSame([Block::TABLE], self::types($section->blocks));
         static::assertNull($section->empty);
         static::assertSame([[Period::SixHours, 1800000000, 'count', 'desc']], $first->builds);
         static::assertSame([[Period::SixHours, 1800000000, 'count', 'desc']], $second->builds);
@@ -444,7 +444,7 @@ final class ScreenBuilderTest extends TestCase
         $quiet = self::sectionOf($page, 'quiet');
         static::assertSame([], $quiet->blocks);
         static::assertSame(['title' => 'No quiet in 6h.', 'text' => 'Help about quiet.'], $quiet->empty);
-        static::assertSame([Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'last')->blocks));
+        static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'last')->blocks));
     }
 
     public function testASectionKeepsItsOwnBlocksAboveItsFigures(): void
@@ -455,7 +455,7 @@ final class ScreenBuilderTest extends TestCase
 
         $page = $this->builder()->create(self::composed($full, $quiet), null, null, null, false, true, 'reports');
 
-        static::assertSame([Block::NOTICE, Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
+        static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
         static::assertSame($notice, self::sectionOf($page, 'full')->blocks[0]);
         static::assertNull(self::sectionOf($page, 'full')->empty);
         static::assertSame([$notice], self::sectionOf($page, 'quiet')->blocks);
@@ -571,7 +571,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section first', 'section last'], self::shape($page));
         static::assertSame('ready', $page->state());
-        static::assertSame([Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'last')->blocks));
+        static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'last')->blocks));
     }
 
     public function testRecordingOffStillShowsWhatThePeriodHolds(): void
@@ -581,7 +581,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder(recordingEnabled: false)->create(self::composed($this->section('full', rows: 1), $this->section('quiet', rows: 0), new StubSourceSection($this->section('own', rows: 0), [$notice])), null, null, null);
 
         static::assertSame(['table recording_disabled', 'section full', 'section own'], self::shape($page));
-        static::assertSame([Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
+        static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
         static::assertNull(self::sectionOf($page, 'full')->empty);
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
         static::assertNull(self::sectionOf($page, 'own')->empty);
@@ -609,7 +609,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder(bufferDirectory: $unusable)->create($screen, null, null, null);
 
         static::assertSame(['table buffer_unavailable', 'section full', 'section own'], self::shape($page));
-        static::assertSame([Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
+        static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
         static::assertNull(self::sectionOf($page, 'own')->empty);
         static::assertSame(['table recording_disabled', 'section full', 'section own'], self::shape($this->builder(recordingEnabled: false, bufferDirectory: $unusable)->create($screen, null, null, null)));
@@ -682,9 +682,9 @@ final class ScreenBuilderTest extends TestCase
         $page = (new ScreenBuilder($this->reader(), true, new MockClock('@1800000000'), logger: $logger))->create($screen, null, null, null);
 
         static::assertSame(['section broken', 'section other'], self::shape($page));
-        static::assertSame([Block::TABLE, Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'broken')->blocks));
+        static::assertSame([Block::TABLE, Block::TABLE], self::types(self::sectionOf($page, 'broken')->blocks));
         static::assertEquals(Block::unavailable(Block::TABLE, BlockState::Error), self::sectionOf($page, 'broken')->blocks[0]);
-        static::assertSame([Block::NOTICE, Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'other')->blocks));
+        static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'other')->blocks));
         static::assertSame(['error JMonitor could not display the "broken" section: Queues failed'], $logger->messages);
 
         $page = (new ScreenBuilder(null, true, new MockClock('@1800000000')))->create($screen, null, null, null);
@@ -1068,11 +1068,11 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['lead ready', 'checks ready', 'section messages', 'section tasks'], self::shape($page));
         static::assertEquals(new Lead('4 messages handled and 2 scheduled runs in the last hour.'), $page->blocks[0]->content);
         static::assertEquals(Block::unavailable(Block::TABLE, BlockState::Error), self::sectionOf($page, 'messages')->blocks[0]);
-        static::assertSame([Block::TABLE, Block::CARDS, Block::TABLE], self::types(self::sectionOf($page, 'messages')->blocks));
+        static::assertSame([Block::TABLE, Block::TABLE], self::types(self::sectionOf($page, 'messages')->blocks));
         static::assertSame(['error JMonitor could not display the "messages" section: Queues failed'], $logger->messages);
     }
 
-    public function testTheTilesOfASectionComeBeforeItsTablesInPlaceOfItsCards(): void
+    public function testTheTilesOfASectionComeBeforeItsTablesAndASectionShowsNoCards(): void
     {
         $page = $this->builder()->create(self::composed($this->tiled('cache', rows: 2), $this->section('plain', rows: 1)), null, null, null);
 
@@ -1084,7 +1084,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertNull($cache->empty);
         $plain = self::sectionOf($page, 'plain');
         static::assertFalse($plain->tiled);
-        static::assertSame([Block::CARDS, Block::TABLE], self::types($plain->blocks));
+        static::assertSame([Block::TABLE], self::types($plain->blocks));
     }
 
     public function testAnEmptyTiledSectionShowsItsTilesAloneBesideAnEmptySectionThatKeepsItsLine(): void

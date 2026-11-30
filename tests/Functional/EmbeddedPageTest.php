@@ -410,7 +410,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $sections = $crawler->filter('.jm-screen > section.jm-section');
         static::assertSame(['jm-full', 'jm-quiet', 'jm-counting'], $sections->each(static fn(Crawler $section): string => (string) $section->attr('id')));
-        static::assertCount(1, $sections->eq(0)->filter('.jm-cards'));
+        static::assertCount(0, $crawler->filter('.jm-section .jm-cards'));
         static::assertCount(1, $sections->eq(0)->filter('table'));
         static::assertCount(0, $sections->eq(0)->filter('.jm-panel h2'));
         static::assertStringEndsWith('#jm-full', (string) $sections->eq(0)->filter('a.jm-sort')->attr('href'));
@@ -454,7 +454,8 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['45', '12'], $anchors->filter('.jm-card__value')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('.jm-screen > section.jm-section')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertCount(0, $crawler->filter('.jm-section .jm-lead, .jm-section .jm-checks, .jm-section .jm-guide'));
-        static::assertCount(4, $crawler->filter('#jm-steady > .jm-cards > .jm-card'));
+        static::assertCount(0, $crawler->filter('.jm-section .jm-cards'));
+        static::assertSame(['', '', 'jm-row--nested'], $crawler->filter('#jm-steady tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('class')));
         static::assertSame(['Deliveries.', 'Imports.', 'Rows.'], $crawler->filter('.jm-screen > .jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()));
         static::assertSame('jm-guide', $crawler->filter('.jm-screen > section:last-of-type')->attr('class'));
     }

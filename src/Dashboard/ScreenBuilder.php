@@ -369,11 +369,7 @@ final class ScreenBuilder
     /** @return list<Block> */
     private static function sectionFigures(ScreenView $view): array
     {
-        if ($view->tiles !== []) {
-            return [Block::tiles($view->tiles), ...array_map(Block::table(...), $view->tables)];
-        }
-
-        return [...($view->cards === [] ? [] : [Block::cards($view->cards)]), ...array_map(Block::table(...), $view->tables)];
+        return [...($view->tiles === [] ? [] : [Block::tiles($view->tiles)]), ...array_map(Block::table(...), $view->tables)];
     }
 
     /** @return list<Block> */
