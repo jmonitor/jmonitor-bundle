@@ -47,6 +47,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
+use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
@@ -1229,6 +1231,152 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame($notice, $cache->blocks[0]);
         static::assertTrue($cache->tiled);
         static::assertNull($cache->empty);
+    }
+
+    public function testTheTallyOfATiledSectionEndsItsRowOfTilesAndAnotherOwnBlockKeepsItsPlace(): void
+    {
+        $notice = Block::notice(new Notice('info', 'Own'));
+        $tally = self::tally();
+
+        $page = $this->builder()->create(self::composed(
+            new StubSourceSection($this->tiled('cache', rows: 2), [$tally, $notice]),
+            new StubSourceSection($this->tiled('http', rows: 0), [$tally]),
+            $this->tiled('plain', rows: 1),
+        ), null, null, null);
+
+        $cache = self::sectionOf($page, 'cache');
+        static::assertSame([Block::NOTICE, Block::TILES, Block::TABLE], self::types($cache->blocks));
+        static::assertSame($notice, $cache->blocks[0]);
+        static::assertEquals([new Tile('Reads', '12'), new Tile('Pools under 50 %', '0')], $cache->blocks[1]->content);
+        static::assertSame([$tally], $cache->tallies);
+        static::assertTrue($cache->tiled);
+        $http = self::sectionOf($page, 'http');
+        static::assertSame([Block::TILES], self::types($http->blocks));
+        static::assertSame([$tally], $http->tallies);
+        static::assertNull($http->empty);
+        $plain = self::sectionOf($page, 'plain');
+        static::assertSame([Block::TILES, Block::TABLE], self::types($plain->blocks));
+        static::assertSame([], $plain->tallies);
+    }
+
+    public function testASectionWithAFrameKeepsItsTallyAboveItsFigures(): void
+    {
+        $tally = self::tally();
+
+        $page = $this->builder()->create(self::composed(
+            new StubSourceSection($this->section('full', rows: 1), [$tally]),
+            new StubSourceSection($this->section('quiet', rows: 0), [$tally]),
+        ), null, null, null);
+
+        $full = self::sectionOf($page, 'full');
+        static::assertFalse($full->tiled);
+        static::assertSame([$tally, Block::TABLE], [$full->blocks[0], $full->blocks[1]->type]);
+        static::assertSame([], $full->tallies);
+        $quiet = self::sectionOf($page, 'quiet');
+        static::assertSame([$tally], $quiet->blocks);
+        static::assertSame([], $quiet->tallies);
+        static::assertNotNull($quiet->empty);
+        static::assertSame([$tally], self::sectionOf($this->builder(null)->create(self::composed(new StubSourceSection($this->section('full', rows: 1), [$tally])), null, null, null), 'full')->blocks);
+    }
+
+    public function testAScreenOfTiledSectionsKeepsTheTiledFormWithoutTiles(): void
+    {
+        $tally = self::tally();
+        $guide = new Guide([new GuideItem('Messages', 'Text')]);
+        $checks = new CheckList([self::line('messages.failed', 'bad')], emptyText: 'no failed message');
+        $screen = self::tiledScreen(
+            new StubSourceSection($this->briefed('messages', new Brief('4', '4 messages handled'), $checks, $guide), [$tally]),
+            $this->section('tasks', rows: 2),
+        );
+
+        $page = $this->builder()->create($screen, null, null, null);
+
+        static::assertSame(['section messages', 'section tasks'], self::shape($page));
+        $messages = self::sectionOf($page, 'messages');
+        static::assertTrue($messages->tiled);
+        static::assertSame([Block::TILES, Block::TABLE], self::types($messages->blocks));
+        static::assertSame([], $messages->blocks[0]->content);
+        static::assertSame([$tally], $messages->tallies);
+        static::assertNull($messages->empty);
+        $tasks = self::sectionOf($page, 'tasks');
+        static::assertTrue($tasks->tiled);
+        static::assertSame([Block::TABLE], self::types($tasks->blocks));
+        static::assertSame([], $tasks->tallies);
+    }
+
+    public function testASectionOfAScreenOfTiledSectionsWhoseViewBringsNothingShowsItsOwnBlocksWithoutItsEmptyLine(): void
+    {
+        $tally = self::tally();
+        $notice = Block::notice(new Notice('info', 'Own'));
+        $nothing = static fn(string $id): StubSection => new StubSection($id, static fn(): ScreenView => new ScreenView());
+
+        $page = $this->builder()->create(self::tiledScreen(new StubSourceSection($nothing('messages'), [$notice, $tally]), $nothing('tasks'), $this->tiled('commands', rows: 0)), null, null, null);
+
+        static::assertSame(['section messages', 'section tasks', 'section commands'], self::shape($page));
+        $messages = self::sectionOf($page, 'messages');
+        static::assertTrue($messages->tiled);
+        static::assertSame([Block::NOTICE, Block::TILES], self::types($messages->blocks));
+        static::assertSame([], $messages->blocks[1]->content);
+        static::assertSame([$tally], $messages->tallies);
+        static::assertNull($messages->empty);
+        $tasks = self::sectionOf($page, 'tasks');
+        static::assertSame([true, [], [], null], [$tasks->tiled, $tasks->blocks, $tasks->tallies, $tasks->empty]);
+        $commands = self::sectionOf($page, 'commands');
+        static::assertSame([Block::TILES], self::types($commands->blocks));
+        static::assertEquals([new Tile('Reads', '12'), new Tile('Pools under 50 %', '0')], $commands->blocks[0]->content);
+        static::assertSame('ready', $page->state());
+    }
+
+    public function testACauseOfTheWholePageLeavesASectionOfAScreenOfTiledSectionsItsTallyAloneInTheTiledForm(): void
+    {
+        $file = $this->path();
+        touch($file);
+        $tally = self::tally();
+        $throwing = new FixedReader(static fn(): Report => throw new \RuntimeException('Storage is down'));
+        $screen = fn(): ComposedScreen => self::tiledScreen(
+            new StubSourceSection($this->tiled('messages', rows: 0), [$tally]),
+            $this->tiled('tasks', rows: 0),
+            new StubSourceSection($this->section('commands', rows: 0)),
+        );
+
+        foreach ([
+            'no connection' => [$this->builder(null)->create($screen(), null, null, null), 'no_connection'],
+            'failed flush' => [$this->builder()->create($screen(), null, null, null, true), 'storage_error'],
+            'read that throws' => [(new ScreenBuilder($throwing, true, new MockClock('@1800000000'), logger: $this->logger()))->create($screen(), null, null, null), 'storage_error'],
+            'recording off' => [$this->builder(recordingEnabled: false)->create($screen(), null, null, null), 'recording_disabled'],
+            'unusable buffer directory' => [$this->builder(bufferDirectory: new BufferDirectory($file, 'test'))->create($screen(), null, null, null), 'buffer_unavailable'],
+        ] as $case => [$page, $cause]) {
+            static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
+            $messages = self::sectionOf($page, 'messages');
+            static::assertTrue($messages->tiled, $case);
+            static::assertSame([Block::TILES], self::types($messages->blocks), $case);
+            static::assertSame([], $messages->blocks[0]->content, $case);
+            static::assertSame([$tally], $messages->tallies, $case);
+            static::assertNull($messages->empty, $case);
+        }
+    }
+
+    public function testAReadingTallyMarksThePageFromTheRowOfItsSection(): void
+    {
+        $screen = self::tiledScreen(new StubSourceSection($this->section('messages', rows: 1), [self::tally()->withReading()]), $this->section('tasks', rows: 1));
+
+        $page = $this->builder()->create($screen, null, null, null);
+
+        static::assertSame([], array_filter(self::sectionOf($page, 'messages')->blocks, static fn(Block $block): bool => $block->reading));
+        static::assertSame([true, false], array_map(static fn(Block $block): bool => $block->reading, $page->blocks));
+        static::assertTrue($page->isReading());
+        static::assertTrue($this->builder(null)->create($screen, null, null, null)->isReading());
+        static::assertFalse($this->builder()->create(self::tiledScreen(new StubSourceSection($this->section('messages', rows: 1), [self::tally()])), null, null, null)->isReading());
+    }
+
+    private static function tally(): Block
+    {
+        return Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
+    }
+
+    private static function tiledScreen(SectionInterface ...$sections): ComposedScreen
+    {
+        return new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, $sections, tiled: true);
     }
 
     private static function composed(SectionInterface ...$sections): ComposedScreen

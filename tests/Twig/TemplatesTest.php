@@ -54,6 +54,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
+use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
@@ -2333,6 +2335,224 @@ final class TemplatesTest extends TestCase
             static::assertStringContainsString('class="jm-tile__label">' . ($case === 'at zero' ? 'Exceptions' : 'Users') . '</h1>', $expected, $case);
             foreach (['a string', ['stub', 'routes'], new \ArrayObject(['id' => 'x', 'series' => [1, 2], 'namesPage' => true, 'tiled' => true, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
                 static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'row', 'fit', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'opening', 'lead_titles', 'page_title', 'screens'], $global)), $case);
+            }
+        }
+    }
+
+    public function testATallyShowsItsLabelItsTagAndOneFigurePerNameLikeATile(): void
+    {
+        $html = $this->screen(Block::tally(new Tally('Queues', [new TallyFigure('async', '1,234'), new TallyFigure('failed', '0')], tag: 'now', definition: 'Messages waiting in each transport, counted 12 s ago.')));
+        $crawler = new Crawler($html);
+        $tally = $crawler->filter('.jm-screen > div.jm-tiles.jm-tiles--compact > .jm-tally');
+
+        static::assertSame(['div', 'jm-tile jm-tally', 'Messages waiting in each transport, counted 12 s ago.'], [$tally->nodeName(), $tally->attr('class'), $tally->attr('title')]);
+        static::assertNull($tally->attr('data-jm-reading'));
+        static::assertSame(['jm-tally__head', 'jm-tally__figures'], $tally->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['span.jm-tile__label Queues', 'span.jm-tag now'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame('dl', $tally->filter('.jm-tally__figures')->nodeName());
+        $figures = $tally->filter('dl > div');
+        static::assertSame(['jm-tally__figure', 'jm-tally__figure jm-tally__figure--zero'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame([['async', '1,234'], ['failed', '0']], $figures->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
+        static::assertSame([['dt.jm-tally__name async', 'dd.jm-tile__value jm-tally__value 1,234'], ['dt.jm-tally__name failed', 'dd.jm-tile__value jm-tally__value 0']], $figures->each(static fn(Crawler $figure): array => $figure->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text())));
+        static::assertSame([null, null], $figures->each(static fn(Crawler $figure): ?string => $figure->attr('title')));
+        static::assertCount(2, $crawler->filter('[data-jm-figure]'));
+        static::assertCount(0, $crawler->filter('.jm-tally__status, .jm-tally .jm-visually-hidden, .jm-tally [aria-hidden], .jm-tile--warn, .jm-tag--warn, .jm-tally a'));
+        static::assertCount(1, $crawler->filter('h1'));
+    }
+
+    public function testAFigureWithoutValueIsADashThatSaysItsReasonOnHoverAndToAScreenReader(): void
+    {
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', [new TallyFigure('async', '3'), new TallyFigure('events', hint: 'this transport cannot count'), new TallyFigure('batch')], tag: 'now'))));
+        $figures = $crawler->filter('.jm-tally dl > div');
+
+        static::assertNull($crawler->filter('.jm-tally')->attr('title'));
+        static::assertSame(['jm-tally__figure', 'jm-tally__figure jm-tally__figure--zero', 'jm-tally__figure jm-tally__figure--zero'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame([['async', '3', null], ['events', '', 'this transport cannot count'], ['batch', '', null]], $figures->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]));
+        $missing = $figures->eq(1)->filter('dd');
+        static::assertSame(['span', 'span'], $missing->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['true', '—'], [$missing->children()->eq(0)->attr('aria-hidden'), $missing->children()->eq(0)->text()]);
+        static::assertSame(['jm-visually-hidden', 'this transport cannot count'], [$missing->children()->eq(1)->attr('class'), $missing->children()->eq(1)->text()]);
+        static::assertSame('— this transport cannot count', $missing->text());
+        static::assertCount(0, $figures->eq(2)->filter('dd')->children());
+        static::assertSame('—', $figures->eq(2)->filter('dd')->text());
+        static::assertCount(1, $crawler->filter('.jm-tally [aria-hidden]'));
+    }
+
+    public function testATallyBeingCountedShowsItsWordWithoutTagAndMarksItself(): void
+    {
+        $counting = Block::tally(new Tally('Queues', status: 'Counting…', definition: 'The messages waiting in each transport are being counted.'));
+        $crawler = new Crawler($this->screen($counting->withReading()));
+        $tally = $crawler->filter('.jm-tally');
+
+        static::assertSame(['jm-tile jm-tally', 'The messages waiting in each transport are being counted.', ''], [$tally->attr('class'), $tally->attr('title'), $tally->attr('data-jm-reading')]);
+        static::assertSame(['jm-tally__head', 'jm-tally__status'], $tally->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['p', 'Counting…'], [$tally->filter('.jm-tally__status')->nodeName(), $tally->filter('.jm-tally__status')->text()]);
+        static::assertCount(0, $tally->filter('.jm-tag, dl, [data-jm-figure], .jm-visually-hidden'));
+        static::assertCount(1, $crawler->filter('.jm-screen[data-jm-reading]'));
+        static::assertCount(2, $crawler->filter('[data-jm-reading]'));
+        static::assertCount(0, (new Crawler($this->screen($counting)))->filter('[data-jm-reading]'));
+    }
+
+    public function testATagThatStandsAloneFramesTheTallyAndIsFollowedByItsDefinitionForAScreenReader(): void
+    {
+        $definition = 'The command counting the queues failed (exit code: 1). Next try in 48 s. Turn the count off with jmonitor.stack.symfony.messenger: false.';
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'warn', definition: $definition))));
+        $tally = $crawler->filter('.jm-tally');
+
+        static::assertSame(['jm-tile jm-tally jm-tile--warn', $definition], [$tally->attr('class'), $tally->attr('title')]);
+        static::assertSame(['Queues'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => $child->text()));
+        static::assertSame(['span.jm-tag jm-tag--warn Not counted', 'span.jm-visually-hidden ' . $definition], $tally->filter('p.jm-tally__status')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertCount(1, $tally->filter('.jm-tag'));
+        static::assertCount(0, $tally->filter('dl, [data-jm-figure], [data-jm-reading]'));
+
+        $bare = new Crawler($this->screen(Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'bad'))));
+
+        static::assertSame('jm-tile jm-tally jm-tile--bad', $bare->filter('.jm-tally')->attr('class'));
+        static::assertNull($bare->filter('.jm-tally')->attr('title'));
+        static::assertSame(['jm-tag jm-tag--bad'], $bare->filter('.jm-tally__status')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tally__head'], (new Crawler($this->screen(Block::tally(new Tally('Queues')))))->filter('.jm-tally')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+    }
+
+    public function testAToneWithFiguresFramesTheTallyAndKeepsItsTagBesideTheLabel(): void
+    {
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', [new TallyFigure('async', '12')], tag: 'stale', tone: 'warn', definition: 'Could not be counted again: did not answer.'))));
+        $tally = $crawler->filter('.jm-tally');
+
+        static::assertSame(['jm-tile jm-tally jm-tile--warn', 'Could not be counted again: did not answer.'], [$tally->attr('class'), $tally->attr('title')]);
+        static::assertSame(['jm-tile__label', 'jm-tag jm-tag--warn'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('stale', $tally->filter('.jm-tag')->text());
+        static::assertSame(['12'], $tally->filter('[data-jm-figure="async"]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertCount(0, $tally->filter('.jm-tally__status, .jm-visually-hidden'));
+    }
+
+    public function testATallyOfFiftyFiguresKeepsOneElementPerFigureAndALongNameWhole(): void
+    {
+        $long = str_pad('a_transport_with_a_very_long_name', 200, '_and_a_very_long_name');
+        $figures = array_map(static fn(int $i): TallyFigure => new TallyFigure($i === 7 ? $long : 'transport_' . $i, (string) $i), range(1, 50));
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', $figures, tag: 'now'))));
+
+        static::assertSame(200, \strlen($long));
+        static::assertCount(50, $crawler->filter('.jm-tally dl > div.jm-tally__figure'));
+        static::assertCount(50, $crawler->filter('.jm-tally dt'));
+        static::assertCount(50, $crawler->filter('.jm-tally dd'));
+        static::assertSame(array_map('strval', range(1, 50)), $crawler->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertSame($long, $crawler->filter('[data-jm-figure]')->eq(6)->attr('data-jm-figure'));
+        static::assertSame($long, $crawler->filter('[data-jm-figure]')->eq(6)->filter('dt')->text());
+        static::assertCount(1, $crawler->filter('.jm-tally'));
+    }
+
+    public function testTheTextsOfATallyAreEscaped(): void
+    {
+        $h = self::HOSTILE;
+        $html = $this->screen(
+            Block::tally(new Tally($h, [new TallyFigure($h, $h, $h), new TallyFigure($h, hint: $h)], tag: $h, definition: $h)),
+            Block::tally(new Tally($h, status: $h, definition: $h)),
+            Block::tally(new Tally($h, tag: $h, tone: 'warn', definition: $h)),
+        );
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('"x', $html);
+        static::assertSame(19, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        $crawler = new Crawler($html);
+        static::assertSame([$h, $h], $crawler->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame([$h, $h, $h], $crawler->filter('.jm-tally')->each(static fn(Crawler $tally): string => (string) $tally->attr('title')));
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testATallyEndsTheRowOfTilesOfATiledSectionOrStandsThereAlone(): void
+    {
+        $tally = Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
+        $tiles = Block::tiles([new Tile('Sent', '667', 'Messages put in a transport.'), new Tile('Failed', '0')]);
+        $table = Block::table(new Table('messages', 'Messages', [new Column('name', 'Name', false, 'name')], [new Row('k1', ['name' => new Cell('a')])], titled: false));
+        $crawler = new Crawler($this->composed(
+            Block::section(new Section('messages', 'Messages', 'Hidden.', [$tiles, $table], tiled: true, tallies: [$tally->withReading()])),
+            Block::section(new Section('tasks', 'Scheduled tasks', 'Hidden.', [Block::tiles([])], tiled: true, tallies: [$tally, $tally])),
+            Block::section(new Section('commands', 'Commands', 'Hidden.', [$tiles], tiled: true)),
+        ));
+
+        $messages = $crawler->filter('.jm-screen > section#jm-messages');
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $messages->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $messages->filter('.jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('', $messages->filter('.jm-tally')->attr('data-jm-reading'));
+        static::assertSame('div', $messages->filter('.jm-tiles')->nodeName());
+        static::assertNull($messages->filter('.jm-tiles')->attr('aria-label'));
+        $tasks = $crawler->filter('.jm-screen > section#jm-tasks');
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $tasks->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tally', 'jm-tile jm-tally'], $tasks->filter('.jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertCount(0, $tasks->filter('[data-jm-reading]'));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero'], $crawler->filter('#jm-commands > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertCount(0, $crawler->filter('.jm-tiles--compact, .jm-section, .jm-section__empty, .jm-tiles .jm-tiles'));
+        static::assertSame(['Background'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(1, $crawler->filter('h1'));
+        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+    }
+
+    public function testATallyOfASectionWithAFrameIsARowOfItsOwnAboveItsFigures(): void
+    {
+        $tally = Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
+        $table = Block::table($this->table([new Row('k1', ['name' => new Cell('a')])]));
+        $crawler = new Crawler($this->composed(Block::section(new Section('messages', 'Messages', 'Work handed to Messenger.', [$tally, $table]))));
+
+        $messages = $crawler->filter('.jm-screen > section#jm-messages');
+        static::assertSame(['jm-section__header', 'jm-tiles jm-tiles--compact', 'jm-panel'], $messages->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tally'], $messages->children()->eq(1)->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('div', $messages->children()->eq(1)->nodeName());
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+    }
+
+    public function testAPageThatOpensOnASectionTiledWithoutTilesNamesItselfWithAHiddenHeadingUnlessACauseComesFirst(): void
+    {
+        $tally = Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
+        $bare = Block::section(new Section('messages', 'Messages', 'Hidden.', [], tiled: true));
+        $alone = Block::section(new Section('messages', 'Messages', 'Hidden.', [Block::tiles([])], tiled: true, tallies: [$tally]));
+
+        foreach (['a tally alone' => $alone, 'a title alone' => $bare] as $case => $section) {
+            $crawler = new Crawler($this->composed($section));
+
+            static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $case);
+            static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'), $case);
+            static::assertSame(['h1', 'section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading'), $case);
+            static::assertSame(['Messages'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
+        }
+        static::assertSame(['jm-part__title'], (new Crawler($this->composed($bare)))->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+
+        foreach ([BlockState::NoConnection, BlockState::StorageError, BlockState::RecordingDisabled, BlockState::BufferUnavailable] as $cause) {
+            $crawler = new Crawler($this->composed(Block::unavailable(Block::TABLE, $cause), $alone));
+
+            static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $cause->value);
+            static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $cause->value);
+            static::assertSame(['jm-heading', 'jm-state jm-state--' . (\in_array($cause, [BlockState::RecordingDisabled], true) ? 'info' : 'bad'), 'jm-part'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
+            static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
+            static::assertCount(1, $crawler->filter('#jm-messages .jm-tiles > .jm-tally'), $cause->value);
+            static::assertCount(0, $crawler->filter('.jm-visually-hidden'), $cause->value);
+        }
+    }
+
+    public function testAHostGlobalDoesNotStandInForAVariableOfATally(): void
+    {
+        $tallies = [
+            Block::tally(new Tally('Queues', [new TallyFigure('async', '3'), new TallyFigure('events', hint: 'this transport cannot count')], tag: 'now', definition: 'Messages waiting in each transport.'))->withReading(),
+            Block::tally(new Tally('Queues', status: 'Counting…', definition: 'Being counted.')),
+            Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'warn', definition: 'No reason given.')),
+        ];
+        $tiles = Block::tiles([new Tile('Sent', '667'), new Tile('Failed', '2', tag: new Tag('Critical', 'bad'), sort: 'messages.problems')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]);
+
+        foreach ([
+            'alone on a page' => $tallies,
+            'in a row of tiles' => [Block::section(new Section('messages', 'Messages', '', [$tiles], tiled: true, tallies: $tallies))],
+            'alone in a row' => [Block::section(new Section('messages', 'Messages', '', [Block::tiles([])], tiled: true, tallies: $tallies))],
+            'in a frame' => [Block::section(new Section('messages', 'Messages', 'Summary.', $tallies))],
+        ] as $case => $blocks) {
+            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']];
+            $expected = $this->render('_screen.html.twig', $context);
+
+            static::assertSame(3, substr_count($expected, 'class="jm-tile jm-tally'), $case);
+            static::assertSame(1, substr_count($expected, ' data-jm-reading>') - 1, $case);
+            static::assertStringContainsString('data-jm-figure="events" data-jm-value="" title="this transport cannot count"', $expected, $case);
+            foreach (['a string', ['background'], new \ArrayObject(['label' => 'x', 'figures' => [], 'status' => 'x', 'tag' => 'x', 'tone' => 'bad', 'definition' => 'x', 'name' => 'x', 'value' => 'x', 'hint' => 'x', 'muted' => true, 'missing' => true, 'content' => null, 'reading' => true, 'tallies' => [], 'tiled' => false, 'id' => 'x', 'title' => 'x', 'summary' => 'x', 'blocks' => [], 'empty' => null]), new \stdClass(), true, false, null] as $global) {
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tally', 'reading', 'alone', 'figure', 'ending', 'block', 'section', 'part', 'row', 'fit', 'inner', 'tile', 'tag', 'opening', 'lead_titles', 'title_id', 'page_title', 'screens'], $global)), $case);
             }
         }
     }

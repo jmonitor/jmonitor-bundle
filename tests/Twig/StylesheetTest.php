@@ -962,6 +962,78 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testATallyIsATileThatStacksItsLabelOverItsFiguresAndShrinksWithoutHas(): void
+    {
+        static::assertSame([['flex-direction', 'column'], ['align-items', 'stretch'], ['justify-content', 'center'], ['gap', '2px']], self::declarationsOf('.jm-tally', null));
+        static::assertSame([['flex', '0 1 auto']], self::declarationsOf('.jm-tiles > .jm-tally', null), 'a tally gives way before its row grows wider than the page');
+        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '0 20px'], ['margin', '0']], self::declarationsOf('.jm-tally__figures', null));
+        static::assertContains(['min-width', '0'], self::declarationsOf('.jm-tally__figure', null));
+        static::assertContains(['min-width', '0'], self::declarationsOf('.jm-tally__name', null));
+        static::assertContains(['overflow-wrap', 'anywhere'], self::declarationsOf('.jm-tally__name', null), 'a long name breaks, and counts as breakable when the tally shrinks');
+        static::assertContains(['color', 'var(--jm-muted)'], self::declarationsOf('.jm-tally__name', null));
+        static::assertContains(['font-family', 'var(--jm-font-mono)'], self::declarationsOf('.jm-tally__name', null));
+        static::assertContains(['font-weight', '400'], self::declarationsOf('.jm-tally__name', null), 'a host page may set its terms in bold');
+        static::assertSame([['margin', '0']], self::declarationsOf('.jm-tally__value', null));
+        static::assertSame(self::declarationsOf('.jm-tile--zero .jm-tile__value', null), self::declarationsOf('.jm-tally__figure--zero .jm-tile__value', null));
+
+        $selectors = [];
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-tally')) {
+                    static::assertNull($rule['at'], $selector);
+                    static::assertStringNotContainsString(':has(', $selector);
+                    $selectors[] = $selector;
+                }
+            }
+        }
+
+        static::assertSame(
+            ['.jm-tally', '.jm-tiles > .jm-tally', '.jm-tally__head', '.jm-tally__head .jm-tag', '.jm-tally__figures', '.jm-tally__figure', '.jm-tally__name', '.jm-tally__value', '.jm-tally__figure--zero .jm-tile__value', '.jm .jm-tally__status'],
+            $selectors,
+        );
+        $all = self::selectorsIn(self::rules(), null);
+        static::assertGreaterThan(array_search('.jm-tiles--compact > .jm-tile', $all, true), array_search('.jm-tiles > .jm-tally', $all, true), 'at the same weight, the later rule lets the tally shrink');
+        static::assertGreaterThan(array_search('.jm-tile', $all, true), array_search('.jm-tally', $all, true));
+        static::assertGreaterThan(array_search('.jm-tile--zero .jm-tile__value', $all, true), array_search('.jm-tally__figure--zero .jm-tile__value', $all, true));
+    }
+
+    public function testEveryClassOfATallyHasARuleAndEveryRuleOfATallyAClassOfItsTemplate(): void
+    {
+        $template = (string) file_get_contents(__DIR__ . '/../../templates/dashboard/_tally.html.twig');
+        preg_match_all('/jm-tally(?:__[a-z]+)?(?:--[a-z]+)?/', $template, $used);
+        $used = array_values(array_unique($used[0]));
+        sort($used);
+
+        $styled = [];
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                preg_match_all('/jm-tally(?:__[a-z]+)?(?:--[a-z]+)?/', $selector, $classes);
+                array_push($styled, ...$classes[0]);
+            }
+        }
+        $styled = array_values(array_unique($styled));
+        sort($styled);
+
+        static::assertSame(['jm-tally', 'jm-tally__figure', 'jm-tally__figure--zero', 'jm-tally__figures', 'jm-tally__head', 'jm-tally__name', 'jm-tally__status', 'jm-tally__value'], $used);
+        static::assertSame($used, $styled);
+    }
+
+    public function testTheWordAndTheLoneTagOfATallyTakeTheHeightOfAFigure(): void
+    {
+        $status = self::declarationsOf('.jm .jm-tally__status', null);
+        $value = array_column(self::declarationsOf('.jm .jm-tile__value', null), 1, 0);
+
+        static::assertSame([], self::declarationsOf('.jm-tally__status', null), 'it sits on a paragraph: its rules go through .jm');
+        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '27.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $status);
+        static::assertSame(27.5, (float) $value['font-size'] * (float) $value['line-height']);
+        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['gap', '8px']], self::declarationsOf('.jm-tally__head', null));
+
+        $label = array_column(self::declarationsOf('.jm .jm-tile__label', null), 1, 0);
+        $small = array_column(self::declarationsOf('.jm-tally__head .jm-tag', null), 1, 0);
+        static::assertSame(['padding' => '0 6px', 'font-size' => '11px', 'line-height' => '1.3'], $small);
+        static::assertLessThanOrEqual((float) $label['font-size'] * (float) $label['line-height'], (float) $small['font-size'] * (float) $small['line-height'] + 2, 'the tag beside the label, borders included, does not make the tally taller than a tile');
+    }
+
     public function testAToneOnlyColoursTheFrameOfATile(): void
     {
         static::assertSame([['min-width', '168px'], ['border-color', 'var(--jm-warn-border)']], self::declarationsOf('.jm-tile--warn', null));

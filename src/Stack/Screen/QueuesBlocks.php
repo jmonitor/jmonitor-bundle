@@ -8,10 +8,8 @@ use Jmonitor\JmonitorBundle\Dashboard\BlockSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
-use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
-use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
+use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
@@ -25,7 +23,8 @@ use Psr\Container\ContainerInterface;
 
 final class QueuesBlocks implements BlockSourceInterface
 {
-    private const FAILED = 'The queues could not be counted';
+    private const LABEL = 'Queues';
+    private const TURN_OFF = 'Turn the count off with jmonitor.stack.symfony.messenger: false.';
 
     private readonly StackScreenParts $parts;
 
@@ -75,49 +74,60 @@ final class QueuesBlocks implements BlockSourceInterface
 
         if ($snapshot === null || $result === null || $result->state === ResultState::Pending || $result->state === ResultState::Busy) {
             return $state->cache === CacheState::OutOfOrder
-                ? [Block::notice(new Notice('warn', 'The queues need a working cache', 'Check the cache.app pool of the application.'))]
-                : [Block::unavailable(Block::FACTS, BlockState::Reading, 'Counting the queues…', 'The messages waiting in each transport are being counted.')];
+                ? [self::notCounted('The queues need a working cache. Check the cache.app pool of the application.')]
+                : [Block::tally(new Tally(self::LABEL, status: 'Counting…', definition: 'The messages waiting in each transport are being counted.'))->withReading()];
         }
 
         $now = $this->parts->now();
 
         if ($result->state === ResultState::Failed) {
-            $reason = $result->error ?? 'no reason given';
-
-            return [self::failed($result->expiresAt === null ? $reason : $reason . ' — ' . self::nextTry($result->expiresAt, $now))];
+            return [self::failed($result->error ?? 'no reason given', self::nextTry($result->expiresAt, $now))];
         }
 
         $reading = QueuesReading::of($snapshot);
-        $blocks = $result->state === ResultState::Stale && $result->error !== null
-            ? [Block::notice(new Notice('warn', 'Could not be counted again: ' . $result->error, $result->expiresAt === null ? '' : self::nextTry($result->expiresAt, $now)))]
-            : [];
 
         if ($reading->transports === []) {
-            return [...$blocks, Block::notice(new Notice('info', 'No transport to count'))];
+            return [];
         }
 
-        return [...$blocks, Block::facts(new Facts('Queues', array_map(
-            static fn(array $transport): Fact => $transport['count'] === null
-                ? new Fact($transport['name'], 'Uncountable', hint: $transport['reason'])
-                : new Fact($transport['name'], Format::number($transport['count'])),
+        $figures = array_map(
+            static fn(array $transport): TallyFigure => $transport['count'] === null
+                ? new TallyFigure($transport['name'], hint: $transport['reason'])
+                : new TallyFigure($transport['name'], Format::number($transport['count'])),
             $reading->transports,
-        ), self::note($result, $now)))];
+        );
+
+        return $result->state === ResultState::Stale && $result->error !== null
+            ? [Block::tally(new Tally(self::LABEL, $figures, tag: 'stale', tone: 'warn', definition: 'Could not be counted again: ' . self::sentences($result->error, self::nextTry($result->expiresAt, $now))))]
+            : [Block::tally(new Tally(self::LABEL, $figures, tag: 'now', definition: self::note($result, $now)))];
     }
 
-    private static function failed(string $reason): Block
+    private static function failed(string $reason, ?string $nextTry = null): Block
     {
-        return Block::notice(new Notice('warn', self::FAILED, rtrim($reason, '.') . '. Turn the count off with jmonitor.stack.symfony.messenger: false.'));
+        return self::notCounted(self::sentences($reason, $nextTry) . ' ' . self::TURN_OFF);
+    }
+
+    private static function notCounted(string $definition): Block
+    {
+        return Block::tally(new Tally(self::LABEL, tag: 'Not counted', tone: 'warn', definition: $definition));
     }
 
     private static function note(CollectorResult $result, int $now): string
     {
         $note = 'Messages waiting in each transport';
 
-        return $result->collectedAt === null ? $note : $note . ', counted ' . Sections::unbroken(Format::ago($result->collectedAt, $now));
+        return ($result->collectedAt === null ? $note : $note . ', counted ' . Sections::unbroken(Format::ago($result->collectedAt, $now))) . '.';
     }
 
-    private static function nextTry(int $expiresAt, int $now): string
+    private static function sentences(string $reason, ?string $nextTry): string
     {
-        return 'next try ' . Sections::unbroken(Format::in($expiresAt, $now));
+        $reason = rtrim($reason, '.') . '.';
+
+        return $nextTry === null ? $reason : $reason . ' ' . ucfirst($nextTry) . '.';
+    }
+
+    private static function nextTry(?int $expiresAt, int $now): ?string
+    {
+        return $expiresAt === null ? null : 'next try ' . Sections::unbroken(Format::in($expiresAt, $now));
     }
 }

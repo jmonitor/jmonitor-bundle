@@ -22,6 +22,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -220,12 +223,15 @@ final class ScreenBuilder
 
         foreach ($parts as $i => [$section, $own, $sectionSort, $sectionDirection]) {
             $view = $views[$i] ?? null;
-            $tiled = $view !== null && $view->tiles !== [];
-            $content = $own;
+            $tiled = $screen->tiled() || ($view !== null && $view->tiles !== []);
+            $tallies = $tiled ? array_values(array_filter($own, static fn(Block $block): bool => $block->content instanceof Tally)) : [];
+            $tiles = [];
+            $tables = [];
             $empty = null;
 
             if ($view !== null && !$view->isEmpty()) {
-                $content = [...$own, ...self::sectionFigures($view)];
+                $tiles = $view->tiles;
+                $tables = $view->tables;
 
                 if (!$tiled) {
                     $shown[] = $view;
@@ -235,14 +241,15 @@ final class ScreenBuilder
                     $briefed[] = [$section, $view, $view->brief];
                 }
             } elseif ($view !== null && $cause === null && $tiled) {
-                $content = [...$own, Block::tiles($view->tiles)];
+                $tiles = $view->tiles;
             } elseif ($view !== null && $cause === null) {
                 $empty = $section->emptyState($period);
             } elseif ($own === []) {
                 continue;
             }
 
-            $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty, $tiled));
+            $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables, $tallies !== [])];
+            $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty, $tiled, $tallies));
         }
 
         if ($cause !== null) {
@@ -373,10 +380,16 @@ final class ScreenBuilder
         }
     }
 
-    /** @return list<Block> */
-    private static function sectionFigures(ScreenView $view): array
+    /**
+     * @param list<Tile>  $tiles
+     * @param list<Table> $tables
+     * @param bool        $ended  whether a tally ends the row of tiles, which then stands even without a tile
+     *
+     * @return list<Block>
+     */
+    private static function sectionFigures(array $tiles, array $tables, bool $ended): array
     {
-        return [...($view->tiles === [] ? [] : [Block::tiles($view->tiles)]), ...array_map(Block::table(...), $view->tables)];
+        return [...($tiles === [] && !$ended ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
     }
 
     /** @return list<Block> */

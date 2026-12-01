@@ -8,10 +8,11 @@ final class Section
 {
     /**
      * @param list<Block>                             $blocks
-     * @param string                                  $sort   the sort applied to its table
-     * @param array<string, 'asc'|'desc'>             $sorts  sort id => default direction
-     * @param array{title: string, text: string}|null $empty  the line shown in place of its figures
-     * @param bool                                    $tiled  whether its view brings tiles, which gives it neither frame nor summary
+     * @param string                                  $sort    the sort applied to its table
+     * @param array<string, 'asc'|'desc'>             $sorts   sort id => default direction
+     * @param array{title: string, text: string}|null $empty   the line shown in place of its figures
+     * @param bool                                    $tiled   whether it has neither frame nor summary: its view brings tiles, or its screen says so
+     * @param list<Block>                             $tallies the tallies that end its row of tiles
      */
     public function __construct(
         public readonly string $id,
@@ -23,6 +24,7 @@ final class Section
         public readonly array $sorts = [],
         public readonly ?array $empty = null,
         public readonly bool $tiled = false,
+        public readonly array $tallies = [],
     ) {}
 
     public function directionFor(string $sort): string

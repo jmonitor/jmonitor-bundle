@@ -46,6 +46,7 @@ use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\BackOfficeController;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\BackOfficeUrls;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryScreen;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GallerySection;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryTalliedSection;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryTiledSection;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\ProbeScreen;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\BatchPing;
@@ -548,6 +549,17 @@ final class TestKernel extends Kernel
                     ],
                 ])
                 ->tag('jmonitor.screen', ['priority' => 3]);
+            $services->set('jmonitor.fixture.gallery_tallied', ComposedScreen::class)
+                ->args([
+                    'gallery-tallied',
+                    'Gallery tallied',
+                    'A screen of tiled sections that end their row with a tally',
+                    Space::Application,
+                    array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GalleryTalliedSection::class)->args([$id]), ['transfers', 'backlog', 'exports']),
+                    false,
+                    true,
+                ])
+                ->tag('jmonitor.screen', ['priority' => 2]);
         }
         if ($this->withEasyAdmin) {
             foreach ([AdminDashboard::class, StaffDashboard::class] as $dashboard) {

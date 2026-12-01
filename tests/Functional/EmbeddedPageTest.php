@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Functional;
 
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryScreen;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed\GalleryTalliedSection;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -501,6 +502,51 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertSame('descending', $sorted->filter('#jm-uploads-wrap th[aria-sort]')->attr('aria-sort'));
         static::assertSame('Problems', trim($sorted->filter('#jm-uploads-wrap th[aria-sort] a.jm-sort > span')->first()->text()));
+    }
+
+    public function testTheGalleryShowsATallyInEachState(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $tallies = $crawler->filter('.jm-screen > div.jm-tiles.jm-tiles--compact > .jm-tally');
+        static::assertSame(
+            ['jm-tile jm-tally', 'jm-tile jm-tally', 'jm-tile jm-tally', 'jm-tile jm-tally jm-tile--warn', 'jm-tile jm-tally jm-tile--warn', 'jm-tile jm-tally'],
+            $tallies->each(static fn(Crawler $tally): string => (string) $tally->attr('class')),
+        );
+        static::assertCount(6, $crawler->filter('.jm-tally'));
+        static::assertSame([2, 3, 0, 0, 2, GalleryTalliedSection::MANY], $tallies->each(static fn(Crawler $tally): int => $tally->filter('[data-jm-figure]')->count()));
+        static::assertSame(['now', 'now', null, 'Not counted', 'stale', 'now'], $tallies->each(static fn(Crawler $tally): ?string => $tally->filter('.jm-tag')->count() === 1 ? $tally->filter('.jm-tag')->text() : null));
+        static::assertSame([['async', '3'], ['events', ''], ['failed', '0']], $tallies->eq(1)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
+        static::assertSame('this transport cannot count', $tallies->eq(1)->filter('[data-jm-figure="events"] .jm-visually-hidden')->text());
+        static::assertSame('Counting…', $tallies->eq(2)->filter('.jm-tally__status')->text());
+        static::assertSame([false, false, true, false, false, false], $tallies->each(static fn(Crawler $tally): bool => $tally->attr('data-jm-reading') !== null));
+        static::assertStringEndsWith('Turn the count off with jmonitor.stack.symfony.messenger: false.', $tallies->eq(3)->filter('.jm-tally__status .jm-visually-hidden')->text());
+        static::assertSame(200, \strlen((string) $tallies->eq(5)->filter('[data-jm-figure]')->eq(6)->attr('data-jm-figure')));
+        static::assertCount(1, $crawler->filter('h1'));
+    }
+
+    public function testTheGalleryShowsATallyAfterTheTilesOfATiledSectionAndAloneUnderATitle(): void
+    {
+        $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery-tallied');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame(['Gallery tallied'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(1, $crawler->filter('h1'));
+        static::assertSame(['section#jm-transfers.jm-part', 'section#jm-backlog.jm-part', 'section#jm-exports.jm-part'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('#jm-transfers')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-transfers > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-backlog')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-backlog > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertCount(GalleryTalliedSection::MANY, $crawler->filter('#jm-backlog .jm-tally [data-jm-figure]'));
+        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-exports')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tally jm-tile--warn'], $crawler->filter('#jm-exports > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
+        static::assertCount(0, $crawler->filter('.jm-section, .jm-section__empty, .jm-state, .jm-heading, .jm-tiles--compact, [data-jm-reading]'));
     }
 
     public function testTheGalleryShowsTheMapAndThePlaces(): void
