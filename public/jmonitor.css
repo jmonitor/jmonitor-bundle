@@ -827,7 +827,8 @@ body.jm .jm-header {
     flex: 1000 1 200px;
 }
 
-.jm-tiles--fit > .jm-tile {
+.jm-tiles--fit > .jm-tile,
+.jm-tiles--compact > .jm-tile {
     flex: 0 0 auto;
 }
 

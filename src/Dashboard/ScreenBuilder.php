@@ -122,6 +122,10 @@ final class ScreenBuilder
             return [[Block::unavailable(Block::TABLE, $cause)], $view->raised];
         }
 
+        if ($view->tiles !== []) {
+            return [[Block::tiles($view->tiles)], $view->raised];
+        }
+
         $empty = $screen->emptyState();
 
         return [[Block::unavailable(Block::TABLE, BlockState::Empty, $empty['title'], $empty['text'])], $view->raised];
