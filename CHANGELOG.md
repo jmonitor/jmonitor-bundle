@@ -56,8 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exceptions, Users and Background screens: their key figures at zero when nothing was recorded in the period.
 - Background screen: a Messages, a Scheduled tasks and a Commands part, each with its key figures and its table; a failure shows on its figure and on the tag of its row.
 - Background screen: a `failed` tag leads to Exceptions.
-- Background screen: the queues show as one `Queues` figure of Messages, one number per transport.
-- A tag that is a link keeps the keyboard focus when the page refreshes.
 
 ### Changed
 - Requires PHP 8.2.

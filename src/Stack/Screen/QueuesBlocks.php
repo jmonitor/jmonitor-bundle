@@ -98,7 +98,7 @@ final class QueuesBlocks implements BlockSourceInterface
         );
 
         return $result->state === ResultState::Stale && $result->error !== null
-            ? [Block::tally(new Tally(self::LABEL, $figures, tag: 'stale', tone: 'warn', definition: 'Could not be counted again: ' . self::sentences($result->error, self::nextTry($result->expiresAt, $now))))]
+            ? [Block::tally(new Tally(self::LABEL, $figures, tag: 'stale', tone: 'warn', definition: self::age($result, $now) . 'Could not be counted again: ' . self::sentences($result->error, self::nextTry($result->expiresAt, $now))))]
             : [Block::tally(new Tally(self::LABEL, $figures, tag: 'now', definition: self::note($result, $now)))];
     }
 
@@ -117,6 +117,11 @@ final class QueuesBlocks implements BlockSourceInterface
         $note = 'Messages waiting in each transport';
 
         return ($result->collectedAt === null ? $note : $note . ', counted ' . Sections::unbroken(Format::ago($result->collectedAt, $now))) . '.';
+    }
+
+    private static function age(CollectorResult $result, int $now): string
+    {
+        return $result->collectedAt === null ? '' : 'Counted ' . Sections::unbroken(Format::ago($result->collectedAt, $now)) . '. ';
     }
 
     private static function sentences(string $reason, ?string $nextTry): string

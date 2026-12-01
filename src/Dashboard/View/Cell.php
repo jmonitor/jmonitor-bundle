@@ -97,7 +97,7 @@ final class Cell
             default => '',
         };
 
-        return self::split(['php' => max(0.0, $average - $sql - $http), 'sql' => $sql, 'http' => $http], $text);
+        return self::split(['php' => $average - $sql - $http, 'sql' => $sql, 'http' => $http], $text);
     }
 
     /** @param list<Tag> $tags */

@@ -200,7 +200,7 @@ final class QueuesBlocksTest extends TestCase
             [new TallyFigure('async', '1,234'), new TallyFigure('failed', '—', 'this transport cannot count')],
             tag: 'stale',
             tone: 'warn',
-            definition: 'Could not be counted again: did not answer. Next try in 9' . self::NBSP . 'min.',
+            definition: 'Counted 2' . self::NBSP . 'min ago. Could not be counted again: did not answer. Next try in 9' . self::NBSP . 'min.',
         ))], $blocks);
         self::assertFalse($blocks[0]->reading);
     }
@@ -211,7 +211,26 @@ final class QueuesBlocksTest extends TestCase
 
         $tally = self::tally($this->blocks(new FakeStackReader(self::stack(null), self::queues($result))));
 
-        self::assertSame(['stale', 'warn', 'Could not be counted again: did not answer.'], [$tally->tag, $tally->tone, $tally->definition]);
+        self::assertSame(['stale', 'warn', 'Counted 2' . self::NBSP . 'min ago. Could not be counted again: did not answer.'], [$tally->tag, $tally->tone, $tally->definition]);
+    }
+
+    public function testAnOutdatedCountWithoutAKnownAgeStartsAtItsFailure(): void
+    {
+        $withNextTry = new CollectorResult('queues', ['transports' => self::TRANSPORTS, 'complete' => true], ResultState::Stale, 'did not answer', expiresAt: self::NOW + 9 * 60);
+        $bare = new CollectorResult('queues', ['transports' => self::TRANSPORTS, 'complete' => true], ResultState::Stale, 'did not answer');
+
+        self::assertSame(
+            'Could not be counted again: did not answer. Next try in 9' . self::NBSP . 'min.',
+            self::tally($this->blocks(new FakeStackReader(self::stack(null), self::queues($withNextTry))))->definition,
+        );
+        self::assertSame('Could not be counted again: did not answer.', self::tally($this->blocks(new FakeStackReader(self::stack(null), self::queues($bare))))->definition);
+    }
+
+    public function testAnOutdatedCountJustMadeSaysSo(): void
+    {
+        $result = new CollectorResult('queues', ['transports' => self::TRANSPORTS, 'complete' => true], ResultState::Stale, 'did not answer', self::NOW - 2);
+
+        self::assertSame('Counted just now. Could not be counted again: did not answer.', self::tally($this->blocks(new FakeStackReader(self::stack(null), self::queues($result))))->definition);
     }
 
     public function testAnOutdatedCountKeepsShowingAndAsksForTheRest(): void

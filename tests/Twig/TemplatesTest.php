@@ -2494,6 +2494,30 @@ final class TemplatesTest extends TestCase
         static::assertCount(1, $tally->filter('.jm-visually-hidden'));
     }
 
+    public function testATallyWithAWordAndATagKeepsItsTagBesideItsLabel(): void
+    {
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', status: 'Counting…', tag: 'stale', tone: 'warn', definition: 'Why.'))));
+        $tally = $crawler->filter('.jm-tally');
+
+        static::assertSame(['jm-tally__head', 'jm-tally__status'], $tally->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile__label', 'jm-tag jm-tag--warn', 'jm-visually-hidden'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('Counting…', $tally->filter('.jm-tally__status')->text());
+        static::assertCount(0, $tally->filter('.jm-tally__status')->children());
+        static::assertCount(1, $tally->filter('.jm-tag'));
+    }
+
+    public function testATallyWithFiguresAndAWordShowsItsFigures(): void
+    {
+        $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', [new TallyFigure('async', '12')], 'Counting…', 'now'))));
+        $tally = $crawler->filter('.jm-tally');
+
+        static::assertSame(['jm-tally__head', 'jm-tally__figures'], $tally->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['12'], $tally->filter('[data-jm-figure="async"]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertCount(0, $tally->filter('.jm-tally__status'));
+        static::assertStringNotContainsString('Counting…', $tally->text());
+        static::assertSame(['jm-tile__label', 'jm-tag'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+    }
+
     public function testOnlyATagThatCarriesAToneIsFollowedByTheDefinitionForAScreenReader(): void
     {
         $figures = [new TallyFigure('async', '12')];
