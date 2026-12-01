@@ -145,13 +145,49 @@ final class UserRecordingTest extends WebTestCase
         $sorted = $client->request('GET', $tiles->eq(2)->attr('href') ?? '');
         static::assertSame(['user', 'admin'], self::userRows($sorted)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
 
-        foreach (['slow', 'errors', 'total'] as $removed) {
+        foreach (['errors', 'total'] as $removed) {
             $old = $client->request('GET', '/jmonitor/users', ['sort' => $removed, 'dir' => 'asc']);
 
             static::assertResponseIsSuccessful($removed);
             static::assertSame(['Requests'], $old->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()), $removed);
             static::assertSame(['admin', 'user'], self::userRows($old)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')), $removed);
         }
+    }
+
+    public function testEachTileInAlertLeadsToTheTableSortedByWhatItCounts(): void
+    {
+        $client = static::createClient(['jmonitor' => ['recording' => ['slow_threshold' => 15] + $this->recording()['recording']]]);
+
+        for ($i = 0; $i < 2; ++$i) {
+            $client->request('GET', '/slow', server: self::ADMIN);
+            static::assertResponseIsSuccessful();
+        }
+        $client->request('GET', '/boom', server: self::USER);
+        static::assertResponseStatusCodeSame(500);
+        self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="admin"][data-jm-requests="2"]');
+        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
+
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
+        static::assertSame(['a', 'a'], [$tiles->eq(2)->nodeName(), $tiles->eq(3)->nodeName()]);
+        static::assertSame(
+            [['jm-tile-3', '/jmonitor/users?period=1h&sort=problems&dir=desc#jm-users-wrap'], ['jm-tile-4', '/jmonitor/users?period=1h&sort=slow&dir=desc#jm-users-wrap']],
+            [[$tiles->eq(2)->attr('id'), $tiles->eq(2)->attr('href')], [$tiles->eq(3)->attr('id'), $tiles->eq(3)->attr('href')]],
+        );
+
+        $byErrors = $client->request('GET', '/jmonitor/users?period=1h&sort=problems&dir=desc');
+        static::assertSame('user', self::userRows($byErrors)->first()->attr('data-jm-user'));
+        static::assertSame(['Problems'], $byErrors->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()));
+
+        $bySlowness = $client->request('GET', '/jmonitor/users?period=1h&sort=slow&dir=desc');
+        static::assertResponseIsSuccessful();
+        static::assertSame('admin', self::userRows($bySlowness)->first()->attr('data-jm-user'));
+        $headers = $bySlowness->filter('#jm-users-wrap thead th');
+        static::assertCount(0, $headers->filter('.is-sorted, [aria-sort]'));
+        static::assertSame(['↕', '↕', '↕'], $headers->filter('.jm-sort__icon')->each(static fn(Crawler $icon): string => $icon->text()));
+        static::assertSame(
+            ['/jmonitor/users?period=1h&sort=requests&dir=desc', '/jmonitor/users?period=1h&sort=avg&dir=desc', '/jmonitor/users?period=1h&sort=problems&dir=desc'],
+            $headers->filter('a.jm-sort')->each(static fn(Crawler $link): string => (string) $link->attr('href')),
+        );
     }
 
     public function testWithoutSignedInUserTheScreenShowsItsTilesAtZeroAlone(): void

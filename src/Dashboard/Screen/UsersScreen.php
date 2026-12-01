@@ -34,6 +34,7 @@ final class UsersScreen implements StorageScreenInterface
         'requests' => [Metric::USER_DURATION, 'count'],
         'avg' => [Metric::USER_DURATION, 'avg'],
         'problems' => [Metric::USER_ERROR, 'count'],
+        'slow' => [Metric::USER_SLOW, 'count'],
     ];
 
     public function __construct(
@@ -87,7 +88,11 @@ final class UsersScreen implements StorageScreenInterface
         [$metric, $field] = self::SORTS[$sort];
         $report = $reader->read(new ReportQuery($period, $now, Family::User, $metric, $field, $descending, self::LIMIT));
 
-        $listed = $sort === 'problems' ? self::byProblems($report->rows, $descending) : $report->rows;
+        $listed = match ($sort) {
+            'problems' => self::byProblems($report->rows, $descending, false),
+            'slow' => self::byProblems($report->rows, $descending, true),
+            default => $report->rows,
+        };
         $shown = [...$listed, ...($report->other === null ? [] : [$report->other])];
 
         if ($shown === []) {
@@ -133,12 +138,12 @@ final class UsersScreen implements StorageScreenInterface
                 Format::number($requests),
                 'Requests of signed-in users.' . ($all === null || $all < max(1, $requests) ? '' : ' ' . Format::percent($requests / $all) . ' of all the requests.'),
             ),
-            $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS),
-            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW),
+            $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS, 'problems'),
+            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, 'slow'),
         ];
     }
 
-    private function problem(string $label, int $count, string $definition, string $check): Tile
+    private function problem(string $label, int $count, string $definition, string $check, string $sort): Tile
     {
         $severity = $count > 0 ? $this->checks->severity($check) : null;
 
@@ -147,7 +152,7 @@ final class UsersScreen implements StorageScreenInterface
             Format::number($count),
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-            sort: $severity === null ? null : 'problems',
+            sort: $severity === null ? null : $sort,
         );
     }
 
@@ -187,10 +192,12 @@ final class UsersScreen implements StorageScreenInterface
      *
      * @return list<ReportRow>
      */
-    private static function byProblems(array $rows, bool $descending): array
+    private static function byProblems(array $rows, bool $descending, bool $slowFirst): array
     {
         $sign = $descending ? -1 : 1;
-        $problems = static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW)];
+        $problems = $slowFirst
+            ? static fn(ReportRow $row): array => [$row->count(Metric::USER_SLOW), $row->count(Metric::USER_ERROR)]
+            : static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW)];
 
         usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * ($problems($a) <=> $problems($b)) ?: strcmp($a->key, $b->key));
 

@@ -91,7 +91,8 @@ The `/jmonitor` page, its screens and their blocks:
 - The figures of the tiles of Exceptions are read in the report its table reads, the `Other exceptions` row included; the curve of `Exceptions` only shows above zero.
 - Exceptions shows no check, no tag and no link in its tiles; it reads no culprit, and reads the places only while a class is listed.
 - The figures of the tiles of Users are read in the report its table reads, the `Other users` row included; the total of the requests behind the share of `Requests` is read in the statement of the totals of the checks.
-- On Users, a check of Requests shows on its tile, which leads to the table of Users sorted by problems, and on the tag of a user, never as a line of checks; the `× 5xx` tag of a user leads to Exceptions, `slow` has no link.
+- On Users, a check of Requests shows on its tile and on the tag of a user, never as a line of checks; the `× 5xx` tag of a user leads to Exceptions, `slow` has no link.
+- On Users, `Server errors` leads to the table sorted by `problems` and `Slow requests` to the table sorted by `slow`, a sort without a header: the database ranks `problems` by server errors alone, so beyond the limit a user who only made slow requests would not be listed under it.
 - The `× 5xx` and `× 4xx` tags of a host are warnings (`warn`), like the `http.errors` check; only `no answer` is in the bad tone; on Cache & HTTP and on the Overview.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.

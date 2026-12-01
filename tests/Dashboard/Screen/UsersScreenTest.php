@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
+use Doctrine\DBAL\DriverManager;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
@@ -22,6 +23,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Recording\Entry;
+use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
+use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -44,7 +48,7 @@ final class UsersScreenTest extends TestCase
         static::assertSame('Users', $screen->label());
         static::assertSame('Activity per signed-in user', $screen->heading());
         static::assertTrue($screen->isAvailable());
-        static::assertSame(['requests' => 'desc', 'avg' => 'desc', 'problems' => 'desc'], $screen->sorts());
+        static::assertSame(['requests' => 'desc', 'avg' => 'desc', 'problems' => 'desc', 'slow' => 'desc'], $screen->sorts());
         static::assertSame(
             ['title' => 'No signed-in activity yet', 'text' => 'Requests made by an authenticated user show up here within a few seconds.'],
             $screen->emptyState(),
@@ -62,6 +66,7 @@ final class UsersScreenTest extends TestCase
             'requests' => [Metric::USER_DURATION, 'count'],
             'avg' => [Metric::USER_DURATION, 'avg'],
             'problems' => [Metric::USER_ERROR, 'count'],
+            'slow' => [Metric::USER_SLOW, 'count'],
         ];
 
         static::assertSame(array_keys(self::screen()->sorts()), array_keys($sorts));
@@ -92,7 +97,6 @@ final class UsersScreenTest extends TestCase
     public static function removedSorts(): iterable
     {
         yield 'total' => ['total'];
-        yield 'slow' => ['slow'];
         yield 'errors' => ['errors'];
         yield 'unknown' => ['unknown'];
     }
@@ -196,8 +200,35 @@ final class UsersScreenTest extends TestCase
 
         static::assertSame(['bob', 'dave', 'alice', 'erin', 'carol', 'Other users'], $users(self::build($rows, other: $other, sort: 'problems')));
         static::assertSame(['carol', 'alice', 'erin', 'dave', 'bob', 'Other users'], $users(self::build($rows, other: $other, sort: 'problems', direction: 'asc')));
+        static::assertSame(['carol', 'dave', 'bob', 'alice', 'erin', 'Other users'], $users(self::build($rows, other: $other, sort: 'slow')));
+        static::assertSame(['alice', 'erin', 'bob', 'dave', 'carol', 'Other users'], $users(self::build($rows, other: $other, sort: 'slow', direction: 'asc')));
         static::assertSame(['erin', 'dave', 'carol', 'bob', 'alice', 'Other users'], $users(self::build($rows, other: $other, sort: 'requests')));
         static::assertSame(['erin', 'dave', 'carol', 'bob', 'alice', 'Other users'], $users(self::build($rows, other: $other, sort: 'avg', direction: 'asc')));
+    }
+
+    public function testEachSortOfProblemsListsEveryUserItCountsBeyondTheLimit(): void
+    {
+        $now = 1700003600;
+        $entries = [];
+        for ($i = 0; $i < 150; ++$i) {
+            $failed = \in_array($i, [10, 20, 30, 145], true);
+            $slow = $i === 30 || $i >= 140;
+            $entries[] = new Entry(Entry::TYPE_REQUEST, 'GET app_hello', $now - 30.0, $slow ? 2000.0 : 10.0, ['status' => $failed ? 500 : 200], [new Entry(Entry::TYPE_USER, sprintf('u%03d', $i), $now - 30.0, 0.0, ['n' => 1])]);
+        }
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate($entries), $now);
+        $users = static fn(ScreenView $view): array => array_map(static fn(Row $row): string => $row->cells['user']->text, $view->tables[0]->rows);
+
+        $bySlowness = self::screen()->build(new DbalReader($connection), Period::OneHour, $now, 'slow', 'desc');
+        $byErrors = self::screen()->build(new DbalReader($connection), Period::OneHour, $now, 'problems', 'desc');
+
+        static::assertSame(['u030', 'u145', 'u140', 'u141', 'u142', 'u143', 'u144', 'u146', 'u147', 'u148', 'u149'], \array_slice($users($bySlowness), 0, 11));
+        static::assertSame(['u030', 'u145', 'u010', 'u020'], \array_slice($users($byErrors), 0, 4));
+        foreach ([$bySlowness, $byErrors] as $view) {
+            static::assertCount(100, $view->tables[0]->rows);
+            static::assertSame(50, $view->tables[0]->remaining);
+            static::assertSame(['150', '150', '4', '11'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
+        }
     }
 
     public function testTheTiles(): void
@@ -218,7 +249,7 @@ final class UsersScreenTest extends TestCase
             ['Signed-in users who made at least one request.', 'Requests of signed-in users. 25 % of all the requests.', 'Responses with a 5xx status sent to a signed-in user.', 'Requests of a signed-in user that took 1.0 s or more.'],
             array_map(static fn(Tile $tile): string => $tile->definition, $view->tiles),
         );
-        static::assertSame([null, null, 'problems', 'problems'], array_map(static fn(Tile $tile): ?string => $tile->sort, $view->tiles));
+        static::assertSame([null, null, 'problems', 'slow'], array_map(static fn(Tile $tile): ?string => $tile->sort, $view->tiles));
         static::assertSame([null, null, null, null], array_map(static fn(Tile $tile): ?string => $tile->table, $view->tiles));
         static::assertSame([[], [], [], []], array_map(static fn(Tile $tile): array => $tile->series, $view->tiles));
         self::assertOnlyTilesAndTable($view);
