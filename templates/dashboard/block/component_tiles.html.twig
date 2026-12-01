@@ -1,0 +1,51 @@
+{% autoescape 'html' %}
+{% set row = block.content %}
+{% set footed = row.more is not null or row.absent is not empty %}
+{% if row.tiles is not empty or footed %}
+<div class="jm-ctiles">
+{% if row.tiles is not empty %}
+    <section class="jm-ctiles__row" aria-label="Components">
+{% for tile in row.tiles %}
+{% set element = tile.path is null ? 'div' : 'a' %}
+        <{{ element }} class="jm-tile jm-ctile{{ tile.tone is not null ? ' jm-tile--' ~ tile.tone }}"{% if tile.path is not null %} id="jm-component-{{ tile.id|url_encode }}" href="{{ urls.page(tile.path, tile.query) }}"{% endif %}{% if tile.hint is not null %} title="{{ tile.hint }}"{% endif %} data-jm-component="{{ tile.id }}" data-jm-verdict="{{ tile.verdict }}"{% if tile.readAt is not null %} data-jm-read-at="{{ tile.readAt }}"{% endif %}{% if tile.reading %} data-jm-reading{% endif %}>
+            <div class="jm-ctile__head">
+                <h2 class="jm-ctile__name">{{ tile.name }}</h2>
+{% if tile.version is not null %}
+                <span class="jm-ctile__version">{{ tile.version }}</span>
+{% endif %}
+            </div>
+{% if tile.figures is not empty %}
+            <dl class="jm-ctile__figures">
+{% for figure in tile.figures %}
+                <div class="jm-ctile__figure{{ figure.muted ? ' jm-ctile__figure--zero' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.read ? figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                    <dt class="jm-tile__label">{{ figure.label }}</dt>
+                    <dd class="jm-tile__value jm-ctile__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</dd>
+                </div>
+{% endfor %}
+            </dl>
+{% elseif tile.reading %}
+            <p class="jm-ctile__reading">Reading…</p>
+{% endif %}
+{% for line in tile.lines %}
+            <p class="jm-ctile__line" data-jm-check="{{ line.id }}" data-jm-severity="{{ line.tone }}"{% if line.cause is not null %} title="{{ line.cause }}"{% endif %}><span class="jm-tag jm-tag--{{ line.tone }}">{{ line.word }}</span> <span class="jm-ctile__title">{{ line.title }}</span>{% if line.cause is not null %} <span class="jm-visually-hidden">{{ line.cause }}</span>{% endif %}</p>
+{% endfor %}
+        </{{ element }}>
+{% endfor %}
+    </section>
+{% endif %}
+{% if footed %}
+    <p class="jm-ctiles__foot">
+{% if row.more is not null %}
+        <span class="jm-ctiles__more">{{ row.more }}</span>
+{% endif %}
+{% if row.absent is not empty %}
+        <span class="jm-ctiles__label">Not detected</span>
+{% for absent in row.absent %}
+        <span class="jm-ctiles__absent" title="{{ absent.reason }}">{{ absent.name }} <span class="jm-visually-hidden">{{ absent.reason }}</span></span>
+{% endfor %}
+{% endif %}
+    </p>
+{% endif %}
+</div>
+{% endif %}
+{% endautoescape %}

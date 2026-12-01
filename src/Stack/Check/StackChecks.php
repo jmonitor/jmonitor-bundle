@@ -88,12 +88,13 @@ final class StackChecks
         $error = $instance->error ?? $snapshot?->error;
 
         if ($error !== null) {
-            return [new Finding(
+            return [Finding::failure(
                 $component->value . '.failed',
                 $component,
                 $instance->id,
                 Severity::Warning,
-                sprintf('%s is not available: %s', $component->label(), $error),
+                sprintf('%s is not available', $component->label()),
+                $error,
                 'None of its checks can run until it is available. Fix the cause given, then refresh.',
             )];
         }
@@ -111,9 +112,19 @@ final class StackChecks
             $explanation,
             self::age($snapshot, $now->getTimestamp(), ...$judged),
         );
+        $fail = static fn(string $id, Severity $severity, string $headline, string $cause, string $explanation, string ...$judged): Finding => Finding::failure(
+            $id,
+            $component,
+            $instance->id,
+            $severity,
+            $headline,
+            $cause,
+            $explanation,
+            self::age($snapshot, $now->getTimestamp(), ...$judged),
+        );
 
         return [
-            ...self::failures($component, $snapshot, $raise),
+            ...self::failures($component, $snapshot, $raise, $fail),
             ...match ($component) {
                 Component::System => self::server(ServerReading::of($snapshot), $raise),
                 Component::Php => $this->php(PhpReading::of($snapshot, $now), $snapshot, $raise),
@@ -129,11 +140,12 @@ final class StackChecks
     }
 
     /**
-     * @param \Closure(string, Severity, string, string, string...): Finding $raise
+     * @param \Closure(string, Severity, string, string, string...): Finding         $raise
+     * @param \Closure(string, Severity, string, string, string, string...): Finding $fail  takes the headline, then the cause
      *
      * @return list<Finding>
      */
-    private static function failures(Component $component, ComponentSnapshot $snapshot, \Closure $raise): array
+    private static function failures(Component $component, ComponentSnapshot $snapshot, \Closure $raise, \Closure $fail): array
     {
         $findings = [];
 
@@ -142,11 +154,12 @@ final class StackChecks
 
             if ($name === $component->value && $result->state === ResultState::Stale && $result->error !== null) {
                 $findings[] = $mainSeverity === Severity::Critical
-                    ? self::cannotBeReached($component, $result->error, $raise, $name)
-                    : $raise(
+                    ? self::cannotBeReached($component, $result->error, $fail, $name)
+                    : $fail(
                         $name . '.failed',
                         $mainSeverity,
-                        sprintf('%s could not be read again: %s', self::subject($component), $result->error),
+                        sprintf('%s could not be read again', self::subject($component)),
+                        $result->error,
                         'What is shown is the last value read, and the checks judge it until it can be read again. Fix the cause given, then refresh.',
                         $name,
                     );
@@ -158,10 +171,11 @@ final class StackChecks
 
             $reason = $result->error ?? 'no reason given';
             $findings[] = match ($name) {
-                $component->value => $mainSeverity === Severity::Critical ? self::cannotBeReached($component, $reason, $raise) : $raise(
+                $component->value => $mainSeverity === Severity::Critical ? self::cannotBeReached($component, $reason, $fail) : $fail(
                     $name . '.failed',
                     $mainSeverity,
-                    sprintf('%s could not be read: %s', self::subject($component), $reason),
+                    sprintf('%s could not be read', self::subject($component)),
+                    $reason,
                     match ($component) {
                         Component::FrankenPhp => 'FrankenPHP serves this page, so it is running: only its metrics cannot be read, so its live figures and the checks that need them are not available. Follow the reason given, then refresh.',
                         Component::Apache, Component::Nginx => sprintf('%s serves this page, so it is running: only its status page cannot be read, so its live figures and the checks that need them are not available. Follow the reason given, then refresh.', $component->label()),
@@ -174,10 +188,10 @@ final class StackChecks
                     sprintf('The Flex recipes could not be checked: %s', $reason),
                     'Outdated recipes cannot be told until this check works. It runs composer recipes in the project directory, so composer must be available to the web server.',
                 ),
-                default => $raise(
+                default => $fail(
                     $name . '.failed',
                     Severity::Info,
-                    sprintf('%s could not be read: %s', match ($name) {
+                    sprintf('%s could not be read', match ($name) {
                         'nginx.config' => 'The Nginx settings',
                         'frankenphp.version' => 'The FrankenPHP version',
                         'mysql.variables' => 'The MySQL settings',
@@ -186,7 +200,8 @@ final class StackChecks
                         'postgresql.settings' => 'The PostgreSQL settings',
                         'postgresql.database' => 'The tables of the database',
                         default => $name,
-                    }, $reason),
+                    }),
+                    $reason,
                     'What it reads is left out of the checks until it can be read.',
                 ),
             };
@@ -208,14 +223,15 @@ final class StackChecks
     }
 
     /**
-     * @param \Closure(string, Severity, string, string, string...): Finding $raise
+     * @param \Closure(string, Severity, string, string, string, string...): Finding $fail
      */
-    private static function cannotBeReached(Component $component, string $reason, \Closure $raise, string ...$judged): Finding
+    private static function cannotBeReached(Component $component, string $reason, \Closure $fail, string ...$judged): Finding
     {
-        return $raise(
+        return $fail(
             $component->value . '.failed',
             Severity::Critical,
-            sprintf('%s cannot be reached: %s', self::subject($component), $reason),
+            sprintf('%s cannot be reached', self::subject($component)),
+            $reason,
             $component === Component::Redis
                 ? 'The Stack screen reads this server through a connection of its own, opened with the DSN it was given or found: the application cannot use the server either when it reaches it with the same DSN. Fix the cause given, then refresh.'
                 : 'The application reaches this server through the same connection: when it cannot be reached from here, the application cannot use it either. Fix the cause given, then refresh.',

@@ -528,6 +528,42 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
     }
 
+    public function testTheGalleryShowsAComponentTileInEachState(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $block = $crawler->filter('.jm-screen > div.jm-ctiles');
+        static::assertCount(1, $block);
+        $tiles = $block->filter('section.jm-ctiles__row[aria-label="Components"]')->children('.jm-ctile');
+        static::assertSame(
+            ['system', 'php', 'symfony', 'frankenphp', 'apache', 'mysql.default', 'mysql.reports', 'postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', 'redis.redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379', 'memcached'],
+            $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('data-jm-component')),
+        );
+        static::assertSame(
+            ['jm-tile jm-ctile', 'jm-tile jm-ctile jm-tile--warn', 'jm-tile jm-ctile', 'jm-tile jm-ctile', 'jm-tile jm-ctile jm-tile--unknown', 'jm-tile jm-ctile jm-tile--bad', 'jm-tile jm-ctile', 'jm-tile jm-ctile jm-tile--warn', 'jm-tile jm-ctile jm-tile--bad', 'jm-tile jm-ctile'],
+            $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')),
+        );
+        static::assertSame(['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame([3, 2, 3, 3, 0, 0, 0, 3, 3, 1], $tiles->each(static fn(Crawler $tile): int => $tile->filter('[data-jm-figure]')->count()));
+        static::assertSame([[], ['Warning'], [], [], ['Unknown'], ['Critical'], [], ['Warning'], ['Critical', 'Warning'], []], $tiles->each(static fn(Crawler $tile): array => $tile->filter('.jm-ctile__line > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text())));
+        static::assertSame([false, false, false, false, false, false, true, false, false, false], $tiles->each(static fn(Crawler $tile): bool => $tile->attr('data-jm-reading') !== null));
+        static::assertSame('Reading…', $tiles->eq(6)->filter('.jm-ctile__reading')->text());
+        static::assertSame([['Threads', '2 / 8'], ['Queue', '0'], ['Requests', '']], $tiles->eq(3)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
+        static::assertSame('at the next refresh', $tiles->eq(3)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
+        static::assertSame(['jm-ctile__figure', 'jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero'], $tiles->eq(2)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertStringEndsWith('.internal.example:3306', (string) $tiles->eq(5)->filter('.jm-ctile__line')->attr('title'));
+        static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $tiles->eq(5)->attr('href'));
+        static::assertSame('jm-component-postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', $tiles->eq(7)->attr('id'));
+        static::assertSame('jm-component-redis.redis-primary-0.redis-headless.monitoring.svc.cluster.local%3A6379', $tiles->eq(8)->attr('id'));
+        static::assertSame(['2 more connections', 'Not detected', 'Nginx SERVER_SOFTWARE does not name it', 'Valkey redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379 did not answer'], $block->filter('p.jm-ctiles__foot')->children()->each(static fn(Crawler $part): string => $part->text()));
+        $ids = $crawler->filter('.jm-screen [id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
+        static::assertSame($ids, array_values(array_unique($ids)));
+        static::assertCount(1, $crawler->filter('h1'));
+    }
+
     public function testTheGalleryShowsATallyAfterTheTilesOfATiledSectionAndAloneUnderATitle(): void
     {
         $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);

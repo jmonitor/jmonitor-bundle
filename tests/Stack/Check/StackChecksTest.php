@@ -124,6 +124,8 @@ final class StackChecksTest extends TestCase
             self::assertSame($component, $finding->component);
             self::assertNotSame('', $finding->sentence);
             self::assertNotSame('', $finding->explanation);
+            self::assertSame($finding->sentence, $finding->headline, 'a check that judges a value has no cause to tell apart');
+            self::assertNull($finding->cause);
         }
     }
 
@@ -1419,6 +1421,79 @@ final class StackChecksTest extends TestCase
 
         self::assertSame(['redis.evictions', 'redis.hit_rate'], array_map(static fn(Finding $finding): string => $finding->id, $health->findings));
         self::assertSame(Verdict::Healthy, $health->verdict(Component::Redis));
+    }
+
+    /**
+     * @return iterable<string, array{StackState, string, Severity, string, string}>
+     */
+    public static function failures(): iterable
+    {
+        $failed = static fn(Component $component, ?string $error, ?FailureKind $failure = null): StackState => Snapshots::stack(new ComponentSnapshot($component, [
+            $component->value => new CollectorResult($component->value, [], ResultState::Failed, $error, expiresAt: Snapshots::NOW + 300, failure: $failure),
+        ]));
+        $stale = static fn(Component $component, array $data, string $error, ?FailureKind $failure = null): StackState => Snapshots::stack(new ComponentSnapshot($component, [
+            $component->value => new CollectorResult($component->value, $data, ResultState::Stale, $error, Snapshots::NOW - 120, expiresAt: Snapshots::NOW + 300, failure: $failure),
+        ]));
+        $unavailable = 'The connection "e" cannot be read: Environment variable not found: "LEGACY_DATABASE_URL".';
+        $driver = 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused';
+
+        yield 'a database that cannot be reached' => [$failed(Component::Mysql, 'Nothing answers on 127.0.0.1:3306.', FailureKind::Unreachable), 'mysql.failed', Severity::Critical, 'MySQL cannot be reached', 'Nothing answers on 127.0.0.1:3306.'];
+        yield 'a cause that holds colons' => [$failed(Component::Postgresql, $driver, FailureKind::Unreachable), 'postgresql.failed', Severity::Critical, 'PostgreSQL cannot be reached', $driver];
+        yield 'a Redis server that cannot be reached' => [$failed(Component::Redis, 'The connection is refused.', FailureKind::Unreachable), 'redis.failed', Severity::Critical, 'Redis cannot be reached', 'The connection is refused.'];
+        yield 'an outdated database that cannot be reached again' => [$stale(Component::Mysql, DatabasePayloads::mysqlStatus(), 'Nothing answers.', FailureKind::Unreachable), 'mysql.failed', Severity::Critical, 'MySQL cannot be reached', 'Nothing answers.'];
+        yield 'a database that answered an error' => [$failed(Component::Mysql, 'Unknown database "app".', FailureKind::Other), 'mysql.failed', Severity::Warning, 'MySQL could not be read', 'Unknown database "app".'];
+        yield 'a local component that fails' => [$failed(Component::Php, 'The PHP endpoint answered 502: Bad Gateway.'), 'php.failed', Severity::Warning, 'PHP could not be read', 'The PHP endpoint answered 502: Bad Gateway.'];
+        yield 'a failure without a reason' => [$failed(Component::System, null), 'system.failed', Severity::Warning, 'Server could not be read', 'no reason given'];
+        yield 'the status page of a web server' => [$failed(Component::Apache, 'Nothing answers.', FailureKind::Unreachable), 'apache.failed', Severity::Info, 'The Apache status page could not be read', 'Nothing answers.'];
+        yield 'the metrics of FrankenPHP' => [$failed(Component::FrankenPhp, 'http://localhost:2019/metrics answered HTTP 404: it is not a status page.'), 'frankenphp.failed', Severity::Info, 'The FrankenPHP metrics could not be read', 'http://localhost:2019/metrics answered HTTP 404: it is not a status page.'];
+        yield 'a value that could not be read again' => [$stale(Component::Php, self::php(), 'The PHP endpoint answered 502.'), 'php.failed', Severity::Warning, 'PHP could not be read again', 'The PHP endpoint answered 502.'];
+        yield 'the status page of a web server that could not be read again' => [$stale(Component::Nginx, WebServerPayloads::nginxStatus(), 'Nothing answers: 127.0.0.1:80.', FailureKind::Unreachable), 'nginx.failed', Severity::Info, 'The Nginx status page could not be read again', 'Nothing answers: 127.0.0.1:80.'];
+        yield 'an instance that is not available' => [Snapshots::state(['mysql' => [new InstanceState('e', null, $unavailable, null)]]), 'mysql.failed', Severity::Warning, 'MySQL is not available', $unavailable];
+        yield 'a secondary collector that fails' => [Snapshots::stack(Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus()], ['nginx.config' => ResultState::Failed])), 'nginx.config.failed', Severity::Info, 'The Nginx settings could not be read', Snapshots::FAILURE];
+    }
+
+    #[DataProvider('failures')]
+    public function testAFailureTellsItsCauseApartFromItsHeadline(StackState $state, string $id, Severity $severity, string $headline, string $cause): void
+    {
+        $finding = self::find(self::checks()->health($state), $id);
+
+        self::assertSame($severity, $finding?->severity);
+        self::assertSame($headline, $finding->headline);
+        self::assertSame($cause, $finding->cause);
+        self::assertSame($headline . ': ' . $cause, $finding->sentence, 'the sentence still reads as one');
+        self::assertStringNotContainsString(':', $finding->headline);
+    }
+
+    public function testAFindingThatIsNotOneOfTheFourFailuresKeepsItsSentenceAsItsHeadline(): void
+    {
+        $health = self::checks()->health(Snapshots::stack(
+            Snapshots::of(Component::System, ['system' => self::memory(960)]),
+            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed]),
+            new ComponentSnapshot(Component::Mysql, ['mysql' => new CollectorResult('mysql', ['Threads_connected' => '85'] + DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 120, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable)]),
+        ));
+
+        foreach (['system.memory', 'symfony.flex.failed'] as $id) {
+            $finding = self::find($health, $id);
+
+            self::assertNotNull($finding, $id);
+            self::assertSame($finding->sentence, $finding->headline, $id);
+            self::assertNull($finding->cause, $id);
+        }
+
+        self::assertSame('The Flex recipes could not be checked: ' . Snapshots::FAILURE, self::find($health, 'symfony.flex.failed')?->sentence);
+        self::assertSame(['MySQL cannot be reached', 'Nothing answers.'], [self::find($health, 'mysql.failed')?->headline, self::find($health, 'mysql.failed')?->cause]);
+    }
+
+    public function testAFindingBuiltWithoutAHeadlineTakesItsSentence(): void
+    {
+        $plain = new Finding('php.x', Component::Php, null, Severity::Warning, 'A sentence: with a colon', 'Why.');
+        $failure = Finding::failure('mysql.failed', Component::Mysql, 'main', Severity::Critical, 'MySQL cannot be reached', 'SQLSTATE[HY000] [2002]: refused', 'Why.', 120);
+
+        self::assertSame(['A sentence: with a colon', null], [$plain->headline, $plain->cause]);
+        self::assertSame(
+            ['mysql.failed', Component::Mysql, 'main', Severity::Critical, 'MySQL cannot be reached: SQLSTATE[HY000] [2002]: refused', 'Why.', 120, 'MySQL cannot be reached', 'SQLSTATE[HY000] [2002]: refused'],
+            [$failure->id, $failure->component, $failure->instance, $failure->severity, $failure->sentence, $failure->explanation, $failure->age, $failure->headline, $failure->cause],
+        );
     }
 
     /**

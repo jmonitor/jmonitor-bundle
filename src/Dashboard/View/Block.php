@@ -13,6 +13,7 @@ final class Block
     public const NOTICE = 'notice';
     public const CHECKS = 'checks';
     public const COMPONENTS = 'components';
+    public const COMPONENT_TILES = 'component_tiles';
     public const GAUGES = 'gauges';
     public const FACTS = 'facts';
     public const INSTANCES = 'instances';
@@ -69,6 +70,11 @@ final class Block
     public static function components(ComponentCards $components): self
     {
         return new self(self::COMPONENTS, BlockState::Ready, $components);
+    }
+
+    public static function componentTiles(ComponentTiles $tiles): self
+    {
+        return new self(self::COMPONENT_TILES, BlockState::Ready, $tiles);
     }
 
     public static function gauges(Gauges $gauges): self
