@@ -110,6 +110,21 @@ final class OverviewGlanceTest extends TestCase
         );
     }
 
+    public function testAnInstanceInErrorBeyondThoseReadIsStillCountedAsOneMoreAndGivesItsAlert(): void
+    {
+        $read = array_map(static fn(int $i): InstanceState => self::postgresql('c' . $i, true), range(1, 8));
+        $state = Snapshots::state(['postgresql' => [...$read, new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null), self::postgresql('spare', false)]]);
+
+        $glance = $this->glance(new FakeStackReader($state))->glance();
+
+        self::assertCount(8, $glance->cards);
+        self::assertSame('2 more connections', $glance->more);
+        self::assertSame(
+            [['postgresql.failed', 'PostgreSQL is not available', ['connection' => 'ghost']]],
+            array_values(array_map(static fn(Alert $alert): array => [$alert->id, $alert->title, $alert->query], array_filter($glance->alerts, static fn(Alert $alert): bool => $alert->id === 'postgresql.failed'))),
+        );
+    }
+
     public function testAnInfoPointGivesNoAlert(): void
     {
         $state = Snapshots::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]));

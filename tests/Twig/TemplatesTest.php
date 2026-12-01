@@ -3018,6 +3018,20 @@ final class TemplatesTest extends TestCase
         }
     }
 
+    public function testTilesOfTheComponentsThatAreNotReadyKeepTheVisibleTitleOfThePage(): void
+    {
+        $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack', true)], 'web-1'));
+
+        foreach ([BlockState::Error, BlockState::Reading, BlockState::Empty] as $state) {
+            $crawler = new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), [$subnav, Block::unavailable(Block::COMPONENT_TILES, $state, 'The components could not be shown', 'Why.')], null, '', '', []), 'path' => 'stack', 'badges' => []]));
+
+            static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $state->value);
+            static::assertSame('Stack', $crawler->filter('.jm-heading > h1')->text(), $state->value);
+            static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading + .jm-state'), $state->value);
+            static::assertCount(0, $crawler->filter('.jm-ctiles, h1.jm-visually-hidden'), $state->value);
+        }
+    }
+
     public function testAHostGlobalDoesNotStandInForAVariableOfTheComponentTiles(): void
     {
         $rows = [

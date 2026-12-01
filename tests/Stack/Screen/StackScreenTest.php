@@ -185,7 +185,10 @@ final class StackScreenTest extends TestCase
                 [$card->id, $card->name, $card->mark->tone, $card->version, $card->path, $card->query, $card->note, $card->reading, $card->readAt],
                 [$tile->id, $tile->name, $tile->verdict, $tile->version, $tile->path, $tile->query, $tile->hint, $tile->reading, $tile->readAt],
             );
-            self::assertEquals($card->reason !== null || $card->reading ? [] : $card->vitals, $tile->figures, $card->id);
+            self::assertEquals($card->reading ? [] : $card->vitals, $tile->figures, $card->id);
+            if ($card->reason !== null) {
+                self::assertSame([], $tile->figures, $card->id . ': a card with a reason brings no figure');
+            }
         }
     }
 
@@ -522,6 +525,109 @@ final class StackScreenTest extends TestCase
         $tiles = $this->tiles(self::withNode(Snapshots::state(['system' => [...array_map($read, range('a', 'h')), $unread('i')]])));
 
         self::assertSame('1 more connection', $tiles->more);
+    }
+
+    public function testAnInstanceInErrorBeyondThoseReadKeepsItsTileAndIsNotCountedAsOneMore(): void
+    {
+        $read = array_map(static fn(int $i): InstanceState => self::postgresql('c' . $i, 'db1:5432', true), range(1, 8));
+        $ghost = new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null);
+        $spare = self::postgresql('spare', 'db1:5432', false);
+
+        $tiles = $this->tiles(self::withNode(Snapshots::state(['postgresql' => [...$read, $ghost, $spare]])));
+
+        self::assertSame([...array_map(static fn(int $i): string => 'postgresql.c' . $i, range(1, 8)), 'postgresql.ghost'], array_map(static fn(ComponentTile $tile): string => $tile->id, $tiles->tiles), 'the instance listed without being read nor in error has no tile');
+        $tile = $tiles->tiles[8];
+        self::assertSame(
+            ['PostgreSQL · ghost', 'unknown', [], null, 'stack/postgresql', ['connection' => 'ghost'], false, null],
+            [$tile->name, $tile->verdict, $tile->figures, $tile->version, $tile->path, $tile->query, $tile->reading, $tile->readAt],
+        );
+        self::assertSame([['postgresql.failed', 'Warning', 'warn', 'PostgreSQL is not available', 'Unknown Doctrine connection "ghost".']], self::lines($tile));
+        self::assertSame('1 more connection', $tiles->more, 'the connection shown is not one more');
+
+        $tiles = $this->tiles(self::withNode(Snapshots::state(['postgresql' => [...$read, $ghost]])));
+
+        self::assertCount(9, $tiles->tiles);
+        self::assertNull($tiles->more);
+    }
+
+    public function testAServerInErrorBeyondThoseReadKeepsItsTileAndIsNotCountedAsOneMore(): void
+    {
+        $server = static fn(int $i): Server => new Server('db' . $i . ':3306', 'db' . $i . ':3306');
+        $read = array_map(static fn(int $i): InstanceState => new InstanceState('c' . $i, 'shop', null, Snapshots::of(Component::Mysql, ['mysql' => DatabasePayloads::mysqlStatus()]), $server($i)), range(1, 8));
+        $sibling = new InstanceState('reports', 'reports', null, null, $server(1), 1);
+        $ghost = new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null);
+        $broken = new InstanceState('broken', null, 'Its parameters cannot be read.', null, $server(2), 1);
+        $ninth = new InstanceState('c9', 'shop', null, null, $server(9));
+        $state = self::withNode(new StackState(null, Snapshots::NOW, CacheState::Working, [new ComponentState(Component::Mysql, [...$read, $sibling, $ghost, $broken, $ninth], 2)], []));
+
+        $tiles = $this->tiles($state);
+
+        self::assertSame([...array_map(static fn(int $i): string => 'mysql.c' . $i, range(1, 8)), 'mysql.ghost', 'mysql.broken'], array_map(static fn(ComponentTile $tile): string => $tile->id, $tiles->tiles));
+        self::assertSame([['mysql.failed', 'Warning', 'warn', 'MySQL is not available', 'Unknown Doctrine connection "ghost".']], self::lines($tiles->tiles[8]));
+        self::assertSame([['mysql.failed', 'Warning', 'warn', 'MySQL is not available', 'Its parameters cannot be read.']], self::lines($tiles->tiles[9]));
+        self::assertSame('1 more server', $tiles->more, 'the server of the ghost is shown, the one of the broken connection was read: only the ninth is one more');
+
+        $alone = self::withNode(new StackState(null, Snapshots::NOW, CacheState::Working, [new ComponentState(Component::Mysql, [new InstanceState('first', null, 'No server.', null, $server(1), 1), new InstanceState('second', null, 'No server either.', null, $server(1), 1), $ninth], 2)], []));
+
+        self::assertSame('1 more server', $this->tiles($alone)->more, 'two connections in error of one server that was not read are one server shown');
+    }
+
+    /**
+     * @return iterable<string, array{StackState}>
+     */
+    public static function flagged(): iterable
+    {
+        yield from self::states();
+
+        $read = array_map(static fn(int $i): InstanceState => self::postgresql('c' . $i, 'db1:5432', true), range(1, 8));
+        $dead = static fn(Component $component): ComponentSnapshot => new ComponentSnapshot($component, [
+            $component->value => new CollectorResult($component->value, [], ResultState::Failed, 'Nothing answers.', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+        ]);
+        $system = Snapshots::system();
+        $system['disk']['free'] = 1_000_000_000;
+        $system['ram']['available'] = 800_000_000;
+
+        yield 'an instance in error beyond those read' => [self::withNode(Snapshots::state(['postgresql' => [...$read, new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null), self::postgresql('spare', 'db1:5432', false)]]))];
+        yield 'two instances in error, one of them read' => [self::withNode(Snapshots::state(['redis' => [
+            new InstanceState('cache', null, 'No DSN.', new ComponentSnapshot(Component::Redis, [], 'No DSN.')),
+            new InstanceState('queues', null, 'No DSN either.', null),
+        ]]))];
+        yield 'a critical and a warning on one component, servers that cannot be reached' => [self::withNode(Snapshots::stack(
+            Snapshots::of(Component::System, ['system' => $system]),
+            Snapshots::of(Component::Php, ['php' => Snapshots::php()]),
+            $dead(Component::Mysql),
+            $dead(Component::Apache),
+            new InstanceState('main', 'shop', null, $dead(Component::Postgresql), new Server('db1:5432', 'db1:5432')),
+            new InstanceState('reports', 'reports', null, $dead(Component::Postgresql), new Server('db1:5432', 'db1:5432')),
+        ))];
+    }
+
+    #[DataProvider('flagged')]
+    public function testTheTilesCarryAsManyCriticalAndWarningLinesAsTheBadgeOfTheStackCounts(StackState $state): void
+    {
+        $screen = $this->screen(new FakeStackReader($state));
+        $lines = ['bad' => 0, 'warn' => 0, 'unknown' => 0];
+
+        foreach ($screen->blocks(new ScreenRequest(Snapshots::NOW)) as $block) {
+            foreach ($block->content instanceof ComponentTiles ? $block->content->tiles : [] as $tile) {
+                foreach ($tile->lines as $line) {
+                    ++$lines[$line->tone];
+                }
+            }
+        }
+
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+        $summary = $this->summary()->last();
+
+        self::assertSame([$health->count(Severity::Critical), $health->count(Severity::Warning)], [$lines['bad'], $lines['warn']]);
+        self::assertSame($state->error === null && $state->cache !== CacheState::OutOfOrder, $summary !== null, 'the badge keeps nothing of a stack that could not be read or kept');
+
+        if ($summary !== null) {
+            $badge = $screen->navBadge();
+
+            self::assertSame([$summary['critical'], $summary['warning']], [$lines['bad'], $lines['warn']]);
+            self::assertSame([$badge->critical ?? 0, $badge->warning ?? 0], [$lines['bad'], $lines['warn']]);
+        }
     }
 
     public function testATileAndItsLineLinkToTheirConnection(): void

@@ -719,6 +719,43 @@ final class StackScreenTest extends WebTestCase
         }
     }
 
+    public function testAConnectionInErrorBeyondTheEightReadKeepsItsTileWithTheWarningTheBadgeCounts(): void
+    {
+        if (!\is_string(getenv(self::PGSQL_URL))) {
+            static::markTestSkipped(self::PGSQL_URL . ' is not set.');
+        }
+        $names = array_map(static fn(int $i): string => 'pg_' . $i, range(1, 8));
+        $client = $this->client([
+            'connections' => array_fill_keys($names, ['url' => '%env(' . self::PGSQL_URL . ')%', 'server_version' => '17']),
+            'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'symfony' => false, 'postgresql' => ['connections' => [...$names, 'ghost']]]],
+        ]);
+
+        $client->request('GET', '/jmonitor/stack');
+        $crawler = self::requestUntil($client, '/jmonitor/stack?rest=1', '[data-jm-component="postgresql.pg_8"][data-jm-read-at]');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame([...array_map(static fn(string $name): string => 'postgresql.' . $name, $names), 'postgresql.ghost'], $crawler->filter('.jm-ctile')->each(static fn(Crawler $tile): string => (string) $tile->attr('data-jm-component')));
+        $ghost = $crawler->filter('[data-jm-component="postgresql.ghost"]');
+        static::assertSame(['a', '/jmonitor/stack/postgresql?connection=ghost', 'unknown', 'jm-tile jm-ctile jm-tile--warn', null], [$ghost->nodeName(), $ghost->attr('href'), $ghost->attr('data-jm-verdict'), $ghost->attr('class'), $ghost->attr('data-jm-reading')]);
+        static::assertCount(0, $ghost->filter('[data-jm-figure], .jm-ctile__reading'));
+        $line = $ghost->filter('.jm-ctile__line');
+        static::assertSame(['postgresql.failed', 'warn', 'Warning', 'PostgreSQL is not available', 'Unknown Doctrine connection "ghost".'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity'), $line->filter('.jm-tag')->text(), $line->filter('.jm-ctile__title')->text(), $line->attr('title')]);
+        static::assertCount(0, $crawler->filter('.jm-ctiles__more'), 'the connection shown is not one more');
+        $warnings = $crawler->filter('.jm-ctile__line[data-jm-severity="warn"]')->count();
+        $critical = $crawler->filter('.jm-ctile__line[data-jm-severity="bad"]')->count();
+        static::assertGreaterThanOrEqual(1, $warnings);
+
+        $badge = $client->request('GET', '/jmonitor/stack?rest=1')->filter('[data-jm-slot="nav-stack"] .jm-nav__badge');
+        static::assertSame(
+            array_values(array_filter([$critical > 0 ? $critical . ' critical' : null, $warnings === 1 ? '1 warning' : $warnings . ' warnings'])),
+            $badge->each(static fn(Crawler $pill): string => (string) preg_replace('/ at the last read.*$/', '', (string) $pill->attr('title'))),
+            'the badge of the Stack entry counts what the tiles show',
+        );
+
+        $client->request('GET', '/jmonitor/stack/postgresql?connection=ghost');
+        static::assertResponseIsSuccessful();
+    }
+
     public function testTheDetailOfMysqlIsNotRecorded(): void
     {
         $client = $this->client(['connections' => self::twoConnections(), 'jmonitor' => ['recording' => ['flush_interval' => 1]]]);

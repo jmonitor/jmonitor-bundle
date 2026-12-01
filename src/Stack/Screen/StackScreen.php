@@ -174,7 +174,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
 
         foreach ($state->components as $component) {
             foreach ($component->instances as $instance) {
-                if ($instance->snapshot !== null) {
+                if (StackScreenParts::tells($instance)) {
                     $tiles[] = self::tile(
                         $this->cards->card($component->component, $instance, $health, StackScreenParts::path($component->component), $state->cache !== CacheState::OutOfOrder),
                         $component->component,
@@ -184,7 +184,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
             }
         }
 
-        return new ComponentTiles($tiles, StackScreenParts::more($state), self::notDetected($state));
+        return new ComponentTiles($tiles, StackScreenParts::more($state, true), self::notDetected($state));
     }
 
     /**
@@ -213,7 +213,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
                 Verdict::Unknown->label(),
                 'unknown',
                 $failed === null ? $component->label() . ' could not be read' : $failed->headline,
-                $failed === null ? $card->reason : $failed->cause,
+                $card->reason,
             );
         }
 
@@ -221,7 +221,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
             $card->id,
             $card->name,
             $card->mark->tone,
-            $card->reason !== null || $card->reading ? [] : $card->vitals,
+            $card->reading ? [] : $card->vitals,
             $lines,
             $card->version,
             $card->path,
