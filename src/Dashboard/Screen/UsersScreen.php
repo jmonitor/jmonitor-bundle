@@ -11,17 +11,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
-use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -36,9 +32,9 @@ final class UsersScreen implements StorageScreenInterface
     /** @var array<string, array{string, 'count'|'sum'|'max'|'avg'}> sort id => sort metric and field */
     private const SORTS = [
         'requests' => [Metric::USER_DURATION, 'count'],
-        'total' => [Metric::USER_DURATION, 'sum'],
         'avg' => [Metric::USER_DURATION, 'avg'],
         'problems' => [Metric::USER_ERROR, 'count'],
+        'slow' => [Metric::USER_SLOW, 'count'],
     ];
 
     public function __construct(
@@ -90,153 +86,84 @@ final class UsersScreen implements StorageScreenInterface
         $sort = isset(self::SORTS[$sort]) ? $sort : 'requests';
         $descending = $direction !== 'asc';
         [$metric, $field] = self::SORTS[$sort];
-        $report = $reader->read(new ReportQuery($period, $now, Family::User, $metric, $field, $descending, self::LIMIT, Metric::USER_DURATION));
+        $report = $reader->read(new ReportQuery($period, $now, Family::User, $metric, $field, $descending, self::LIMIT));
 
-        $listed = $sort === 'problems' ? self::byProblems($report->rows, $descending) : $report->rows;
+        $listed = match ($sort) {
+            'problems' => self::byProblems($report->rows, $descending, false),
+            'slow' => self::byProblems($report->rows, $descending, true),
+            default => $report->rows,
+        };
         $shown = [...$listed, ...($report->other === null ? [] : [$report->other])];
 
         if ($shown === []) {
-            return new ScreenView([], [self::table([], 0, null, null)]);
+            return new ScreenView(tables: [self::table([], 0)], tiles: $this->tiles(new Report(), null));
         }
 
-        $raised = $this->checks->raised($reader, $period, $now);
-        $requests = $report->totals[Metric::USER_DURATION]->count ?? 0;
-        $errors = $report->totals[Metric::USER_ERROR]->count ?? 0;
-        $slow = $report->totals[Metric::USER_SLOW]->count ?? 0;
-
-        $ids = [];
-        if ($raised->has(self::SERVER_ERRORS) && $errors > 0) {
-            $ids[] = self::SERVER_ERRORS;
-        }
-        if ($raised->has(self::SLOW) && $slow > 0) {
-            $ids[] = self::SLOW;
-        }
-
-        $query = $ids === [] ? null : $this->checks->query($ids[0], $period, $now);
-        $reports = [];
-
-        if ($query !== null) {
-            $requestFamily = $reader->read($query);
-            $reports = array_fill_keys($ids, $requestFamily);
-            $all = $requestFamily->totals[Metric::REQUEST_DURATION]->count ?? null;
-        } else {
-            $all = $reader->totals($period, $now, [Metric::REQUEST_DURATION])->types[Metric::REQUEST_DURATION]->count ?? null;
-        }
-
-        if ($all !== null && $all < max(1, $requests)) {
-            $all = null;
-        }
-
-        $findings = $this->checks->findings($reader, $period, $now, $raised, $ids, $reports);
-        $periodText = strtolower(Format::period($period));
+        $raised = $this->checks->raised($reader, $period, $now, [Metric::REQUEST_DURATION]);
         $largest = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_DURATION), $shown));
-        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $requests, $largest, $row === $report->other), $shown);
+        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
 
         return new ScreenView(
-            $this->cards($report, $requests, $all, $slow, $errors, $periodText),
-            [self::table(
-                $rows,
-                max(0, $report->keyCount - \count($report->rows)),
-                $sort === 'requests' && $descending ? 'the most active first' : null,
-                $all === null ? null : self::visitors($all - $requests),
-            )],
-            self::lead($report, $requests, $all, $slow, $errors, $period, $periodText),
-            new CheckList(
-                $this->checks->lines($findings, $this->id(), $period),
-                'Nothing to flag',
-                'No signed-in user met a server error or a slow request in the ' . $periodText . '.',
-                'Worth a look',
-            ),
-            new Guide([
-                new GuideItem('One user far above the others.', 'Often a script, an integration or a mobile app that polls too much. Sometimes an abuse.'),
-                new GuideItem('A user with errors or slow pages.', 'Someone is having a bad time right now. The Problems column says who, before they write to you.'),
-                new GuideItem('Who is counted.', 'A user is whoever Symfony Security knows as signed in. The name shown is its identifier.'),
-            ]),
-            $raised,
+            tables: [self::table($rows, max(0, $report->keyCount - \count($report->rows)))],
+            raised: $raised,
+            tiles: $this->tiles($report, $raised->total(Metric::REQUEST_DURATION)?->count),
         );
     }
 
     /** @param list<Row> $rows */
-    private static function table(array $rows, int $remaining, ?string $note, ?string $footnote): Table
+    private static function table(array $rows, int $remaining): Table
     {
         return new Table('users', 'Users', [
             new Column('user', 'User', false),
             new Column('requests', 'Requests', sort: 'requests'),
-            new Column('total', 'Total time', sort: 'total'),
-            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('avg', 'Avg', sort: 'avg', definition: 'The mean response time of their requests.'),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'user', note: $note, footnote: $footnote);
+        ], $rows, $remaining, 'user', titled: false);
     }
 
-    private static function visitors(int $requests): ?string
-    {
-        return match (true) {
-            $requests <= 0 => null,
-            $requests === 1 => 'The other request came from a visitor who was not signed in.',
-            default => sprintf('The other %s requests came from visitors who were not signed in.', Format::number($requests)),
-        };
-    }
-
-    private static function users(Report $report): string
-    {
-        $count = $report->keyCount + ($report->other === null ? 0 : 1);
-        $users = $count === 1 ? '1 signed-in user' : Format::number($count) . ' signed-in users';
-
-        return $report->other === null ? $users : $users . ' or more';
-    }
-
-    private static function lead(Report $report, int $requests, ?int $all, int $slow, int $errors, Period $period, string $periodText): Lead
-    {
-        $made = match (true) {
-            $all !== null && $all > 1 => sprintf('%s of the %s requests', Format::number($requests), Format::number($all)),
-            $requests === 1 => '1 request',
-            default => Format::number($requests) . ' requests',
-        };
-        $sentence = sprintf('%s made %s in the %s.', self::users($report), $made, $periodText);
-
-        $met = [];
-        if ($errors > 0) {
-            $met[] = $errors === 1 ? '1 server error' : Format::number($errors) . ' server errors';
-        }
-        if ($slow > 0) {
-            $met[] = $slow === 1 ? '1 slow request' : Format::number($slow) . ' slow requests';
-        }
-        $detail = $met === [] ? 'None of them met a server error or a slow request.' : 'They met ' . implode(' and ', $met) . '.';
-
-        if ($report->keyCount >= 2 && $report->other === null && $report->keyCount <= \count($report->rows) && $requests > 0) {
-            $most = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_DURATION), $report->rows));
-            $detail .= ' The most active one made ' . Format::percent($most / $requests) . ' of their requests.';
-        }
-
-        return new Lead($sentence, $detail, $report->series, 'requests', Format::periodStart($period));
-    }
-
-    /** @return list<Card> */
-    private function cards(Report $report, int $requests, ?int $all, int $slow, int $errors, string $periodText): array
+    /**
+     * @param ?int $all the requests of the period, signed in or not, when they are known
+     *
+     * @return list<Tile>
+     */
+    private function tiles(Report $report, ?int $all): array
     {
         $users = $report->keyCount + ($report->other === null ? 0 : 1);
+        $requests = $report->totals[Metric::USER_DURATION]->count ?? 0;
 
         return [
-            new Card('Active users', Format::number($users) . ($report->other === null ? '' : '+'), 'Signed-in users who made at least one request.'),
-            new Card('Their requests', Format::number($requests), $all === null ? '' : Format::percent($requests / $all) . ' of all the requests of the ' . $periodText . '.'),
-            new Card('Slow requests', Format::number($slow), 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', $slow > 0 ? 'warn' : null),
-            new Card('Server errors', Format::number($errors), 'Responses with a 5xx status sent to a signed-in user.', $errors > 0 ? 'bad' : null),
+            new Tile('Users', Format::number($users) . ($report->other === null ? '' : '+'), 'Signed-in users who made at least one request.', namesPage: true),
+            new Tile(
+                'Requests',
+                Format::number($requests),
+                'Requests of signed-in users.' . ($all === null || $all < max(1, $requests) ? '' : ' ' . Format::percent($requests / $all) . ' of all the requests.'),
+            ),
+            $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS, 'problems'),
+            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, 'slow'),
         ];
     }
 
-    private static function row(ReportRow $row, int $requests, int $largest, bool $other): Row
+    private function problem(string $label, int $count, string $definition, string $check, string $sort): Tile
+    {
+        $severity = $count > 0 ? $this->checks->severity($check) : null;
+
+        return new Tile(
+            $label,
+            Format::number($count),
+            $definition,
+            $severity === null ? null : new Tag($severity->label(), $severity->tone()),
+            sort: $severity === null ? null : $sort,
+        );
+    }
+
+    private static function row(ReportRow $row, int $largest, bool $other): Row
     {
         $count = $row->count(Metric::USER_DURATION);
-        $total = $row->sum(Metric::USER_DURATION);
 
         return new Row($row->hash, [
             'user' => new Cell($other ? 'Other users' : $row->key),
-            'requests' => Cell::bar(
-                Format::number($count) . ' · ' . Format::percent($requests > 0 ? $count / $requests : 0),
-                $largest > 0 ? $count / $largest : 0.0,
-            ),
-            'total' => new Cell(Format::duration($total)),
-            'avg' => new Cell(Format::duration($count === 0 ? 0 : $total / $count)),
+            'requests' => Cell::bar(Format::number($count), $largest > 0 ? $count / $largest : 0.0),
+            'avg' => new Cell(Format::duration($count === 0 ? 0 : $row->sum(Metric::USER_DURATION) / $count)),
             'problems' => Cell::tags(self::tags($row)),
         ], [
             'data-jm-user' => $row->key,
@@ -250,7 +177,7 @@ final class UsersScreen implements StorageScreenInterface
         $tags = [];
 
         if ($row->count(Metric::USER_ERROR) > 0) {
-            $tags[] = new Tag(Format::number($row->count(Metric::USER_ERROR)) . ' × 5xx', 'bad');
+            $tags[] = new Tag(Format::number($row->count(Metric::USER_ERROR)) . ' × 5xx', 'bad', 'exceptions');
         }
 
         if ($row->count(Metric::USER_SLOW) > 0) {
@@ -265,10 +192,12 @@ final class UsersScreen implements StorageScreenInterface
      *
      * @return list<ReportRow>
      */
-    private static function byProblems(array $rows, bool $descending): array
+    private static function byProblems(array $rows, bool $descending, bool $slowFirst): array
     {
         $sign = $descending ? -1 : 1;
-        $problems = static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW)];
+        $problems = $slowFirst
+            ? static fn(ReportRow $row): array => [$row->count(Metric::USER_SLOW), $row->count(Metric::USER_ERROR)]
+            : static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW)];
 
         usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * ($problems($a) <=> $problems($b)) ?: strcmp($a->key, $b->key));
 

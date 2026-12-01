@@ -50,8 +50,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Every block of the live stack in every state, the blocks that guide the reading of a screen, a status in each tone and
- * cards of checks worth a look, tiles and a table without its line of title, a table without its count whose tags lead to
- * other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
+ * cards of checks worth a look, tiles, a row of tiles without a curve and a table without its line of title, a table
+ * without its count whose tags lead to other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -236,6 +236,11 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Tile('Failed', '3', tag: new Tag('Warning', 'warn')),
                 new Tile('Timeouts', '0', 'Calls that got no answer.'),
                 new Tile('Repeated queries', '2', 'The same SELECT 10 times or more in one request.', new Tag('Warning', 'warn'), table: 'gallery-repeated'),
+            ]),
+            Block::tiles([
+                new Tile('Users', '18', 'Signed-in users who made at least one request.'),
+                new Tile('Classes', '0', 'Distinct kinds of error.'),
+                new Tile('Server errors', '3', 'Responses with a 5xx status.', new Tag('Critical', 'bad')),
             ]),
             Block::table(new Table('gallery-slim', 'Routes without their line of title', [
                 new Column('route', 'Route', false),

@@ -333,14 +333,55 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([$map, $first], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
     }
 
-    public function testAnEmptyScreenWithTilesShowsItsStateAlone(): void
+    public function testAnEmptyScreenWithTilesShowsItsTilesAlone(): void
     {
-        $screen = new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([], [$this->table(rows: 0)], tiles: [new Tile('Requests', '0', namesPage: true)]));
+        $tiles = [new Tile('Exceptions', '0', namesPage: true), new Tile('Last one', Tile::NO_VALUE)];
+        $screen = new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([new Card('Hits', '0')], [$this->table(rows: 0)], new Lead('Sentence'), new CheckList([]), new Guide([new GuideItem('Term', 'Text')]), tiles: $tiles));
 
         $page = $this->builder()->create($screen, null, null, null);
 
-        static::assertSame([Block::TABLE], self::types($page->blocks));
-        static::assertSame(BlockState::Empty, $page->blocks[0]->state);
+        static::assertSame(['tiles ready'], self::shape($page));
+        static::assertSame($tiles, $page->blocks[0]->content);
+        static::assertSame('ready', $page->state());
+        static::assertFalse($page->showsTable('stubs'));
+    }
+
+    public function testAnEmptyScreenWithoutTilesKeepsItsEmptyState(): void
+    {
+        $page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([], [$this->table(rows: 0)])), null, null, null);
+
+        static::assertSame(['table empty'], self::shape($page));
+        static::assertSame(['Nothing yet', 'No stub recorded yet.'], [$page->blocks[0]->title, $page->blocks[0]->text]);
+    }
+
+    public function testACauseOfThePageLeavesOutTheTilesOfAnEmptyScreen(): void
+    {
+        $file = $this->path();
+        touch($file);
+        $screen = fn(): StubScreen => new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([], [$this->table(rows: 0)], tiles: [new Tile('Exceptions', '0', namesPage: true)]));
+        $throwing = new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => throw new \RuntimeException('Storage is down'));
+
+        foreach ([
+            'recording off' => [$this->builder(recordingEnabled: false)->create($screen(), null, null, null), 'table recording_disabled'],
+            'unusable buffer directory' => [$this->builder(bufferDirectory: new BufferDirectory($file, 'test'))->create($screen(), null, null, null), 'table buffer_unavailable'],
+            'no connection' => [$this->builder(null)->create($screen(), null, null, null), 'table no_connection'],
+            'failed flush' => [$this->builder()->create($screen(), null, null, null, true), 'table storage_error'],
+            'read that throws' => [(new ScreenBuilder($this->reader(), true, new MockClock('@1800000000'), logger: $this->logger()))->create($throwing, null, null, null), 'table storage_error'],
+        ] as $case => [$page, $shape]) {
+            static::assertSame([$shape], self::shape($page), $case);
+            static::assertSame(['', ''], [$page->blocks[0]->title, $page->blocks[0]->text], $case);
+        }
+    }
+
+    public function testAScreenWithTilesAndRowsShowsItsTilesThenItsTable(): void
+    {
+        $tiles = [new Tile('Exceptions', '2', series: [0, 2], namesPage: true)];
+        $table = $this->table(rows: 1);
+
+        $page = $this->builder()->create(new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([], [$table], tiles: $tiles)), null, null, null);
+
+        static::assertSame(['tiles ready', 'table ready'], self::shape($page));
+        static::assertSame([$tiles, $table], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
     }
 
     public function testAnEmptyScreenShowsItsStateWithoutLeadNorGuide(): void

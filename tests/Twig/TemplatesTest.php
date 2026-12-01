@@ -2277,6 +2277,66 @@ final class TemplatesTest extends TestCase
         static::assertSame('—', Tile::NO_VALUE);
     }
 
+    public function testAPageAtZeroIsNamedByTheLabelOfItsTileAndShowsItsTilesAlone(): void
+    {
+        $html = $this->tilesPage([Block::tiles(self::zeroTiles())]);
+        $crawler = new Crawler($html);
+
+        static::assertSame(['Exceptions'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-tile__label', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__title, .jm-heading__text, .jm-visually-hidden'));
+        static::assertStringNotContainsString('Stub heading', $html);
+        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-table-wrap, .jm-state'));
+        static::assertSame('ready', $crawler->filter('.jm-screen')->attr('data-jm-state'));
+        static::assertSame(['section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles[aria-label="Summary"] > .jm-tile');
+        static::assertSame(['Exceptions 0', 'Classes 0', 'Last one —'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--zero'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame(['div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertCount(0, $crawler->filter('[href], svg, .jm-tag'));
+    }
+
+    public function testARowWithoutCurveOutsideASectionKeepsTheWidthOfItsContent(): void
+    {
+        $compact = new Crawler($this->tilesPage([Block::tiles([
+            new Tile('Users', '12', namesPage: true),
+            new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems'),
+        ]), Block::table(self::slimTable())]));
+
+        static::assertSame('jm-tiles jm-tiles--compact', $compact->filter('.jm-screen > section.jm-tiles')->attr('class'));
+        static::assertSame('Summary', $compact->filter('.jm-screen > section.jm-tiles')->attr('aria-label'));
+        static::assertSame('jm-tiles jm-tiles--compact', (new Crawler($this->tilesPage([Block::tiles(self::zeroTiles())])))->filter('.jm-tiles')->attr('class'));
+
+        foreach ([
+            'with a curve first' => self::requestTiles(),
+            'with a curve after' => [new Tile('Average', '7 ms'), new Tile('Requests', '12', series: [1, 2])],
+        ] as $case => $tiles) {
+            static::assertSame('jm-tiles', (new Crawler($this->tilesPage([Block::tiles($tiles), Block::table(self::slimTable())])))->filter('.jm-screen > section.jm-tiles')->attr('class'), $case);
+        }
+
+        $part = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 1)));
+
+        static::assertSame('jm-tiles jm-tiles--fit', $part->filter('#jm-cache > .jm-tiles')->attr('class'));
+        static::assertCount(0, $part->filter('.jm-tiles--compact'));
+    }
+
+    public function testAHostGlobalDoesNotStandInForAVariableOfAPageAtZeroOrOfARowWithoutCurve(): void
+    {
+        foreach ([
+            'at zero' => [Block::tiles(self::zeroTiles())],
+            'without curve' => [Block::tiles([new Tile('Users', '12', namesPage: true), new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems')]), Block::table(self::slimTable())],
+        ] as $case => $blocks) {
+            $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub']];
+            $expected = $this->render('_screen.html.twig', $context);
+
+            static::assertStringContainsString('<section class="jm-tiles jm-tiles--compact" aria-label="Summary">', $expected, $case);
+            static::assertStringContainsString('class="jm-tile__label">' . ($case === 'at zero' ? 'Exceptions' : 'Users') . '</h1>', $expected, $case);
+            foreach (['a string', ['stub', 'routes'], new \ArrayObject(['id' => 'x', 'series' => [1, 2], 'namesPage' => true, 'tiled' => true, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'row', 'fit', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'opening', 'lead_titles', 'page_title', 'screens'], $global)), $case);
+            }
+        }
+    }
+
     private static function tiledPart(string $id, string $title, int $rows): Block
     {
         $table = new Table($id === 'cache' ? 'pools' : 'hosts', 'Rows', [new Column('name', 'Name', false, 'name'), new Column('reads', 'Reads', sort: 'reads')], array_map(
@@ -2301,6 +2361,16 @@ final class TemplatesTest extends TestCase
             new Tile('Server errors', '12', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems'),
             new Tile('Slow requests', '0', '1 s or more.', sort: 'problems'),
             new Tile('Failed', '3', tag: new Tag('Warning', 'warn')),
+        ];
+    }
+
+    /** @return list<Tile> */
+    private static function zeroTiles(): array
+    {
+        return [
+            new Tile('Exceptions', '0', 'Errors your code did not recover from.', namesPage: true),
+            new Tile('Classes', '0', 'Distinct kinds of error.'),
+            new Tile('Last one', Tile::NO_VALUE, 'When the most recent one was thrown.'),
         ];
     }
 

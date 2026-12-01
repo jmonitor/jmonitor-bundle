@@ -899,8 +899,22 @@ final class StylesheetTest extends TestCase
         static::assertSame([['flex', '0 0 auto']], self::declarationsOf('.jm-tiles--fit > .jm-tile', null), 'set by the template, so that the rows of Requests and Queries keep sharing their width');
         foreach (self::rules() as $rule) {
             foreach ($rule['selectors'] as $selector) {
-                if (str_contains($selector, 'jm-tiles--fit') || str_contains($selector, 'jm-part')) {
+                if (str_contains($selector, 'jm-tiles--fit') || str_contains($selector, 'jm-tiles--compact') || str_contains($selector, 'jm-part')) {
                     static::assertStringNotContainsString(':has(', $selector);
+                }
+            }
+        }
+    }
+
+    public function testARowWithoutCurveOutsideASectionKeepsTheWidthOfItsContentAndItsMarginWithoutHas(): void
+    {
+        static::assertSame([['flex', '0 0 auto']], self::declarationsOf('.jm-tiles--compact > .jm-tile', null), 'set by the template on a row outside a section where no tile carries a curve');
+        static::assertSame([], self::declarationsOf('.jm-tiles--compact', null), 'the row keeps the margin of a row outside a section');
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-tiles--compact')) {
+                    static::assertNull($rule['at'], $selector);
+                    static::assertContains('.jm-tiles--fit > .jm-tile', $rule['selectors'], 'the tiles of a section and of this row hold the same way');
                 }
             }
         }

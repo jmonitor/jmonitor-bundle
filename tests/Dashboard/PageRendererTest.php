@@ -1228,7 +1228,7 @@ final class PageRendererTest extends TestCase
         static::assertSame(['Application', 'Stack'], $nav->each(static fn(Crawler $item): string => $item->text()));
     }
 
-    public function testTheExceptionsAndUsersTabsCarryNoBadgeForTheChecksOfRequestsTheyShow(): void
+    public function testTheExceptionsAndUsersTabsCarryNoBadgeForTheChecksOfRequests(): void
     {
         $thrown = Entry::TYPE_REQUEST . Entry::KEY_SEPARATOR . 'GET app_boom' . Entry::KEY_SEPARATOR . \RuntimeException::class;
         $reports = [
@@ -1250,7 +1250,7 @@ final class PageRendererTest extends TestCase
         );
         $renderer = $this->renderer([self::tableScreen('requests'), new ExceptionsScreen(true, self::checks()), new UsersScreen(true, self::checks(), 500)], reader: $reader, checks: self::checks());
 
-        foreach (['exceptions' => ['requests.server_errors'], 'users' => ['requests.server_errors', 'requests.slow']] as $path => $checks) {
+        foreach (['exceptions' => [], 'users' => ['Critical', 'Warning']] as $path => $words) {
             foreach ([
                 'page' => static fn(): string => $renderer->page(Request::create('/'), $path, new FakeHostUrls())->html,
                 'fragment' => static fn(): string => (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(),
@@ -1259,7 +1259,8 @@ final class PageRendererTest extends TestCase
                 $html = new Crawler($render());
                 $tabs = $html->filter('.jm-subnav__item');
 
-                static::assertSame($checks, $html->filter('[data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')), $path . ' ' . $kind);
+                static::assertCount(0, $html->filter('[data-jm-check]'), $path . ' ' . $kind);
+                static::assertSame($words, $html->filter('.jm-tiles .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()), $path . ' ' . $kind);
                 static::assertSame(['1 critical in the last hour', '1 warning in the last hour'], $tabs->eq(0)->filter('.jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $path . ' ' . $kind);
                 static::assertCount(0, $tabs->eq(1)->filter('.jm-nav__badge'), $path . ' ' . $kind);
                 static::assertCount(0, $tabs->eq(2)->filter('.jm-nav__badge'), $path . ' ' . $kind);

@@ -21,20 +21,18 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ExceptionsScreenTest extends TestCase
@@ -47,14 +45,6 @@ final class ExceptionsScreenTest extends TestCase
         'messages.failed' => Metric::MESSAGE_FAILED,
         'tasks.failed' => Metric::TASK_FAILED,
         'commands.failed' => Metric::COMMAND_FAILED,
-    ];
-
-    /** @var array<string, Family> check id => the family that names its culprit */
-    private const CULPRITS = [
-        'requests.server_errors' => Family::Request,
-        'messages.failed' => Family::Message,
-        'tasks.failed' => Family::Task,
-        'commands.failed' => Family::Command,
     ];
 
     public function testTheScreenDeclaresItself(): void
@@ -92,20 +82,21 @@ final class ExceptionsScreenTest extends TestCase
         }
     }
 
-    public function testAnEmptyScreenReadsNoCheck(): void
+    public function testAnEmptyScreenReadsNoCheckAndShowsItsTilesAtZero(): void
     {
-        $reader = self::reader([], totals: self::raising(...array_keys(self::RAISING)));
+        $reader = self::reader([], series: [0, 0, 0], totals: self::raising(...array_keys(self::RAISING)));
         $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
 
         static::assertTrue($view->isEmpty());
         static::assertSame([], $reader->totalRequests);
-        static::assertCount(2, $reader->queries);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
+        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
         static::assertNull($view->raised);
-        static::assertSame([], $view->cards);
         static::assertSame('exceptions', $view->tables[0]->id);
+        static::assertSame([], $view->tables[0]->rows);
+        static::assertSame([['Exceptions', '0', null, [], true], ['Classes', '0', null, [], false], ['Last one', '—', null, [], false]], self::tiles($view));
+        static::assertTrue($view->tiles[0]->isMuted());
+        static::assertTrue($view->tiles[2]->isMuted());
+        self::assertOnlyTilesAndTable($view);
     }
 
     public function testTheTable(): void
@@ -114,14 +105,15 @@ final class ExceptionsScreenTest extends TestCase
         $row = $table->rows[0];
 
         static::assertSame('exceptions', $table->id);
-        static::assertSame('By class', $table->title);
+        static::assertSame('Exceptions by class', $table->title);
+        static::assertFalse($table->titled);
         static::assertSame(
             [['exception', 'Exception', false, 'class'], ['count', 'Count', true, 'count'], ['last', 'Last seen', true, 'last']],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
         );
         static::assertSame(['class', 'classes'], [$table->nounFor(1), $table->nounFor(3)]);
-        static::assertSame('each with where it was thrown', $table->note);
-        static::assertSame('JMonitor counts exceptions. It keeps no stack trace: the trace is in your logs or your error tracker.', $table->footnote);
+        static::assertNull($table->note);
+        static::assertNull($table->footnote);
         static::assertFalse($table->partsLegend);
 
         static::assertSame('h1', $row->key);
@@ -277,166 +269,51 @@ final class ExceptionsScreenTest extends TestCase
         static::assertSame([false, false, true], array_map(static fn(Row $row): bool => $row->nested, $rows));
     }
 
-    /**
-     * @return iterable<string, array{list<ReportRow>, ?ReportRow, string}>
-     */
-    public static function sentences(): iterable
-    {
-        yield 'one exception' => [[self::exception('h1', \RuntimeException::class, 1)], null, '1 exception in the last hour.'];
-        yield 'one class' => [[self::exception('h1', \RuntimeException::class, 4)], null, '4 exceptions in the last hour, all of one class.'];
-        yield 'several classes' => [[self::exception('h1', \RuntimeException::class, 1200), self::exception('h2', \LogicException::class, 3)], null, '1,203 exceptions in the last hour, of 2 classes.'];
-        yield 'the other line counts as a class at least' => [[self::exception('h1', \RuntimeException::class, 2)], self::exception('ho', Aggregator::OTHER, 3), '5 exceptions in the last hour, of 2 classes or more.'];
-        yield 'several classes and the other line' => [[self::exception('h1', \RuntimeException::class, 2), self::exception('h2', \LogicException::class, 1)], self::exception('ho', Aggregator::OTHER, 1200), '1,203 exceptions in the last hour, of 3 classes or more.'];
-        yield 'the other line alone' => [[], self::exception('ho', Aggregator::OTHER, 3), '3 exceptions in the last hour.'];
-        yield 'one exception in the other line' => [[], self::exception('ho', Aggregator::OTHER, 1), '1 exception in the last hour.'];
-    }
-
-    /** @param list<ReportRow> $rows */
-    #[DataProvider('sentences')]
-    public function testTheLeadSumsUpThePeriod(array $rows, ?ReportRow $other, string $sentence): void
-    {
-        $view = self::build($rows, other: $other);
-
-        static::assertNotNull($view->lead);
-        static::assertSame($sentence, $view->lead->sentence);
-    }
-
-    /**
-     * @return iterable<string, array{list<ReportRow>, ?ReportRow, string}>
-     */
-    public static function details(): iterable
-    {
-        $task = (new TaskKey('default', '28af6db0', 'app:cleanup', 'every 1 hour'))->toString();
-
-        yield 'no place' => [[], null, ''];
-        yield 'requests only' => [[self::where('w1', 'GET app_a', 'A', 2), self::where('w2', 'GET app_b', 'B', 1)], null, 'All thrown in requests.'];
-        yield 'commands only' => [[self::where('w1', 'app:work', 'A', 2, unitType: Entry::TYPE_COMMAND)], null, 'All thrown in commands.'];
-        yield 'messages only' => [[self::where('w1', 'App\Message\Send', 'A', 2, unitType: Entry::TYPE_MESSAGE)], null, 'All thrown in messages.'];
-        yield 'scheduled tasks only' => [[self::where('w1', $task, 'A', 2, unitType: Entry::TYPE_TASK)], null, 'All thrown in scheduled tasks.'];
-        yield 'every kind, in a fixed order' => [[
-            self::where('w1', $task, 'A', 4, unitType: Entry::TYPE_TASK),
-            self::where('w2', 'App\Message\Send', 'A', 3, unitType: Entry::TYPE_MESSAGE),
-            self::where('w3', 'app:work', 'B', 2, unitType: Entry::TYPE_COMMAND),
-            self::where('w4', 'GET app_a', 'A', 1200),
-            self::where('w5', 'GET app_b', 'B', 1),
-        ], null, '1,201 in requests, 2 in commands, 3 in messages, 4 in scheduled tasks.'];
-        yield 'two kinds, the others left out' => [[
-            self::where('w1', 'app:work', 'A', 2, unitType: Entry::TYPE_COMMAND),
-            self::where('w2', 'App\Message\Send', 'A', 1, unitType: Entry::TYPE_MESSAGE),
-        ], null, '2 in commands, 1 in messages.'];
-        yield 'places not all read' => [[self::where('w1', 'GET app_a', 'A', 2)], new ReportRow('wo', Aggregator::OTHER, null, [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(1, 0.0, self::NOW)]), ''];
-        yield 'a key that does not read' => [[self::where('w1', 'GET app_a', 'A', 2), new ReportRow('w2', 'malformed', 'malformed', [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(1, 0.0, self::NOW)])], null, ''];
-        yield 'a kind that is not known' => [[self::where('w1', 'GET app_a', 'A', 2), self::where('w2', 'somewhere', 'A', 1, unitType: 'elsewhere')], null, ''];
-    }
-
-    /** @param list<ReportRow> $where */
-    #[DataProvider('details')]
-    public function testTheDetailSaysWhereTheExceptionsWereThrown(array $where, ?ReportRow $whereOther, string $detail): void
-    {
-        $view = self::build([self::exception('h1', 'A', 3), self::exception('h2', 'B', 2)], where: $where, whereOther: $whereOther);
-
-        static::assertNotNull($view->lead);
-        static::assertSame($detail, $view->lead->detail);
-    }
-
-    /**
-     * @return iterable<string, array{Period, string, string}>
-     */
-    public static function periods(): iterable
-    {
-        yield 'last hour' => [Period::OneHour, '1 h ago', '2 exceptions in the last hour, all of one class.'];
-        yield 'last 6 hours' => [Period::SixHours, '6 h ago', '2 exceptions in the last 6 hours, all of one class.'];
-        yield 'last 24 hours' => [Period::OneDay, '24 h ago', '2 exceptions in the last 24 hours, all of one class.'];
-        yield 'last 7 days' => [Period::SevenDays, '7 d ago', '2 exceptions in the last 7 days, all of one class.'];
-    }
-
-    #[DataProvider('periods')]
-    public function testTheLeadDrawsTheExceptionsOfThePeriod(Period $period, string $start, string $sentence): void
-    {
-        $view = self::build([self::exception('h1', \RuntimeException::class, 2)], series: [1, 0, 1], period: $period);
-
-        static::assertNotNull($view->lead);
-        static::assertSame($sentence, $view->lead->sentence);
-        static::assertSame([1, 0, 1], $view->lead->series);
-        static::assertSame('exceptions', $view->lead->seriesLabel);
-        static::assertSame($start, $view->lead->seriesStart);
-    }
-
-    public function testTheCards(): void
+    public function testTheTiles(): void
     {
         $other = self::exception('ho', Aggregator::OTHER, 4, self::NOW - 7200);
         $view = self::build([
             self::exception('h1', \RuntimeException::class, 3, self::NOW - 300),
             self::exception('h2', \LogicException::class, 2, self::NOW - 90),
-        ], other: $other, where: [
+        ], other: $other, series: [1, 0, 8], where: [
             self::where('w1', 'GET app_boom', \RuntimeException::class),
             self::where('w2', 'GET app_save', \LogicException::class),
         ], whereKeyCount: 130, period: Period::OneDay);
 
-        static::assertSame(['Exceptions', 'Classes', 'Places', 'Last one'], array_map(static fn(Card $card): string => $card->label, $view->cards));
-        static::assertSame(['9', '3+', '130', '1 min ago'], array_map(static fn(Card $card): string => $card->value, $view->cards));
+        static::assertSame([['Exceptions', '9', null, [1, 0, 8], true], ['Classes', '3+', null, [], false], ['Last one', '1 min ago', null, [], false]], self::tiles($view));
         static::assertSame(
-            ['Errors your code did not recover from.', 'Distinct kinds of error.', 'Routes, commands, messages or tasks that threw one.', 'Still happening, or already over?'],
-            array_map(static fn(Card $card): string => $card->hint, $view->cards),
+            ['Errors your code did not recover from. The trace is in your logs.', 'Distinct kinds of error.', 'When the most recent one was thrown.'],
+            array_map(static fn(Tile $tile): string => $tile->definition, $view->tiles),
         );
-        static::assertSame([null, null, null, null], array_map(static fn(Card $card): ?string => $card->tone, $view->cards));
-        static::assertSame([[], [], [], []], array_map(static fn(Card $card): array => $card->series, $view->cards));
-        static::assertSame([false, false, false, false], array_map(static fn(Card $card): bool => $card->wide, $view->cards));
+        static::assertSame([[null, null], [null, null], [null, null]], array_map(static fn(Tile $tile): array => [$tile->sort, $tile->table], $view->tiles));
+        static::assertSame([false, false, false], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
+        self::assertOnlyTilesAndTable($view);
+    }
+
+    public function testTheExceptionsTileCountsTheOtherLineAndDrawsTheSeries(): void
+    {
+        $view = self::build([self::exception('h1', \RuntimeException::class, 2)], other: self::exception('ho', Aggregator::OTHER, 1200), series: [0, 2, 1200]);
+
+        static::assertSame('1,202', $view->tiles[0]->value);
+        static::assertSame([0, 2, 1200], $view->tiles[0]->series);
+        static::assertSame('1,200', self::build([], other: self::exception('ho', Aggregator::OTHER, 1200))->tiles[0]->value);
     }
 
     public function testTheLastOneMayBeAnOtherException(): void
     {
         $view = self::build([self::exception('h1', \RuntimeException::class, 1, self::NOW - 600)], other: self::exception('ho', Aggregator::OTHER, 1, self::NOW - 120));
 
-        static::assertSame('2 min ago', $view->cards[3]->value);
+        static::assertSame('2 min ago', $view->tiles[2]->value);
     }
 
-    public function testTheClassesCardCountsTheClassesBehindTheOtherLine(): void
+    public function testTheClassesTileCountsTheClassesBehindTheOtherLine(): void
     {
-        static::assertSame('2', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')])->cards[1]->value);
-        static::assertSame('3+', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')], other: self::exception('ho', Aggregator::OTHER))->cards[1]->value);
-        static::assertSame('1+', self::build([], other: self::exception('ho', Aggregator::OTHER, 2))->cards[1]->value);
+        static::assertSame('2', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')])->tiles[1]->value);
+        static::assertSame('3+', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')], other: self::exception('ho', Aggregator::OTHER))->tiles[1]->value);
+        static::assertSame('1+', self::build([], other: self::exception('ho', Aggregator::OTHER, 2))->tiles[1]->value);
     }
 
-    public function testThePlacesCardCountsThePlacesBehindTheOtherLine(): void
-    {
-        $other = new ReportRow('wo', Aggregator::OTHER, null, [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(4, 0.0, self::NOW)]);
-
-        static::assertSame('0', self::build([self::exception('h1', 'A')])->cards[2]->value);
-        static::assertSame('1+', self::build([self::exception('h1', 'A', 4)], where: [], whereOther: $other)->cards[2]->value);
-        static::assertSame('3+', self::build([self::exception('h1', 'A', 4)], where: [self::where('w1', 'GET app_a', 'A'), self::where('w2', 'GET app_b', 'A')], whereOther: $other)->cards[2]->value);
-    }
-
-    /**
-     * @return iterable<string, array{string, string, string, string}>
-     */
-    public static function placesAndChecks(): iterable
-    {
-        $task = (new TaskKey('default', '28af6db0', 'app:cleanup', 'every 1 hour'))->toString();
-
-        yield 'a request' => [Entry::TYPE_REQUEST, 'GET app_boom', 'requests.server_errors', 'requests'];
-        yield 'a message' => [Entry::TYPE_MESSAGE, 'App\Message\Send', 'messages.failed', 'background'];
-        yield 'a scheduled task' => [Entry::TYPE_TASK, $task, 'tasks.failed', 'background'];
-        yield 'a command' => [Entry::TYPE_COMMAND, 'app:work', 'commands.failed', 'background'];
-    }
-
-    #[DataProvider('placesAndChecks')]
-    public function testACheckOnlyShowsForAPlaceOfItsKind(string $unitType, string $place, string $check, string $screen): void
-    {
-        $reader = self::reader([self::exception('h1', \RuntimeException::class, 2)], where: [self::where('w1', $place, \RuntimeException::class, 2, unitType: $unitType)], totals: self::raising(...array_keys(self::RAISING)));
-        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
-
-        static::assertNotNull($view->checks);
-        static::assertSame('Worth a look', $view->checks->title);
-        static::assertSame([$check], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
-        $line = $view->checks->lines[0];
-        static::assertSame($screen, $line->path);
-        static::assertSame($screen === 'requests' ? 'Requests' : 'Background', $line->where);
-        static::assertSame(['period' => '1h'], $line->query);
-        static::assertSame([Family::Exception, Family::ExceptionWhere, self::CULPRITS[$check]], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-    }
-
-    public function testTheChecksOfSeveralKindsOfPlaceShowMostSevereFirstInTheirOrder(): void
+    public function testNoCheckShowsAndNoCulpritIsReadEvenWhenEveryCheckIsRaised(): void
     {
         $reader = self::reader([self::exception('h1', \RuntimeException::class, 4)], where: [
             self::where('w1', 'app:work', \RuntimeException::class, 1, unitType: Entry::TYPE_COMMAND),
@@ -445,79 +322,10 @@ final class ExceptionsScreenTest extends TestCase
         ], totals: self::raising(...array_keys(self::RAISING)));
         $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
 
-        static::assertNotNull($view->checks);
-        static::assertSame(['requests.server_errors', 'messages.failed', 'commands.failed'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
-    }
-
-    public function testEveryRaisedCheckShowsWhenThePlacesAreNotAllRead(): void
-    {
-        $whereOther = new ReportRow('wo', Aggregator::OTHER, null, [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(4, 0.0, self::NOW)]);
-        $reader = self::reader([self::exception('h1', \RuntimeException::class, 6)], where: [self::where('w1', 'GET app_boom', \RuntimeException::class, 2)], whereOther: $whereOther, totals: self::raising(...array_keys(self::RAISING)));
-        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
-
-        static::assertNotNull($view->checks);
-        static::assertSame(['requests.server_errors', 'messages.failed', 'tasks.failed', 'commands.failed'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
-
-        $reader = self::reader([self::exception('h1', \RuntimeException::class, 6)], whereOther: $whereOther, totals: self::raising('tasks.failed'));
-        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
-
-        static::assertNotNull($view->checks);
-        static::assertSame(['tasks.failed'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines));
-    }
-
-    public function testWithoutCheckThereIsNoBlock(): void
-    {
-        $where = [self::where('w1', 'GET app_boom', \RuntimeException::class, 2)];
-
-        $quiet = self::screen()->build(self::reader([self::exception('h1', \RuntimeException::class, 2)], where: $where), Period::OneHour, self::NOW, 'count', 'desc');
-        $elsewhere = self::screen()->build(self::reader([self::exception('h1', \RuntimeException::class, 2)], where: $where, totals: self::raising('messages.failed', 'tasks.failed', 'commands.failed')), Period::OneHour, self::NOW, 'count', 'desc');
-        $noPlace = self::screen()->build(self::reader([self::exception('h1', \RuntimeException::class, 2)], totals: self::raising(...array_keys(self::RAISING))), Period::OneHour, self::NOW, 'count', 'desc');
-
-        foreach (['quiet' => $quiet, 'raised for another kind of place' => $elsewhere, 'no place read' => $noPlace] as $case => $view) {
-            static::assertNull($view->checks, $case);
-            static::assertNotNull($view->lead, $case);
-            static::assertNotNull($view->guide, $case);
-        }
-    }
-
-    public function testTheCulpritsAreOnlyReadForTheChecksShown(): void
-    {
-        $where = [self::where('w1', 'app:work', \RuntimeException::class, 2, unitType: Entry::TYPE_COMMAND)];
-
-        $none = self::reader([self::exception('h1', \RuntimeException::class, 2)], where: $where);
-        self::screen()->build($none, Period::OneHour, self::NOW, 'count', 'desc');
-
-        $one = self::reader([self::exception('h1', \RuntimeException::class, 2)], where: $where, totals: self::raising(...array_keys(self::RAISING)));
-        self::screen()->build($one, Period::OneHour, self::NOW, 'count', 'desc');
-
-        $notRaised = self::reader([self::exception('h1', \RuntimeException::class, 2)], where: [...$where, self::where('w2', 'GET app_boom', \RuntimeException::class)], totals: self::raising('commands.failed'));
-        self::screen()->build($notRaised, Period::OneHour, self::NOW, 'count', 'desc');
-
-        static::assertSame([Family::Exception, Family::ExceptionWhere], array_map(static fn(ReportQuery $query): Family => $query->family, $none->queries));
-        static::assertSame([Family::Exception, Family::ExceptionWhere, Family::Command], array_map(static fn(ReportQuery $query): Family => $query->family, $one->queries));
-        static::assertSame([Family::Exception, Family::ExceptionWhere, Family::Command], array_map(static fn(ReportQuery $query): Family => $query->family, $notRaised->queries));
-        static::assertCount(1, $one->totalRequests);
-    }
-
-    public function testTheCheckNamesItsCulprit(): void
-    {
-        $requests = new Report([new ReportRow('r1', 'GET app_boom', 'GET app_boom', [
-            Metric::REQUEST_DURATION => new MetricValue(3, 30.0, 10.0),
-            Metric::REQUEST_STATUS_PREFIX . '5xx' => new MetricValue(3, 0.0, 0.0),
-        ])], null, 1);
-        $exceptions = new Report([self::exception('h1', \RuntimeException::class, 3)], null, 1, [], [Metric::EXCEPTION_COUNT => new MetricValue(3, 0.0, (float) self::NOW)]);
-        $where = new Report([self::where('w1', 'GET app_boom', \RuntimeException::class, 3)], null, 1);
-        $reader = new FixedReader(static fn(ReportQuery $query): Report => match ($query->family) {
-            Family::Exception => $exceptions,
-            Family::ExceptionWhere => $where,
-            default => $requests,
-        }, totals: [Metric::REQUEST_STATUS_PREFIX . '5xx' => new MetricValue(3, 0.0, 0.0)]);
-
-        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
-
-        static::assertNotNull($view->checks);
-        static::assertSame('3 server errors', $view->checks->lines[0]->title);
-        static::assertSame('GET app_boom answered with a 5xx status 3 times.', $view->checks->lines[0]->sentence);
+        static::assertSame([Family::Exception, Family::ExceptionWhere], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertCount(1, $reader->totalRequests);
+        static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
+        self::assertOnlyTilesAndTable($view);
     }
 
     public function testTheViewCarriesTheRaisedChecks(): void
@@ -529,25 +337,32 @@ final class ExceptionsScreenTest extends TestCase
         static::assertNull($view->raised->badge('exceptions'));
     }
 
-    public function testTheGuideExplainsTheScreen(): void
+    public function testAScreenWithOnlyTheOtherLineIsNotEmptyAndReadsNoPlace(): void
     {
-        $guide = self::build([self::exception('h1', 'A')])->guide;
+        $reader = self::reader([], other: self::exception('ho', Aggregator::OTHER, 3), where: [self::where('w1', 'GET app_boom', Aggregator::OTHER, 3)]);
+        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
 
-        static::assertNotNull($guide);
-        static::assertSame(
-            [
-                ['Class, then place.', 'The class says what went wrong, the place says where. One class in many places points to a shared cause, such as a service that is down.', []],
-                ['New or usual?', 'Switch the period to 24h or 7d. An exception that appears there every hour is a known one; one that only shows in the last hour started recently.', []],
-                ['An empty screen is the goal.', 'When nothing was thrown, this screen says so and shows nothing else.', []],
-            ],
-            array_map(static fn(GuideItem $item): array => [$item->term, $item->text, $item->links], $guide->items),
-        );
+        static::assertFalse($view->isEmpty());
+        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertSame([['ho', false]], array_map(static fn(Row $row): array => [$row->key, $row->nested], $view->tables[0]->rows));
+        static::assertSame(['3', '1+'], [$view->tiles[0]->value, $view->tiles[1]->value]);
+        static::assertTrue(self::build([])->isEmpty());
     }
 
-    public function testAScreenWithOnlyTheOtherLineIsNotEmpty(): void
+    /** @return list<array{string, string, ?string, list<int>, bool}> label, value, tone of its tag, series, whether it names the page */
+    private static function tiles(ScreenView $view): array
     {
-        static::assertFalse(self::build([], other: self::exception('ho', Aggregator::OTHER))->isEmpty());
-        static::assertTrue(self::build([])->isEmpty());
+        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series, $tile->namesPage], $view->tiles);
+    }
+
+    private static function assertOnlyTilesAndTable(ScreenView $view): void
+    {
+        static::assertSame([], $view->cards);
+        static::assertNull($view->lead);
+        static::assertNull($view->checks);
+        static::assertNull($view->guide);
+        static::assertNull($view->brief);
+        static::assertCount(1, $view->tables);
     }
 
     /**

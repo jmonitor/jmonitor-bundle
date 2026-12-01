@@ -356,7 +356,7 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('h1'));
-        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles')->first()->children('.jm-tile');
         static::assertSame(
             ['jm-tile jm-tile--series', 'jm-tile', 'jm-tile jm-tile--bad', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'],
             $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')),
@@ -376,6 +376,23 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['a', 'span', 'span'], $table->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertStringStartsWith('/back-office/monitoring/gallery?', (string) $table->filter('a.jm-tag')->attr('href'));
         static::assertSame('Requests that matched no route.', $table->filter('code.jm-route--unmatched')->attr('title'));
+    }
+
+    public function testTheGalleryShowsARowOfTilesWithoutACurveThatKeepsTheWidthOfItsContent(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $rows = $crawler->filter('.jm-screen > section.jm-tiles');
+        static::assertSame(['jm-tiles', 'jm-tiles jm-tiles--compact'], $rows->each(static fn(Crawler $row): string => (string) $row->attr('class')));
+        static::assertSame('jm-tiles jm-tiles--compact', $rows->eq(0)->nextAll()->first()->attr('class'), 'the row follows a row of tiles, which keeps its bottom margin');
+        $tiles = $rows->eq(1)->children('.jm-tile');
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame(['Users 18', 'Classes 0', 'Server errors 3 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertCount(1, $crawler->filter('h1'));
     }
 
     public function testTheGalleryShowsLinksToATableAndATableWithoutItsCount(): void

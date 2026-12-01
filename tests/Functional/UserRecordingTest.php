@@ -85,18 +85,19 @@ final class UserRecordingTest extends WebTestCase
         }
         $client->request('GET', '/boom', server: self::USER);
         static::assertResponseStatusCodeSame(500);
-        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"]');
+        self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="admin"][data-jm-requests="3"]');
+        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertResponseIsSuccessful();
         static::assertSame('Users', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
         $rows = self::userRows($crawler);
         static::assertSame(['admin', 'user'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
         static::assertSame(['3', '1'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-requests')));
-        static::assertSame(['', '1 × 5xx'], $rows->each(static fn(Crawler $row): string => trim($row->filter('td')->eq(3)->text())));
-        static::assertSame('1', $crawler->filter('.jm-card')->eq(3)->filter('.jm-card__value')->text());
+        static::assertSame(['', '1 × 5xx'], $rows->each(static fn(Crawler $row): string => trim($row->filter('td')->eq(2)->text())));
+        static::assertSame('1', $crawler->filter('.jm-tiles > .jm-tile')->eq(2)->filter('.jm-tile__value')->text());
     }
 
-    public function testAUserWhoMetAServerErrorIsTaggedAndBringsTheCheckOfRequests(): void
+    public function testAUserWhoMetAServerErrorIsTaggedAndRaisesItsTile(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
@@ -112,43 +113,101 @@ final class UserRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertSame(
-            ['jm-lead', 'jm-panel', 'jm-cards', 'jm-panel', 'jm-guide'],
-            $crawler->filter('.jm-screen > section')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
+            ['jm-subbar', 'jm-tiles', 'jm-panel'],
+            $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
         );
-        static::assertSame('2 signed-in users made 4 of the 5 requests in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        static::assertSame('They met 1 server error. The most active one made 75 % of their requests.', $crawler->filter('.jm-lead__detail')->text());
+        static::assertSame(['Users'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-tile__label', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__header, .jm-panel__footnote, svg.jm-sparkline'));
 
-        static::assertSame(['requests.server_errors'], $crawler->filter('[data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')));
-        $check = $crawler->filter('[data-jm-check="requests.server_errors"]');
-        static::assertSame('bad', $check->attr('data-jm-severity'));
-        static::assertSame('1 server error · GET app_boom answered with a 5xx status once.', $check->filter('.jm-check__sentence')->text());
-        static::assertSame(['Requests', '/jmonitor/requests?period=1h'], [$check->filter('.jm-check__where a')->text(), $check->filter('.jm-check__where a')->attr('href')]);
+        static::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
+        static::assertSame(['Users 2', 'Requests 4', 'Server errors 1 Critical', 'Slow requests 0'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--bad', 'jm-tile jm-tile--zero'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame(['div', 'div', 'a', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame('/jmonitor/users?period=1h&sort=problems&dir=desc#jm-users-wrap', $tiles->eq(2)->attr('href'));
+        static::assertSame('jm-tile-3', $tiles->eq(2)->attr('id'));
+        static::assertSame('Requests of signed-in users. 80 % of all the requests.', $tiles->eq(1)->attr('title'));
 
-        static::assertSame(['Active users', 'Their requests', 'Slow requests', 'Server errors'], $crawler->filter('.jm-card__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['2', '4', '0', '1'], $crawler->filter('.jm-card__value')->each(static fn(Crawler $value): string => $value->text()));
-        static::assertSame('80 % of all the requests of the last hour.', $crawler->filter('.jm-card__hint')->eq(1)->text());
-        static::assertStringContainsString('jm-card--bad', (string) $crawler->filter('.jm-card')->eq(3)->attr('class'));
-
-        $table = $crawler->filter('section[aria-labelledby="jm-users-title"]');
-        static::assertSame('2 users, the most active first', $table->filter('.jm-panel__meta')->text());
-        static::assertSame('The other request came from a visitor who was not signed in.', $table->filter('.jm-panel__footnote')->text());
-        static::assertSame(['3 · 75 %', '1 · 25 %'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));
-        static::assertSame(['1 × 5xx'], $table->filter('tr[data-jm-user="user"] .jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
+        $table = $crawler->filter('#jm-users-wrap');
+        static::assertSame('Users', $table->attr('aria-label'));
+        static::assertSame(['User', 'Requests ↓', 'Avg ↕', 'Problems ↕'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
+        static::assertSame('The mean response time of their requests.', $table->filter('thead th')->eq(2)->attr('title'));
+        static::assertSame(['3', '1'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));
+        $tag = $table->filter('tr[data-jm-user="user"] .jm-tag--bad');
+        static::assertSame(['1 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
         static::assertCount(0, $table->filter('tr[data-jm-user="admin"] .jm-tag'));
 
-        static::assertSame(
-            ['One user far above the others.', 'A user with errors or slow pages.', 'Who is counted.'],
-            $crawler->filter('.jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()),
-        );
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'));
         static::assertCount(0, $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge'));
 
-        foreach (['slow', 'errors'] as $removed) {
+        $sorted = $client->request('GET', $tiles->eq(2)->attr('href') ?? '');
+        static::assertSame(['user', 'admin'], self::userRows($sorted)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
+
+        foreach (['errors', 'total'] as $removed) {
             $old = $client->request('GET', '/jmonitor/users', ['sort' => $removed, 'dir' => 'asc']);
 
             static::assertResponseIsSuccessful($removed);
             static::assertSame(['Requests'], $old->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()), $removed);
+            static::assertSame(['admin', 'user'], self::userRows($old)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')), $removed);
         }
+    }
+
+    public function testEachTileInAlertLeadsToTheTableSortedByWhatItCounts(): void
+    {
+        $client = static::createClient(['jmonitor' => ['recording' => ['slow_threshold' => 15] + $this->recording()['recording']]]);
+
+        for ($i = 0; $i < 2; ++$i) {
+            $client->request('GET', '/slow', server: self::ADMIN);
+            static::assertResponseIsSuccessful();
+        }
+        $client->request('GET', '/boom', server: self::USER);
+        static::assertResponseStatusCodeSame(500);
+        self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="admin"][data-jm-requests="2"]');
+        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
+
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
+        static::assertSame(['a', 'a'], [$tiles->eq(2)->nodeName(), $tiles->eq(3)->nodeName()]);
+        static::assertSame(
+            [['jm-tile-3', '/jmonitor/users?period=1h&sort=problems&dir=desc#jm-users-wrap'], ['jm-tile-4', '/jmonitor/users?period=1h&sort=slow&dir=desc#jm-users-wrap']],
+            [[$tiles->eq(2)->attr('id'), $tiles->eq(2)->attr('href')], [$tiles->eq(3)->attr('id'), $tiles->eq(3)->attr('href')]],
+        );
+
+        $byErrors = $client->request('GET', '/jmonitor/users?period=1h&sort=problems&dir=desc');
+        static::assertSame('user', self::userRows($byErrors)->first()->attr('data-jm-user'));
+        static::assertSame(['Problems'], $byErrors->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()));
+
+        $bySlowness = $client->request('GET', '/jmonitor/users?period=1h&sort=slow&dir=desc');
+        static::assertResponseIsSuccessful();
+        static::assertSame('admin', self::userRows($bySlowness)->first()->attr('data-jm-user'));
+        $headers = $bySlowness->filter('#jm-users-wrap thead th');
+        static::assertCount(0, $headers->filter('.is-sorted, [aria-sort]'));
+        static::assertSame(['↕', '↕', '↕'], $headers->filter('.jm-sort__icon')->each(static fn(Crawler $icon): string => $icon->text()));
+        static::assertSame(
+            ['/jmonitor/users?period=1h&sort=requests&dir=desc', '/jmonitor/users?period=1h&sort=avg&dir=desc', '/jmonitor/users?period=1h&sort=problems&dir=desc'],
+            $headers->filter('a.jm-sort')->each(static fn(Crawler $link): string => (string) $link->attr('href')),
+        );
+    }
+
+    public function testWithoutSignedInUserTheScreenShowsItsTilesAtZeroAlone(): void
+    {
+        $client = static::createClient(['jmonitor' => $this->recording()]);
+
+        $client->request('GET', '/hello/world');
+        static::assertResponseIsSuccessful();
+        $crawler = $client->request('GET', '/jmonitor/users');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('ready', $crawler->filter('.jm-screen')->attr('data-jm-state'));
+        static::assertSame(['Users'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
+        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
+        static::assertSame(['Users 0', 'Requests 0', 'Server errors 0', 'Slow requests 0'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['div', 'div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame('Requests of signed-in users.', $tiles->eq(1)->attr('title'));
+        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-heading, .jm-tag'));
+        static::assertStringNotContainsString('No signed-in activity yet', (string) $client->getResponse()->getContent());
     }
 
     public function testAnImpersonatedRequestCountsForTheImpersonatedUser(): void
@@ -157,7 +216,7 @@ final class UserRecordingTest extends WebTestCase
 
         $client->request('GET', '/hello/world?_switch_user=user', server: self::ADMIN);
         static::assertResponseIsSuccessful();
-        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user]');
+        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertSame(['user'], self::userRows($crawler)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
     }
@@ -178,7 +237,8 @@ final class UserRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $client->request('GET', '/hello/world', server: self::USER);
         static::assertResponseIsSuccessful();
-        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"]');
+        self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="admin"][data-jm-requests="2"]');
+        $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         $rows = self::userRows($crawler);
         static::assertSame(['admin', 'user'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
@@ -241,6 +301,6 @@ final class UserRecordingTest extends WebTestCase
 
     private static function userRows(Crawler $crawler): Crawler
     {
-        return $crawler->filter('section[aria-labelledby="jm-users-title"] tbody tr');
+        return $crawler->filter('#jm-users-wrap tbody tr');
     }
 }

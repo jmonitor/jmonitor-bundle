@@ -27,6 +27,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
+use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
@@ -51,8 +52,8 @@ final class ReadCostTest extends KernelTestCase
     private const BUDGET = [
         'requests' => 8,
         'queries' => 11,
-        'exceptions' => 14,
-        'users' => 8,
+        'exceptions' => 6,
+        'users' => 5,
     ];
 
     /** SQL statements the Overview reads, whatever the checks raised */
@@ -343,15 +344,16 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNotNull($view->checks);
-            static::assertSame(['requests.server_errors', 'messages.failed', 'tasks.failed', 'commands.failed'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines), $sort);
+            static::assertNull($view->checks, $sort);
+            static::assertNotNull($view->raised, $sort);
+            static::assertSame([true, true, true, true], [$view->raised->has('requests.server_errors'), $view->raised->has('messages.failed'), $view->raised->has('tasks.failed'), $view->raised->has('commands.failed')], $sort);
             $reads[$sort] = \count($recorder->statements);
         }
 
         static::assertSame(['count' => self::BUDGET['exceptions'], 'last' => self::BUDGET['exceptions'], 'class' => self::BUDGET['exceptions']], $reads);
     }
 
-    public function testTheExceptionsScreenWithoutCheckReadsSixStatements(): void
+    public function testTheExceptionsScreenWithFewerChecksReadsAsMuchAsWithItsFourChecks(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate(self::units()), self::NOW, self::LABELS);
@@ -361,8 +363,19 @@ final class ReadCostTest extends KernelTestCase
         $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, 'count', 'desc');
 
         static::assertFalse($view->isEmpty());
-        static::assertNull($view->checks);
-        static::assertCount(6, $recorder->statements);
+        static::assertCount(self::BUDGET['exceptions'], $recorder->statements);
+    }
+
+    public function testTheExceptionsScreenWithoutExceptionOnlyReadsItsReport(): void
+    {
+        [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
+        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate([new Entry(Entry::TYPE_REQUEST, 'GET app_a', (float) (self::NOW - 30), 10.0, ['status' => 200])]), self::NOW, self::LABELS);
+        $recorder->statements = [];
+
+        $view = self::screen('exceptions')->build(new DbalReader($connection), Period::OneHour, self::NOW, 'count', 'desc');
+
+        static::assertTrue($view->isEmpty());
+        static::assertCount(2, $recorder->statements);
     }
 
     public function testTheBudgetOfUsersIsMeasuredWithBothChecksOfRequests(): void
@@ -383,15 +396,15 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNotNull($view->checks);
-            static::assertSame(['requests.server_errors', 'requests.slow'], array_map(static fn(CheckLine $line): string => $line->id, $view->checks->lines), $sort);
+            static::assertNull($view->checks, $sort);
+            static::assertSame(['Critical', 'Warning'], array_map(static fn(Tile $tile): ?string => $tile->tag?->text, \array_slice($view->tiles, 2)), $sort);
             $reads[$sort] = \count($recorder->statements);
         }
 
         static::assertSame(array_fill_keys(array_keys($screen->sorts()), self::BUDGET['users']), $reads);
     }
 
-    public function testTheUsersScreenWithoutProblemReadsSevenStatements(): void
+    public function testTheUsersScreenWithoutProblemReadsAsMuchAsWithBothChecks(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate(self::units()), self::NOW, self::LABELS);
@@ -400,14 +413,13 @@ final class ReadCostTest extends KernelTestCase
 
         $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, 'requests', 'desc');
 
-        static::assertNotNull($view->checks);
-        static::assertSame([], $view->checks->lines);
-        static::assertCount(7, $recorder->statements);
+        static::assertSame([null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, \array_slice($view->tiles, 2)));
+        static::assertCount(self::BUDGET['users'], $recorder->statements);
     }
 
-    public function testTheRestrictedReadsNameTheCulpritAndTheTotalOfRequests(): void
+    public function testTheShareOfTheSignedInRequestsIsReadWithTheTotalsOfTheChecks(): void
     {
-        [$connection] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
+        [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         $startedAt = (float) (self::NOW - 30);
         $units = [
             ...self::units(),
@@ -420,18 +432,16 @@ final class ReadCostTest extends KernelTestCase
         ];
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate($units), self::NOW, self::LABELS);
         $reader = new DbalReader($connection);
-        $sentences = static fn(?CheckList $checks): array => array_map(static fn(CheckLine $line): string => $line->id . ': ' . $line->sentence, $checks->lines ?? []);
+        $tiles = static fn(ScreenView $view): array => array_map(static fn(Tile $tile): string => $tile->label . ' ' . $tile->value, $view->tiles);
 
         $exceptions = self::screen('exceptions')->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
+        $recorder->statements = [];
         $users = self::screen('users')->build($reader, Period::OneHour, self::NOW, 'requests', 'desc');
 
-        static::assertSame(['requests.server_errors: GET app_boom answered with a 5xx status once.'], $sentences($exceptions->checks));
-        static::assertSame(
-            ['requests.server_errors: GET app_boom answered with a 5xx status once.', 'requests.slow: GET app_slow took 1.0 s or more once, 1.5 s at worst.'],
-            $sentences($users->checks),
-        );
-        static::assertSame('2 signed-in users made 3 of the 4 requests in the last hour.', $users->lead?->sentence);
-        static::assertSame('The other request came from a visitor who was not signed in.', $users->tables[0]->footnote);
+        static::assertSame(['Exceptions 2', 'Classes 1', 'Last one 30 s ago'], $tiles($exceptions));
+        static::assertSame(['Users 2', 'Requests 3', 'Server errors 1', 'Slow requests 1'], $tiles($users));
+        static::assertSame('Requests of signed-in users. 75 % of all the requests.', $users->tiles[1]->definition);
+        static::assertCount(1, array_filter($recorder->statements, static fn(array $statement): bool => str_contains($statement['sql'], Metric::REQUEST_DURATION) || \in_array(Metric::REQUEST_DURATION, $statement['params'], true)));
     }
 
     public function testTheOverviewWithoutCheckReadsFourStatements(): void
