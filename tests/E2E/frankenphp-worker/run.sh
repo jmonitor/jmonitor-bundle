@@ -242,6 +242,10 @@ card() {
     printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
 }
 
+in_view() {
+    printf '%s\n' "$1" | sed -e 's/ title="[^"]*"//g' -e 's/<\([a-z0-9]*\) class="jm-visually-hidden">[^<]*<\/\1>//g'
+}
+
 php_read_at() {
     page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
@@ -262,9 +266,10 @@ for _ in $(seq 1 30); do
 done
 [ "$complete" = 1 ] || fail "the Stack screen did not show the frankenphp, mysql, two postgresql, redis, system, php and symfony cards without data-jm-reading within 30 s: $(cards_of "$page")"
 [ -n "$(slow_entries)" ] || fail "the cache holds no version of FrankenPHP once the Stack screen has read it: the check of the Overview looks at nothing"
-if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead__title|jm-guide'; then
+if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen'; then
     fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
 fi
+[ "$(printf '%s\n' "$page" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//')" = Stack ] || fail 'the only first-level title of the Stack screen is not the name of the screen'
 printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
 for component in system php symfony frankenphp mysql.main postgresql.pg_main postgresql.pg_reports "$REDIS_CARD"; do
     shown="$(card "$page" "$component")"
@@ -377,9 +382,10 @@ printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL card
 printf '%s\n' "$mysql" | grep -q '>Critical<' || fail "the MySQL card does not say Critical with a stopped server: $mysql"
 printf '%s\n' "$mysql" | grep -q 'data-jm-check="mysql.failed"' || fail "the MySQL card carries no line of its check with a stopped server: $mysql"
 printf '%s\n' "$mysql" | grep -q '>MySQL cannot be reached<' || fail "the MySQL card does not say that MySQL cannot be reached: $mysql"
-if printf '%s\n' "$mysql" | grep -q '>MySQL cannot be reached: '; then
-    fail "the MySQL card shows the technical cause in view: $mysql"
+if in_view "$mysql" | grep -q 'SQLSTATE'; then
+    fail "the MySQL card shows the error of the driver in view: $(in_view "$mysql")"
 fi
+[ "$(printf '%s\n' "$mysql" | grep -o 'SQLSTATE' | wc -l)" = 2 ] || fail "the MySQL card does not carry the error of the driver twice, on hover and for a screen reader: $mysql"
 timed '/jmonitor/stack?rest=1'
 faster_than 1 || fail "the display after a stopped MySQL server took $took s"
 echo "the next display: $took s"
@@ -666,7 +672,10 @@ done
 printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"' || fail "the FrankenPHP card is not unknown when its status page is an address of the application: $frankenphp"
 printf '%s\n' "$frankenphp" | grep -q '>Unknown<' || fail "the FrankenPHP card does not say Unknown when its status page is an address of the application: $frankenphp"
 printf '%s\n' "$frankenphp" | grep -q 'data-jm-check="frankenphp.failed"' || fail "the FrankenPHP card carries no line of its check when its status page is an address of the application: $frankenphp"
-printf '%s\n' "$frankenphp" | grep -q 'http://localhost/no-status-page answered HTTP 404' || fail "the FrankenPHP card does not say that the application answered HTTP 404: $frankenphp"
+if in_view "$frankenphp" | grep -q 'answered HTTP 404'; then
+    fail "the FrankenPHP card shows in view that the application answered HTTP 404: $(in_view "$frankenphp")"
+fi
+[ "$(printf '%s\n' "$frankenphp" | grep -o 'http://localhost/no-status-page answered HTTP 404' | wc -l)" = 2 ] || fail "the FrankenPHP card does not say twice, on hover and for a screen reader, that the application answered HTTP 404: $frankenphp"
 status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/teapot")"
 [ "$status" = 418 ] || fail "GET /teapot answered $status instead of 418"
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"' 'the Requests screen did not list "GET app_teapot" after the probe of an address of the application'

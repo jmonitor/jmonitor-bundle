@@ -568,7 +568,7 @@ A server that cannot be reached raises a `Critical` check, `MySQL cannot be reac
 
 A connection your application already holds open, as under the worker mode of FrankenPHP once a request has used it, or a persistent one, is used with the timeouts of your application: a server that stops answering can then keep a display waiting much longer.
 
-After such a wait, none of the readings of that connection is asked again for five times the wait, one minute at least and ten minutes at most, and its card says why. `Read again now`, on the Stack screen or on the detail of any connection, asks every connection again at once.
+After such a wait, none of the readings of that connection is asked again for five times the wait, one minute at least and ten minutes at most, and the line of its card says why on hover. `Read again now`, on the Stack screen or on the detail of any connection, asks every connection again at once.
 
 The wait is for each connection shown. The Stack screen and the Overview read one connection per server, so a server that does not answer makes one display wait; the detail of another connection of that server waits once too. A connection that fails for a reason of its own, such as a refused password, does not make the other connections of its server show as failed. It stays `Critical` until it is read again itself, at the end of its pause or after a `Read again now`, even while another connection reads its server.
 
@@ -699,7 +699,7 @@ What the stack reads outside the process of PHP, each with its switch under `sta
 | The PostgreSQL database of each Doctrine connection, as described in [The databases](#the-databases) | opening a connection, up to 30 s; no bound once it is open | its statistics at most once every 10 seconds, shared by all your web servers through the cache; the rest once a minute to once an hour | `postgresql` |
 | `INFO` on each Redis or Valkey server, as described in [Redis](#redis) | 1 s to connect, 2 s for the answer | at most once every 10 seconds, shared by all your web servers through the cache | `redis` |
 
-A command runs in the environment of PHP, without the headers of the web request (the `HTTP_*` variables), as its user, who must be able to run it. When it cannot, the screen says so: a check on the Stack screen, `Not counted` in the `Queues` figure of the Background screen, or a notice in the detail of Nginx. A command that cannot be found is tried again an hour later. Turned off, `end_of_life` shows versions without their support status and skips the end-of-life and security-fixes checks; `symfony.flex` hides the Flex recipes.
+A command runs in the environment of PHP, without the headers of the web request (the `HTTP_*` variables), as its user, who must be able to run it. When it cannot, the screen says so: an `Info` check on the detail of its component, a notice in the detail of Symfony or of Nginx, or `Not counted` in the `Queues` figure of the Background screen. A command that cannot be found is tried again an hour later. Turned off, `end_of_life` shows versions without their support status and skips the end-of-life and security-fixes checks; `symfony.flex` hides the Flex recipes.
 
 None of these delays the first display of the screen: they run when the page reads what it still lacks or what has gone out of date.
 
