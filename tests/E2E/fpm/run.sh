@@ -248,6 +248,10 @@ cards_of() {
     printf '%s\n' "$1" | grep -o 'data-jm-component="[a-z]*"' | sed 's/.*="\(.*\)"/\1/' | sort | tr '\n' ' '
 }
 
+card() {
+    printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
+}
+
 php_read_at() {
     page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
@@ -268,8 +272,25 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [ "$complete" = 1 ] || fail 'the Stack screen did not show the system, php and symfony cards without data-jm-reading within 30 s'
-printf '%s\n' "$page" | grep -q 'class="jm-components__absent-item">Web server: FrankenPHP, Apache and Nginx were not found serving this page<' || fail 'the "Not detected" line of the Stack screen does not say that no web server was found'
-printf '%s\n' "$page" | grep -q 'aria-label="Worth a look"' || fail 'the Stack screen has no "Worth a look" block'
+printf '%s\n' "$page" | grep -q '>Not detected<' || fail 'the Stack screen has no "Not detected" line'
+printf '%s\n' "$page" | grep -Eq '<[a-z]+ [^>]*title="FrankenPHP, Apache and Nginx were not found serving this page"[^>]*>Web server[ <]' || fail 'the "Not detected" line of the Stack screen does not name "Web server" with its reason on the same element'
+if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead__title|jm-guide'; then
+    fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
+fi
+for component in system php symfony; do
+    shown="$(card "$page" "$component")"
+    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the Stack screen does not show one $component card: $shown"
+    printf '%s\n' "$shown" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the $component card of the Stack screen does not say when it was read: $shown"
+    if printf '%s\n' "$shown" | grep -q 'data-jm-verdict="ok"'; then
+        if printf '%s\n' "$shown" | grep -q 'data-jm-check='; then
+            fail "the $component card of the Stack screen is healthy and carries a line of check: $shown"
+        fi
+    else
+        printf '%s\n' "$shown" | grep -q 'data-jm-check=' || fail "the $component card of the Stack screen is not healthy and carries no line of check: $shown"
+    fi
+done
+printf '%s\n' "$(card "$page" php)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the PHP card of the Stack screen shows no version: $(card "$page" php)"
+printf '%s\n' "$(card "$page" symfony)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the Symfony card of the Stack screen shows no version: $(card "$page" symfony)"
 printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
 printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application"></span>' || fail "the Application entry of the Stack screen is not an empty slot, while the Requests screen badges the server errors"
 
@@ -366,4 +387,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
