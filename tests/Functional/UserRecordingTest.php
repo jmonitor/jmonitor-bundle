@@ -137,6 +137,7 @@ final class UserRecordingTest extends WebTestCase
         $tag = $table->filter('tr[data-jm-user="user"] .jm-tag--bad');
         static::assertSame(['1 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
+        static::assertMatchesRegularExpression('/^jm-users-[0-9a-f]{32}-tag-exceptions$/', (string) $tag->attr('id'));
         static::assertCount(0, $table->filter('tr[data-jm-user="admin"] .jm-tag'));
 
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'));

@@ -480,15 +480,15 @@ hit /jmonitor/background 200
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/background?rest=1")" || fail "GET /jmonitor/background?rest=1 did not return 2xx"
-    queues="$(printf '%s\n' "$page" | tr '\n' ' ' | sed -n 's|.*aria-label="Queues"\(.*\)|\1|p' | sed 's|</section>.*||')"
-    if printf '%s\n' "$queues" | grep -Eq '<dt class="jm-fact__label">counted</dt> *<dd class="jm-fact__value"> *<span>3</span>'; then
+    queues="$(part_tile "$page" messages Queues)"
+    if printf '%s\n' "$queues" | grep -q 'data-jm-figure="counted" data-jm-value="3"'; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Background screen did not count 3 messages in the "counted" transport within 30 s'
-printf '%s\n' "$queues" | grep -Eq '<dt class="jm-fact__label">hanging</dt> *<dd class="jm-fact__value"> *<span>Uncountable</span> *</dd> *<dd class="jm-fact__hint">did not answer in time</dd>' || fail "the \"hanging\" transport of the Background screen is not Uncountable for not answering in time: $queues"
+[ "$counted" = 1 ] || fail 'the Queues tile of the Messages part did not count 3 messages in the "counted" transport within 30 s'
+printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues tile is not without a number for not answering in time: $queues"
 sleep 10
 processes="$($COMPOSE exec -T app sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\000" " " < "$f" 2>/dev/null; echo; done')" || fail "the processes of the container could not be listed"
 printf '%s\n' "$processes" | grep -q 'frankenphp' || fail "the process list of the container does not show FrankenPHP: $processes"
@@ -589,15 +589,23 @@ $COMPOSE exec -T app php tests/Fixtures/App/bin/console app:work || fail "app:wo
 expect_page /jmonitor/background 'data-jm-command="app:work" data-jm-runs="1"' 'the Background screen did not list 1 run of app:work'
 hit '/dispatch?count=1' 200
 expect_page /jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen did not list 1 sent Ping message'
-printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">1 message sent and 1 command run in the last hour.<' || fail "the Background screen does not sum up 1 message sent and 1 command run in its lead"
+for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Runs:1 commands:Failed:0; do
+    part="${expected%%:*}"
+    label="${expected#*:}"
+    label="${label%%:*}"
+    shown="$(part_tile "$page" "$part" "$label")"
+    [ "$(tile_value "$shown")" = "${expected##*:}" ] || fail "the $label tile of the $part part of the Background screen does not show ${expected##*:}: $shown"
+    [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
+done
 printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/requests?period=1h" aria-current="page">Application' || fail "the Background screen is not under the Application entry"
 printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
-printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-text">No failed message, no failed command run in the last hour.<' || fail "the Background screen does not say that no message and no command run failed"
-if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
-    fail "the Background screen flags a check without a failed message, scheduled run or command run"
+if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
+    fail "the Background screen shows a sentence or a line of check"
 fi
 hit /admin/jmonitor/background 200 "$ADMIN"
-expect_page /admin/jmonitor/background 'class="jm-heading__title jm-lead__title">1 message sent and 1 command run in the last hour.<' 'the Background screen inside EasyAdmin did not sum up 1 message sent and 1 command run in its lead' "$ADMIN"
+expect_page /admin/jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen inside EasyAdmin did not list 1 sent Ping message' "$ADMIN"
+[ "$(tile_value "$(part_tile "$page" messages Sent)")" = 1 ] || fail "the Sent tile of the Messages part inside EasyAdmin does not count 1 sent message"
+[ "$(tile_value "$(part_tile "$page" commands Runs)")" = 1 ] || fail "the Runs tile of the Commands part inside EasyAdmin does not count 1 run"
 for path in /jmonitor/messages /jmonitor/cache /admin/jmonitor/messages; do
     hit "$path" 404 "$ADMIN"
 done
@@ -646,4 +654,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen sums up the period with nothing to flag, also inside EasyAdmin; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP, worth a look, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP, worth a look, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"

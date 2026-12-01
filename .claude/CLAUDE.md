@@ -39,15 +39,19 @@ The `/jmonitor` page, its screens and their blocks:
 
 - Every screen says its space (`ScreenInterface::space()`): `Overview`, `Application` or `Stack`. The header lists the spaces that have an available screen, and a space with more than one available screen gets tabs, built by `PageRenderer`.
 - A tab is a card whose icon is decorative and found by its name (`SubNavItem::$icon`, `_icon.html.twig`); a card without a known icon shows without one.
-- The tabs and the title of a screen are in the refreshed part (`_screen.html.twig`), never in `page.html.twig`. A lead or a status that comes first is the `h1` of the page, in place of the title; so is the label of the tile that names the page (`Tile::$namesPage`) when a row of tiles comes first with one. When a section with tiles comes first, the name of the screen is the `h1`, read but not shown (`jm-visually-hidden`), without its subtitle.
+- The tabs and the title of a screen are in the refreshed part (`_screen.html.twig`), never in `page.html.twig`. A lead or a status that comes first is the `h1` of the page, in place of the title; so is the label of the tile that names the page (`Tile::$namesPage`) when a row of tiles comes first with one. When a tiled section comes first, the name of the screen is the `h1`, read but not shown (`jm-visually-hidden`), without its subtitle.
 - The Overview screen (`OverviewScreen`) is the default screen, the first available one, whatever the storage. It is addressed by the empty path, which stays the path of the page: the links of a page opened by `/jmonitor` stay on `/jmonitor`, its actions post to the id of the screen, and `/jmonitor/overview` answers the same page.
 - The reading order of a screen is set by `ScreenBuilder` alone: status, lead, cards worth a look, checks, map, tiles or cards, tables, guide, places. A screen with nothing to show keeps its empty state, without lead nor guide, unless its view brings tiles.
 - A storage screen whose view is empty and brings tiles shows them alone, without table nor empty state; a cause of the page, no connection or a read that fails still shows in their place.
 - A composed screen (`ComposedScreen`) is made of sections (`SectionInterface`, in `src/Dashboard/Section/`). It is available while one of its sections is; an unavailable section does not exist for the page.
 - A section never replaces the page. A cause that touches the whole page is told once, above the sections: no connection, a failed flush, a read that throws and, as soon as one section is empty, recording off or an unusable buffer directory.
 - A composed screen reads its raised checks before its sections, which receive them. A read that throws, the checks or a section, stops the next ones: a database that does not answer makes the page wait once.
-- A section without tiles brings its part of the top of the page (`Brief`, its check lines, its guide items) and only renders its own blocks and its tables.
-- A section whose view brings tiles (`Section::$tiled`) shows its title, its row of tiles and each table in its own panel, without frame nor summary, and brings nothing to the top of the page. Without data and without a cause of the page, it shows its title, its own blocks and its tiles, without a table.
+- A section that is not tiled brings its part of the top of the page (`Brief`, its check lines, its guide items) and only renders its own blocks and its tables.
+- A section is tiled (`Section::$tiled`) when its view brings tiles or when its screen says so (`ComposedScreen::tiled()`): it shows its title, its row of tiles and each table in its own panel, without frame nor summary, and brings nothing to the top of the page. Without data and without a cause of the page, it shows its title, its own blocks and its tiles, without a table.
+- A screen that says its sections tiled keeps them in that form without tiles: with a cause of the page, or with a view that brings neither tile nor table, a section shows its title and its own blocks, never its empty line.
+- A section with nothing to show, neither tile, table, block of its own nor empty line, is not rendered. A composed screen left without a block keeps its visible title.
+- A tally (`Tally`, `_tally.html.twig`) is a tile of several named figures, or of one word, under an optional tag. A figure without value shows `—` and tells its reason on hover and to a screen reader; a tag that carries a tone frames the tally and is followed by its definition for a screen reader.
+- In a tiled section, a tally among its own blocks ends its row of tiles (`Section::$tallies`), which then stands even without a tile; another own block keeps its place before the tiles. In a section with a frame, a tally is a row of its own (`block/tally.html.twig`), where the own blocks are.
 - A section renders no cards: `ScreenBuilder::sectionFigures()` only renders its tiles and its tables.
 - In a section, the row of tiles is not a named region of its own, and its tiles keep the width of their content (`jm-tiles--fit`, set by the template).
 - Outside a section, a row where no tile carries a curve keeps the width of its content, aligned left, with the bottom margin of a row (`jm-tiles--compact`, set by the template, never by `:has()`).
@@ -80,6 +84,7 @@ The `/jmonitor` page, its screens and their blocks:
 - A tile is framed by its tone only when it carries a tag of that tone, and is a link only while it carries a tag and either a sort or a table: it leads to the table it names (`Tile::$table`), only while that table is on the page, or else to the first table of the page that is ready; sorted by its sort when it has one. A tile at `0` has neither tag nor link.
 - In a section, a tile leads to the anchor of its section (`#jm-<section>`), sorted by its sort, named by the section (`<section>.<column>`); the table it names only decides whether it is a link.
 - A tile that is a link carries an `id` set by `tiles.html.twig` from its section and its rank in its row, never from its value, so that the keyboard focus stays on it across a refresh.
+- A tag of a table that is a link carries an `id` set by `table.html.twig` from its table, the key of its row and what it leads to, its screen and its table, never from its text, its value, its rank in its cell nor the rank of its row, so that the keyboard focus stays on it across a refresh. Only tags of one cell that lead to the same place are told apart by their rank among themselves.
 - A tile at `0` or without value (`Tile::NO_VALUE`) is muted (`Tile::isMuted()`).
 - The hidden name of a legend header and the room of the table of routes hold without `:has()`: `_legend.html.twig` and `table.html.twig` set the classes they need (`jm-legend-heading`, `jm-table--legend`).
 - The figures of the tiles of Requests are read in the report its table reads, the `Other routes` row included, never in the totals of the checks.
@@ -93,6 +98,10 @@ The `/jmonitor` page, its screens and their blocks:
 - The figures of the tiles of Users are read in the report its table reads, the `Other users` row included; the total of the requests behind the share of `Requests` is read in the statement of the totals of the checks.
 - On Users, a check of Requests shows on its tile and on the tag of a user, never as a line of checks; the `× 5xx` tag of a user leads to Exceptions, `slow` has no link.
 - On Users, `Server errors` leads to the table sorted by `problems` and `Slow requests` to the table sorted by `slow`, a sort without a header: the database ranks `problems` by server errors alone, so beyond the limit a user who only made slow requests would not be listed under it.
+- Every section of Background is tiled, its screen says so: the screen shows no sentence, no line of checks, no anchor card and no guide.
+- The figures of the tiles of a section of Background are read in the totals of the report its table reads, the `Other` row included, never in the totals of the checks.
+- On Background, a check shows on the `Failed` tile of its section and on the `failed` tag of its row, never as a line of checks, and no culprit is read. The `failed` tag leads to Exceptions; `retried` has no link.
+- The split of an average run (`Cell::averageSplit()`) names the larger of SQL and HTTP, and nothing without either; Requests, the messages and the commands share it.
 - The `× 5xx` and `× 4xx` tags of a host are warnings (`warn`), like the `http.errors` check; only `no answer` is in the bad tone; on Cache & HTTP and on the Overview.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
@@ -104,6 +113,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - Its code lives in `src/Stack/` and `config/stack.php`. It shares nothing with `src/Collector/` nor the `jmonitor.collectors` services of the worker.
 - Nothing collects outside a call to `StackReaderInterface`: no event listener or scheduled task. Its only command, `jmonitor:stack:queues`, is only started by a read of the queues.
 - The queues are only read by `StackReaderInterface::queues()`, never by the Stack overview nor by the Overview screen.
+- `QueuesBlocks` renders the queues as one tally, whatever their state: counted under `now`, being counted, `Not counted` with its reason, or the last count under `stale`. It renders nothing when no transport is to count, and a count in progress always asks for the rest of the page.
 - A status page is read through `StatusPageFetcher`, a command run through `ProcessRunner`, never through the executor of the library.
 - The main collector of a component carries the name of the component.
 - What a collector of the library returns is filtered before it is kept.

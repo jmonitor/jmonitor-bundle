@@ -893,6 +893,69 @@ body.jm .jm-header {
     margin: 0;
 }
 
+.jm-tally {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+}
+
+.jm-tiles > .jm-tally {
+    flex: 0 1 auto;
+}
+
+.jm-tally__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.jm-tally__head .jm-tag {
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+.jm-tally__figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 20px;
+    margin: 0;
+}
+
+.jm-tally__figure {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jm-tally__name {
+    min-width: 0;
+    color: var(--jm-muted);
+    font-family: var(--jm-font-mono);
+    font-size: 13px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.jm-tally__value {
+    margin: 0;
+}
+
+.jm-tally__figure--zero .jm-tile__value {
+    color: var(--jm-muted);
+}
+
+.jm .jm-tally__status {
+    display: flex;
+    align-items: center;
+    min-height: 27.5px;
+    color: var(--jm-muted);
+    font-size: 14px;
+}
+
 .jm-sparkline {
     display: block;
     flex: 1 1 auto;
@@ -1462,6 +1525,10 @@ body.jm .jm-table-wrap {
 .jm-table.jm-table--legend :is(th, td).jm-num:not(:first-child) {
     padding-right: 6px;
     padding-left: 6px;
+}
+
+.jm-part .jm-table.jm-table--legend th.jm-num.is-sorted:not(:first-child) {
+    padding-left: 24px;
 }
 
 .jm-table.jm-table--legend .jm-col-route {

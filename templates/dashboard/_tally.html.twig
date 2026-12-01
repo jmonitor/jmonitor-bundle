@@ -1,0 +1,27 @@
+{% autoescape 'html' %}
+{% set alone = tally.figures is empty and tally.status is null %}
+{% set told = tally.tone is not null and tally.definition is not same as('') %}
+<div class="jm-tile jm-tally{{ tally.tone is not null ? ' jm-tile--' ~ tally.tone }}"{% if tally.definition is not same as('') %} title="{{ tally.definition }}"{% endif %}{% if reading %} data-jm-reading{% endif %}>
+    <div class="jm-tally__head">
+        <span class="jm-tile__label">{{ tally.label }}</span>
+{% if tally.tag is not null and not alone %}
+        <span class="jm-tag{{ tally.tone is not null ? ' jm-tag--' ~ tally.tone }}">{{ tally.tag }}</span>{% if told %} <span class="jm-visually-hidden">{{ tally.definition }}</span>{% endif %}
+
+{% endif %}
+    </div>
+{% if tally.figures is not empty %}
+    <dl class="jm-tally__figures">
+{% for figure in tally.figures %}
+        <div class="jm-tally__figure{{ figure.muted ? ' jm-tally__figure--zero' }}" data-jm-figure="{{ figure.name }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+            <dt class="jm-tally__name">{{ figure.name }}</dt>
+            <dd class="jm-tile__value jm-tally__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</dd>
+        </div>
+{% endfor %}
+    </dl>
+{% elseif tally.status is not null %}
+    <p class="jm-tally__status">{{ tally.status }}</p>
+{% elseif tally.tag is not null %}
+    <p class="jm-tally__status"><span class="jm-tag{{ tally.tone is not null ? ' jm-tag--' ~ tally.tone }}">{{ tally.tag }}</span>{% if told %} <span class="jm-visually-hidden">{{ tally.definition }}</span>{% endif %}</p>
+{% endif %}
+</div>
+{% endautoescape %}

@@ -75,10 +75,10 @@ final class CellTest extends TestCase
         static::assertSame('(unmatched)', Cell::route('GET (unmatched)', definition: 'Requests that matched no route.')->text);
     }
 
-    public function testANoteOfASplitIsReadAfterItsThreeParts(): void
+    public function testASplitSpeaksItsThreePartsWhateverItsText(): void
     {
-        static::assertSame('PHP 1 ms, SQL 1 ms, HTTP out 0 ms, 13 queries', Cell::split(['php' => 1.0, 'sql' => 1.0, 'http' => 0.0], 'SQL 1 ms · 13 queries', '13 queries')->data['spoken']);
-        static::assertSame('PHP 1 ms, SQL 0 ms, HTTP out 0 ms', Cell::split(['php' => 1.0, 'sql' => 0.0, 'http' => 0.0], 'PHP only')->data['spoken']);
+        static::assertSame('PHP 1 ms, SQL 1 ms, HTTP out 0 ms', Cell::split(['php' => 1.0, 'sql' => 1.0, 'http' => 0.0], 'SQL 1 ms')->data['spoken']);
+        static::assertSame('PHP 1 ms, SQL 0 ms, HTTP out 0 ms', Cell::split(['php' => 1.0, 'sql' => 0.0, 'http' => 0.0], '')->data['spoken']);
     }
 
     public function testASplitKeepsItsThreePartsInOrderAndDrawsThemSideBySide(): void
@@ -109,24 +109,28 @@ final class CellTest extends TestCase
         static::assertSame([], Cell::split(['php' => 0.0, 'sql' => 0.0, 'http' => 0.0], '')->segments());
     }
 
-    public function testAnAverageSplitLeavesTheRestToPhpAndNamesItsLargestOutsidePart(): void
+    public function testAnAverageSplitLeavesTheRestToPhpAndNamesTheLargerOfSqlAndHttp(): void
     {
-        $both = Cell::averageSplit(50.0, 10.0, 1.5, 30.0);
-        static::assertSame(['HTTP out 30 ms · 1.5 queries', ['php' => 10.0, 'sql' => 10.0, 'http' => 30.0]], [$both->text, $both->parts]);
-        static::assertSame('PHP 10 ms, SQL 10 ms, HTTP out 30 ms, 1.5 queries', $both->data['spoken']);
+        $both = Cell::averageSplit(50.0, 10.0, 30.0);
+        static::assertSame(['HTTP 30 ms', ['php' => 10.0, 'sql' => 10.0, 'http' => 30.0]], [$both->text, $both->parts]);
+        static::assertSame('PHP 10 ms, SQL 10 ms, HTTP out 30 ms', $both->data['spoken']);
 
-        $sql = Cell::averageSplit(50.0, 20.0, 12.0, 5.0);
-        static::assertSame(['SQL 20 ms · 12 queries', ['php' => 25.0, 'sql' => 20.0, 'http' => 5.0]], [$sql->text, $sql->parts]);
+        $sql = Cell::averageSplit(50.0, 20.0, 5.0);
+        static::assertSame(['SQL 20 ms', ['php' => 25.0, 'sql' => 20.0, 'http' => 5.0]], [$sql->text, $sql->parts]);
 
-        $longer = Cell::averageSplit(40.0, 30.0, 2.0, 20.0);
-        static::assertSame(['SQL 30 ms · 2.0 queries', ['php' => 0.0, 'sql' => 30.0, 'http' => 20.0]], [$longer->text, $longer->parts]);
+        $longer = Cell::averageSplit(40.0, 30.0, 20.0);
+        static::assertSame(['SQL 30 ms', ['php' => 0.0, 'sql' => 30.0, 'http' => 20.0]], [$longer->text, $longer->parts]);
 
-        $httpOnly = Cell::averageSplit(40.0, null, 0.0, 15.0);
-        static::assertSame(['HTTP out 15 ms', ['php' => 25.0, 'sql' => 0.0, 'http' => 15.0]], [$httpOnly->text, $httpOnly->parts]);
+        $equal = Cell::averageSplit(50.0, 20.0, 20.0);
+        static::assertSame(['SQL 20 ms', ['php' => 10.0, 'sql' => 20.0, 'http' => 20.0]], [$equal->text, $equal->parts]);
+
+        $httpOnly = Cell::averageSplit(40.0, 0.0, 15.0);
+        static::assertSame(['HTTP 15 ms', ['php' => 25.0, 'sql' => 0.0, 'http' => 15.0]], [$httpOnly->text, $httpOnly->parts]);
         static::assertSame('PHP 25 ms, SQL 0 ms, HTTP out 15 ms', $httpOnly->data['spoken']);
 
-        $php = Cell::averageSplit(40.0, null, 0.0, null);
-        static::assertSame(['PHP only', ['php' => 40.0, 'sql' => 0.0, 'http' => 0.0]], [$php->text, $php->parts]);
+        $php = Cell::averageSplit(40.0, 0.0, 0.0);
+        static::assertSame(['', ['php' => 40.0, 'sql' => 0.0, 'http' => 0.0]], [$php->text, $php->parts]);
+        static::assertSame('PHP 40 ms, SQL 0 ms, HTTP out 0 ms', $php->data['spoken']);
     }
 
     public function testTagsKeepTheirOrder(): void

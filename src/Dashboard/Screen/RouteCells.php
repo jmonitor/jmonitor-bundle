@@ -37,21 +37,13 @@ final class RouteCells
     }
 
     /**
-     * Where an average request of the route goes, PHP being what SQL and HTTP leave, over the requests that counted at least one; its text names the larger of SQL and HTTP.
+     * Where an average request of the route goes, over the requests that counted at least one.
      */
     public static function split(ReportRow $row): Cell
     {
         $requests = $row->count(Metric::REQUEST_DURATION);
         $per = static fn(string $type): float => $requests === 0 ? 0.0 : $row->sum($type) / $requests;
-        $sql = $per(Metric::REQUEST_SQL_TIME);
-        $http = $per(Metric::REQUEST_HTTP_TIME);
 
-        $text = match (true) {
-            $sql > 0 && $sql >= $http => 'SQL ' . Format::duration($sql),
-            $http > 0 => 'HTTP ' . Format::duration($http),
-            default => '',
-        };
-
-        return Cell::split(['php' => max(0.0, $per(Metric::REQUEST_DURATION) - $sql - $http), 'sql' => $sql, 'http' => $http], $text);
+        return Cell::averageSplit($per(Metric::REQUEST_DURATION), $per(Metric::REQUEST_SQL_TIME), $per(Metric::REQUEST_HTTP_TIME));
     }
 }

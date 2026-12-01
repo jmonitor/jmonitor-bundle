@@ -14,17 +14,15 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTask;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\View\Brief;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
@@ -37,7 +35,6 @@ final class TasksSection implements SectionInterface
 {
     private const LIMIT = 100;
     private const NONE = '—';
-    private const SCREEN = 'background';
     private const CHECK = 'tasks.failed';
 
     public function __construct(
@@ -89,10 +86,9 @@ final class TasksSection implements SectionInterface
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Task));
-        $declared = $this->declared->all($now);
 
         $tasks = [];
-        foreach ($declared as $task) {
+        foreach ($this->declared->all($now) as $task) {
             $identity = (new TaskKey($task->schedule, $task->id, $task->label, $task->trigger))->identity();
             $tasks[$identity] = self::declaredTask($identity, $task);
         }
@@ -105,66 +101,41 @@ final class TasksSection implements SectionInterface
 
         $tasks = self::sorted(array_values($tasks), $sort, $direction);
         $rows = array_map(static fn(array $task): Row => self::row($task, $now), \array_slice($tasks, 0, self::LIMIT));
-        $other = $report->other === null ? null : self::ranTask($report->other->hash, $report->other, null);
-        if ($other !== null) {
-            $rows[] = self::row($other, $now, true);
+        if ($report->other !== null) {
+            $rows[] = self::row(self::ranTask($report->other->hash, $report->other, null), $now, true);
         }
-
-        $table = new Table('tasks', 'Tasks', [
-            new Column('task', 'Task', false, 'task'),
-            new Column('schedule', 'Schedule', false),
-            new Column('next', 'Next run', sort: 'next'),
-            new Column('last', 'Last run', sort: 'last'),
-            new Column('runs', 'Runs', sort: 'runs'),
-            new Column('avg', 'Avg', sort: 'avg'),
-            new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, max(0, \count($tasks) - self::LIMIT), 'task');
-
-        if ($rows === []) {
-            return new ScreenView([], [$table]);
-        }
-
-        $findings = $this->checks->findings($reader, $period, $now, $raised, [self::CHECK], [self::CHECK => $report]);
 
         return new ScreenView(
-            [],
-            [$table],
-            checks: new CheckList($this->checks->lines($findings, self::SCREEN, $period), emptyText: 'no failed scheduled run'),
-            guide: new Guide([
-                new GuideItem('A task with 0 run.', 'Normal for a daily task seen over one hour. Switch the period to 24h or 7d: if it still shows no run, no worker consumes the schedule.'),
-            ]),
-            brief: self::brief(\count($declared), [...$tasks, ...($other === null ? [] : [$other])]),
+            tables: [new Table('tasks', 'Tasks', [
+                new Column('task', 'Task', false, 'task'),
+                new Column('schedule', 'Schedule', false),
+                new Column('next', 'Next run', sort: 'next'),
+                new Column('last', 'Last run', sort: 'last'),
+                new Column('runs', 'Runs', sort: 'runs', definition: 'Runs in the period. A daily task can show 0 over one hour.'),
+                new Column('avg', 'Avg', sort: 'avg'),
+                new Column('problems', 'Problems', false, 'problems'),
+            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false)],
+            tiles: $this->tiles($report),
         );
     }
 
-    /** @param list<Task> $tasks */
-    private static function brief(int $declared, array $tasks): ?Brief
+    /** @return list<Tile> */
+    private function tiles(Report $report): array
     {
-        $runs = array_sum(array_column($tasks, 'runs'));
-        $failed = array_sum(array_column($tasks, 'failed'));
+        $failed = $report->totals[Metric::TASK_FAILED]->count ?? 0;
+        $severity = $failed > 0 ? $this->checks->severity(self::CHECK) : null;
 
-        if ($runs === 0) {
-            return null;
-        }
-
-        $noun = $runs === 1 ? 'run' : 'runs';
-        $figures = match ($declared) {
-            0 => $noun,
-            1 => $noun . ' of 1 declared task',
-            default => $noun . ' of ' . Format::number($declared) . ' declared tasks',
-        };
-
-        return new Brief(
-            Format::number($runs),
-            $runs === 1 ? '1 scheduled run' : Format::number($runs) . ' scheduled runs',
-            $failed > 0 ? $figures . ', ' . Format::number($failed) . ' failed' : $figures,
-            match ($failed) {
-                0 => '',
-                1 => '1 scheduled run failed.',
-                default => Format::number($failed) . ' scheduled runs failed.',
-            },
-            $failed > 0 ? 'bad' : null,
-        );
+        return [
+            new Tile('Runs', Format::number($report->totals[Metric::TASK_DURATION]->count ?? 0), 'Runs started by the schedule.'),
+            new Tile(
+                'Failed',
+                Format::number($failed),
+                'Runs whose task threw.',
+                $severity === null ? null : new Tag($severity->label(), $severity->tone()),
+                sort: $severity === null ? null : $this->id() . '.problems',
+                table: $severity === null ? null : 'tasks',
+            ),
+        ];
     }
 
     /** @return Task */
@@ -243,7 +214,7 @@ final class TasksSection implements SectionInterface
             },
             'runs' => new Cell(Format::number($task['runs']), $ran ? null : 'zero'),
             'avg' => $ran ? new Cell(Format::duration($task['avg'])) : $none,
-            'problems' => Cell::tags($task['failed'] > 0 ? [new Tag(Format::number($task['failed']) . ' failed', 'bad')] : []),
+            'problems' => Cell::tags($task['failed'] > 0 ? [new Tag(Format::number($task['failed']) . ' failed', 'bad', 'exceptions')] : []),
         ], [
             'data-jm-task' => $other ? Aggregator::OTHER : $task['label'],
             'data-jm-runs' => (string) $task['runs'],

@@ -23,6 +23,7 @@ final class Block
     public const PLACES = 'places';
     public const STATUS = 'status';
     public const ALERTS = 'alerts';
+    public const TALLY = 'tally';
 
     private function __construct(
         public readonly string $type,
@@ -115,9 +116,14 @@ final class Block
         return new self(self::ALERTS, BlockState::Ready, $alerts);
     }
 
+    public static function tally(Tally $tally): self
+    {
+        return new self(self::TALLY, BlockState::Ready, $tally);
+    }
+
     public static function section(Section $section): self
     {
-        $reading = array_filter($section->blocks, static fn(self $block): bool => $block->reading) !== [];
+        $reading = array_filter([...$section->blocks, ...$section->tallies], static fn(self $block): bool => $block->reading) !== [];
 
         return new self(self::SECTION, BlockState::Ready, $section, reading: $reading);
     }

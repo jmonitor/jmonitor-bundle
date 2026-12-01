@@ -25,8 +25,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -71,7 +69,7 @@ final class ReadCostTest extends KernelTestCase
     /** @var array<string, list<string>> composed screen id => the types of its blocks, in order */
     private const COMPOSED_BLOCKS = [
         'cache-http' => [Block::SECTION, Block::SECTION],
-        'background' => [Block::LEAD, Block::CHECKS, Block::CARDS, Block::SECTION, Block::SECTION, Block::SECTION, Block::GUIDE],
+        'background' => [Block::SECTION, Block::SECTION, Block::SECTION],
     ];
 
     private const QUERY_ID = 'a1b2c3d4e5f6a7b8';
@@ -298,19 +296,29 @@ final class ReadCostTest extends KernelTestCase
         \assert($registry instanceof ScreenRegistry);
         $screen = $registry->get('background');
         \assert($screen instanceof ComposedScreen);
+        static::assertSame([false, true], [$screen->outline(), $screen->tiled()]);
         $reads = [];
 
-        foreach (['messages.handled', 'tasks.next', 'commands.last'] as $sort) {
+        foreach (['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'] as $sort) {
             $recorder->statements = [];
             $page = $builder->create($screen, Period::OneHour->label(), $sort, 'desc');
 
-            $checks = $page->blocks[1]->content;
-            static::assertInstanceOf(CheckList::class, $checks);
-            static::assertSame(['messages.failed', 'tasks.failed', 'commands.failed'], array_map(static fn(CheckLine $line): string => $line->id, $checks->lines), $sort);
+            static::assertSame([Block::SECTION, Block::SECTION, Block::SECTION], array_map(static fn(Block $block): string => $block->type, $page->blocks), $sort);
+            $raised = [];
+            foreach ($page->blocks as $block) {
+                \assert($block->content instanceof Section);
+                foreach ($block->content->blocks[0]->content as $tile) {
+                    \assert($tile instanceof Tile);
+                    if ($tile->tag !== null) {
+                        $raised[] = $block->content->id . ' ' . $tile->label . ' ' . $tile->tag->text;
+                    }
+                }
+            }
+            static::assertSame(['messages Failed Critical', 'tasks Failed Critical', 'commands Failed Critical'], $raised, $sort);
             $reads[$sort] = \count($recorder->statements);
         }
 
-        static::assertSame(['messages.handled' => 7, 'tasks.next' => 7, 'commands.last' => 7], $reads);
+        static::assertSame(array_fill_keys(['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'], 7), $reads);
 
         $raised = self::checks()->raised(new DbalReader($connection), Period::OneHour, self::NOW);
         $sections = [];

@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` Users screen: requests, time and errors per signed-in user.
 - `recording.exceptions`, `recording.users`, `recording.http_client` and `recording.cache` options: each turns its recording off.
 - The `/jmonitor` page says when its buffer directory is unusable.
-- `/jmonitor` Background screen: runs, duration, failures and peak memory per console command.
+- `/jmonitor` Background screen: runs, duration and failures per console command.
 - `/jmonitor` Background screen: messages sent and handled per class, with duration, failures and retries.
 - `/jmonitor` Background screen: scheduled tasks with their schedule, next run, last run and failures.
 - Exceptions screen: exceptions thrown by console commands and message handlers.
@@ -41,7 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stack` options `postgresql` and `redis`.
 - `/jmonitor` navigation: three entries, Overview, Application and Stack, with tabs drawn as cards with an icon; Background is a tab of Application.
 - Live indicator: says how old the figures are, and when a refresh failed.
-- Background screen: a sentence that sums up the period, what is worth a look with why it matters and what to do, and a guide to read the screen.
 - `/jmonitor` tabs: a badge when something is worth a look, with the critical checks and the warnings counted apart.
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
 - Background screen: where the average message and command go, between your PHP code, SQL and outgoing HTTP calls.
@@ -54,7 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
 - Users screen: key figures, then the table of users; a 5xx tag leads to Exceptions.
-- Exceptions and Users screens: their key figures at zero when nothing was recorded in the period.
+- Exceptions, Users and Background screens: their key figures at zero when nothing was recorded in the period.
+- Background screen: a Messages, a Scheduled tasks and a Commands part, each with its key figures and its table; a failure shows on its figure and on the tag of its row.
+- Background screen: a `failed` tag leads to Exceptions.
 
 ### Changed
 - Requires PHP 8.2.

@@ -79,23 +79,23 @@ final class CommandRecordingTest extends KernelTestCase
         static::assertSame(1, $tester->run(['command' => 'app:work', '--fail' => true]));
         $client = static::getContainer()->get('test.client');
         \assert($client instanceof KernelBrowser);
-        self::requestUntil($client, '/jmonitor/background', '[data-jm-check="commands.failed"]');
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-commands tr[data-jm-command="app:work"][data-jm-runs="1"]');
 
-        static::assertSame('1 command run in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        static::assertSame('1 command run failed.', $crawler->filter('.jm-lead__detail')->text());
-        static::assertSame(['commands.failed'], $crawler->filter('[data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')));
-        $check = $crawler->filter('[data-jm-check="commands.failed"]');
-        static::assertSame('bad', $check->attr('data-jm-severity'));
-        static::assertSame('Critical', $check->filter('.jm-check__mark')->text());
-        static::assertSame('1 command run failed · app:work ended with a non-zero exit code once.', $check->filter('.jm-check__sentence')->text());
-
-        $card = $crawler->filter('.jm-screen > .jm-cards .jm-card');
-        static::assertSame(['Commands', '1', 'run of 1 command, 1 failed'], [$card->filter('.jm-card__label')->text(), $card->filter('.jm-card__value')->text(), $card->filter('.jm-card__hint')->text()]);
-        static::assertStringContainsString('jm-card--bad', (string) $card->attr('class'));
+        static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
+        $tiles = $crawler->filter('section#jm-commands > .jm-tiles > .jm-tile');
+        static::assertSame(['Runs 1', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame('/jmonitor/background?period=1h&sort=commands.problems&dir=desc#jm-commands', $tiles->eq(1)->attr('href'));
+        static::assertSame('jm-tag jm-tag--bad', $tiles->eq(1)->filter('.jm-tag')->attr('class'));
         $row = $crawler->filter('section#jm-commands tr[data-jm-command="app:work"]');
         static::assertSame(['1 failed'], $row->filter('.jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$row->filter('.jm-tag--bad')->nodeName(), $row->filter('.jm-tag--bad')->attr('href')]);
+        static::assertMatchesRegularExpression('/^jm-commands-[0-9a-f]{32}-tag-exceptions$/', (string) $row->filter('.jm-tag--bad')->attr('id'));
         static::assertCount(1, $row->filter('.jm-split'));
+        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
     public function testARepeatedQueryOfACommandIsListedAsNPlusOne(): void

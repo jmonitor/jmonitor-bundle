@@ -27,5 +27,8 @@
 {% endif %}
     </{{ element }}>
 {% endfor %}
+{% for ending in part is null ? [] : part.tallies %}
+    {{ include('@Jmonitor/dashboard/_tally.html.twig', {tally: ending.content, reading: ending.reading}, with_context = false) }}
+{% endfor %}
 </{{ row }}>
 {% endautoescape %}

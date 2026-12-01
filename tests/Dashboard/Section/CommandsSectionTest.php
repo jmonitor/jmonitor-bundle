@@ -13,13 +13,12 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -41,7 +40,7 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('Runs of bin/console, by cron, a deploy or by hand.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
-            ['last' => 'desc', 'command' => 'asc', 'runs' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc', 'memory' => 'desc'],
+            ['last' => 'desc', 'command' => 'asc', 'runs' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
         static::assertSame([
@@ -79,30 +78,31 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('commands', $table->id);
         static::assertSame('Commands', $table->title);
         static::assertSame('command', $table->noun);
-        static::assertTrue($table->partsLegend);
+        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
         static::assertSame(
             [
-                ['command', 'Command', false, 'command'],
-                ['runs', 'Runs', true, 'runs'],
-                ['avg', 'Avg', true, 'avg'],
-                ['max', 'Max', true, 'max'],
-                ['last', 'Last run', true, 'last'],
-                ['split', 'Where the average goes', false, null],
-                ['problems', 'Problems', false, 'problems'],
-                ['memory', 'Memory', true, 'memory'],
+                ['command', 'Command', false, 'command', null, false],
+                ['runs', 'Runs', true, 'runs', null, false],
+                ['avg', 'Avg', true, 'avg', null, false],
+                ['max', 'Max', true, 'max', 'The longest run.', false],
+                ['last', 'Last run', true, 'last', null, false],
+                ['split', 'Where the average goes', false, null, null, true],
+                ['problems', 'Problems', false, 'problems', null, false],
             ],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition, $column->legend], $table->columns),
         );
         static::assertSame('h1', $row->key);
         static::assertFalse($row->muted);
         static::assertSame(['data-jm-command' => 'app:work', 'data-jm-runs' => '4'], $row->attributes);
         static::assertSame(
-            ['command' => 'app:work', 'runs' => '4', 'avg' => '2.5 s', 'max' => '4.0 s', 'last' => '1 min ago', 'split' => 'HTTP out 500 ms · 0.8 queries', 'problems' => '', 'memory' => '2 MB'],
+            ['command' => 'app:work', 'runs' => '4', 'avg' => '2.5 s', 'max' => '4.0 s', 'last' => '1 min ago', 'split' => 'HTTP 500 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('code', $row->cells['command']->kind);
         static::assertSame(['split', ['php' => 1985.0, 'sql' => 15.0, 'http' => 500.0]], [$row->cells['split']->kind, $row->cells['split']->parts]);
+        static::assertSame('PHP 2.0 s, SQL 15 ms, HTTP out 500 ms', $row->cells['split']->data['spoken']);
         static::assertSame([['1 failed', 'bad']], self::tags($row));
+        static::assertSame(['exceptions', null], [$row->cells['problems']->tags[0]->path, $row->cells['problems']->tags[0]->table]);
     }
 
     /**
@@ -110,9 +110,11 @@ final class CommandsSectionTest extends TestCase
      */
     public static function splits(): iterable
     {
-        yield 'SQL and HTTP longer than the average' => [self::command('h', 'app:a', 2, 100.0, sqlRuns: 2, sqlTime: 80.0, sqlCount: 20.0, httpRuns: 2, httpTime: 60.0), 'SQL 40 ms · 10 queries', ['php' => 0.0, 'sql' => 40.0, 'http' => 30.0]];
-        yield 'neither SQL nor an outgoing call' => [self::command('h', 'app:a', 2, 100.0), 'PHP only', ['php' => 50.0, 'sql' => 0.0, 'http' => 0.0]];
-        yield 'an outgoing call only' => [self::command('h', 'app:a', 2, 100.0, httpRuns: 1, httpTime: 30.0), 'HTTP out 15 ms', ['php' => 35.0, 'sql' => 0.0, 'http' => 15.0]];
+        yield 'SQL and HTTP longer than the average' => [self::command('h', 'app:a', 2, 100.0, sqlRuns: 2, sqlTime: 80.0, sqlCount: 20.0, httpRuns: 2, httpTime: 60.0), 'SQL 40 ms', ['php' => 0.0, 'sql' => 40.0, 'http' => 30.0]];
+        yield 'neither SQL nor an outgoing call' => [self::command('h', 'app:a', 2, 100.0), '', ['php' => 50.0, 'sql' => 0.0, 'http' => 0.0]];
+        yield 'an outgoing call only' => [self::command('h', 'app:a', 2, 100.0, httpRuns: 1, httpTime: 30.0), 'HTTP 15 ms', ['php' => 35.0, 'sql' => 0.0, 'http' => 15.0]];
+        yield 'SQL as long as the outgoing calls' => [self::command('h', 'app:a', 2, 100.0, sqlRuns: 2, sqlTime: 40.0, sqlCount: 2.0, httpRuns: 2, httpTime: 40.0), 'SQL 20 ms', ['php' => 10.0, 'sql' => 20.0, 'http' => 20.0]];
+        yield 'queries that took no time' => [self::command('h', 'app:a', 2, 100.0, sqlRuns: 2, sqlTime: 0.0, sqlCount: 2.0), '', ['php' => 50.0, 'sql' => 0.0, 'http' => 0.0]];
     }
 
     /**
@@ -131,7 +133,7 @@ final class CommandsSectionTest extends TestCase
         $row = $this->table($this->build([self::command('h1', 'app:import')]))->rows[0];
 
         static::assertSame([], self::tags($row));
-        static::assertSame('PHP only', $row->cells['split']->text);
+        static::assertSame('', $row->cells['split']->text);
     }
 
     public function testTheLastRunComesFirstByDefault(): void
@@ -159,7 +161,6 @@ final class CommandsSectionTest extends TestCase
             'avg' => ['app:b', 'app:c', 'app:a'],
             'max' => ['app:b', 'app:c', 'app:a'],
             'problems' => ['app:b', 'app:c', 'app:a'],
-            'memory' => ['app:b', 'app:c', 'app:a'],
         ];
 
         static::assertSame(array_keys(self::section()->sorts()), array_keys($descending));
@@ -177,7 +178,7 @@ final class CommandsSectionTest extends TestCase
             self::command('hb', 'app:b', lastRun: self::NOW - 5),
         ];
 
-        foreach (['failed', 'sql', 'unknown'] as $sort) {
+        foreach (['memory', 'failed', 'sql', 'unknown'] as $sort) {
             static::assertSame(['app:b', 'app:a'], $this->names($this->build($rows, $sort, 'desc')), $sort);
         }
     }
@@ -196,7 +197,7 @@ final class CommandsSectionTest extends TestCase
             static::assertSame('Other commands', $last->cells['command']->text);
             static::assertSame('text', $last->cells['command']->kind);
             static::assertSame('7', $last->cells['runs']->text);
-            static::assertSame('SQL 5 ms · 2.0 queries', $last->cells['split']->text);
+            static::assertSame('SQL 5 ms', $last->cells['split']->text);
             static::assertSame([['3 failed', 'bad']], self::tags($last));
             static::assertSame(['data-jm-command' => Aggregator::OTHER, 'data-jm-runs' => '7'], $last->attributes);
         }
@@ -217,105 +218,86 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('app:006', $table->rows[99]->attributes['data-jm-command']);
     }
 
-    public function testNoCardIsRenderedInTheSection(): void
+    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
     {
         $view = $this->build([self::command('h1', 'app:a', 3, 3000.0, 2000.0, 1)], other: self::command('ho', Aggregator::OTHER));
 
         static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
+        static::assertSame([null, null, null, null, null], [$view->lead, $view->brief, $view->checks, $view->guide, $view->raised]);
+        static::assertCount(1, $view->tables);
+        static::assertCount(2, $view->tiles);
     }
 
-    /**
-     * @return iterable<string, array{list<ReportRow>, ?ReportRow, int, list<string|null>}>
-     */
-    public static function briefs(): iterable
+    public function testTheTilesCountTheRunsOfThePeriodTheOtherCommandsIncluded(): void
     {
-        yield 'runs of commands' => [[self::command('h1', 'app:a', 3), self::command('h2', 'app:b', 1)], null, 2, ['4', '4 command runs', 'runs of 2 commands', '', null]];
-        yield 'one run of one command' => [[self::command('h1', 'app:a', 1)], null, 1, ['1', '1 command run', 'run of 1 command', '', null]];
-        yield 'runs of one command' => [[self::command('h1', 'app:a', 5)], null, 1, ['5', '5 command runs', 'runs of 1 command', '', null]];
-        yield 'one failed run' => [[self::command('h1', 'app:a', 3, failed: 1)], null, 1, ['3', '3 command runs', 'runs of 1 command, 1 failed', '1 command run failed.', 'bad']];
-        yield 'the other commands counted' => [
-            [self::command('h1', 'app:a', 1000, failed: 2)],
-            self::command('ho', Aggregator::OTHER, 234, failed: 1),
-            1,
-            ['1,234', '1,234 command runs', 'runs of 2 commands or more, 3 failed', '3 command runs failed.', 'bad'],
-        ];
-        yield 'a hundred commands and the other ones' => [
-            array_map(static fn(int $i): ReportRow => self::command('h' . $i, 'app:' . $i), range(1, 100)),
-            self::command('ho', Aggregator::OTHER, 1),
-            100,
-            ['101', '101 command runs', 'runs of 101 commands or more', '', null],
-        ];
-        yield 'only the other commands' => [[], self::command('ho', Aggregator::OTHER, 2, failed: 1), 0, ['2', '2 command runs', 'runs of 1 command or more, 1 failed', '1 command run failed.', 'bad']];
-        yield 'one run of the other commands' => [[], self::command('ho', Aggregator::OTHER, 1), 0, ['1', '1 command run', 'run of 1 command or more', '', null]];
-    }
+        $view = $this->build([self::command('h1', 'app:a', 1000)], other: self::command('ho', Aggregator::OTHER, 234));
 
-    /**
-     * @param list<ReportRow>   $rows
-     * @param list<string|null> $expected
-     */
-    #[DataProvider('briefs')]
-    public function testTheBrief(array $rows, ?ReportRow $other, int $keyCount, array $expected): void
-    {
-        $view = self::section()->build(
-            new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, $keyCount)),
-            Period::OneHour,
-            self::NOW,
-            'last',
-            'desc',
-            self::raised(),
+        static::assertSame(
+            [
+                ['Runs', '1,234', 'Runs of bin/console. Internal commands such as cache:clear and messenger:consume are not recorded.', null, null, null],
+                ['Failed', '0', 'Runs that ended with an exit code other than 0.', null, null, null],
+            ],
+            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag, $tile->sort, $tile->table], $view->tiles),
         );
-
-        static::assertNotNull($view->brief);
-        static::assertSame($expected, [$view->brief->count, $view->brief->clause, $view->brief->figures, $view->brief->standout, $view->brief->tone]);
+        static::assertSame([false, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
     }
 
-    public function testTheCheckLineIsReadInTheReportOfTheSection(): void
+    public function testTheTilesReadTheTotalsRatherThanTheRowsListed(): void
     {
-        $reader = $this->reader([self::command('h1', 'app:import', 4, failed: 2), self::command('h2', 'app:sync', 2)]);
+        $report = new Report([self::command('h1', 'app:a', 3, failed: 1)], null, 1, [], [
+            Metric::COMMAND_DURATION => new MetricValue(60, 600.0, 10.0),
+            Metric::COMMAND_FAILED => new MetricValue(5, 5.0, 1.0),
+        ]);
+
+        $view = self::section()->build(new FixedReader($report), Period::OneHour, self::NOW, 'last', 'desc', self::raised());
+
+        static::assertSame(['60', '5'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
+    }
+
+    public function testAFailedRunRaisesItsTileWithTheSeverityOfTheCheckTheOtherCommandsCounted(): void
+    {
+        foreach ([[1, 0, '1'], [1, 1, '2'], [0, 1200, '1,200']] as [$listed, $others, $value]) {
+            $failed = $this->build([self::command('h1', 'app:a', 5, failed: $listed)], other: self::command('ho', Aggregator::OTHER, 2000, failed: $others))->tiles[1];
+
+            static::assertSame(['Failed', $value, 'commands.problems', 'commands'], [$failed->label, $failed->value, $failed->sort, $failed->table]);
+            static::assertEquals(new Tag('Critical', 'bad'), $failed->tag);
+            static::assertFalse($failed->isMuted());
+        }
+        static::assertNull($this->build([self::command('h1', 'app:a', 5, failed: 3)])->tiles[0]->tag);
+    }
+
+    public function testWithoutTheCheckAFailedRunRaisesNothing(): void
+    {
+        $section = new CommandsSection(true, new ApplicationChecks([]));
+
+        $failed = $section->build($this->reader([self::command('h1', 'app:a', 5, failed: 2)]), Period::OneHour, self::NOW, 'last', 'desc', self::raised())->tiles[1];
+
+        static::assertSame(['2', null, null, null], [$failed->value, $failed->tag, $failed->sort, $failed->table]);
+    }
+
+    public function testNoCulpritIsReadEvenWithTheCheckRaised(): void
+    {
+        $reader = $this->reader([self::command('h1', 'app:import', 4, failed: 3), self::command('h2', 'app:purge', 1, failed: 1)]);
         $check = new FailedCommandsCheck();
-        $raised = new RaisedChecks([$check->id() => $check], [Metric::COMMAND_FAILED => new MetricValue(2, 2.0, 1.0)], Period::OneHour);
+        $raised = new RaisedChecks([$check->id() => $check], [Metric::COMMAND_FAILED => new MetricValue(4, 4.0, 1.0)], Period::OneHour);
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'last', 'desc', $raised);
 
-        static::assertNotNull($view->checks);
-        static::assertSame('no failed command run', $view->checks->emptyText);
-        static::assertSame(
-            [['commands.failed', 'bad', '2 command runs failed', 'app:import ended with a non-zero exit code 2 times.', '', null]],
-            array_map(static fn(CheckLine $line): array => [$line->id, $line->mark->tone, $line->title, $line->sentence, $line->where, $line->path], $view->checks->lines),
-        );
+        static::assertNull($view->checks);
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
+        static::assertSame([], $reader->labelRequests);
     }
 
-    public function testWithoutRaisedCheckThereIsNoLine(): void
-    {
-        $view = $this->build([self::command('h1', 'app:import', failed: 1)]);
-
-        static::assertNotNull($view->checks);
-        static::assertSame([], $view->checks->lines);
-        static::assertSame('no failed command run', $view->checks->emptyText);
-    }
-
-    public function testTheGuide(): void
-    {
-        $guide = $this->build([self::command('h1', 'app:a')])->guide;
-
-        static::assertNotNull($guide);
-        static::assertSame(
-            [['Commands.', 'Internal commands such as cache:clear and messenger:consume are not recorded.', []]],
-            array_map(static fn(GuideItem $item): array => [$item->term, $item->text, $item->links], $guide->items),
-        );
-    }
-
-    public function testAnEmptyPeriodShowsTheEmptyState(): void
+    public function testAnEmptyPeriodShowsItsTilesAtZeroAndATableWithoutRow(): void
     {
         $view = $this->build([]);
 
         static::assertTrue($view->isEmpty());
-        static::assertNull($view->brief);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
+        static::assertCount(1, $view->tables);
+        static::assertSame([], $view->tables[0]->rows);
+        static::assertSame([['Runs', '0'], ['Failed', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
+        static::assertSame([null, null, null], [$view->tiles[1]->tag, $view->tiles[1]->sort, $view->tiles[1]->table]);
         static::assertFalse($this->build([], other: self::command('ho', Aggregator::OTHER))->isEmpty());
     }
 
@@ -347,7 +329,15 @@ final class CommandsSectionTest extends TestCase
      */
     private function reader(array $rows, ?ReportRow $other = null): FixedReader
     {
-        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows)));
+        $totals = [];
+        foreach ([...$rows, ...($other === null ? [] : [$other])] as $row) {
+            foreach ([Metric::COMMAND_DURATION, Metric::COMMAND_FAILED] as $metric) {
+                $count = ($totals[$metric]->count ?? 0) + $row->count($metric);
+                $totals[$metric] = new MetricValue($count, 0.0, 0.0);
+            }
+        }
+
+        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), [], $totals));
     }
 
     private function table(ScreenView $view): Table
