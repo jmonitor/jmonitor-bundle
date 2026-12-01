@@ -488,7 +488,7 @@ final class DashboardTest extends WebTestCase
         $tag = $crawler->filter('tr[data-jm-route="GET app_boom"] .jm-tag--bad');
         static::assertSame(['2 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
-        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{32}-tag-1$/', (string) $tag->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{32}-tag-exceptions$/', (string) $tag->attr('id'));
 
         $sorted = $client->click($tile->link());
         static::assertResponseIsSuccessful();
