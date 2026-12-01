@@ -825,16 +825,38 @@ final class TemplatesTest extends TestCase
         static::assertSame(['layout.html.twig' => 1], $raw);
     }
 
-    public function testTheNodeIsNamedOnceAndItsChangeNoticeStartsHidden(): void
+    public function testTheLineOfTheNodeIsRenderedOnceAndStartsHidden(): void
     {
         $html = $this->screen(Block::subnav(new SubNav('Stack', [new SubNavItem('Overview', 'stack', true)], 'web-1')));
         $without = $this->screen(Block::subnav(new SubNav('Stack', [new SubNavItem('Overview', 'stack', true)])));
+        $line = (new Crawler($html))->filter('.jm-subbar > p.jm-node');
 
         static::assertStringContainsString('<nav class="jm-subnav" aria-label="Stack">', $html);
-        static::assertStringContainsString('<p class="jm-node" data-jm-node="web-1">Answered by <strong>web-1</strong><span data-jm-node-changed hidden> — another web server answered this refresh</span></p>', $html);
+        static::assertStringContainsString('<p class="jm-node" data-jm-node="web-1" data-jm-node-changed hidden>Answered by <strong>web-1</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>', $html);
+        static::assertCount(1, $line);
+        static::assertSame(['web-1', '', ''], [$line->attr('data-jm-node'), $line->attr('data-jm-node-changed'), $line->attr('hidden')]);
+        static::assertSame('Answered by web-1 — another web server answered this refresh', $line->text());
         static::assertSame(1, substr_count($html, 'data-jm-node='));
+        static::assertSame(1, substr_count($html, 'data-jm-node-changed'));
+        static::assertSame(1, substr_count($html, ' hidden'));
         static::assertSame(1, substr_count($html, 'web-1</strong>'));
         static::assertStringNotContainsString('data-jm-node', $without);
+        static::assertStringNotContainsString('Answered by', $without);
+        static::assertStringNotContainsString(' hidden', $without);
+    }
+
+    public function testTheLineOfTheNodeIsHiddenOnADetailToo(): void
+    {
+        $html = $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('php'), [
+            Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('PHP', 'stack/php', true)], '<b>&"x')),
+            Block::components(new ComponentCards([new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'))])),
+        ], null, '', '', []), 'path' => 'stack/php', 'badges' => []]);
+        $lines = (new Crawler($html))->filter('[data-jm-node]');
+
+        static::assertCount(1, $lines);
+        static::assertSame(['p', '<b>&"x', '', ''], [$lines->nodeName(), $lines->attr('data-jm-node'), $lines->attr('data-jm-node-changed'), $lines->attr('hidden')]);
+        static::assertStringNotContainsString('<b>&', $html);
+        static::assertCount(1, (new Crawler($html))->filter('[data-jm-node-changed]'));
     }
 
     public function testLinksOfABlockGoThroughTheHostUrls(): void
@@ -2814,7 +2836,7 @@ final class TemplatesTest extends TestCase
         $figures = $crawler->filter('[data-jm-component="frankenphp"] dl > div');
 
         static::assertSame(
-            ['jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero'],
+            ['jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero jm-ctile__figure--reading'],
             $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')),
         );
         static::assertSame(
@@ -2847,7 +2869,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('MySQL · main Reading…', $waiting->text());
         static::assertSame('', $figured->attr('data-jm-reading'));
         static::assertSame(['div.jm-ctile__head', 'dl.jm-ctile__figures'], $figured->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertCount(2, $figured->filter('.jm-ctile__figure--zero'));
+        static::assertCount(2, $figured->filter('.jm-ctile__figure--zero.jm-ctile__figure--reading'));
         static::assertSame('PHP', $crawler->filter('[data-jm-component="php"]')->text(), 'a tile without figures that is not being read says nothing in their place');
         static::assertCount(2, $crawler->filter('.jm-ctile[data-jm-reading]'));
         static::assertCount(1, $crawler->filter('.jm-ctile__reading'));
@@ -2970,6 +2992,30 @@ final class TemplatesTest extends TestCase
         static::assertSame(trim($sentence), $crawler->filter('.jm-ctile__title')->eq(2)->text());
         static::assertCount(8, $crawler->filter('.jm-ctile__line'));
         static::assertSame(array_map('strval', range(1, 8)), $crawler->filter('[data-jm-figure="Connections"]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+    }
+
+    public function testAPageThatOpensOnTheTilesOfTheComponentsNamesItselfWithAHiddenHeadingUnlessANoticeComesFirst(): void
+    {
+        $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack', true), new SubNavItem('PHP', 'stack/php')], 'web-1'));
+        $tiles = Block::componentTiles(new ComponentTiles([new ComponentTile('php', 'PHP', 'ok', [new Vital('OPcache memory', '38.2 %')], path: 'stack/php')], absent: [new AbsentComponent('Redis', 'No Redis DSN found.')]));
+        $notice = Block::notice(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown.'));
+        $absent = Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent('Symfony', 'No kernel')]));
+        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), array_values($blocks), null, '', '', []), 'path' => 'stack', 'badges' => []]));
+
+        foreach (['after the tabs' => $page($subnav, $tiles), 'reading' => $page($subnav, $tiles->withReading()), 'without tabs' => $page($tiles)] as $case => $crawler) {
+            static::assertSame(['jm-visually-hidden'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
+            static::assertSame('Stack', $crawler->filter('h1')->text(), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__text'), $case);
+            static::assertSame('jm-ctiles', $crawler->filter('h1')->nextAll()->first()->attr('class'), $case);
+            static::assertSame(['PHP'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
+        }
+
+        foreach (['a notice first' => $page($subnav, $notice, $tiles), 'no component' => $page($subnav, $notice, $absent), 'a notice alone' => $page($subnav, $notice), 'the absent components alone' => $page($subnav, $absent), 'another block first' => $page($subnav, Block::checks(new CheckList([])), $tiles)] as $case => $crawler) {
+            static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
+            static::assertSame('Stack', $crawler->filter('.jm-heading > h1')->text(), $case);
+            static::assertSame('Stub heading.', $crawler->filter('.jm-heading > p.jm-heading__text')->text(), $case);
+            static::assertCount(0, $crawler->filter('h1.jm-visually-hidden'), $case);
+        }
     }
 
     public function testAHostGlobalDoesNotStandInForAVariableOfTheComponentTiles(): void

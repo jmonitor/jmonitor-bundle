@@ -1162,7 +1162,7 @@ final class StylesheetTest extends TestCase
         sort($styled);
 
         static::assertSame(
-            ['jm-ctile', 'jm-ctile__figure', 'jm-ctile__figure--zero', 'jm-ctile__figures', 'jm-ctile__head', 'jm-ctile__line', 'jm-ctile__name', 'jm-ctile__reading', 'jm-ctile__title', 'jm-ctile__value', 'jm-ctile__version', 'jm-ctiles', 'jm-ctiles__absent', 'jm-ctiles__foot', 'jm-ctiles__label', 'jm-ctiles__more', 'jm-ctiles__row'],
+            ['jm-ctile', 'jm-ctile__figure', 'jm-ctile__figure--reading', 'jm-ctile__figure--zero', 'jm-ctile__figures', 'jm-ctile__head', 'jm-ctile__line', 'jm-ctile__name', 'jm-ctile__reading', 'jm-ctile__title', 'jm-ctile__value', 'jm-ctile__version', 'jm-ctiles', 'jm-ctiles__absent', 'jm-ctiles__foot', 'jm-ctiles__label', 'jm-ctiles__more', 'jm-ctiles__row'],
             $used,
         );
         static::assertSame($used, $styled);
@@ -1227,6 +1227,43 @@ final class StylesheetTest extends TestCase
         static::assertSame([], self::declarationsOf('.jm-ctile__reading', null), 'it sits on a paragraph: its rules go through .jm');
         static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '43.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $reading);
         static::assertSame(43.5, (float) $label['font-size'] * (float) $label['line-height'] + (float) $figure['gap'] + (float) $size['font-size'] * (float) $value['line-height'], 'the word takes the height of a row of figures');
+    }
+
+    public function testAFigureBeingReadTakesTheLookOfTheWordReadingWithoutChangingTheHeightOfItsRow(): void
+    {
+        $figure = array_column(self::declarationsOf('.jm-ctile__figure--reading .jm-ctile__value', null), 1, 0);
+        $word = array_column(self::declarationsOf('.jm .jm-ctile__reading', null), 1, 0);
+        $value = array_column(self::declarationsOf('.jm .jm-tile__value', null), 1, 0);
+        $size = array_column(self::declarationsOf('.jm .jm-ctile__value', null), 1, 0);
+        $base = array_column(self::declarationsOf('.jm', null), 1, 0);
+
+        static::assertSame(['display' => 'flex', 'align-items' => 'center', 'min-height' => '25px', 'font-size' => '14px', 'font-weight' => '400', 'line-height' => '1.5'], $figure);
+        static::assertSame([$word['font-size'], $base['font-weight'], $base['line-height']], [$figure['font-size'], $figure['font-weight'], $figure['line-height']], 'the size, the weight and the line of the word alone, which takes those of the page');
+        static::assertSame((float) $size['font-size'] * (float) $value['line-height'], (float) $figure['min-height'], 'the height of a value');
+        static::assertLessThanOrEqual((float) $figure['min-height'], (float) $figure['font-size'] * (float) $figure['line-height']);
+        static::assertSame($word['color'], array_column(self::declarationsOf('.jm-ctile__figure--zero .jm-ctile__value', null), 1, 0)['color']);
+
+        $all = self::selectorsIn(self::rules(), null);
+        static::assertGreaterThan(array_search('.jm .jm-ctile__value', $all, true), array_search('.jm-ctile__figure--reading .jm-ctile__value', $all, true));
+    }
+
+    public function testTheLineOfTheNodeStaysHiddenWhateverTheHostSaysOfAParagraph(): void
+    {
+        static::assertSame([['display', 'none']], self::declarationsOf('.jm-node[hidden]', null));
+        static::assertSame([['color', 'var(--jm-warn)']], self::declarationsOf('.jm-node__changed', null));
+
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                static::assertStringNotContainsString('data-jm-node-changed', $selector);
+                if (str_contains($selector, 'jm-node') && $selector !== '.jm-node[hidden]') {
+                    static::assertSame([], array_values(array_filter($rule['declarations'], static fn(array $declaration): bool => \in_array($declaration[0], ['display', 'visibility', 'content-visibility'], true))), $selector . ' would show the line again');
+                }
+            }
+        }
+
+        $all = self::selectorsIn(self::rules(), null);
+        static::assertGreaterThan(array_search('.jm-node', $all, true), array_search('.jm-node[hidden]', $all, true));
+        static::assertStringContainsString('<p class="jm-node" data-jm-node="{{ subnav.node }}" data-jm-node-changed hidden>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/subnav.html.twig'));
     }
 
     public function testTheUnknownToneHasItsOwnFrameAndAWordReadableOnItsTagInBothThemes(): void

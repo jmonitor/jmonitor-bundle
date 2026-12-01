@@ -553,7 +553,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Reading…', $tiles->eq(6)->filter('.jm-ctile__reading')->text());
         static::assertSame([['Threads', '2 / 8'], ['Queue', '0'], ['Requests', '']], $tiles->eq(3)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertSame('at the next refresh', $tiles->eq(3)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
-        static::assertSame(['jm-ctile__figure', 'jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero'], $tiles->eq(2)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame(['jm-ctile__figure', 'jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero jm-ctile__figure--reading'], $tiles->eq(2)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
         static::assertStringEndsWith('.internal.example:3306', (string) $tiles->eq(5)->filter('.jm-ctile__line')->attr('title'));
         static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $tiles->eq(5)->attr('href'));
         static::assertSame('jm-component-postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', $tiles->eq(7)->attr('id'));

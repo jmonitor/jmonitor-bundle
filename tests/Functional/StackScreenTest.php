@@ -73,21 +73,34 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $crawler->filter('form[action="/jmonitor/_action/stack"] button'));
     }
 
-    public function testTheStackScreenOpensOnASentenceThenWhatIsWorthALook(): void
+    public function testTheStackScreenHoldsItsTabsItsTilesAndTheLineUnderThem(): void
     {
         $client = $this->client();
 
-        $crawler = $client->request('GET', '/jmonitor/stack');
+        $client->request('GET', '/jmonitor/stack');
+        $crawler = $client->request('GET', '/jmonitor/stack?rest=1');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['h1'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => $title->nodeName()));
-        static::assertMatchesRegularExpression('/^(Everything that runs your application answers\.|Part of what runs your application could not be read\.|What runs your application needs attention\.|Reading what runs your application…)/', $crawler->filter('.jm-screen h1.jm-lead__title')->text());
-        static::assertSame('Read on your servers as you open this screen. Nothing is kept: it shows now, not the past.', $crawler->filter('.jm-lead__detail')->text());
-        static::assertCount(0, $crawler->filter('.jm-heading__text'));
-        static::assertSame('Worth a look', $crawler->filter('section.jm-checks')->attr('aria-label'));
+        static::assertSame(['jm-visually-hidden'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
+        static::assertSame('Stack', $crawler->filter('.jm-screen h1')->text());
+        static::assertSame(['jm-subbar', 'jm-visually-hidden', 'jm-ctiles'], $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => !\in_array($child->nodeName(), ['template', 'p'], true))->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['section', 'p'], $crawler->filter('.jm-ctiles')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-checks, .jm-guide, .jm-components, .jm-component, .jm-mark, .jm-screen details'));
+        static::assertStringNotContainsString('Worth a look', $crawler->filter('.jm-screen')->text());
+        static::assertStringNotContainsString('Nothing to flag', $crawler->filter('.jm-screen')->text());
+        static::assertStringNotContainsString('Healthy', $crawler->filter('.jm-screen')->text());
         static::assertSame('Read again now', $crawler->filter('form[action="/jmonitor/_action/stack"] button')->text());
-        static::assertSame(['Four words.', 'Found by itself.', 'A check that does not apply to you.'], $crawler->filter('.jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()));
-        static::assertCount(0, $crawler->filter('.jm-screen details'));
+        $tiles = $crawler->filter('section.jm-ctiles__row[aria-label="Components"] > a.jm-ctile');
+        static::assertGreaterThanOrEqual(2, $tiles->count());
+        static::assertSame($tiles->count(), $crawler->filter('.jm-ctile')->count(), 'every tile leads to its detail');
+        static::assertSame('/jmonitor/stack/php', $crawler->filter('#jm-component-php')->attr('href'));
+        static::assertSame('PHP', $crawler->filter('#jm-component-php h2.jm-ctile__name')->text());
+        static::assertSame(\PHP_VERSION, $crawler->filter('#jm-component-php .jm-ctile__version')->text());
+        static::assertSame(['Environment', 'Debug'], array_keys(self::figures($crawler->filter('[data-jm-component="symfony"]'))));
+        static::assertCount(0, $crawler->filter('.jm-ctile__line[data-jm-severity="info"]'));
+        $line = $crawler->filter('.jm-subbar > p.jm-node');
+        static::assertSame(['', ''], [$line->attr('hidden'), $line->attr('data-jm-node-changed')]);
+        static::assertNotSame('', (string) $line->attr('data-jm-node'));
 
         $crawler = $client->request('GET', '/jmonitor/stack/php');
 
@@ -95,7 +108,31 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('Worth a look', $crawler->filter('section.jm-checks')->attr('aria-label'));
         static::assertSame('Read again now', $crawler->filter('form[action="/jmonitor/_action/stack/php"] button')->text());
         static::assertSame('Runs your code.', $crawler->filter('[data-jm-component="php"] .jm-component__role')->text());
-        static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide'));
+        static::assertSame(['jm-heading__title'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
+        static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide, .jm-ctiles'));
+        static::assertSame(['', ''], [$crawler->filter('p.jm-node')->attr('hidden'), $crawler->filter('p.jm-node')->attr('data-jm-node-changed')]);
+        static::assertCount(1, $crawler->filter('[data-jm-node]'));
+    }
+
+    public function testTheFirstDisplaySaysReadingOnceOnATileNeverReadAndAsksForTheRest(): void
+    {
+        $client = $this->client(['connections' => self::twoConnections()]);
+
+        $crawler = $client->request('GET', '/jmonitor/stack');
+
+        static::assertResponseIsSuccessful();
+        $tile = $crawler->filter('[data-jm-component="mysql.main"]');
+        static::assertSame(['', 'unknown', null], [$tile->attr('data-jm-reading'), $tile->attr('data-jm-verdict'), $tile->attr('data-jm-read-at')]);
+        static::assertSame('MySQL · main Reading…', $tile->text());
+        static::assertCount(0, $tile->filter('[data-jm-figure], .jm-ctile__line'));
+        static::assertCount(1, $crawler->filter('.jm-screen[data-jm-reading]'));
+        static::assertSame('Load the rest', $crawler->filter('.jm-rest a[data-jm-rest]')->text());
+        static::assertSame('Stack', $crawler->filter('h1.jm-visually-hidden')->text());
+
+        $crawler = self::requestUntil($client, '/jmonitor/stack?rest=1', '[data-jm-component="mysql.main"][data-jm-read-at]');
+
+        static::assertCount(0, $crawler->filter('[data-jm-component="mysql.main"][data-jm-reading], .jm-ctile__reading'));
+        static::assertSame(['Connections', 'Queries', 'Buffer pool hit rate'], array_keys(self::figures($crawler->filter('[data-jm-component="mysql.main"]'))));
     }
 
     public function testTheOverviewListsTheComponentsOfTheStack(): void
@@ -134,7 +171,7 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('[data-jm-component^="mysql"]'));
-        static::assertStringContainsString('MySQL: No MySQL Doctrine connection found.', self::notDetected($crawler));
+        static::assertSame('No MySQL Doctrine connection found.', self::notDetected($crawler)['MySQL'] ?? null);
     }
 
     public function testAnApplicationWithoutDoctrineHasNoMysqlAndSaysWhy(): void
@@ -144,7 +181,7 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('[data-jm-component^="mysql"]'));
         static::assertCount(0, $crawler->filter('[data-jm-notice="bad"]'));
-        static::assertStringContainsString('MySQL: No Doctrine DBAL connection is configured.', self::notDetected($crawler));
+        static::assertSame('No Doctrine DBAL connection is configured.', self::notDetected($crawler)['MySQL'] ?? null);
     }
 
     public function testAnApplicationWithoutPostgresqlSaysWhy(): void
@@ -153,7 +190,7 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('[data-jm-component^="postgresql"]'));
-        static::assertStringContainsString('PostgreSQL: No PostgreSQL Doctrine connection found.', self::notDetected($crawler));
+        static::assertSame('No PostgreSQL Doctrine connection found.', self::notDetected($crawler)['PostgreSQL'] ?? null);
     }
 
     public function testAnApplicationWithoutRedisSaysWhy(): void
@@ -162,7 +199,9 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('[data-jm-component^="redis"]'));
-        static::assertStringContainsString('Redis: No Redis DSN found: set jmonitor.stack.redis.connections, use Redis for a cache pool or the sessions, or set the REDIS_URL environment variable.', self::notDetected($crawler));
+        static::assertSame('No Redis DSN found: set jmonitor.stack.redis.connections, use Redis for a cache pool or the sessions, or set the REDIS_URL environment variable.', self::notDetected($crawler)['Redis'] ?? null);
+        $hidden = $crawler->filter('.jm-ctiles__absent[title^="No Redis DSN found"] > .jm-visually-hidden');
+        static::assertSame($hidden->closest('.jm-ctiles__absent')?->attr('title'), $hidden->text(), 'the reason is also told to a screen reader');
     }
 
     public function testRecordingOffWithoutDataArrivesOnTheOverviewWithItsStack(): void
@@ -416,11 +455,16 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseStatusCodeSame(200);
         $card = $crawler->filter('[data-jm-component="' . $id . '"]');
         static::assertCount(1, $card);
-        static::assertSame($vitals, self::vitals($card));
-        static::assertSame($note, $card->filter('.jm-component__note')->count() === 0 ? null : $card->filter('.jm-component__note')->text());
-        static::assertSame('/jmonitor/stack/' . $id, $card->filter('a')->attr('href'));
+        static::assertSame($vitals, self::figures($card));
+        static::assertSame($note, $card->attr('title'));
+        static::assertSame(['a', '/jmonitor/stack/' . $id, 'jm-component-' . $id], [$card->nodeName(), $card->attr('href'), $card->attr('id')]);
+        $severities = $card->filter('.jm-ctile__line')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-severity'));
+        static::assertSame('jm-tile jm-ctile' . ($severities === [] ? '' : ' jm-tile--' . $severities[0]), $card->attr('class'));
+        static::assertSame([], array_values(array_diff($severities, ['bad', 'warn'])));
+        static::assertCount(0, $card->filter('.jm-mark, .jm-ctile__reading'));
         static::assertSame([$statusPage], self::statusPages($client)->urls);
-        static::assertStringNotContainsString('serving this page', self::notDetected($crawler));
+        static::assertStringNotContainsString('serving this page', implode(' ', self::notDetected($crawler)));
+        static::assertArrayNotHasKey('Web server', self::notDetected($crawler));
 
         $crawler = $client->request('GET', '/jmonitor/stack/' . $id, server: $server);
 
@@ -436,8 +480,10 @@ final class StackScreenTest extends WebTestCase
     {
         $crawler = $this->client()->request('GET', '/jmonitor/stack');
 
-        static::assertStringContainsString('Web server: FrankenPHP, Apache and Nginx were not found serving this page', self::notDetected($crawler));
-        static::assertStringNotContainsString('is not serving this page', self::notDetected($crawler));
+        static::assertSame('FrankenPHP, Apache and Nginx were not found serving this page', self::notDetected($crawler)['Web server'] ?? null);
+        static::assertStringNotContainsString('is not serving this page', implode(' ', self::notDetected($crawler)));
+        static::assertSame([], array_intersect(['FrankenPHP', 'Apache', 'Nginx'], array_keys(self::notDetected($crawler))));
+        static::assertSame('Not detected', $crawler->filter('.jm-ctiles__foot > .jm-ctiles__label')->text());
     }
 
     public function testAWorkerScriptNameIsEscaped(): void
@@ -470,11 +516,21 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseStatusCodeSame(200);
         $card = $crawler->filter('[data-jm-component="nginx"]');
         static::assertCount(1, $card);
-        static::assertSame('unknown', $card->attr('data-jm-verdict'));
-        static::assertSame('Unknown', $card->filter('.jm-component__marks .jm-mark')->first()->text());
-        static::assertStringContainsString('http://localhost/nginx_status answered HTTP 404: it is not a status page.', $card->filter('.jm-component__reason')->text());
-        static::assertCount(0, $card->filter('.jm-vital'));
-        static::assertCount(1, $crawler->filter('[data-jm-check="nginx.failed"][data-jm-severity="info"]'));
+        static::assertSame(['unknown', 'jm-tile jm-ctile jm-tile--unknown'], [$card->attr('data-jm-verdict'), $card->attr('class')]);
+        static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'));
+        $line = $card->filter('.jm-ctile__line');
+        static::assertSame(['nginx.failed', 'unknown'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity')]);
+        static::assertSame(['jm-tag jm-tag--unknown', 'Unknown'], [$line->filter('.jm-tag')->attr('class'), $line->filter('.jm-tag')->text()]);
+        static::assertSame('The Nginx status page could not be read', $line->filter('.jm-ctile__title')->text());
+        static::assertStringContainsString('http://localhost/nginx_status answered HTTP 404: it is not a status page.', (string) $line->attr('title'));
+        static::assertSame($line->attr('title'), $line->filter('.jm-visually-hidden')->text());
+        static::assertCount(1, $crawler->filter('[data-jm-check]'));
+
+        $detail = $client->request('GET', '/jmonitor/stack/nginx', server: self::NGINX);
+
+        static::assertCount(1, $detail->filter('[data-jm-check="nginx.failed"][data-jm-severity="info"]'), 'the detail keeps the Info check, with its whole sentence');
+        static::assertStringStartsWith('The Nginx status page could not be read: ', $detail->filter('[data-jm-check="nginx.failed"] .jm-check__sentence')->text());
+        static::assertStringContainsString('answered HTTP 404: it is not a status page.', $detail->filter('[data-jm-check="nginx.failed"] .jm-check__sentence')->text());
 
         for ($i = 0; $i < 5; ++$i) {
             $client->request('GET', '/jmonitor/_fragment/stack', server: self::NGINX);
@@ -496,8 +552,9 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/stack?rest=1', server: self::NGINX);
 
         static::assertResponseStatusCodeSame(200);
-        static::assertSame('1.26.2', $crawler->filter('[data-jm-component="nginx"] .jm-component__version')->text());
+        static::assertSame('1.26.2', $crawler->filter('[data-jm-component="nginx"] .jm-ctile__version')->text());
         static::assertCount(0, $crawler->filter('[data-jm-check="nginx.config.failed"]'));
+        static::assertCount(0, $client->request('GET', '/jmonitor/stack/nginx', server: self::NGINX)->filter('[data-jm-check="nginx.config.failed"]'));
     }
 
     public function testADetailOfAWebServerThatDoesNotServeThePageSaysSo(): void
@@ -526,12 +583,13 @@ final class StackScreenTest extends WebTestCase
         $card = $crawler->filter('[data-jm-component="mysql.main"]');
         static::assertCount(1, $card);
         static::assertCount(0, $crawler->filter('[data-jm-component="mysql.reports"]'));
-        static::assertSame('MySQL · main', $card->filter('.jm-component__name')->text());
-        static::assertSame('/jmonitor/stack/mysql?connection=main', $card->filter('.jm-component__name a')->attr('href'));
-        static::assertMatchesRegularExpression('/^(MySQL|MariaDB) \d+\.\d+/', $card->filter('.jm-component__version')->text());
-        static::assertStringEndsWith(' · 2 connections', $card->filter('.jm-component__note')->text());
-        static::assertSame(['Connections', 'Queries', 'Buffer pool hit rate'], array_keys(self::vitals($card)));
-        static::assertNull($crawler->filter('.jm-components__more')->getNode(0));
+        static::assertSame('MySQL · main', $card->filter('.jm-ctile__name')->text());
+        static::assertSame(['/jmonitor/stack/mysql?connection=main', 'jm-component-mysql.main'], [$card->attr('href'), $card->attr('id')]);
+        static::assertMatchesRegularExpression('/^(MySQL|MariaDB) \d+\.\d+/', $card->filter('.jm-ctile__version')->text());
+        static::assertStringEndsWith(' · 2 connections', (string) $card->attr('title'));
+        static::assertStringNotContainsString('2 connections', $card->text());
+        static::assertSame(['Connections', 'Queries', 'Buffer pool hit rate'], array_keys(self::figures($card)));
+        static::assertNull($crawler->filter('.jm-ctiles__more')->getNode(0));
         static::assertSame('/jmonitor/stack/mysql', $crawler->filter('.jm-subnav__item')->last()->attr('href'));
     }
 
@@ -584,14 +642,16 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertFalse($client->getKernel()->getContainer()->initialized('doctrine.dbal.dead_connection'), 'the failure is kept: nothing is tried again');
         $card = $crawler->filter('[data-jm-component="mysql.dead"]');
-        static::assertSame('bad', $card->attr('data-jm-verdict'));
-        static::assertSame('Critical', $card->filter('.jm-component__marks .jm-mark')->first()->text());
-        static::assertStringContainsString('Connection refused', $card->filter('.jm-component__reason')->text());
-        static::assertSame('127.0.0.1:1', $card->filter('.jm-component__note')->text());
+        static::assertSame(['bad', 'jm-tile jm-ctile jm-tile--bad', '/jmonitor/stack/mysql?connection=dead', '127.0.0.1:1'], [$card->attr('data-jm-verdict'), $card->attr('class'), $card->attr('href'), $card->attr('title')]);
+        static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'));
         $check = $crawler->filter('[data-jm-check="mysql.failed"]');
+        static::assertCount(1, $check);
         static::assertSame('bad', $check->attr('data-jm-severity'));
-        static::assertStringStartsWith('MySQL cannot be reached: ', $check->filter('.jm-check__sentence')->text());
-        static::assertSame('/jmonitor/stack/mysql?connection=dead', $check->filter('.jm-check__where a')->attr('href'));
+        static::assertSame(['jm-tag jm-tag--bad', 'Critical'], [$check->filter('.jm-tag')->attr('class'), $check->filter('.jm-tag')->text()]);
+        static::assertSame('MySQL cannot be reached', $check->filter('.jm-ctile__title')->text());
+        static::assertStringContainsString('Connection refused', (string) $check->attr('title'));
+        static::assertSame($check->attr('title'), $check->filter('.jm-visually-hidden')->text());
+        static::assertSame('MySQL · dead Critical MySQL cannot be reached ' . $check->attr('title'), preg_replace('/^(MySQL · dead) (?:MySQL|MariaDB) \S+ /', '$1 ', $card->text()));
         $badge = $crawler->filter('[data-jm-slot="nav-stack"] .jm-nav__badge');
         static::assertCount(1, $badge);
         static::assertSame('jm-nav__badge jm-nav__badge--bad', $badge->attr('class'));
@@ -602,7 +662,61 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertSame('bad', $crawler->filter('[data-jm-component="mysql.dead"]')->attr('data-jm-verdict'));
+        static::assertSame('Critical', $crawler->filter('[data-jm-component="mysql.dead"] .jm-component__marks .jm-mark')->first()->text());
+        static::assertStringContainsString('Connection refused', $crawler->filter('[data-jm-component="mysql.dead"] .jm-component__reason')->text());
+        static::assertStringStartsWith('MySQL cannot be reached: ', $crawler->filter('[data-jm-check="mysql.failed"] .jm-check__sentence')->text());
         static::assertFalse($client->getKernel()->getContainer()->initialized('doctrine.dbal.dead_connection'));
+    }
+
+    public function testADeadMysqlWhoseFailureIsIgnoredStillSaysWhyItShowsNoFigure(): void
+    {
+        self::needsMysql();
+        $client = $this->client([
+            'connections' => ['dead' => ['url' => 'mysql://jmonitor:jmonitor@127.0.0.1:1/jmonitor']],
+            'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'ignore_checks' => ['mysql.failed']]],
+        ]);
+
+        $client->request('GET', '/jmonitor/stack');
+        $client->request('GET', '/jmonitor/_fragment/stack');
+        $crawler = $client->request('GET', '/jmonitor/stack');
+
+        static::assertResponseIsSuccessful();
+        $card = $crawler->filter('[data-jm-component="mysql.dead"]');
+        static::assertSame(['unknown', 'jm-tile jm-ctile jm-tile--unknown'], [$card->attr('data-jm-verdict'), $card->attr('class')]);
+        static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'));
+        $line = $card->filter('.jm-ctile__line');
+        static::assertSame(['mysql.failed', 'unknown', 'Unknown', 'MySQL could not be read'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity'), $line->filter('.jm-tag')->text(), $line->filter('.jm-ctile__title')->text()]);
+        static::assertStringContainsString('Connection refused', (string) $line->attr('title'));
+        static::assertSame($line->attr('title'), $line->filter('.jm-visually-hidden')->text());
+        static::assertCount(0, $crawler->filter('[data-jm-slot="nav-stack"] .jm-nav__badge'));
+    }
+
+    public function testADeadPostgresqlSaysWhyOnTheTileOfEachOfItsConnections(): void
+    {
+        if (!\is_string(getenv(self::PGSQL_URL))) {
+            static::markTestSkipped(self::PGSQL_URL . ' is not set.');
+        }
+        $dead = ['url' => 'postgresql://jmonitor:jmonitor@127.0.0.1:1/jmonitor', 'server_version' => '17'];
+        $client = $this->client([
+            'connections' => ['first' => $dead, 'second' => $dead],
+            'jmonitor' => ['stack' => ['system' => false, 'php' => false]],
+        ]);
+
+        $client->request('GET', '/jmonitor/stack');
+        $client->request('GET', '/jmonitor/_fragment/stack');
+        $crawler = $client->request('GET', '/jmonitor/stack');
+
+        static::assertResponseIsSuccessful();
+        foreach (['first', 'second'] as $connection) {
+            $card = $crawler->filter('[data-jm-component="postgresql.' . $connection . '"]');
+            static::assertCount(1, $card, $connection);
+            static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'), $connection);
+            $line = $card->filter('.jm-ctile__line');
+            static::assertCount(1, $line, $connection);
+            static::assertSame(['postgresql.failed', 'bad', 'Critical', 'PostgreSQL cannot be reached'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity'), $line->filter('.jm-tag')->text(), $line->filter('.jm-ctile__title')->text()], $connection);
+            static::assertNotSame('', (string) $line->attr('title'), $connection);
+            static::assertSame('/jmonitor/stack/postgresql?connection=' . $connection, $card->attr('href'), $connection);
+        }
     }
 
     public function testTheDetailOfMysqlIsNotRecorded(): void
@@ -689,11 +803,17 @@ final class StackScreenTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/stack', '[data-jm-component="redis.cache"][data-jm-read-at]');
 
         static::assertResponseIsSuccessful();
-        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('[data-jm-component="redis.cache"] .jm-component__version')->text());
+        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('[data-jm-component="redis.cache"] .jm-ctile__version')->text());
+        static::assertCount(0, $crawler->filter('[data-jm-component="redis.cache"] .jm-ctile__line'));
+        $absent = $crawler->filter('[data-jm-component="redis.absent"]');
+        static::assertSame(['unknown', 'jm-tile jm-ctile jm-tile--warn'], [$absent->attr('data-jm-verdict'), $absent->attr('class')]);
+        static::assertCount(0, $absent->filter('[data-jm-figure], .jm-ctile__reading'));
+        static::assertSame(['redis.failed', 'warn', 'Warning', 'Redis is not available'], [$absent->filter('.jm-ctile__line')->attr('data-jm-check'), $absent->filter('.jm-ctile__line')->attr('data-jm-severity'), $absent->filter('.jm-ctile__line .jm-tag')->text(), $absent->filter('.jm-ctile__title')->text()]);
         static::assertSame(
             'The DSN of this connection cannot be read: an environment variable is missing ("JMONITOR_TEST_ABSENT_REDIS_URL").',
-            $crawler->filter('[data-jm-component="redis.absent"] .jm-component__reason')->text(),
+            $absent->filter('.jm-ctile__line')->attr('title'),
         );
+        static::assertSame($absent->filter('.jm-ctile__line')->attr('title'), $absent->filter('.jm-ctile__line .jm-visually-hidden')->text());
     }
 
     public function testAPercentSignInARedisPasswordIsRead(): void
@@ -713,8 +833,9 @@ final class StackScreenTest extends WebTestCase
 
             $crawler = self::requestUntil($client, '/jmonitor/stack', '[data-jm-component="redis.percent"][data-jm-read-at]');
 
-            static::assertCount(0, $crawler->filter('[data-jm-component="redis.percent"] .jm-component__reason'));
-            static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('[data-jm-component="redis.percent"] .jm-component__version')->text());
+            static::assertCount(0, $crawler->filter('[data-jm-component="redis.percent"] .jm-ctile__line'));
+            static::assertSame(['Memory', 'Hit rate', 'Commands'], array_keys(self::figures($crawler->filter('[data-jm-component="redis.percent"]'))));
+            static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('[data-jm-component="redis.percent"] .jm-ctile__version')->text());
         } finally {
             $admin->rawCommand('ACL', 'DELUSER', $user);
             $admin->close();
@@ -736,11 +857,34 @@ final class StackScreenTest extends WebTestCase
         return $vitals;
     }
 
-    private static function notDetected(Crawler $crawler): string
+    /**
+     * @return array<string, string> label => value of a tile of the overview, with ordinary spaces
+     */
+    private static function figures(Crawler $tile): array
     {
-        $line = $crawler->filter('.jm-components__absent');
+        $figures = [];
 
-        return $line->count() === 0 ? '' : $line->text();
+        foreach ($tile->filter('[data-jm-figure]') as $figure) {
+            $figure = new Crawler($figure);
+            $shown = $figure->filter('dd > [aria-hidden]')->count() === 1 ? $figure->filter('dd > [aria-hidden]') : $figure->filter('dd');
+            $figures[(string) $figure->attr('data-jm-figure')] = str_replace("\u{00A0}", ' ', $shown->text('', false));
+        }
+
+        return $figures;
+    }
+
+    /**
+     * @return array<string, string> the name of each component not detected => its reason, read on hover
+     */
+    private static function notDetected(Crawler $crawler): array
+    {
+        $absent = [];
+
+        foreach ($crawler->filter('.jm-ctiles__foot > .jm-ctiles__absent') as $name) {
+            $absent[trim((string) $name->firstChild?->textContent)] = (string) (new Crawler($name))->attr('title');
+        }
+
+        return $absent;
     }
 
     private static function answerCommands(KernelBrowser $client): void

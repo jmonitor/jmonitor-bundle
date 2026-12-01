@@ -19,9 +19,14 @@ final class Vital
         return $this->value === Tile::NO_VALUE;
     }
 
+    public function isReading(): bool
+    {
+        return $this->value === self::READING;
+    }
+
     public function isRead(): bool
     {
-        return !$this->isMissing() && $this->value !== self::READING;
+        return !$this->isMissing() && !$this->isReading();
     }
 
     public function isMuted(): bool

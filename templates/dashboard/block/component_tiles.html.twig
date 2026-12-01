@@ -17,7 +17,7 @@
 {% if tile.figures is not empty %}
             <dl class="jm-ctile__figures">
 {% for figure in tile.figures %}
-                <div class="jm-ctile__figure{{ figure.muted ? ' jm-ctile__figure--zero' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.read ? figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                <div class="jm-ctile__figure{{ figure.muted ? ' jm-ctile__figure--zero' }}{{ figure.reading ? ' jm-ctile__figure--reading' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.read ? figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
                     <dt class="jm-tile__label">{{ figure.label }}</dt>
                     <dd class="jm-tile__value jm-ctile__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</dd>
                 </div>

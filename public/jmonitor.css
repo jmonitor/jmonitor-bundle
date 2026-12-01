@@ -1036,6 +1036,15 @@ body.jm .jm-header {
     color: var(--jm-muted);
 }
 
+.jm-ctile__figure--reading .jm-ctile__value {
+    display: flex;
+    align-items: center;
+    min-height: 25px;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
 .jm .jm-ctile__reading {
     display: flex;
     align-items: center;
@@ -2034,7 +2043,11 @@ body.jm .jm-table-wrap {
     font-weight: 600;
 }
 
-.jm-node [data-jm-node-changed] {
+.jm-node[hidden] {
+    display: none;
+}
+
+.jm-node__changed {
     color: var(--jm-warn);
 }
 

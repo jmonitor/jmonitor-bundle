@@ -390,9 +390,12 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="php"]'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="symfony"]'));
         static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
-        static::assertSame('/admin/jmonitor/stack/php', $crawler->filter('.jm [data-jm-component="php"] a')->attr('href'));
-        static::assertMatchesRegularExpression('/^(Everything that runs your application answers\.|Part of what runs your application could not be read\.|What runs your application needs attention\.|Reading what runs your application…)/', $crawler->filter('.jm .jm-screen h1.jm-lead__title')->text());
-        static::assertSame('Worth a look', $crawler->filter('.jm section.jm-checks')->attr('aria-label'));
+        static::assertSame(['a', '/admin/jmonitor/stack/php', 'jm-component-php'], [$crawler->filter('.jm [data-jm-component="php"]')->nodeName(), $crawler->filter('.jm [data-jm-component="php"]')->attr('href'), $crawler->filter('.jm [data-jm-component="php"]')->attr('id')]);
+        static::assertSame(['jm-visually-hidden'], $crawler->filter('.jm .jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
+        static::assertSame('Stack', $crawler->filter('.jm .jm-screen h1')->text());
+        static::assertCount(1, $crawler->filter('.jm .jm-screen > .jm-ctiles > section.jm-ctiles__row[aria-label="Components"]'));
+        static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm .jm-guide, .jm .jm-heading, .jm .jm-components, .jm .jm-component'));
+        static::assertSame(['', ''], [$crawler->filter('.jm p.jm-node[data-jm-node]')->attr('hidden'), $crawler->filter('.jm p.jm-node[data-jm-node]')->attr('data-jm-node-changed')]);
         static::assertSame('Read again now', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack"] button')->text());
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
@@ -459,7 +462,7 @@ final class EasyAdminPageTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/jmonitor/stack');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('/admin/jmonitor/stack/nginx', $crawler->filter('.jm [data-jm-component="nginx"] a')->attr('href'));
+        static::assertSame(['a', '/admin/jmonitor/stack/nginx'], [$crawler->filter('.jm [data-jm-component="nginx"]')->nodeName(), $crawler->filter('.jm [data-jm-component="nginx"]')->attr('href')]);
 
         $crawler = $client->request('GET', '/admin/jmonitor/stack/nginx');
 

@@ -13,11 +13,12 @@ use Jmonitor\JmonitorBundle\Dashboard\ParentScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
-use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
@@ -35,7 +36,7 @@ use Psr\Container\ContainerInterface;
 
 final class StackScreen implements BlockScreenInterface, ActionScreenInterface, ParentScreenInterface, NavBadgeScreenInterface
 {
-    private const NO_WEB_SERVER = 'Web server: FrankenPHP, Apache and Nginx were not found serving this page';
+    private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page';
 
     private readonly StackScreenParts $parts;
 
@@ -128,28 +129,19 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
 
         $blocks = [Block::subnav(self::subnav($state, $health))];
 
-        if ($state->components !== []) {
-            $blocks[] = Block::lead(self::lead($state, $health));
-        }
-
         if ($state->cache === CacheState::OutOfOrder) {
             $blocks[] = Block::notice(StackScreenParts::cacheOutOfOrder());
         }
 
         if ($state->components === []) {
             $blocks[] = Block::notice(new Notice('info', 'No component is read', 'Every component of the stack is turned off or was not found.'));
+            $absent = self::notDetected($state);
 
-            return $state->notDetected === [] ? $blocks : [...$blocks, Block::components(new ComponentCards([], self::notDetected($state)))];
+            return $absent === [] ? $blocks : [...$blocks, Block::componentTiles(new ComponentTiles([], absent: $absent))];
         }
 
-        $blocks[] = Block::checks($this->parts->checkList($health->findings, true, $state->isReading() ? 'Nothing to flag so far' : 'Nothing to flag'));
-        $components = Block::components($this->componentCards($state, $health));
-        $blocks[] = StackScreenParts::followUp($state) ? $components->withReading() : $components;
-        $blocks[] = Block::guide(new Guide([
-            new GuideItem('Four words.', 'Healthy: nothing to do. Info: good to know. Warning: act before it becomes a problem. Critical: it is a problem now.'),
-            new GuideItem('Found by itself.', 'The components come from your Symfony configuration: Doctrine connections, cache and session DSN. Nothing to declare.'),
-            new GuideItem('A check that does not apply to you.', 'Each one has a name, such as php.opcache_memory. Put it in stack.ignore_checks to silence it.'),
-        ]));
+        $tiles = Block::componentTiles($this->tiles($state, $health));
+        $blocks[] = StackScreenParts::followUp($state) ? $tiles->withReading() : $tiles;
 
         return $blocks;
     }
@@ -165,74 +157,6 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
         return NavBadge::of($last['critical'], $last['warning'], 'at the last read of the stack, ' . Format::ago($last['at'], $this->parts->now()));
     }
 
-    private static function lead(StackState $state, StackHealth $health): Lead
-    {
-        $detail = 'Read on your servers as you open this screen. Nothing is kept: it shows now, not the past.';
-
-        if ($state->isReading()) {
-            return new Lead('Reading what runs your application…', $detail);
-        }
-
-        $critical = $health->count(Severity::Critical);
-        $warning = $health->count(Severity::Warning);
-        $sentence = match (true) {
-            $critical > 0 => 'What runs your application needs attention.',
-            self::hasUnknown($state, $health) => 'Part of what runs your application could not be read.',
-            default => 'Everything that runs your application answers.',
-        };
-
-        if ($critical + $warning === 0) {
-            return new Lead($sentence, $detail);
-        }
-
-        $counts = array_filter([
-            $critical > 0 ? $critical . ' critical' : null,
-            match ($warning) {
-                0 => null,
-                1 => '1 warning',
-                default => $warning . ' warnings',
-            },
-        ]);
-        $flagged = array_map(
-            static fn(Finding $finding): Component => $finding->component,
-            array_filter($health->findings, static fn(Finding $finding): bool => $finding->severity !== Severity::Info),
-        );
-        $components = [];
-
-        foreach ($state->components as $component) {
-            if (in_array($component->component, $flagged, true)) {
-                $components[] = $component->component->label();
-            }
-        }
-
-        return new Lead(sprintf('%s %s, on %s.', $sentence, implode(' and ', $counts), self::enumerate($components)), $detail);
-    }
-
-    private static function hasUnknown(StackState $state, StackHealth $health): bool
-    {
-        foreach ($state->components as $component) {
-            if ($health->componentVerdict($component->component) === Verdict::Unknown) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param list<string> $labels
-     */
-    private static function enumerate(array $labels): string
-    {
-        if (count($labels) > 3) {
-            return count($labels) . ' components';
-        }
-
-        $last = array_pop($labels);
-
-        return $labels === [] ? (string) $last : implode(', ', $labels) . ' and ' . $last;
-    }
-
     private static function subnav(StackState $state, StackHealth $health): SubNav
     {
         $items = [StackScreenParts::overview(true)];
@@ -244,43 +168,92 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
         return new SubNav(Space::Stack->label(), $items, $state->node);
     }
 
-    private function componentCards(StackState $state, StackHealth $health): ComponentCards
+    private function tiles(StackState $state, StackHealth $health): ComponentTiles
     {
-        $cards = [];
+        $tiles = [];
 
         foreach ($state->components as $component) {
             foreach ($component->instances as $instance) {
                 if ($instance->snapshot !== null) {
-                    $cards[] = $this->cards->card($component->component, $instance, $health, StackScreenParts::path($component->component), $state->cache !== CacheState::OutOfOrder);
+                    $tiles[] = self::tile(
+                        $this->cards->card($component->component, $instance, $health, StackScreenParts::path($component->component), $state->cache !== CacheState::OutOfOrder),
+                        $component->component,
+                        $health->of($component->component, $instance->id),
+                    );
                 }
             }
         }
 
-        return new ComponentCards($cards, self::notDetected($state), $state->node, StackScreenParts::more($state));
+        return new ComponentTiles($tiles, StackScreenParts::more($state), self::notDetected($state));
     }
 
     /**
-     * @return list<string>
+     * @param list<Finding> $findings those of the instance of the card
+     */
+    private static function tile(ComponentCard $card, Component $component, array $findings): ComponentTile
+    {
+        $failure = $component->value . '.failed';
+        $lines = [];
+        $failed = null;
+
+        foreach ($findings as $finding) {
+            if ($finding->id === $failure) {
+                $failed = $finding;
+            }
+
+            if ($finding->severity !== Severity::Info) {
+                $mark = Marks::severity($finding->severity);
+                $lines[] = new ComponentLine($finding->id, $mark->label, $mark->tone, $finding->headline, $finding->cause);
+            }
+        }
+
+        if ($card->reason !== null && ($failed === null || $failed->severity === Severity::Info)) {
+            $lines[] = new ComponentLine(
+                $failure,
+                Verdict::Unknown->label(),
+                'unknown',
+                $failed === null ? $component->label() . ' could not be read' : $failed->headline,
+                $failed === null ? $card->reason : $failed->cause,
+            );
+        }
+
+        return new ComponentTile(
+            $card->id,
+            $card->name,
+            $card->mark->tone,
+            $card->reason !== null || $card->reading ? [] : $card->vitals,
+            $lines,
+            $card->version,
+            $card->path,
+            $card->query,
+            $card->note,
+            $card->reading,
+            $card->readAt,
+        );
+    }
+
+    /**
+     * @return list<AbsentComponent>
      */
     private static function notDetected(StackState $state): array
     {
         $served = array_filter($state->components, static fn(ComponentState $component): bool => $component->component->isWebServer()) !== [];
         $turnedOff = array_filter(Component::cases(), static fn(Component $component): bool => $component->isWebServer() && !isset($state->notDetected[$component->value]));
         $noneFound = !$served && $turnedOff === [];
-        $notDetected = [];
+        $absent = [];
 
         foreach ($state->notDetected as $value => $reason) {
             $component = Component::tryFrom($value);
 
             if ($component?->isWebServer() !== true) {
-                $notDetected[] = ($component?->label() ?? $value) . ': ' . $reason;
+                $absent[] = new AbsentComponent($component?->label() ?? $value, $reason);
             } elseif ($noneFound) {
-                $notDetected[self::NO_WEB_SERVER] = self::NO_WEB_SERVER;
+                $absent['web server'] = new AbsentComponent('Web server', self::NO_WEB_SERVER);
             } elseif (!$served) {
-                $notDetected[] = $component->label() . ': ' . $reason;
+                $absent[] = new AbsentComponent($component->label(), $reason);
             }
         }
 
-        return array_values($notDetected);
+        return array_values($absent);
     }
 }

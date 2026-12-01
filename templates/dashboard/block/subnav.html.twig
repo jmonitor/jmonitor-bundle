@@ -9,7 +9,7 @@
         {% endfor %}
     </nav>
     {% if subnav.node is not null %}
-        <p class="jm-node" data-jm-node="{{ subnav.node }}">Answered by <strong>{{ subnav.node }}</strong><span data-jm-node-changed hidden> — another web server answered this refresh</span></p>
+        <p class="jm-node" data-jm-node="{{ subnav.node }}" data-jm-node-changed hidden>Answered by <strong>{{ subnav.node }}</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>
     {% endif %}
 </div>
 {% endautoescape %}

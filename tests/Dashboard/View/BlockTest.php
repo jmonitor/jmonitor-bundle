@@ -167,14 +167,14 @@ final class BlockTest extends TestCase
 
     public function testAFigureAtZeroWithoutValueOrBeingReadIsMuted(): void
     {
-        $states = static fn(string $value): array => [(new Vital('Queue', $value))->isMuted(), (new Vital('Queue', $value))->isMissing(), (new Vital('Queue', $value))->isRead()];
+        $states = static fn(string $value): array => [(new Vital('Queue', $value))->isMuted(), (new Vital('Queue', $value))->isMissing(), (new Vital('Queue', $value))->isReading(), (new Vital('Queue', $value))->isRead()];
 
-        static::assertSame([false, false, true], $states('12 %'));
-        static::assertSame([true, false, true], $states('0'));
-        static::assertSame([true, true, false], $states(Tile::NO_VALUE));
-        static::assertSame([true, false, false], $states('Reading…'));
-        static::assertSame([false, false, true], $states('0 %'));
-        static::assertSame([false, false, true], $states(''));
+        static::assertSame([false, false, false, true], $states('12 %'));
+        static::assertSame([true, false, false, true], $states('0'));
+        static::assertSame([true, true, false, false], $states(Tile::NO_VALUE));
+        static::assertSame([true, false, true, false], $states('Reading…'));
+        static::assertSame([false, false, false, true], $states('0 %'));
+        static::assertSame([false, false, false, true], $states(''));
         static::assertSame('Reading…', Vital::READING);
     }
 
