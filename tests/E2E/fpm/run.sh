@@ -209,18 +209,24 @@ $COMPOSE exec -T -u www-data php php tests/Fixtures/App/bin/console app:work || 
 expect_page /jmonitor/background 'data-jm-command="app:work" data-jm-runs="1"' 'the Background screen did not list 1 run of app:work'
 curl -sf -o /dev/null "$BASE/dispatch?count=1" || fail "GET /dispatch did not return 2xx"
 expect_page /jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen did not list 1 sent Ping message'
-printf '%s\n' "$page" | grep -q 'class="jm-heading__title jm-lead__title">1 message sent and 1 command run in the last hour.<' || fail "the Background screen does not sum up 1 message sent and 1 command run in its lead"
+for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Runs:1 commands:Failed:0; do
+    part="${expected%%:*}"
+    label="${expected#*:}"
+    label="${label%%:*}"
+    shown="$(part_tile "$page" "$part" "$label")"
+    [ "$(tile_value "$shown")" = "${expected##*:}" ] || fail "the $label tile of the $part part of the Background screen does not show ${expected##*:}: $shown"
+    [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
+done
 printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/requests?period=1h" aria-current="page">Application' || fail "the Background screen is not under the Application entry"
 printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
-printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-title">Nothing to flag<' || fail 'the Background screen does not say "Nothing to flag" without a failed message, scheduled run or command run'
-printf '%s\n' "$page" | grep -q 'class="jm-checks__empty-text">No failed message, no failed command run in the last hour.<' || fail "the Background screen does not say that no message and no command run failed"
-if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
-    fail "the Background screen flags a check without a failed message, scheduled run or command run"
+if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
+    fail "the Background screen shows a sentence or a line of check"
 fi
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/background")" || fail "GET /admin/jmonitor/background failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/background answered $status instead of 200"
-printf '%s\n' "$admin" | grep -q 'class="jm-heading__title jm-lead__title">1 message sent and 1 command run in the last hour.<' || fail "the Background screen inside EasyAdmin does not sum up 1 message sent and 1 command run in its lead"
+[ "$(tile_value "$(part_tile "$admin" messages Sent)")" = 1 ] || fail "the Sent tile of the Messages part inside EasyAdmin does not count 1 sent message"
+[ "$(tile_value "$(part_tile "$admin" commands Runs)")" = 1 ] || fail "the Runs tile of the Commands part inside EasyAdmin does not count 1 run"
 
 expect_page /back-office/monitoring/requests 'data-jm-route="GET app_hello"' 'the embedded Requests screen did not list "GET app_hello"' "$ADMIN"
 
@@ -327,15 +333,15 @@ status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/jmonitor/background")"
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/background?rest=1")" || fail "GET /jmonitor/background?rest=1 did not return 2xx"
-    queues="$(printf '%s\n' "$page" | tr '\n' ' ' | sed -n 's|.*aria-label="Queues"\(.*\)|\1|p' | sed 's|</section>.*||')"
-    if printf '%s\n' "$queues" | grep -Eq '<dt class="jm-fact__label">counted</dt> *<dd class="jm-fact__value"> *<span>3</span>'; then
+    queues="$(part_tile "$page" messages Queues)"
+    if printf '%s\n' "$queues" | grep -q 'data-jm-figure="counted" data-jm-value="3"'; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Background screen did not count 3 messages in the "counted" transport within 30 s'
-printf '%s\n' "$queues" | grep -Eq '<dt class="jm-fact__label">hanging</dt> *<dd class="jm-fact__value"> *<span>Uncountable</span> *</dd> *<dd class="jm-fact__hint">did not answer in time</dd>' || fail "the \"hanging\" transport of the Background screen is not Uncountable for not answering in time: $queues"
+[ "$counted" = 1 ] || fail 'the Queues tile of the Messages part did not count 3 messages in the "counted" transport within 30 s'
+printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues tile is not without a number for not answering in time: $queues"
 sleep 10
 processes="$($COMPOSE exec -T php sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\000" " " < "$f" 2>/dev/null; echo; done')" || fail "the processes of the php container could not be listed"
 printf '%s\n' "$processes" | grep -q 'php-fpm' || fail "the process list of the php container does not show PHP-FPM: $processes"
@@ -360,4 +366,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen sums up the period and has nothing to flag, also inside EasyAdmin; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live without a web server it knows, worth a look, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
