@@ -76,15 +76,13 @@ final class ExceptionsScreen implements StorageScreenInterface
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
-        $where = $reader->read(new ReportQuery($period, $now, Family::ExceptionWhere));
-
         $classes = self::sorted($report->rows, $sort, $direction);
 
         if ($classes === [] && $report->other === null) {
             return new ScreenView(tables: [self::table([], 0)], tiles: self::tiles(new Report(), $now));
         }
 
-        $places = self::places($where);
+        $places = self::places($reader->read(new ReportQuery($period, $now, Family::ExceptionWhere)));
         $rows = [];
         foreach (\array_slice($classes, 0, self::LIMIT) as $class) {
             $rows[] = self::row($class, $now, new Cell($class->key, kind: 'code'), ['data-jm-exception' => $class->key]);

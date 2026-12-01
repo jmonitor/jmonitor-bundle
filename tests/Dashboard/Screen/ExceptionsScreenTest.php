@@ -89,7 +89,7 @@ final class ExceptionsScreenTest extends TestCase
 
         static::assertTrue($view->isEmpty());
         static::assertSame([], $reader->totalRequests);
-        static::assertCount(2, $reader->queries);
+        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
         static::assertNull($view->raised);
         static::assertSame('exceptions', $view->tables[0]->id);
         static::assertSame([], $view->tables[0]->rows);

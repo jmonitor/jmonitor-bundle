@@ -366,6 +366,18 @@ final class ReadCostTest extends KernelTestCase
         static::assertCount(self::BUDGET['exceptions'], $recorder->statements);
     }
 
+    public function testTheExceptionsScreenWithoutExceptionOnlyReadsItsReport(): void
+    {
+        [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
+        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate([new Entry(Entry::TYPE_REQUEST, 'GET app_a', (float) (self::NOW - 30), 10.0, ['status' => 200])]), self::NOW, self::LABELS);
+        $recorder->statements = [];
+
+        $view = self::screen('exceptions')->build(new DbalReader($connection), Period::OneHour, self::NOW, 'count', 'desc');
+
+        static::assertTrue($view->isEmpty());
+        static::assertCount(2, $recorder->statements);
+    }
+
     public function testTheBudgetOfUsersIsMeasuredWithBothChecksOfRequests(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
