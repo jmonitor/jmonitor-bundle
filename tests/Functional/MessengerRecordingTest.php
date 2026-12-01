@@ -110,25 +110,22 @@ final class MessengerRecordingTest extends WebTestCase
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        self::requestUntil($client, '/jmonitor/background', '[data-jm-check="messages.failed"]');
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-messages tr[data-jm-message][data-jm-sent="1"][data-jm-handled="2"]');
 
-        static::assertSame('2 messages handled in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        static::assertSame('1 message failed.', $crawler->filter('.jm-lead__detail')->text());
-        static::assertSame(['messages.failed'], $crawler->filter('[data-jm-check]')->each(static fn(Crawler $line): string => (string) $line->attr('data-jm-check')));
-        $check = $crawler->filter('[data-jm-check="messages.failed"]');
-        static::assertSame('bad', $check->attr('data-jm-severity'));
-        static::assertSame('Critical', $check->filter('.jm-check__mark')->text());
-        static::assertSame('1 message failed · ' . Ping::class . ' failed once.', $check->filter('.jm-check__sentence')->text());
-        static::assertCount(0, $check->filter('.jm-check__where'));
-
-        $card = $crawler->filter('.jm-screen > .jm-cards .jm-card');
-        static::assertSame(['Messages', '2', 'handled, 1 sent, 1 failed'], [$card->filter('.jm-card__label')->text(), $card->filter('.jm-card__value')->text(), $card->filter('.jm-card__hint')->text()]);
-        static::assertStringContainsString('jm-card--bad', (string) $card->attr('class'));
+        static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
+        $tiles = $crawler->filter('section#jm-messages > .jm-tiles > .jm-tile');
+        static::assertSame(['Sent 1', 'Handled 2', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
+        static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
+        static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame('/jmonitor/background?period=1h&sort=messages.problems&dir=desc#jm-messages', $tiles->eq(2)->attr('href'));
         $row = $crawler->filter('section#jm-messages tr[data-jm-message][data-jm-handled="2"]');
         static::assertSame(Ping::class, $row->attr('data-jm-message'));
         static::assertSame(['1 failed', '1 retried'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        static::assertSame(['a', 'span'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame('/jmonitor/exceptions?period=1h', $row->filter('a.jm-tag')->attr('href'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-nav__item[aria-current="page"] [data-jm-slot="nav-application"] .jm-nav__badge')->attr('title'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }

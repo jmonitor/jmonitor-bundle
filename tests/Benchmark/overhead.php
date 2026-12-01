@@ -828,7 +828,7 @@ foreach ($bases as $name => $connection) {
     }
     foreach ([
         new ComposedScreen('cache-http', 'Cache & HTTP', '', Space::Application, [new CacheSection(true, $checks), new HttpSection(true, $checks)]),
-        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)], true),
+        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)], false, true),
     ] as $screen) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks);
         report(sprintf('display, %s screen, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100 * \count($screen->sections()), sprintf('(%d rows shown, %d rows stored)', $rows, $stored));

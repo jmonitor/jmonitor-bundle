@@ -101,7 +101,7 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertCount(1, self::runner($client)->calls);
     }
 
-    public function testTheQueuesComeBeforeTheRecordedMessages(): void
+    public function testTheQueuesEndTheRowOfTilesOfTheRecordedMessages(): void
     {
         $client = $this->client();
 
@@ -110,13 +110,14 @@ final class MessagesQueuesTest extends WebTestCase
         self::countTheQueues($client);
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-messages tr[data-jm-message][data-jm-sent="1"]');
 
-        $blocks = $crawler->filter('section#jm-messages > .jm-section__header ~ *')->each(static fn(Crawler $block): string => (string) $block->attr('class'));
-        self::assertSame(['jm-tiles jm-tiles--compact', 'jm-panel'], $blocks);
-        self::assertSame('Queues', $crawler->filter('section#jm-messages > .jm-tiles > .jm-tally .jm-tile__label')->text());
+        self::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('section#jm-messages')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        self::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('section#jm-messages > .jm-tiles')->children()->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        self::assertSame(['Sent', 'Handled', 'Failed', 'Queues'], $crawler->filter('section#jm-messages > .jm-tiles .jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
         self::assertSame(self::COUNTED, self::figures($crawler));
         self::assertCount(1, $crawler->filter('section#jm-messages tr[data-jm-message]'));
-        self::assertSame('1 message sent in the last hour.', $crawler->filter('h1.jm-lead__title')->text());
-        self::assertContains('Queues.', $crawler->filter('.jm-guide li strong')->each(static fn(Crawler $term): string => $term->text()));
+        self::assertSame(['Background'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        self::assertCount(1, $crawler->filter('h1'));
+        self::assertCount(0, $crawler->filter('.jm-lead, .jm-guide, .jm-checks, .jm-section, .jm-tiles--compact'));
     }
 
     public function testTheQueuesBlockIsTheSameWithOrWithoutRecordedMessages(): void
@@ -124,14 +125,14 @@ final class MessagesQueuesTest extends WebTestCase
         $client = $this->client();
 
         self::countTheQueues($client);
-        $before = $client->request('GET', '/jmonitor/background')->filter('section#jm-messages > .jm-tiles .jm-tally__figures')->outerHtml();
+        $before = $client->request('GET', '/jmonitor/background')->filter('section#jm-messages > .jm-tiles > .jm-tally')->outerHtml();
         $client->request('GET', '/dispatch', ['count' => '1']);
         self::assertResponseIsSuccessful();
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-messages tr[data-jm-message][data-jm-sent="1"]');
 
-        self::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('section#jm-messages > .jm-section__header + *')->attr('class'));
+        self::assertSame('jm-tiles jm-tiles--fit', $crawler->filter('section#jm-messages > .jm-part__title + *')->attr('class'));
         self::assertStringContainsString('data-jm-figure="async" data-jm-value="12"', $before);
-        self::assertSame($before, $crawler->filter('section#jm-messages > .jm-tiles .jm-tally__figures')->outerHtml());
+        self::assertSame($before, $crawler->filter('section#jm-messages > .jm-tiles > .jm-tally')->outerHtml());
     }
 
     public function testMessagesWithoutStorageStillShowsTheQueues(): void
@@ -145,8 +146,11 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertSame(['No storage configured'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         self::assertCount(1, $crawler->filter('.jm-screen > .jm-state'));
         self::assertSame(self::COUNTED, self::figures($crawler));
-        self::assertSame(['jm-section__header', 'jm-tiles jm-tiles--compact'], $crawler->filter('section#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        self::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('section#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        self::assertSame(['jm-tile jm-tally'], $crawler->filter('section#jm-messages > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        self::assertSame(['jm-heading', 'jm-state jm-state--bad', 'jm-part'], $crawler->filter('.jm-screen > .jm-subbar ~ :not(template)')->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         self::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        self::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
         self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
 
         $home = $client->request('GET', '/jmonitor/');
@@ -188,10 +192,12 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(['Recording is off'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         self::assertSame(self::COUNTED, self::figures($crawler));
-        self::assertCount(0, $crawler->filter('.jm-section__empty'));
+        self::assertSame(['jm-tile jm-tally'], $crawler->filter('section#jm-messages > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        self::assertSame(['jm-messages'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $part): string => (string) $part->attr('id')));
+        self::assertCount(0, $crawler->filter('.jm-section__empty, .jm-section'));
     }
 
-    public function testWithoutMessageRecordingOnlyTheQueuesShow(): void
+    public function testWithoutMessageRecordingOnlyTheQueuesShowUnderTheTitle(): void
     {
         $client = $this->client(['jmonitor' => ['recording' => ['messenger' => false]]]);
 
@@ -199,15 +205,51 @@ final class MessagesQueuesTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/background');
 
         self::assertResponseIsSuccessful();
-        self::assertSame('Messages are not recorded.', $crawler->filter('section#jm-messages .jm-section__empty strong')->text());
-        self::assertSame(
-            'Messages are not recorded. Recording the messages is off (jmonitor.recording.messenger). The queues are still counted.',
-            $crawler->filter('section#jm-messages .jm-section__empty')->text(),
-        );
+        self::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('section#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        self::assertSame(['jm-tile jm-tally'], $crawler->filter('section#jm-messages > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         self::assertSame(self::COUNTED, self::figures($crawler));
-        self::assertCount(0, $crawler->filter('section#jm-messages .jm-cards'));
-        self::assertCount(0, $crawler->filter('.jm-state'));
+        self::assertStringNotContainsString('not recorded', $crawler->filter('.jm-screen')->text());
+        self::assertSame(['jm-messages', 'jm-commands'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $part): string => (string) $part->attr('id')));
+        self::assertSame(['Background'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        self::assertCount(0, $crawler->filter('.jm-state, .jm-section__empty, section#jm-messages table, section#jm-messages .jm-cards'));
         self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
+    }
+
+    public function testWithoutMessageRecordingNorTransportToCountTheMessagesPartIsLeftOut(): void
+    {
+        $client = $this->client(['jmonitor' => ['recording' => ['messenger' => false]], 'queuesOutput' => '{"transports":[]}' . "\n"]);
+
+        $counting = $client->request('GET', '/jmonitor/background');
+        self::assertSame('Counting…', $counting->filter('section#jm-messages .jm-tally__status')->text());
+        $client->request('GET', '/jmonitor/_fragment/background');
+        self::assertResponseIsSuccessful();
+        $crawler = $client->request('GET', '/jmonitor/background');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['jm-commands'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $part): string => (string) $part->attr('id')));
+        self::assertCount(0, $crawler->filter('section#jm-messages, .jm-tally, [data-jm-reading]'));
+        self::assertSame(['Background'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+    }
+
+    public function testAScreenWhoseOnlyPartHasNothingToShowKeepsItsVisibleTitle(): void
+    {
+        $client = $this->client([
+            'jmonitor' => ['recording' => ['messenger' => false, 'commands' => ['enabled' => false]]],
+            'queuesOutput' => '{"transports":[]}' . "\n",
+        ]);
+
+        $client->request('GET', '/jmonitor/background');
+        $client->request('GET', '/jmonitor/_fragment/background');
+        self::assertResponseIsSuccessful();
+        $crawler = $client->request('GET', '/jmonitor/background');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['jm-subbar', 'jm-heading'], $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => $child->nodeName() !== 'template')->each(static fn(Crawler $child): string => explode(' ', (string) $child->attr('class'))[0]));
+        self::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        self::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        self::assertSame('Everything your application does without a visitor waiting for the answer, last hour.', $crawler->filter('.jm-heading__text')->text());
+        self::assertCount(0, $crawler->filter('.jm-screen section, .jm-state, .jm-tally, [data-jm-reading], .jm-visually-hidden'));
+        self::assertSame('Background', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
     }
 
     public function testWithNeitherRecordingNorCountingThereIsNoMessagesScreen(): void
@@ -234,7 +276,8 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('.jm-tally, .jm-facts'));
         self::assertCount(0, $crawler->filter('[data-jm-reading]'));
-        self::assertSame('No message was sent or handled in the last hour.', $crawler->filter('section#jm-messages .jm-section__empty strong')->text());
+        self::assertSame(['Sent 0', 'Handled 0', 'Failed 0'], $crawler->filter('section#jm-messages > .jm-tiles')->children()->each(static fn(Crawler $tile): string => $tile->text()));
+        self::assertCount(0, $crawler->filter('.jm-section__empty, section#jm-messages table'));
         self::assertFalse($client->getContainer()->has(self::RUNNER));
     }
 

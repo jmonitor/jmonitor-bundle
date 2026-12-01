@@ -244,11 +244,14 @@ final class ScreenBuilder
                 $tiles = $view->tiles;
             } elseif ($view !== null && $cause === null) {
                 $empty = $section->emptyState($period);
-            } elseif ($own === []) {
-                continue;
             }
 
             $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables, $tallies !== [])];
+
+            if ($content === [] && $empty === null) {
+                continue;
+            }
+
             $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty, $tiled, $tallies));
         }
 

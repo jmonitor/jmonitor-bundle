@@ -67,9 +67,8 @@ final class Cell
 
     /**
      * @param array{php: float, sql: float, http: float} $parts in ms
-     * @param string                                     $note  read after the three parts
      */
-    public static function split(array $parts, string $text, string $note = ''): self
+    public static function split(array $parts, string $text): self
     {
         $kept = [];
 
@@ -80,38 +79,25 @@ final class Cell
 
         $spoken = implode(', ', array_map(static fn(string $part, string $name): string => $name . ' ' . ($kept[$part] > 0 ? Format::duration($kept[$part]) : '0 ms'), array_keys(self::PARTS), self::PARTS));
 
-        return new self($text, kind: 'split', data: ['spoken' => $note === '' ? $spoken : $spoken . ', ' . $note], parts: $kept);
+        return new self($text, kind: 'split', data: ['spoken' => $spoken], parts: $kept);
     }
 
     /**
-     * The split of an average run between PHP, SQL and outgoing HTTP, PHP being what SQL and HTTP leave.
+     * The split of an average run between PHP, SQL and outgoing HTTP, PHP being what SQL and HTTP leave; its text names the larger of SQL and HTTP.
      *
-     * @param float  $average in ms
-     * @param ?float $sql     the SQL time of an average run in ms, null when no query was recorded
-     * @param float  $queries the queries of an average run
-     * @param ?float $http    the outgoing HTTP time of an average run in ms, null when no call was recorded
+     * @param float $average in ms
+     * @param float $sql     the SQL time of an average run, in ms
+     * @param float $http    the outgoing HTTP time of an average run, in ms
      */
-    public static function averageSplit(float $average, ?float $sql, float $queries, ?float $http): self
+    public static function averageSplit(float $average, float $sql, float $http): self
     {
-        $queriesText = null;
+        $text = match (true) {
+            $sql > 0 && $sql >= $http => 'SQL ' . Format::duration($sql),
+            $http > 0 => 'HTTP ' . Format::duration($http),
+            default => '',
+        };
 
-        if ($sql !== null) {
-            $rounded = round($queries, 1);
-            $queriesText = Format::number($rounded, $rounded < 10 ? 1 : 0) . ' queries';
-        }
-
-        if ($sql === null && $http === null) {
-            $text = 'PHP only';
-        } else {
-            $text = $sql !== null && $sql >= ($http ?? 0.0) ? 'SQL ' . Format::duration($sql) : 'HTTP out ' . Format::duration($http ?? 0.0);
-            $text = $queriesText === null ? $text : $text . ' · ' . $queriesText;
-        }
-
-        return self::split(
-            ['php' => max(0.0, $average - ($sql ?? 0.0) - ($http ?? 0.0)), 'sql' => $sql ?? 0.0, 'http' => $http ?? 0.0],
-            $text,
-            $queriesText ?? '',
-        );
+        return self::split(['php' => max(0.0, $average - $sql - $http), 'sql' => $sql, 'http' => $http], $text);
     }
 
     /** @param list<Tag> $tags */

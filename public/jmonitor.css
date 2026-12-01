@@ -1527,6 +1527,10 @@ body.jm .jm-table-wrap {
     padding-left: 6px;
 }
 
+.jm-part .jm-table.jm-table--legend th.jm-num.is-sorted:not(:first-child) {
+    padding-left: 24px;
+}
+
 .jm-table.jm-table--legend .jm-col-route {
     min-width: 220px;
 }

@@ -1033,12 +1033,12 @@ final class TemplatesTest extends TestCase
         static::assertSame(['To check', 'To check'], [$default->filter('section.jm-checks')->attr('aria-label'), $default->filter('.jm-checks h2')->text()]);
     }
 
-    public function testASplitReadsItsNoteAndTitlesItsShortText(): void
+    public function testASplitReadsItsThreePartsAndTitlesItsShortText(): void
     {
-        $cell = (new Crawler($this->cells(new Column('split', 'Time split', false), Cell::split(['php' => 1.0, 'sql' => 1.0, 'http' => 0.0], 'SQL 1 ms · 13 queries', '13 queries'))))->filter('td.jm-col-split');
+        $cell = (new Crawler($this->cells(new Column('split', 'Time split', false), Cell::split(['php' => 1.0, 'sql' => 1.0, 'http' => 0.0], 'SQL 1 ms'))))->filter('td.jm-col-split');
 
-        static::assertSame('PHP 1 ms, SQL 1 ms, HTTP out 0 ms, 13 queries', $cell->filter('.jm-visually-hidden')->text());
-        static::assertSame('SQL 1 ms · 13 queries', $cell->filter('.jm-split__text[aria-hidden="true"]')->attr('title'));
+        static::assertSame('PHP 1 ms, SQL 1 ms, HTTP out 0 ms', $cell->filter('.jm-visually-hidden')->text());
+        static::assertSame('SQL 1 ms', $cell->filter('.jm-split__text[aria-hidden="true"]')->attr('title'));
     }
 
     public function testATitledRouteRepeatsItsName(): void
@@ -2004,14 +2004,22 @@ final class TemplatesTest extends TestCase
         static::assertSame('PHP 12 ms, SQL 0 ms, HTTP out 0 ms', $split->filter('.jm-visually-hidden')->text());
     }
 
-    public function testASplitWithATextIsRenderedAsBefore(): void
+    public function testAnAverageSplitShowsItsShortTextAndSpeaksItsThreeParts(): void
     {
-        $html = $this->render('_split.html.twig', ['cell' => Cell::averageSplit(40.0, 10.0, 2.0, null)]);
+        $html = $this->render('_split.html.twig', ['cell' => Cell::averageSplit(40.0, 10.0, 0.0)]);
 
         static::assertSame(
-            '<span class="jm-split"><svg viewBox="0 0 96 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-split__part jm-split__part--php" x="0" width="70.5" height="8"/><rect class="jm-split__part jm-split__part--sql" x="72.5" width="23.5" height="8"/></svg><span class="jm-split__text" aria-hidden="true" title="SQL 10 ms · 2.0 queries">SQL 10 ms · 2.0 queries</span><span class="jm-visually-hidden">PHP 30 ms, SQL 10 ms, HTTP out 0 ms, 2.0 queries</span></span>',
+            '<span class="jm-split"><svg viewBox="0 0 96 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-split__part jm-split__part--php" x="0" width="70.5" height="8"/><rect class="jm-split__part jm-split__part--sql" x="72.5" width="23.5" height="8"/></svg><span class="jm-split__text" aria-hidden="true" title="SQL 10 ms">SQL 10 ms</span><span class="jm-visually-hidden">PHP 30 ms, SQL 10 ms, HTTP out 0 ms</span></span>',
             $html,
         );
+
+        $http = new Crawler($this->render('_split.html.twig', ['cell' => Cell::averageSplit(200.0, 20.0, 95.0)]));
+        static::assertSame(['HTTP 95 ms', 'PHP 85 ms, SQL 20 ms, HTTP out 95 ms'], [$http->filter('.jm-split__text')->text(), $http->filter('.jm-visually-hidden')->text()]);
+
+        $php = new Crawler($this->render('_split.html.twig', ['cell' => Cell::averageSplit(200.0, 0.0, 0.0)]));
+        static::assertCount(0, $php->filter('.jm-split__text'));
+        static::assertSame('PHP 200 ms, SQL 0 ms, HTTP out 0 ms', $php->filter('.jm-visually-hidden')->text());
+        static::assertCount(1, $php->filter('rect'));
     }
 
     public function testATagLeadsToItsScreenOnlyWhenItIsAvailable(): void
@@ -2393,7 +2401,7 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, (new Crawler($this->screen($counting)))->filter('[data-jm-reading]'));
     }
 
-    public function testATagThatStandsAloneFramesTheTallyAndIsFollowedByItsDefinitionForAScreenReader(): void
+    public function testATagThatStandsAloneFramesTheTallyAndTakesTheLineOfTheFigures(): void
     {
         $definition = 'The command counting the queues failed (exit code: 1). Next try in 48 s. Turn the count off with jmonitor.stack.symfony.messenger: false.';
         $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'warn', definition: $definition))));
@@ -2413,16 +2421,37 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-tally__head'], (new Crawler($this->screen(Block::tally(new Tally('Queues')))))->filter('.jm-tally')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
     }
 
-    public function testAToneWithFiguresFramesTheTallyAndKeepsItsTagBesideTheLabel(): void
+    public function testAToneWithFiguresFramesTheTallyAndKeepsItsTagBesideTheLabelFollowedByItsDefinition(): void
     {
         $crawler = new Crawler($this->screen(Block::tally(new Tally('Queues', [new TallyFigure('async', '12')], tag: 'stale', tone: 'warn', definition: 'Could not be counted again: did not answer.'))));
         $tally = $crawler->filter('.jm-tally');
 
         static::assertSame(['jm-tile jm-tally jm-tile--warn', 'Could not be counted again: did not answer.'], [$tally->attr('class'), $tally->attr('title')]);
-        static::assertSame(['jm-tile__label', 'jm-tag jm-tag--warn'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile__label', 'jm-tag jm-tag--warn', 'jm-visually-hidden'], $tally->filter('.jm-tally__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame('stale', $tally->filter('.jm-tag')->text());
+        static::assertSame('Could not be counted again: did not answer.', $tally->filter('.jm-tally__head > .jm-visually-hidden')->text());
         static::assertSame(['12'], $tally->filter('[data-jm-figure="async"]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
-        static::assertCount(0, $tally->filter('.jm-tally__status, .jm-visually-hidden'));
+        static::assertCount(0, $tally->filter('.jm-tally__status'));
+        static::assertCount(1, $tally->filter('.jm-visually-hidden'));
+    }
+
+    public function testOnlyATagThatCarriesAToneIsFollowedByTheDefinitionForAScreenReader(): void
+    {
+        $figures = [new TallyFigure('async', '12')];
+
+        foreach ([
+            'a tone and figures' => [new Tally('Queues', $figures, tag: 'stale', tone: 'warn', definition: 'Why.'), 1],
+            'a tone alone' => [new Tally('Queues', tag: 'Not counted', tone: 'bad', definition: 'Why.'), 1],
+            'a tone without definition' => [new Tally('Queues', $figures, tag: 'stale', tone: 'warn'), 0],
+            'no tone' => [new Tally('Queues', $figures, tag: 'now', definition: 'Why.'), 0],
+            'no tone alone' => [new Tally('Queues', tag: 'now', definition: 'Why.'), 0],
+            'no tag' => [new Tally('Queues', status: 'Counting…', definition: 'Why.'), 0],
+        ] as $case => [$tally, $told]) {
+            $crawler = new Crawler($this->screen(Block::tally($tally)));
+
+            static::assertCount($told, $crawler->filter('.jm-tally .jm-visually-hidden'), $case);
+            static::assertSame($tally->definition === '' ? null : 'Why.', $crawler->filter('.jm-tally')->attr('title'), $case);
+        }
     }
 
     public function testATallyOfFiftyFiguresKeepsOneElementPerFigureAndALongNameWhole(): void

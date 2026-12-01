@@ -93,7 +93,7 @@ final class EasyAdminPageTest extends WebTestCase
     {
         $client = $this->client(['messenger' => true, 'scheduler' => true]);
 
-        foreach (['background' => ['jm-section', ['jm-messages', 'jm-tasks', 'jm-commands']], 'cache-http' => ['jm-part', ['jm-cache', 'jm-http']]] as $id => [$class, $sections]) {
+        foreach (['background' => ['jm-part', ['jm-messages', 'jm-tasks', 'jm-commands']], 'cache-http' => ['jm-part', ['jm-cache', 'jm-http']]] as $id => [$class, $sections]) {
             $crawler = $client->request('GET', '/admin/jmonitor/' . $id);
 
             static::assertResponseIsSuccessful($id);

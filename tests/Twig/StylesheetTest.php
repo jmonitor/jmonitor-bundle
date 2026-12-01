@@ -1034,6 +1034,22 @@ final class StylesheetTest extends TestCase
         static::assertLessThanOrEqual((float) $label['font-size'] * (float) $label['line-height'], (float) $small['font-size'] * (float) $small['line-height'] + 2, 'the tag beside the label, borders included, does not make the tally taller than a tile');
     }
 
+    public function testASortedNumericColumnOfALegendTableInATiledSectionKeepsRoomForItsArrow(): void
+    {
+        $selector = '.jm-part .jm-table.jm-table--legend th.jm-num.is-sorted:not(:first-child)';
+
+        static::assertSame([['padding-left', '24px']], self::declarationsOf($selector, null), 'its arrow stands left of its label, where the columns of this table leave 12px');
+        $all = self::selectorsIn(self::rules(), null);
+        static::assertGreaterThan(array_search('.jm-table.jm-table--legend :is(th, td).jm-num:not(:first-child)', $all, true), array_search($selector, $all, true));
+        foreach (self::rules() as $rule) {
+            if (\in_array($selector, $rule['selectors'], true)) {
+                static::assertNull($rule['at']);
+                static::assertSame([$selector], $rule['selectors']);
+            }
+        }
+        static::assertSame([['right', '100%'], ['left', 'auto'], ['margin-right', '4px'], ['margin-left', '0']], self::declarationsOf('.jm-num .jm-sort__icon', null));
+    }
+
     public function testAToneOnlyColoursTheFrameOfATile(): void
     {
         static::assertSame([['min-width', '168px'], ['border-color', 'var(--jm-warn-border)']], self::declarationsOf('.jm-tile--warn', null));
