@@ -122,7 +122,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface
         return new ScreenView(
             tables: [new Table('messages', 'Messages', [
                 new Column('message', 'Message', false, 'message'),
-                new Column('sent', 'Sent', sort: 'sent'),
+                new Column('sent', 'Sent', sort: 'sent', definition: 'Messages put in a transport.'),
                 new Column('handled', 'Handled', sort: 'handled', definition: self::HANDLED),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('p95', 'p95', sort: 'p95', definition: '95 % of the messages are faster.'),

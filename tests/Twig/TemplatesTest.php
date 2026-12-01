@@ -2035,6 +2035,65 @@ final class TemplatesTest extends TestCase
         static::assertSame('12 × 5xx N+1 slow 3 × 5xx', $cell->text());
     }
 
+    public function testALinkedTagHasAnIdMadeOfItsTableItsRowAndItsRankInItsCell(): void
+    {
+        $table = new Table('stubs', 'Stubs', [new Column('name', 'Name', false), new Column('problems', 'Problems', false)], [
+            new Row('3f2a9c', ['name' => new Cell('a'), 'problems' => Cell::tags([new Tag('12 × 5xx', 'bad', 'exceptions'), new Tag('4 slow', 'warn'), new Tag('N+1', 'warn', 'queries', 'nplus1')])]),
+            new Row('77b01e', ['name' => new Cell('b'), 'problems' => Cell::tags([new Tag('1 × 5xx', 'bad', 'exceptions'), new Tag('3 failed', 'bad', 'missing')])]),
+            new Row('c0ffee', ['name' => new Cell('c'), 'problems' => Cell::tags([new Tag('2 slow', 'warn')])], muted: true),
+        ]);
+        $context = ['page' => $this->page(new ScreenView([], [$table])), 'block' => Block::table($table), 'screens' => ['stub', 'exceptions', 'queries']];
+        $crawler = new Crawler($this->render('block/table.html.twig', $context));
+        $tags = $crawler->filter('.jm-tag');
+
+        static::assertSame(
+            [
+                ['a', 'jm-stubs-3f2a9c-tag-1', '12 × 5xx'],
+                ['span', null, '4 slow'],
+                ['a', 'jm-stubs-3f2a9c-tag-3', 'N+1'],
+                ['a', 'jm-stubs-77b01e-tag-1', '1 × 5xx'],
+                ['span', null, '3 failed'],
+                ['span', null, '2 slow'],
+            ],
+            $tags->each(static fn(Crawler $tag): array => [$tag->nodeName(), $tag->attr('id'), $tag->text()]),
+        );
+        static::assertSame($tags->eq(0)->attr('href'), $tags->eq(3)->attr('href'), 'two rows lead to the same address');
+        $ids = $crawler->filter('[id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
+        static::assertSame($ids, array_values(array_unique($ids)));
+
+        $reordered = new Table('stubs', 'Stubs', $table->columns, [$table->rows[1], $table->rows[0]]);
+        $again = new Crawler($this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$reordered])), 'block' => Block::table($reordered), 'screens' => ['stub', 'exceptions', 'queries']]));
+
+        static::assertSame($tags->eq(3)->attr('href'), $again->filter('#jm-stubs-77b01e-tag-1')->attr('href'), 'a row keeps the id of its tag when it moves');
+        static::assertSame('1 × 5xx', $again->filter('#jm-stubs-77b01e-tag-1')->text());
+    }
+
+    public function testTheIdOfALinkedTagNamesItsTableSoThatTwoTablesOfAPageNeverShareOne(): void
+    {
+        $rows = static fn(): array => [new Row('3f2a9c', ['name' => new Cell('a'), 'problems' => Cell::tags([new Tag('1 failed', 'bad', 'exceptions')])])];
+        $columns = [new Column('name', 'Name', false, 'name'), new Column('problems', 'Problems', false)];
+        $part = static fn(string $id): Block => Block::section(new Section($id, ucfirst($id), '', [Block::table(new Table($id, ucfirst($id), $columns, $rows(), titled: false))], 'name', 'asc', ['name' => 'asc'], tiled: true));
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]);
+        $html = $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages'), $part('commands')], Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background', 'exceptions']]);
+        $crawler = new Crawler($html);
+
+        static::assertSame(['jm-messages-3f2a9c-tag-1', 'jm-commands-3f2a9c-tag-1'], $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('id')));
+        static::assertSame(['/host/page/exceptions?menu=3&period=1h', '/host/page/exceptions?menu=3&period=1h'], $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('href')));
+        $ids = $crawler->filter('[id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
+        static::assertSame($ids, array_values(array_unique($ids)));
+        static::assertStringContainsString('<span class="jm-tag jm-tag--bad">1 failed</span>', $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages')], Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']]));
+    }
+
+    public function testTheKeyOfARowIsEscapedInTheIdOfItsTag(): void
+    {
+        $table = self::taggedTable([new Tag('1 failed', 'bad', 'exceptions')]);
+        $hostile = new Table('stubs', 'Stubs', $table->columns, [new Row('"><i>', $table->rows[0]->cells)]);
+        $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$hostile])), 'block' => Block::table($hostile), 'screens' => ['exceptions']]);
+
+        static::assertStringNotContainsString('"><i>', $html);
+        static::assertSame('jm-stubs-"><i>-tag-1', (new Crawler($html))->filter('a.jm-tag')->attr('id'));
+    }
+
     public function testAColumnCanCarryADefinitionOrTheLegendOfTheParts(): void
     {
         $columns = [

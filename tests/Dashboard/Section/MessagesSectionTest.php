@@ -158,7 +158,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame(
             [
                 ['message', 'Message', false, 'message', null, false],
-                ['sent', 'Sent', true, 'sent', null, false],
+                ['sent', 'Sent', true, 'sent', 'Messages put in a transport.', false],
                 ['handled', 'Handled', true, 'handled', 'Times a worker handled a message, failed and retried attempts included.', false],
                 ['avg', 'Avg', true, 'avg', null, false],
                 ['p95', 'p95', true, 'p95', '95 % of the messages are faster.', false],

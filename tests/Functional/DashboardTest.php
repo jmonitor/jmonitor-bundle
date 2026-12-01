@@ -488,6 +488,7 @@ final class DashboardTest extends WebTestCase
         $tag = $crawler->filter('tr[data-jm-route="GET app_boom"] .jm-tag--bad');
         static::assertSame(['2 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
+        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{32}-tag-1$/', (string) $tag->attr('id'));
 
         $sorted = $client->click($tile->link());
         static::assertResponseIsSuccessful();
@@ -876,7 +877,7 @@ final class DashboardTest extends WebTestCase
         $headers = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text()));
         $titles = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): ?string => $th->attr('title'));
         static::assertSame(['Message', 'Sent', 'Handled', 'Avg', 'p95', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('messages'));
-        static::assertSame([null, null, 'Times a worker handled a message, failed and retried attempts included.', null, '95 % of the messages are faster.', null, null], $titles('messages'));
+        static::assertSame([null, 'Messages put in a transport.', 'Times a worker handled a message, failed and retried attempts included.', null, '95 % of the messages are faster.', null, null], $titles('messages'));
         static::assertSame(['Task', 'Schedule', 'Next run', 'Last run', 'Runs', 'Avg', 'Problems'], $headers('tasks'));
         static::assertSame([null, null, null, null, 'Runs in the period. A daily task can show 0 over one hour.', null, null], $titles('tasks'));
         static::assertSame(['Command', 'Runs', 'Avg', 'Max', 'Last run', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('commands'));
