@@ -337,9 +337,15 @@ final class ExceptionsScreenTest extends TestCase
         static::assertNull($view->raised->badge('exceptions'));
     }
 
-    public function testAScreenWithOnlyTheOtherLineIsNotEmpty(): void
+    public function testAScreenWithOnlyTheOtherLineIsNotEmptyAndReadsNoPlace(): void
     {
-        static::assertFalse(self::build([], other: self::exception('ho', Aggregator::OTHER))->isEmpty());
+        $reader = self::reader([], other: self::exception('ho', Aggregator::OTHER, 3), where: [self::where('w1', 'GET app_boom', Aggregator::OTHER, 3)]);
+        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
+
+        static::assertFalse($view->isEmpty());
+        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertSame([['ho', false]], array_map(static fn(Row $row): array => [$row->key, $row->nested], $view->tables[0]->rows));
+        static::assertSame(['3', '1+'], [$view->tiles[0]->value, $view->tiles[1]->value]);
         static::assertTrue(self::build([])->isEmpty());
     }
 

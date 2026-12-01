@@ -63,7 +63,7 @@ The `/jmonitor` page, its screens and their blocks:
 - A check reads its culprit through a read restricted to the metrics it looks at (`ReportQuery::$metrics`); a screen that already holds the report of the family hands it over instead.
 - A check judged key by key implements `KeyedCheckInterface`: its metrics are read key by key in the statement of the other totals, which stays one query.
 - The threshold of the cache hit rate lives in `CacheHitRateCheck`, which the check, the tag and the hit rate of a pool, and the tile of the low pools with its label and its definition share.
-- A check of the application has one screen, whose tab carries its badge. Shown on another screen, it carries the link to its own and does not count in the badge of that tab.
+- A check of the application has one screen, whose tab carries its badge. Shown on another screen, it does not count in the badge of that tab.
 - The badge of the `Application` entry counts the checks of the available screens of its space, so it is, count by count, the sum of the badges of its tabs. The `Overview` entry has none.
 - A badge (`NavBadge`) tells its critical checks and its warnings apart, one pill each, never their sum.
 - The totals behind the checks are read once per display, for the tabs and the entries, by the screen or else by `ScreenBuilder::raisedChecks()`; never on a screen of the stack, which has no period, and never after a read of the storage failed in that display.
@@ -89,9 +89,9 @@ The `/jmonitor` page, its screens and their blocks:
 - The figures of the tiles of a section of Cache & HTTP are read in the report its table reads, the `Other pools` or `Other hosts` row included, never in the totals of the checks.
 - On Cache & HTTP, a check shows on its tile and on the tag of its pool or host, never as a line of checks, and no culprit is read.
 - The figures of the tiles of Exceptions are read in the report its table reads, the `Other exceptions` row included; the curve of `Exceptions` only shows above zero.
-- Exceptions shows no check, no tag and no link in its tiles; it reads no culprit, and reads the places of its classes only when it has one.
+- Exceptions shows no check, no tag and no link in its tiles; it reads no culprit, and reads the places only while a class is listed.
 - The figures of the tiles of Users are read in the report its table reads, the `Other users` row included; the total of the requests behind the share of `Requests` is read in the statement of the totals of the checks.
-- On Users, a check of Requests shows on its tile and on the tag of a user, never as a line of checks, and counts in the badge of Requests only; the `× 5xx` tag of a user leads to Exceptions, `slow` has no link.
+- On Users, a check of Requests shows on its tile, which leads to the table of Users sorted by problems, and on the tag of a user, never as a line of checks; the `× 5xx` tag of a user leads to Exceptions, `slow` has no link.
 - The `× 5xx` and `× 4xx` tags of a host are warnings (`warn`), like the `http.errors` check; only `no answer` is in the bad tone; on Cache & HTTP and on the Overview.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
