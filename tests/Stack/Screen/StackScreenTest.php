@@ -550,6 +550,26 @@ final class StackScreenTest extends TestCase
         self::assertNull($tiles->more);
     }
 
+    public function testAnInstanceInErrorThatWasReadLeavesTheCountOfTheOthersAlone(): void
+    {
+        $error = 'The DSN of this connection cannot be read.';
+        $broken = new InstanceState('broken', null, $error, new ComponentSnapshot(Component::Postgresql, [], $error));
+
+        $tiles = $this->tiles(self::withNode(Snapshots::state(['postgresql' => [self::postgresql('main', 'db1:5432', true), $broken, self::postgresql('spare', 'db1:5432', false)]])));
+
+        self::assertSame(['postgresql.main', 'postgresql.broken'], array_map(static fn(ComponentTile $tile): string => $tile->id, $tiles->tiles));
+        self::assertSame([['postgresql.failed', 'Warning', 'warn', 'PostgreSQL is not available', $error]], self::lines($tiles->tiles[1]));
+        self::assertSame('1 more connection', $tiles->more, 'the connection in error was read: it was never counted among those left out');
+
+        $server = new Server('db1:3306', 'db1:3306');
+        $state = self::withNode(new StackState(null, Snapshots::NOW, CacheState::Working, [new ComponentState(Component::Mysql, [
+            new InstanceState('broken', null, $error, new ComponentSnapshot(Component::Mysql, [], $error)),
+            new InstanceState('c9', 'shop', null, null, $server),
+        ], 1)], []));
+
+        self::assertSame('1 more server', $this->tiles($state)->more);
+    }
+
     public function testAServerInErrorBeyondThoseReadKeepsItsTileAndIsNotCountedAsOneMore(): void
     {
         $server = static fn(int $i): Server => new Server('db' . $i . ':3306', 'db' . $i . ':3306');
