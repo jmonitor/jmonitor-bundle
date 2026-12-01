@@ -41,11 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stack` options `postgresql` and `redis`.
 - `/jmonitor` navigation: three entries, Overview, Application and Stack, with tabs drawn as cards with an icon; Background is a tab of Application.
 - Live indicator: says how old the figures are, and when a refresh failed.
-- `/jmonitor` screens, Overview, Requests, Queries and Cache & HTTP aside: a sentence that sums up the period, what is worth a look with why it matters and what to do, and a guide to read the screen.
+- Background screen: a sentence that sums up the period, what is worth a look with why it matters and what to do, and a guide to read the screen.
 - `/jmonitor` tabs: a badge when something is worth a look, with the critical checks and the warnings counted apart.
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
 - Background screen: where the average message and command go, between your PHP code, SQL and outgoing HTTP calls.
-- Exceptions screen: one table, with under each class where it was thrown.
+- Exceptions screen: key figures, then one table, with under each class where it was thrown.
 - `/jmonitor` opens on an Overview that fits on one screen: a status pill, a card per thing worth a look, then a map of your application, from what comes in to what it calls.
 - Navigation: a badge on Application when something is worth a look.
 - Stack screen: a sentence that sums it up, every point with its explanation in view, and what each component is for.
@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
 - Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
+- Users screen: key figures, then the table of users; a problem shows on its figure and on the tag of its user, and the 5xx tag leads to Exceptions.
+- Exceptions and Users screens: their key figures at zero when nothing was recorded in the period.
 
 ### Changed
 - Requires PHP 8.2.
