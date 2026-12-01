@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
 - Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
-- Users screen: key figures, then the table of users; a problem shows on its figure and on the tag of its user, and the 5xx tag leads to Exceptions.
+- Users screen: key figures, then the table of users; a 5xx tag leads to Exceptions.
 - Exceptions and Users screens: their key figures at zero when nothing was recorded in the period.
 
 ### Changed

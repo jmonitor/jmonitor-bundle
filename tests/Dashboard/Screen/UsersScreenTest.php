@@ -275,6 +275,14 @@ final class UsersScreenTest extends TestCase
         static::assertSame($definition, self::build([self::user('h1', 'alice', 12), self::user('h2', 'bob', 3)], all: $all)->tiles[1]->definition);
     }
 
+    public function testWithoutAnyRequestCountedTheRequestsTileGivesNoShare(): void
+    {
+        $view = self::build([self::user('h1', 'alice', 0, 0.0)], all: 0);
+
+        static::assertSame(['1', '0'], [$view->tiles[0]->value, $view->tiles[1]->value]);
+        static::assertSame('Requests of signed-in users.', $view->tiles[1]->definition);
+    }
+
     public function testOnlyTheUsersAndTheTotalsAreReadEvenWhenAUserMetAProblem(): void
     {
         $raised = [self::SERVER_ERRORS => new MetricValue(3, 0.0, 0.0), Metric::REQUEST_SLOW => new MetricValue(2, 0.0, 0.0)];
