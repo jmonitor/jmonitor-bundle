@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
+use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\EasyAdmin\Access;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
@@ -29,6 +30,7 @@ return static function (ContainerConfigurator $container): void {
                 'twig' => service('twig'),
                 'router' => service('router'),
                 Access::class => service(Access::class),
+                Assets::class => service(Assets::class),
             ]),
         ])
         ->tag('controller.service_arguments')

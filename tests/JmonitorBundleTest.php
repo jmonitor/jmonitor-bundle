@@ -32,6 +32,7 @@ use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\DependencyInjection\StorageConnectionPass;
+use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\EasyAdmin\Access;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
@@ -302,8 +303,9 @@ class JmonitorBundleTest extends TestCase
         static::assertSame(JmonitorPage::class, (string) $arguments[0]);
         static::assertInstanceOf(ServiceLocatorArgument::class, $arguments[1]);
         $locator = $arguments[1]->getValues();
-        static::assertEqualsCanonicalizing(['twig', 'router', Access::class], array_keys($locator));
+        static::assertEqualsCanonicalizing(['twig', 'router', Access::class, Assets::class], array_keys($locator));
         static::assertSame(Access::class, (string) $locator[Access::class]);
+        static::assertSame(Assets::class, (string) $locator[Assets::class]);
 
         $access = $container->getDefinition(Access::class);
         static::assertFalse($access->isPublic());

@@ -23,6 +23,11 @@ final class AssetsTest extends TestCase
         static::assertSame($css, (new Assets())->stylesheets($request));
         static::assertStringEndsWith('?v=' . substr(hash_file('xxh3', __DIR__ . '/../../public/jmonitor.css') ?: '', 0, 8), $css[0]);
 
+        $easyAdmin = $assets->easyAdminStylesheet($request);
+
+        static::assertStringEndsWith('?v=' . substr(hash_file('xxh3', __DIR__ . '/../../public/jmonitor-easyadmin.css') ?: '', 0, 8), $easyAdmin);
+        static::assertStringStartsWith('/bundles/jmonitor/jmonitor-easyadmin.css?v=', $easyAdmin);
+
         $js = $assets->scripts($request);
 
         static::assertCount(1, $js);

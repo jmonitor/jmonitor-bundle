@@ -5,7 +5,7 @@
 {% block head_stylesheets %}
     {{ parent() }}
     {% autoescape 'html' %}
-    {% for stylesheet in content.stylesheets %}
+    {% for stylesheet in stylesheets %}
     {% guard function csp_nonce %}
     <link rel="stylesheet" href="{{ stylesheet }}" nonce="{{ csp_nonce('style') }}">
     {% else %}
@@ -31,5 +31,5 @@
 {% block content_header_wrapper %}{% endblock %}
 
 {% block main %}
-    <div class="jm" data-jm-theme="auto">{{ content.html|raw }}</div>
+    <div class="jm jm--easyadmin" data-jm-theme="auto">{{ content.html|raw }}</div>
 {% endblock %}

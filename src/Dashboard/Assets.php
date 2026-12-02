@@ -19,6 +19,11 @@ final class Assets
         return [$this->url($request, 'jmonitor.css')];
     }
 
+    public function easyAdminStylesheet(Request $request): string
+    {
+        return $this->url($request, 'jmonitor-easyadmin.css');
+    }
+
     /** @return list<string> */
     public function scripts(Request $request): array
     {

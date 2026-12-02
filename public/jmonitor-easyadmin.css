@@ -1,0 +1,123 @@
+.jm.jm--easyadmin[data-jm-theme] {
+    --jm-bg: var(--body-bg);
+    --jm-surface: var(--content-bg);
+    --jm-surface-hover: var(--table-hover-cell-bg);
+    --jm-surface-strong: var(--button-default-light-bg);
+    --jm-border: var(--border-color);
+    --jm-border-subtle: var(--table-cell-border-color);
+    --jm-text: var(--text-color);
+    --jm-text-strong: var(--text-color);
+    --jm-muted: var(--text-muted);
+    --jm-faint: var(--text-muted);
+    --jm-primary: var(--color-primary);
+    --jm-primary-light: var(--color-primary);
+    --jm-ok: var(--badge-success-tone);
+    --jm-ok-text: var(--badge-success-color);
+    --jm-ok-bg: var(--badge-success-bg);
+    --jm-ok-border: color-mix(in srgb, var(--badge-success-tone) 40%, transparent);
+    --jm-info-bg: var(--badge-info-bg);
+    --jm-info-border: color-mix(in srgb, var(--badge-info-tone) 40%, transparent);
+    --jm-warn: var(--badge-warning-color);
+    --jm-warn-bg: var(--badge-warning-bg);
+    --jm-warn-border: color-mix(in srgb, var(--badge-warning-tone) 50%, transparent);
+    --jm-bad: var(--badge-danger-color);
+    --jm-bad-strong: var(--badge-danger-color);
+    --jm-bad-bg: var(--badge-danger-bg);
+    --jm-bad-border: color-mix(in srgb, var(--badge-danger-tone) 40%, transparent);
+    --jm-state-bad-border: color-mix(in srgb, var(--badge-danger-tone) 40%, transparent);
+    --jm-unknown: var(--badge-secondary-color);
+    --jm-unknown-border: color-mix(in srgb, var(--badge-secondary-tone) 40%, transparent);
+    --jm-focus: var(--button-focus-outline-color);
+    --jm-segment-active-bg: var(--sidebar-menu-active-item-bg);
+    --jm-segment-active-border: var(--border-color);
+    --jm-radius: var(--border-radius-lg);
+    --jm-radius-sm: var(--border-radius);
+    --jm-gutter: 0px;
+    --jm-max-width: none;
+    --jm-font: var(--font-family-base);
+    --jm-font-mono: var(--font-family-monospace);
+    border-radius: 0;
+    background: transparent;
+    font-size: var(--font-size-base);
+    font-size-adjust: var(--font-size-adjust, none);
+}
+
+.jm--easyadmin .jm-header__inner {
+    min-height: 0;
+    padding: 0 0 var(--ea-sp-6);
+}
+
+.jm--easyadmin .jm-main {
+    padding: var(--ea-sp-14) 0 0;
+}
+
+.jm--easyadmin .jm-nav__item,
+.jm--easyadmin .jm-subnav__item,
+.jm--easyadmin .jm-segmented__item,
+.jm--easyadmin .jm-button,
+.jm--easyadmin .jm-tile__label,
+.jm--easyadmin .jm-alerts__title,
+.jm--easyadmin .jm-panel__title,
+.jm--easyadmin .jm-table thead th,
+.jm--easyadmin .jm-tag {
+    font-weight: var(--font-weight-medium);
+}
+
+.jm--easyadmin .jm-nav__item {
+    font-size: var(--font-size-base);
+}
+
+.jm--easyadmin .jm-segmented {
+    border-radius: var(--button-border-radius);
+}
+
+.jm--easyadmin .jm-segmented__item {
+    border-radius: var(--button-border-radius-sm);
+}
+
+.jm--easyadmin .jm-subnav__item,
+.jm--easyadmin .jm-subnav__item:focus-visible {
+    border-radius: var(--border-radius-lg);
+}
+
+.jm--easyadmin .jm-button {
+    min-height: var(--ea-control-height);
+    padding: 0 var(--ea-control-padding-x);
+    border-color: transparent;
+    border-radius: var(--button-border-radius);
+    background: var(--button-default-light-bg);
+    color: var(--button-default-color);
+    font-size: var(--font-size-base);
+}
+
+.jm--easyadmin .jm-button:hover {
+    background: var(--button-default-light-hover-bg);
+    color: var(--button-default-color);
+}
+
+.jm--easyadmin .jm-tile__label,
+.jm--easyadmin .jm-alerts__title {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.jm--easyadmin .jm-panel__title {
+    font-size: var(--font-size-lg);
+}
+
+.jm--easyadmin .jm-table thead th {
+    color: var(--table-thead-color);
+    font-size: var(--font-size-sm);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.jm--easyadmin .jm-table tbody tr:hover > * {
+    background: var(--table-hover-cell-bg);
+}
+
+.jm--easyadmin .jm-tag {
+    border-radius: var(--badge-border-radius);
+}
