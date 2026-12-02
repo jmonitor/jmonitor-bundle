@@ -9,27 +9,27 @@
     --jm-text-strong: var(--text-color);
     --jm-muted: var(--text-muted);
     --jm-faint: var(--text-muted);
-    --jm-primary: var(--color-primary);
+    --jm-primary: var(--badge-primary-tone);
     --jm-primary-light: var(--color-primary);
     --jm-ok: var(--badge-success-tone);
     --jm-ok-text: var(--badge-success-color);
     --jm-ok-bg: var(--badge-success-bg);
-    --jm-ok-border: color-mix(in srgb, var(--badge-success-tone) 40%, transparent);
+    --jm-ok-border: var(--alert-success-border-color);
     --jm-info-bg: var(--badge-info-bg);
-    --jm-info-border: color-mix(in srgb, var(--badge-info-tone) 40%, transparent);
+    --jm-info-border: var(--alert-info-border-color);
     --jm-warn: var(--badge-warning-color);
     --jm-warn-bg: var(--badge-warning-bg);
-    --jm-warn-border: color-mix(in srgb, var(--badge-warning-tone) 50%, transparent);
+    --jm-warn-border: var(--alert-warning-border-color);
     --jm-bad: var(--badge-danger-color);
     --jm-bad-strong: var(--badge-danger-color);
     --jm-bad-bg: var(--badge-danger-bg);
-    --jm-bad-border: color-mix(in srgb, var(--badge-danger-tone) 40%, transparent);
-    --jm-state-bad-border: color-mix(in srgb, var(--badge-danger-tone) 40%, transparent);
+    --jm-bad-border: var(--alert-danger-border-color);
+    --jm-state-bad-border: var(--alert-danger-border-color);
     --jm-unknown: var(--badge-secondary-color);
-    --jm-unknown-border: color-mix(in srgb, var(--badge-secondary-tone) 40%, transparent);
+    --jm-unknown-border: var(--alert-secondary-border-color);
     --jm-focus: var(--button-focus-outline-color);
-    --jm-segment-active-bg: var(--sidebar-menu-active-item-bg);
-    --jm-segment-active-border: var(--border-color);
+    --jm-segment-active-bg: var(--ea-primary-soft);
+    --jm-segment-active-border: var(--ea-primary-muted);
     --jm-radius: var(--border-radius-lg);
     --jm-radius-sm: var(--border-radius);
     --jm-gutter: 0px;
@@ -83,16 +83,16 @@
 .jm--easyadmin .jm-button {
     min-height: var(--ea-control-height);
     padding: 0 var(--ea-control-padding-x);
-    border-color: transparent;
+    border-color: var(--button-default-outline-border-color);
     border-radius: var(--button-border-radius);
-    background: var(--button-default-light-bg);
-    color: var(--button-default-color);
+    background: var(--button-default-outline-bg);
+    color: var(--button-default-outline-color);
     font-size: var(--font-size-base);
 }
 
 .jm--easyadmin .jm-button:hover {
-    background: var(--button-default-light-hover-bg);
-    color: var(--button-default-color);
+    background: var(--button-default-light-bg);
+    color: var(--button-default-outline-color);
 }
 
 .jm--easyadmin .jm-tile__label,
@@ -114,10 +114,31 @@
     text-transform: none;
 }
 
-.jm--easyadmin .jm-table tbody tr:hover > * {
-    background: var(--table-hover-cell-bg);
-}
-
 .jm--easyadmin .jm-tag {
     border-radius: var(--badge-border-radius);
+}
+
+.jm--easyadmin .jm-tag.jm-tag--warn,
+.jm--easyadmin .jm-mark.jm-mark--warn {
+    border-color: color-mix(in srgb, var(--badge-warning-tone) var(--badge-warning-tint-border-amount), transparent);
+}
+
+.jm--easyadmin .jm-tag.jm-tag--bad,
+.jm--easyadmin .jm-mark.jm-mark--bad {
+    border-color: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
+}
+
+.jm--easyadmin .jm-mark.jm-mark--ok {
+    border-color: color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent);
+}
+
+.jm--easyadmin .jm-tag.jm-tag--info,
+.jm--easyadmin .jm-mark.jm-mark--info {
+    border-color: color-mix(in srgb, var(--badge-info-tone) var(--badge-tint-border-amount), transparent);
+    color: var(--badge-info-color);
+}
+
+.jm--easyadmin .jm-tag.jm-tag--unknown {
+    border-color: color-mix(in srgb, var(--badge-secondary-tone) var(--badge-tint-border-amount), transparent);
+    background: var(--badge-secondary-bg);
 }

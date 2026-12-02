@@ -149,7 +149,7 @@ final class EasyAdminPageTest extends WebTestCase
         $jmonitor = $crawler->filter('.jm');
         static::assertCount(1, $jmonitor);
         static::assertSame('div', $jmonitor->nodeName());
-        static::assertSame('jm jm--easyadmin', $jmonitor->attr('class'));
+        static::assertSame('jm jm--easyadmin ea-not-prose', $jmonitor->attr('class'));
         static::assertSame('auto', $jmonitor->attr('data-jm-theme'));
         static::assertCount(0, $crawler->filter('.jm-brand'));
         static::assertCount(1, $crawler->filter('h1'));
