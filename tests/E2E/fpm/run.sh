@@ -252,6 +252,46 @@ card() {
     printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
 }
 
+titles_of() {
+    flat "$1" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//'
+}
+
+detail_head() {
+    flat "$1" | sed -n "s|.*\(<[a-z0-9]* [^>]*data-jm-component=\"$2\".*\)|\1|p" | sed -e 's|<[a-z0-9]* [^>]*data-jm-check=.*||' -e 's|<[a-z0-9]* [^>]*data-jm-figure=.*||'
+}
+
+box() {
+    flat "$1" | sed 's|<[a-z0-9]* [^>]*aria-label="|\n&|g' | grep "^<[a-z0-9]* [^>]*aria-label=\"$2\"" || true
+}
+
+figure() {
+    printf '%s\n' "$1" | sed -n "s|.*data-jm-figure=\"$2\" data-jm-value=\"\([^\"]*\)\".*|\1|p" | head -n 1
+}
+
+check_card() {
+    flat "$1" | sed 's|<[a-z0-9]* [^>]*data-jm-check="|\n&|g' | grep "^<[a-z0-9]* [^>]*data-jm-check=\"$2\"" | sed 's|<[a-z0-9]* [^>]*data-jm-figure=.*||' || true
+}
+
+detail_of() {
+    [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
+    head="$(detail_head "$1" "$2")"
+    printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|>Healthy<'; then
+        fail "the $3 screen shows a \"Worth a look\" block, \"Nothing to flag\" or the word Healthy"
+    fi
+    verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
+    serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
+    case "$verdict" in
+        ok) [ "$serious" = 0 ] || fail "the $3 screen is healthy and shows $serious cards of a critical or warning check" ;;
+        bad | warn) [ "$serious" -gt 0 ] || fail "the $3 screen is $verdict and shows no card of a critical or warning check" ;;
+        unknown) ;;
+        *) fail "the head of the $3 screen carries no verdict: $head" ;;
+    esac
+    for id in $(printf '%s\n' "$1" | grep -o 'data-jm-check="[^"]*"' | sed 's/.*="\(.*\)"/\1/'); do
+        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id on the $3 screen does not write its identifier: $(check_card "$1" "$id")"
+    done
+}
+
 php_read_at() {
     page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
@@ -290,7 +330,8 @@ for component in system php symfony; do
         printf '%s\n' "$shown" | grep -q 'data-jm-check=' || fail "the $component card of the Stack screen is not healthy and carries no line of check: $shown"
     fi
 done
-printf '%s\n' "$(card "$page" php)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the PHP card of the Stack screen shows no version: $(card "$page" php)"
+php_version="$(printf '%s\n' "$(card "$page" php)" | grep -Eo '>[0-9]+\.[0-9]+\.[0-9]+<' | head -n 1 | tr -d '<>')"
+[ -n "$php_version" ] || fail "the PHP card of the Stack screen shows no version: $(card "$page" php)"
 printf '%s\n' "$(card "$page" symfony)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the Symfony card of the Stack screen shows no version: $(card "$page" symfony)"
 printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
 printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application"></span>' || fail "the Application entry of the Stack screen is not an empty slot, while the Requests screen badges the server errors"
@@ -320,8 +361,15 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin
 detail="$(curl -sf "$BASE/jmonitor/stack/php?inflight=e2e")" || fail "GET /jmonitor/stack/php did not return 2xx"
 wait
 slow_loops=
-printf '%s\n' "$detail" | grep -q 'class="jm-panel__title">PHP-FPM<' || fail "the PHP screen has no PHP-FPM section"
-read_at="$(printf '%s\n' "$detail" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
+detail_of "$detail" php PHP
+printf '%s\n' "$head" | grep -q ">$php_version<" || fail "the head of the PHP screen does not show the version $php_version of its card: $head"
+if printf '%s\n' "$detail" | grep -Eq "data-jm-figure=\"Version\"|data-jm-value=\"$php_version\""; then
+    fail "a box of the PHP screen repeats the version of its head"
+fi
+fpm="$(box "$detail" PHP-FPM)"
+[ "$(figure "$fpm" Pool)" = www ] || fail "the PHP-FPM box of the PHP screen does not name the pool www: $fpm"
+figure "$fpm" 'Busy workers' | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the PHP-FPM box of the PHP screen does not count its busy workers against their total: $fpm"
+read_at="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-read-at="\([0-9]*\)".*/\1/p')"
 [ -n "$read_at" ] && [ "$read_at" -ge "$before" ] || fail "the PHP screen did not read PHP during its own request: read at ${read_at:-never}, refreshed at $before"
 for address in inflight /hello/ /slow /n-plus-one /cached /boom /teapot; do
     if printf '%s\n' "$detail" | grep -q "$address"; then
@@ -388,4 +436,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed, detailed and shown inside EasyAdmin; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, with its version there and in no box, its time of reading, its PHP-FPM box and a card for each check it raises, without a list of checks nor the word Healthy; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
