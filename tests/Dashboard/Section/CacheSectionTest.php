@@ -38,13 +38,8 @@ final class CacheSectionTest extends TestCase
 
         static::assertSame('cache', $screen->id());
         static::assertSame('Cache', $screen->title());
-        static::assertSame('What your code keeps aside to avoid computing or fetching it again.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['reads' => 'desc', 'pool' => 'asc', 'rate' => 'desc', 'writes' => 'desc', 'problems' => 'desc'], $screen->sorts());
-        static::assertSame([
-            'title' => 'No cache read or write in the last hour.',
-            'text' => 'Reads and writes on cache.app and on the pools your application declares show up here within a few seconds.',
-        ], $screen->emptyState(Period::OneHour));
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -69,15 +64,14 @@ final class CacheSectionTest extends TestCase
         }
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'cache.app', 30, 2)];
         $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows));
 
-        static::assertSame([], $view->cards);
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
-        static::assertSame([null, null, null, null, null, null, null], [$view->brief, $view->checks, $view->guide, $view->lead, $view->map, $view->status, $view->alerts]);
+        static::assertSame([null, null, null], [$view->map, $view->status, $view->alerts]);
     }
 
     public function testTheTableOfThePools(): void
@@ -86,7 +80,6 @@ final class CacheSectionTest extends TestCase
         $row = $table->rows[0];
 
         static::assertSame(['pools', 'Pools', 'pool', false], [$table->id, $table->title, $table->noun, $table->titled]);
-        static::assertSame([null, null], [$table->note, $table->footnote]);
         static::assertSame(
             [
                 ['pool', 'Pool', false, 'pool', null],
@@ -285,7 +278,6 @@ final class CacheSectionTest extends TestCase
         static::assertTrue($view->isEmpty());
         static::assertSame([], $view->tables[0]->rows);
         static::assertSame([['Reads', '0', null], ['Hit rate', '—', null], ['Pools under 50 %', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
-        static::assertSame([null, null, []], [$view->brief, $view->checks, $view->cards]);
     }
 
     private static function section(): CacheSection

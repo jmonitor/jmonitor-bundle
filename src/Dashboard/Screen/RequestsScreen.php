@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Percentile;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
@@ -80,14 +81,6 @@ final class RequestsScreen implements StorageScreenInterface
         ];
     }
 
-    public function emptyState(): array
-    {
-        return [
-            'title' => 'Waiting for traffic',
-            'text' => 'No requests recorded yet. Browse your application, then come back: data shows up within a few seconds.',
-        ];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
@@ -96,18 +89,17 @@ final class RequestsScreen implements StorageScreenInterface
         $otherRow = $report->other !== null && $report->other->count(Metric::REQUEST_DURATION) > 0 ? $report->other : null;
 
         if ($listed === [] && $otherRow === null) {
-            return new ScreenView([], [self::table([], 0)]);
+            return new ScreenView([self::table([], 0)], emptyState: [
+                'title' => 'Waiting for traffic',
+                'text' => 'No requests recorded yet. Browse your application, then come back: data shows up within a few seconds.',
+            ]);
         }
 
         $raised = $this->checks->raised($reader, $period, $now);
         $repeating = [];
 
         if ($raised->has(self::REPEATED)) {
-            $query = $this->checks->query(self::REPEATED, $period, $now);
-
-            if ($query !== null) {
-                $repeating = self::repeatingRoutes($reader->read($query));
-            }
+            $repeating = self::repeatingRoutes($reader->read(RepeatedQueriesCheck::query($period, $now)));
         }
 
         $routes = array_map(static fn(ReportRow $row): array => self::route($row, isset($repeating[$row->key])), $listed);

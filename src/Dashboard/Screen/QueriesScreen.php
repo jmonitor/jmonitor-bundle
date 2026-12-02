@@ -82,14 +82,6 @@ final class QueriesScreen implements StorageScreenInterface
         return array_fill_keys(array_keys(self::SORTS), 'desc');
     }
 
-    public function emptyState(): array
-    {
-        return [
-            'title' => 'No queries recorded yet',
-            'text' => 'SQL queries run through Doctrine DBAL show up here within a few seconds.',
-        ];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         [$metric, $field] = self::SORTS[$sort] ?? self::SORTS['total'];
@@ -97,7 +89,10 @@ final class QueriesScreen implements StorageScreenInterface
         $report = $reader->read(new ReportQuery($period, $now, Family::Query, $metric, $field, $descending, self::LIMIT, Metric::QUERY_DURATION));
 
         if ($report->rows === [] && $report->other === null) {
-            return new ScreenView([], [self::queriesTable([], 0)]);
+            return new ScreenView([self::queriesTable([], 0)], emptyState: [
+                'title' => 'No queries recorded yet',
+                'text' => 'SQL queries run through Doctrine DBAL show up here within a few seconds.',
+            ]);
         }
 
         $raised = $this->checks->raised($reader, $period, $now);
@@ -105,12 +100,8 @@ final class QueriesScreen implements StorageScreenInterface
         $texts = [];
 
         if ($raised->has(self::REPEATED)) {
-            $query = $this->checks->query(self::REPEATED, $period, $now);
-
-            if ($query !== null) {
-                $repeats = $reader->read($query);
-                $texts = self::sqlTexts($reader, $repeats);
-            }
+            $repeats = $reader->read(RepeatedQueriesCheck::query($period, $now));
+            $texts = self::sqlTexts($reader, $repeats);
         }
 
         $tables = [self::queriesTable(self::queryRows($report, array_fill_keys(array_values($texts), true)), max(0, $report->keyCount - \count($report->rows)))];
@@ -248,7 +239,7 @@ final class QueriesScreen implements StorageScreenInterface
             new Column('calls', 'Calls', definition: 'Requests, commands, messages or tasks that repeated it.'),
             new Column('repeats', 'Repeats', definition: 'Executions in one call, on average.'),
             new Column('total', 'Total time'),
-        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries', counted: false);
+        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries');
     }
 
     /** @param array<string, Cell> $cells */

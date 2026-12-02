@@ -9,9 +9,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
@@ -28,6 +26,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,14 +34,8 @@ use PHPUnit\Framework\TestCase;
 
 final class BlockTest extends TestCase
 {
-    public function testCardsAndTablesAreReadyWithTheirContent(): void
+    public function testATableIsReadyWithItsContent(): void
     {
-        $cards = Block::cards([]);
-        static::assertSame([Block::CARDS, BlockState::Ready, []], [$cards->type, $cards->state, $cards->content]);
-
-        $card = new Card('Hits', '12');
-        static::assertSame([$card], Block::cards([$card])->content);
-
         $table = new Table('stubs', 'Stubs', [], []);
         $block = Block::table($table);
         static::assertSame([Block::TABLE, BlockState::Ready, $table], [$block->type, $block->state, $block->content]);
@@ -76,18 +69,17 @@ final class BlockTest extends TestCase
         $block = Block::unavailable(Block::TABLE, BlockState::Empty, 'T', 'X');
 
         static::assertSame([Block::TABLE, BlockState::Empty, null, 'T', 'X'], [$block->type, $block->state, $block->content, $block->title, $block->text]);
-        static::assertSame(['', ''], [Block::unavailable(Block::CARDS, BlockState::Error)->title, Block::unavailable(Block::CARDS, BlockState::Error)->text]);
+        static::assertSame(['', ''], [Block::unavailable(Block::TILES, BlockState::Error)->title, Block::unavailable(Block::TILES, BlockState::Error)->text]);
     }
 
     public function testAReadingBlockSaysSo(): void
     {
-        $cards = Block::cards([new Card('Hits', '12')]);
-        $partial = $cards->withReading();
+        $tiles = Block::tiles([new Tile('Hits', '12')]);
+        $partial = $tiles->withReading();
 
-        static::assertFalse($cards->reading);
+        static::assertFalse($tiles->reading);
         static::assertFalse(Block::unavailable(Block::TABLE, BlockState::Empty)->reading);
-        static::assertTrue(Block::unavailable(Block::TABLE, BlockState::Reading)->reading);
-        static::assertSame([Block::CARDS, BlockState::Ready, $cards->content, true], [$partial->type, $partial->state, $partial->content, $partial->reading]);
+        static::assertSame([Block::TILES, BlockState::Ready, $tiles->content, true], [$partial->type, $partial->state, $partial->content, $partial->reading]);
     }
 
     public function testAnUnavailableBlockCannotBeReady(): void
@@ -104,12 +96,10 @@ final class BlockTest extends TestCase
     {
         $subnav = new SubNav('Stack', []);
         $notice = new Notice('warn', 'Title');
-        $checks = new CheckList([]);
         $tiles = new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')]);
 
         yield 'subnav' => ['subnav', static fn(): Block => Block::subnav($subnav), $subnav];
         yield 'notice' => ['notice', static fn(): Block => Block::notice($notice), $notice];
-        yield 'checks' => ['checks', static fn(): Block => Block::checks($checks), $checks];
         yield 'component tiles' => ['component_tiles', static fn(): Block => Block::componentTiles($tiles), $tiles];
     }
 
@@ -253,22 +243,22 @@ final class BlockTest extends TestCase
     public function testATableSaysNothingOnHoverOfItsTitleUnlessGivenAHint(): void
     {
         static::assertNull((new Table('routes', 'Routes', [], []))->hint);
-        static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], counted: false, hint: 'the slowest on average'))->hint);
+        static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], hint: 'the slowest on average'))->hint);
     }
 
     public function testATableTakesAnAgeWithoutLosingWhatItHolds(): void
     {
         $columns = [new Column('query', 'Query', false)];
         $rows = [new Row('q1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
-        $table = new Table('queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint');
+        $table = new Table('queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', false, 'a hint');
         $age = new BoxAge('read 2 min ago', 'warn', 'It did not answer.');
         $aged = $table->withAge($age);
-        $parts = static fn(Table $shown): array => [$shown->id, $shown->title, $shown->columns, $shown->rows, $shown->remaining, $shown->noun, $shown->nounFor(2), $shown->note, $shown->partsLegend, $shown->footnote, $shown->titled, $shown->counted, $shown->hint];
+        $parts = static fn(Table $shown): array => [$shown->id, $shown->title, $shown->columns, $shown->rows, $shown->remaining, $shown->noun, $shown->nounFor(2), $shown->titled, $shown->hint];
 
         static::assertNull($table->age);
         static::assertSame($age, $aged->age);
         static::assertSame($parts($table), $parts($aged));
-        static::assertSame(['queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint'], $parts($aged));
+        static::assertSame(['queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', false, 'a hint'], $parts($aged));
     }
 
     public function testABoxIsFramedByTheWorstToneOfItsFiguresMarkedCriticalOrWarning(): void
@@ -309,14 +299,14 @@ final class BlockTest extends TestCase
 
     public function testASectionIsReadyAndReadingWhenOneOfItsBlocksIs(): void
     {
-        $section = new Section('commands', 'Commands', 'Runs of bin/console.', [Block::cards([])]);
+        $section = new Section('commands', 'Commands', [Block::tiles([])]);
         $block = Block::section($section);
 
         static::assertSame([Block::SECTION, BlockState::Ready, $section, false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/section.html.twig');
-        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::cards([]), Block::unavailable(Block::TALLY, BlockState::Reading)]))->reading);
-        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::cards([])->withReading()]))->reading);
-        static::assertFalse(Block::section(new Section('messages', 'Messages', '', [], empty: ['title' => 'Nothing', 'text' => '']))->reading);
+        static::assertTrue(Block::section(new Section('messages', 'Messages', [Block::tiles([])], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))->withReading()]))->reading);
+        static::assertTrue(Block::section(new Section('messages', 'Messages', [Block::tiles([])->withReading()]))->reading);
+        static::assertFalse(Block::section(new Section('messages', 'Messages', [], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))]))->reading);
     }
 
     public function testAStatusAndAlertsAreReadyWithTheirContentAndNameTheirTemplate(): void

@@ -9,23 +9,19 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 final class ScreenView
 {
     /**
-     * @param list<Card>  $cards
-     * @param list<Table> $tables
-     * @param list<Tile>  $tiles  shown in place of the cards
+     * @param list<Table>                             $tables
+     * @param list<Tile>                              $tiles
+     * @param array{title: string, text: string}|null $emptyState
      */
     public function __construct(
-        public readonly array $cards = [],
         public readonly array $tables = [],
-        public readonly ?Lead $lead = null,
-        public readonly ?CheckList $checks = null,
-        public readonly ?Guide $guide = null,
         public readonly ?RaisedChecks $raised = null,
-        public readonly ?Brief $brief = null,
         public readonly ?Map $map = null,
         public readonly ?Places $places = null,
         public readonly ?Status $status = null,
         public readonly ?Alerts $alerts = null,
         public readonly array $tiles = [],
+        public readonly ?array $emptyState = null,
     ) {}
 
     public function isEmpty(): bool

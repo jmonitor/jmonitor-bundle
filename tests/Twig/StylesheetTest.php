@@ -25,7 +25,7 @@ final class StylesheetTest extends TestCase
         $rules = self::rules();
 
         static::assertContains('.jm-live[data-jm-live-state="live"]', self::selectorsIn($rules, null));
-        static::assertContains('.jm-cards', self::selectorsIn($rules, '@media (max-width: 720px)'));
+        static::assertContains('.jm-nav', self::selectorsIn($rules, '@media (max-width: 720px)'));
         static::assertContains('to', self::selectorsIn($rules, '@keyframes jm-live-progress'));
     }
 
@@ -261,7 +261,7 @@ final class StylesheetTest extends TestCase
         foreach ([null, '@media (max-width: 1080px)', '@media (max-width: 720px)', '@media (max-width: 560px)'] as $at) {
             $margins = [];
             foreach (self::rules() as $rule) {
-                if ($rule['at'] === $at && \in_array('body.jm .jm-section', $rule['selectors'], true)) {
+                if ($rule['at'] === $at && \in_array('body.jm .jm-part', $rule['selectors'], true)) {
                     array_push($margins, ...array_filter($rule['declarations'], static fn(array $declaration): bool => $declaration[0] === 'scroll-margin-top'));
                 }
             }
@@ -385,15 +385,6 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testASectionStacksItsHeaderOnANarrowScreen(): void
-    {
-        $found = array_filter(self::rules(), static fn(array $rule): bool => $rule['at'] === '@media (max-width: 720px)'
-            && \in_array('.jm-section__header', $rule['selectors'], true)
-            && \in_array(['flex-direction', 'column'], $rule['declarations'], true));
-
-        static::assertNotEmpty($found);
-    }
-
     /**
      * @return iterable<string, array{list<string>, string}>
      */
@@ -450,14 +441,14 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheBlocksOfAGuidedReadingAreStyledUnderJm(): void
+    public function testTheCellsOfATableAreStyledUnderJm(): void
     {
         $selectors = [];
         foreach (self::rules() as $rule) {
             array_push($selectors, ...$rule['selectors']);
         }
 
-        foreach (['.jm-lead', '.jm-lead__title', '.jm-lead__detail', '.jm-lead__axis', '.jm-guide', '.jm-guide__title', '.jm-guide__list', '.jm-check__code', '.jm-check__advice', '.jm-checks--warn', '.jm-checks--bad', '.jm-bar', '.jm-bar__fill', '.jm-bar__value', '.jm-split', '.jm-split__text', '.jm-split__part--php', '.jm-split__part--sql', '.jm-split__part--http', '.jm-tag', '.jm-tag--warn', '.jm-tag--bad', '.jm-legend', '.jm-legend__swatch--php', '.jm-panel__footnote'] as $class) {
+        foreach (['.jm-bar', '.jm-bar__fill', '.jm-bar__value', '.jm-split', '.jm-split__text', '.jm-split__part--php', '.jm-split__part--sql', '.jm-split__part--http', '.jm-tag', '.jm-tag--warn', '.jm-tag--bad', '.jm-legend', '.jm-legend__swatch--php'] as $class) {
             static::assertNotEmpty(array_filter($selectors, static fn(string $selector): bool => preg_match('/' . preg_quote($class, '/') . '(?![a-z0-9_-])/', $selector) === 1), $class);
         }
     }
@@ -514,61 +505,6 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testANarrowScreenStacksTheAdviceOfACheckAndTheItemsOfTheGuide(): void
-    {
-        foreach (['.jm-check__advice', '.jm-guide__list'] as $selector) {
-            static::assertContains(['flex-direction', 'column'], self::declarationsOf($selector, '@media (max-width: 720px)'), $selector);
-        }
-    }
-
-    public function testARowOfCardsWithoutAWideCardSharesTheWidthEqually(): void
-    {
-        $equal = '.jm-screen > .jm-cards:not(:has(> .jm-card--wide))';
-        $four = $equal . ':has(> .jm-card:nth-child(4):last-child)';
-
-        static::assertContains(['grid-template-columns', 'minmax(0, 1.7fr) repeat(3, minmax(0, 1fr))'], self::declarationsOf('.jm-cards', null));
-        static::assertSame([['grid-template-columns', 'none'], ['grid-auto-columns', 'minmax(0, 1fr)'], ['grid-auto-flow', 'column']], self::declarationsOf($equal, null));
-        static::assertContains(['grid-template-columns', 'repeat(3, minmax(0, 1fr))'], self::declarationsOf($equal, '@media (max-width: 1080px)'));
-        static::assertContains(['grid-auto-flow', 'row'], self::declarationsOf($equal, '@media (max-width: 1080px)'));
-        static::assertContains(['grid-template-columns', 'repeat(2, minmax(0, 1fr))'], self::declarationsOf($four, '@media (max-width: 1080px)'));
-        static::assertContains(['grid-template-columns', 'repeat(2, minmax(0, 1fr))'], self::declarationsOf($equal, '@media (max-width: 720px)'));
-        foreach (['.jm-cards', $equal, $four] as $selector) {
-            static::assertContains(['grid-template-columns', 'minmax(0, 1fr)'], self::declarationsOf($selector, '@media (max-width: 380px)'), $selector);
-        }
-    }
-
-    public function testNoRuleIsLeftForCardsInsideAFramedSection(): void
-    {
-        foreach (self::rules() as $rule) {
-            foreach ($rule['selectors'] as $selector) {
-                static::assertStringNotContainsString('.jm-section > .jm-cards', $selector, 'no section brings cards');
-            }
-        }
-    }
-
-    public function testOneOrTwoCardsFillTheirRowBetweenTheBreakpoints(): void
-    {
-        $at = '@media (min-width: 721px) and (max-width: 1080px)';
-
-        static::assertSame([['grid-template-columns', 'none'], ['grid-auto-flow', 'column']], self::declarationsOf('.jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card:nth-child(-n + 2):last-child)', $at));
-        static::assertContains(['grid-auto-columns', 'minmax(0, 1fr)'], self::declarationsOf('.jm-screen > .jm-cards:not(:has(> .jm-card--wide))', null));
-    }
-
-    public function testTheGuideIsSpacedFromTheSectionAboveItLikeTwoSections(): void
-    {
-        static::assertSame([['margin-top', '20px']], self::declarationsOf('.jm-section + .jm-section', null));
-        static::assertSame([['margin-top', '20px']], self::declarationsOf('.jm-section + .jm-guide', null));
-    }
-
-    public function testAnAnchorCardKeepsTheColourOfItsLabelAndIsUnderlinedOnHoverAndFocus(): void
-    {
-        static::assertSame([['color', 'inherit'], ['text-decoration', 'none']], self::declarationsOf('.jm-card__link', null));
-        foreach (['.jm-card__link:hover', '.jm-card__link:focus-visible'] as $selector) {
-            static::assertSame([['color', 'inherit'], ['text-decoration', 'underline']], self::declarationsOf($selector, null), $selector);
-        }
-        static::assertSame([['grid-template-columns', 'minmax(0, 1fr)']], self::declarationsOf('.jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card > .jm-card__label > .jm-card__link)', '@media (max-width: 400px)'));
-    }
-
     public function testANestedRowIsIndentedOnAFainterBackground(): void
     {
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm-table tbody .jm-row--nested > *', null));
@@ -581,17 +517,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-table .jm-code', null));
         static::assertSame([['overflow-wrap', 'anywhere'], ['min-width', '140px']], self::declarationsOf('.jm-table .jm-col-user', null));
         static::assertSame([['min-width', '140px']], self::declarationsOf('.jm-table tbody th:has(> .jm-code)', null), 'A name that wraps keeps a column wide enough to be read.');
-        static::assertSame([['white-space', 'normal']], self::declarationsOf('.jm-section .jm-table:has(.jm-split) td.jm-col-problems', null));
         static::assertSame([['white-space', 'nowrap']], self::declarationsOf('.jm-table:has(.jm-split) td:has(> .jm-tag)', null), 'The problems of a route stay on one line.');
-    }
-
-    public function testOnlyTheTitleOfAGuidedCheckIsBold(): void
-    {
-        static::assertContains(['font-weight', '600'], self::declarationsOf('.jm-check__sentence', null));
-        static::assertContains(['font-weight', '400'], self::declarationsOf('.jm-check--guided .jm-check__sentence', null));
-        static::assertContains(['color', 'var(--jm-text)'], self::declarationsOf('.jm-check--guided .jm-check__sentence', null));
-        static::assertSame([['color', 'var(--jm-text-strong)'], ['font-weight', '600']], self::declarationsOf('.jm-check--guided .jm-check__sentence strong', null));
-        static::assertSame([], self::declarationsOf('.jm-check__sentence strong', null));
     }
 
     public function testOnlyATableWithASplitTightensItsCells(): void
@@ -619,24 +545,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['max-width', '200px']], self::declarationsOf('.jm-split__text', '@media (min-width: 1440px)'));
     }
 
-    public function testTheAdviceOfAGuidedCheckSpansTheWidthOfItsPlace(): void
-    {
-        static::assertSame([['display', 'contents']], self::declarationsOf('.jm-check--guided .jm-check__body', null));
-        static::assertSame([['grid-row', '1'], ['grid-column', '3']], self::declarationsOf('.jm-check--guided .jm-check__where', null));
-        static::assertSame([['grid-column', '2 / -1']], self::declarationsOf('.jm-check--guided .jm-check__advice', null));
-        static::assertSame([['grid-column', '1 / -1']], self::declarationsOf('.jm-check--guided .jm-check__advice', '@media (max-width: 720px)'));
-    }
-
-    public function testFiveCardsFillTwoRowsBetweenTheBreakpoints(): void
-    {
-        $five = '.jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card:nth-child(5):last-child)';
-        $at = '@media (min-width: 721px) and (max-width: 1080px)';
-
-        static::assertSame([['grid-template-columns', 'repeat(6, minmax(0, 1fr))']], self::declarationsOf($five, $at));
-        static::assertSame([['grid-column', 'span 2']], self::declarationsOf($five . ' > .jm-card', $at));
-        static::assertSame([['grid-column', 'span 3']], self::declarationsOf($five . ' > .jm-card:nth-child(n + 4)', $at));
-    }
-
     public function testTheColumnOfTheRecordedQueriesIsNarrowerWithoutHas(): void
     {
         static::assertSame([['min-width', '360px']], self::declarationsOf('.jm-col-query', null));
@@ -650,15 +558,6 @@ final class StylesheetTest extends TestCase
     public function testTheWordsOfASplitStayInTheScrollingBoxOfItsTable(): void
     {
         static::assertContains(['position', 'relative'], self::declarationsOf('.jm-split', null));
-    }
-
-    public function testACodeOfACheckScrollsInItsOwnBox(): void
-    {
-        $code = self::declarationsOf('.jm-check__code', null);
-
-        static::assertContains(['overflow-x', 'auto'], $code);
-        static::assertContains(['white-space', 'pre'], $code);
-        static::assertContains(['margin', '8px 0 0'], $code);
     }
 
     public function testTheMapAndThePlacesAreStyledUnderJm(): void
@@ -931,20 +830,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius)'], ['background', 'var(--jm-surface)'], ['overflow', 'hidden']], self::declarationsOf('.jm-panel', null), 'the table of a tiled section is an ordinary panel');
     }
 
-    public function testATiledSectionReachedByItsAnchorStopsUnderTheStickyHeaderLikeASection(): void
-    {
-        $steps = 0;
-        foreach (self::rules() as $rule) {
-            if (\in_array('body.jm .jm-section', $rule['selectors'], true) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
-                static::assertContains('body.jm .jm-part', $rule['selectors'], (string) $rule['at']);
-                ++$steps;
-            }
-        }
-
-        static::assertSame(4, $steps);
-        static::assertSame(self::declarationsOf('body.jm .jm-section', null), self::declarationsOf('body.jm .jm-part', null));
-    }
-
     public function testTheLabelOfATileIsInMutedSmallCapitalsAndItsValueInTabularFigures(): void
     {
         $label = self::declarationsOf('.jm .jm-tile__label', null);
@@ -1085,7 +970,7 @@ final class StylesheetTest extends TestCase
     {
         $steps = [];
         foreach (self::rules() as $rule) {
-            if (\in_array('body.jm .jm-section', $rule['selectors'], true)) {
+            if (\in_array('body.jm .jm-part', $rule['selectors'], true)) {
                 foreach ($rule['declarations'] as [$property, $value]) {
                     if ($property === 'scroll-margin-top') {
                         $steps[$rule['at'] ?? ''] = $value;
@@ -1133,10 +1018,7 @@ final class StylesheetTest extends TestCase
 
         static::assertNotEmpty($has);
         foreach ($has as $selector) {
-            static::assertDoesNotMatchRegularExpression('/jm-tiles?\b|jm-tile_|jm-tile-|jm-legend-heading|jm-table--legend|jm-table-wrap/', $selector, 'a browser without :has() would let the page or the table grow');
-            if (str_contains($selector, 'jm-legend')) {
-                static::assertSame('.jm-panel__header:has(> .jm-legend)', $selector, 'the legend in a header of a table holds without :has()');
-            }
+            static::assertDoesNotMatchRegularExpression('/jm-tiles?\b|jm-tile_|jm-tile-|jm-legend|jm-table--legend|jm-table-wrap/', $selector, 'a browser without :has() would let the page or the table grow');
         }
     }
 
@@ -1364,7 +1246,6 @@ final class StylesheetTest extends TestCase
         foreach (['components', 'gauges', 'facts'] as $block) {
             static::assertFileDoesNotExist(__DIR__ . '/../../templates/dashboard/block/' . $block . '.html.twig');
         }
-        static::assertSame([['animation', 'jm-breathe 1.6s ease-in-out infinite']], self::declarationsOf('.jm-state[data-jm-reading] .jm-state__icon', null), 'the icon of a state being read still breathes');
     }
 
     public function testTheHeadOfAComponentWrapsOnOneLineAndBreaksALongNameOrVersion(): void

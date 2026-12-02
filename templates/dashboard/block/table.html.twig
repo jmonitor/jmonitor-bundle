@@ -2,27 +2,14 @@
 {% set table = block.content %}
 {% set section = section ?? null %}
 {% set title_id = section ? 'jm-section-' ~ section.id ~ '-title' : 'jm-' ~ table.id ~ '-title' %}
-{% set shown = table.rows|filter(row => not row.muted and not row.nested)|length + table.remaining %}
 {% set panel = section or not table.titled ? 'div' : 'section' %}
 <{{ panel }} class="jm-panel"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
-{% if table.titled and (not section or table.counted or table.partsLegend) %}
+{% if table.titled and not section %}
     <div class="jm-panel__header">
-{% if not section %}
         <h2 class="jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
 {% if table.age is not null %}
         <span class="jm-tag jm-panel__age{{ table.age.tone is not null ? ' jm-tag--' ~ table.age.tone }}"{% if table.age.reason is not null %} title="{{ table.age.reason }}"{% endif %}>{{ table.age.text }}</span>{% if table.age.reason is not null %} <span class="jm-visually-hidden">{{ table.age.reason }}</span>{% endif %}
 
-{% endif %}
-{% endif %}
-{% if table.counted %}
-        <p class="jm-panel__meta">{{ shown|jmonitor_number }} {{ table.nounFor(shown) }}{% if table.note is not null %}, {{ table.note }}{% endif %}</p>
-{% endif %}
-{% if table.partsLegend %}
-        <div class="jm-legend">
-            {% for part, label in {php: 'your PHP code', sql: 'SQL', http: 'HTTP out'} %}
-                <span class="jm-legend__item"><span class="jm-legend__swatch jm-legend__swatch--{{ part }}" aria-hidden="true"></span>{{ label }}</span>
-            {% endfor %}
-        </div>
 {% endif %}
     </div>
 {% endif %}
@@ -100,8 +87,5 @@
     {% if table.remaining > 0 %}
         <p class="jm-panel__footer">{{ table.remaining|jmonitor_number }} more {{ table.nounFor(table.remaining) }} not shown</p>
     {% endif %}
-{% if table.footnote is not null %}
-    <p class="jm-panel__footnote">{{ table.footnote }}</p>
-{% endif %}
 </{{ panel }}>
 {% endautoescape %}

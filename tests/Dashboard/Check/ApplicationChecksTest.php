@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Check;
 
-use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
-use Jmonitor\JmonitorBundle\Aggregation\EntryPointKey;
-use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
@@ -15,7 +12,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\CheckInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
-use Jmonitor\JmonitorBundle\Dashboard\Check\Finding;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\KeyedCheckInterface;
@@ -25,13 +21,8 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
-use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
-use Jmonitor\JmonitorBundle\Storage\Read\Report;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -135,19 +126,9 @@ final class ApplicationChecksTest extends TestCase
                 return [Metric::CACHE_MISS];
             }
 
-            public function query(Period $period, int $now): ReportQuery
-            {
-                return new ReportQuery($period, $now, Family::Cache);
-            }
-
             public function headline(array $totals): string
             {
                 return 'Spy';
-            }
-
-            public function finding(Report $report, array $totals, Period $period): Finding
-            {
-                return new Finding('spy', Severity::Warning, '', '', '', '', 'cache-http');
             }
 
             public function raisedBy(array $keys): bool
@@ -174,7 +155,7 @@ final class ApplicationChecksTest extends TestCase
     {
         $reader = new FixedReader();
 
-        (new ApplicationChecks([new SlowRequestsCheck(500), new ServerErrorsCheck(), new SlowRequestsCheck(800)]))->raised($reader, Period::OneHour, self::NOW);
+        (new ApplicationChecks([new SlowRequestsCheck(), new ServerErrorsCheck(), new SlowRequestsCheck()]))->raised($reader, Period::OneHour, self::NOW);
 
         static::assertSame([[Period::OneHour, self::NOW, [Metric::REQUEST_SLOW, self::SERVER_ERRORS]]], $reader->totalRequests);
     }
@@ -215,113 +196,6 @@ final class ApplicationChecksTest extends TestCase
         $raised = self::checks()->raised(new FixedReader(totals: [$metric => new MetricValue(0, 12.0, 12.0)]), Period::OneHour, self::NOW);
 
         static::assertFalse($raised->has($id));
-    }
-
-    public function testFindingsOnlyReadForRaisedChecks(): void
-    {
-        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(2, 0.0, 0.0)]);
-        $checks = self::checks();
-        $raised = $checks->raised($reader, Period::OneHour, self::NOW);
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $raised, array_values(self::RAISED_BY));
-
-        static::assertSame(['requests.server_errors'], array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        static::assertEquals([(new ServerErrorsCheck())->query(Period::OneHour, self::NOW)], $reader->queries);
-    }
-
-    public function testAKnownReportIsNotReadAgain(): void
-    {
-        $reader = new FixedReader(totals: [Metric::NPLUS1_CALLS => new MetricValue(3, 40.0, 20.0)]);
-        $checks = self::checks();
-        $raised = $checks->raised($reader, Period::OneHour, self::NOW);
-        $key = (new EntryPointKey(Entry::TYPE_REQUEST, 'GET app_list', '0123456789abcdef'))->toString();
-        $report = new Report([new ReportRow(md5($key), $key, null, [Metric::NPLUS1_CALLS => new MetricValue(3, 40.0, 20.0)])], keyCount: 1);
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $raised, ['queries.repeated'], ['queries.repeated' => $report]);
-
-        static::assertSame([], $reader->queries);
-        static::assertCount(1, $findings);
-        static::assertSame('GET app_list runs the same query 13 times on average, 20 at worst.', $findings[0]->sentence);
-    }
-
-    public function testFindingsComeMostSevereFirstThenInTheAskedOrder(): void
-    {
-        $reader = self::allRaised();
-        $checks = self::checks();
-        $raised = $checks->raised($reader, Period::OneHour, self::NOW);
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $raised, ['queries.repeated', 'requests.slow', 'requests.server_errors', 'queries.slow']);
-
-        static::assertSame(
-            ['requests.server_errors', 'queries.repeated', 'requests.slow', 'queries.slow'],
-            array_map(static fn(Finding $finding): string => $finding->id, $findings),
-        );
-    }
-
-    public function testAnUnknownOrRepeatedIdIsIgnored(): void
-    {
-        $reader = self::allRaised();
-        $checks = self::checks();
-        $raised = $checks->raised($reader, Period::OneHour, self::NOW);
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $raised, ['cache.low_hit_rate', 'requests.slow', 'requests.slow']);
-
-        static::assertSame(['requests.slow'], array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        static::assertCount(1, $reader->queries);
-    }
-
-    public function testARaisedCheckWithoutCulpritStillTellsItsCount(): void
-    {
-        $reader = new FixedReader(new Report(), totals: [self::SERVER_ERRORS => new MetricValue(3, 0.0, 0.0)]);
-        $checks = self::checks();
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $checks->raised($reader, Period::OneHour, self::NOW), ['requests.server_errors']);
-
-        static::assertCount(1, $findings);
-        static::assertSame('3 server errors', $findings[0]->title);
-        static::assertSame('Responses with a 5xx status in the last hour.', $findings[0]->sentence);
-    }
-
-    public function testTheOtherKeyIsNeverTheCulprit(): void
-    {
-        $other = new ReportRow(md5(Aggregator::OTHER), Aggregator::OTHER, null, [self::SERVER_ERRORS => new MetricValue(9, 0.0, 0.0)]);
-        $reader = new FixedReader(new Report([], $other, 1), totals: [self::SERVER_ERRORS => new MetricValue(9, 0.0, 0.0)]);
-        $checks = self::checks();
-
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $checks->raised($reader, Period::OneHour, self::NOW), ['requests.server_errors']);
-
-        static::assertSame('Responses with a 5xx status in the last hour.', $findings[0]->sentence);
-    }
-
-    public function testALineOnItsOwnScreenHasNoLink(): void
-    {
-        $lines = self::checks()->lines([
-            new Finding('requests.server_errors', Severity::Critical, '2 server errors', 'GET app_list answered with a 5xx status 2 times.', 'Why.', 'Do.', 'requests'),
-            new Finding('requests.slow', Severity::Warning, '1 slow request', 'GET app_list took 500 ms or more once, 730 ms at worst.', 'Why slow.', 'Do slow.', 'requests', 'SELECT 1'),
-        ], 'requests', Period::SixHours);
-
-        static::assertEquals([
-            new CheckLine('requests.server_errors', new Mark('bad', 'Critical'), 'GET app_list answered with a 5xx status 2 times.', 'Why.', '', null, null, [], '2 server errors', 'Do.'),
-            new CheckLine('requests.slow', new Mark('warn', 'Warning'), 'GET app_list took 500 ms or more once, 730 ms at worst.', 'Why slow.', '', null, null, [], '1 slow request', 'Do slow.', 'SELECT 1'),
-        ], $lines);
-    }
-
-    public function testALineElsewhereLinksToItsScreenWithThePeriod(): void
-    {
-        $lines = self::checks()->lines([
-            new Finding('queries.repeated', Severity::Warning, 'Repeated query (N+1)', 'GET app_list runs the same query 25 times on average, 40 at worst.', 'Why.', 'Do.', 'queries'),
-        ], 'requests', Period::SixHours);
-
-        static::assertEquals([
-            new CheckLine('queries.repeated', new Mark('warn', 'Warning'), 'GET app_list runs the same query 25 times on average, 40 at worst.', 'Why.', 'Queries', 'queries', null, ['period' => '6h'], 'Repeated query (N+1)', 'Do.'),
-        ], $lines);
-    }
-
-    public function testTheQueryOfACheckIsTheOneOfItsClass(): void
-    {
-        static::assertEquals((new RepeatedQueriesCheck(10))->query(Period::OneDay, self::NOW), self::checks()->query('queries.repeated', Period::OneDay, self::NOW));
-        static::assertEquals((new ServerErrorsCheck())->query(Period::OneHour, self::NOW), self::checks()->query('requests.server_errors', Period::OneHour, self::NOW));
-        static::assertNull(self::checks()->query('http.failures', Period::OneHour, self::NOW));
     }
 
     public function testASeverityHasItsWord(): void
@@ -381,18 +255,18 @@ final class ApplicationChecksTest extends TestCase
 
         yield 'one server error' => [new ServerErrorsCheck(), [self::SERVER_ERRORS => $one], '1 server error'];
         yield 'server errors' => [new ServerErrorsCheck(), [self::SERVER_ERRORS => $many], '1,234 server errors'];
-        yield 'one slow request' => [new SlowRequestsCheck(500), [Metric::REQUEST_SLOW => $one], '1 slow request'];
-        yield 'slow requests' => [new SlowRequestsCheck(500), [Metric::REQUEST_SLOW => $many], '1,234 slow requests'];
+        yield 'one slow request' => [new SlowRequestsCheck(), [Metric::REQUEST_SLOW => $one], '1 slow request'];
+        yield 'slow requests' => [new SlowRequestsCheck(), [Metric::REQUEST_SLOW => $many], '1,234 slow requests'];
         yield 'one failed message' => [new FailedMessagesCheck(), [Metric::MESSAGE_FAILED => $one], '1 message failed'];
         yield 'failed messages' => [new FailedMessagesCheck(), [Metric::MESSAGE_FAILED => $many], '1,234 messages failed'];
         yield 'one failed scheduled run' => [new FailedTasksCheck(), [Metric::TASK_FAILED => $one], '1 scheduled run failed'];
         yield 'failed scheduled runs' => [new FailedTasksCheck(), [Metric::TASK_FAILED => $many], '1,234 scheduled runs failed'];
         yield 'one failed command run' => [new FailedCommandsCheck(), [Metric::COMMAND_FAILED => $one], '1 command run failed'];
         yield 'failed command runs' => [new FailedCommandsCheck(), [Metric::COMMAND_FAILED => $many], '1,234 command runs failed'];
-        yield 'one slow query' => [new SlowQueriesCheck(100), [Metric::QUERY_SLOW => $one], '1 slow query'];
-        yield 'slow queries' => [new SlowQueriesCheck(100), [Metric::QUERY_SLOW => $many], '1,234 slow queries'];
-        yield 'one repeated query' => [new RepeatedQueriesCheck(10), [Metric::NPLUS1_CALLS => $one], 'Repeated queries (N+1)'];
-        yield 'repeated queries' => [new RepeatedQueriesCheck(10), [Metric::NPLUS1_CALLS => $many], 'Repeated queries (N+1)'];
+        yield 'one slow query' => [new SlowQueriesCheck(), [Metric::QUERY_SLOW => $one], '1 slow query'];
+        yield 'slow queries' => [new SlowQueriesCheck(), [Metric::QUERY_SLOW => $many], '1,234 slow queries'];
+        yield 'one repeated query' => [new RepeatedQueriesCheck(), [Metric::NPLUS1_CALLS => $one], 'Repeated queries (N+1)'];
+        yield 'repeated queries' => [new RepeatedQueriesCheck(), [Metric::NPLUS1_CALLS => $many], 'Repeated queries (N+1)'];
         yield 'one pool' => [new CacheHitRateCheck(), [Metric::CACHE_HIT => $one, Metric::CACHE_MISS => $one], 'Low cache hit rate'];
         yield 'pools' => [new CacheHitRateCheck(), [Metric::CACHE_HIT => $many, Metric::CACHE_MISS => $many], 'Low cache hit rate'];
         yield 'one call without an answer' => [new HttpFailuresCheck(), [Metric::HTTP_FAILED => $one], '1 call without an answer'];
@@ -409,15 +283,6 @@ final class ApplicationChecksTest extends TestCase
     public function testEachCheckTellsItsHeadlineFromTheTotalsAlone(CheckInterface $check, array $totals, string $headline): void
     {
         static::assertSame($headline, $check->headline($totals));
-    }
-
-    public function testTheHeadlineOfACountedCheckIsTheTitleOfItsFinding(): void
-    {
-        $totals = [self::SERVER_ERRORS => new MetricValue(12, 0.0, 0.0)];
-        $check = new ServerErrorsCheck();
-
-        static::assertSame('12 server errors', $check->headline($totals));
-        static::assertSame($check->headline($totals), $check->finding(new Report(), $totals, Period::OneHour)->title);
     }
 
     public function testAnAlertTellsTheSeverityTheHeadlineAndTheScreenWithThePeriod(): void
@@ -479,16 +344,16 @@ final class ApplicationChecksTest extends TestCase
 
     private static function checks(): ApplicationChecks
     {
-        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(500), new SlowQueriesCheck(100), new RepeatedQueriesCheck(10)]);
+        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(), new SlowQueriesCheck(), new RepeatedQueriesCheck()]);
     }
 
     private static function allChecks(): ApplicationChecks
     {
         return new ApplicationChecks([
             new ServerErrorsCheck(),
-            new SlowRequestsCheck(500),
-            new SlowQueriesCheck(100),
-            new RepeatedQueriesCheck(10),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
             new HttpFailuresCheck(),
             new HttpErrorsCheck(),
             new CacheHitRateCheck(),
@@ -496,10 +361,5 @@ final class ApplicationChecksTest extends TestCase
             new FailedTasksCheck(),
             new FailedCommandsCheck(),
         ]);
-    }
-
-    private static function allRaised(): FixedReader
-    {
-        return new FixedReader(totals: array_map(static fn(): MetricValue => new MetricValue(1, 0.0, 0.0), self::RAISED_BY));
     }
 }

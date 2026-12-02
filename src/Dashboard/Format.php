@@ -8,8 +8,6 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 
 final class Format
 {
-    private const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
-
     public static function duration(int|float $ms): string
     {
         if ($ms < 1) {
@@ -23,22 +21,6 @@ final class Format
         $seconds = $ms / 1000;
 
         return $seconds < 10 ? number_format($seconds, 1) . ' s' : number_format($seconds) . ' s';
-    }
-
-    public static function bytes(int|float $bytes): string
-    {
-        $unit = 0;
-
-        while ($bytes >= 1024 && $unit < \count(self::BYTE_UNITS) - 1) {
-            $bytes /= 1024;
-            ++$unit;
-        }
-
-        if ($unit === 0) {
-            return number_format($bytes) . ' B';
-        }
-
-        return self::trimZero(number_format($bytes, $bytes < 10 ? 1 : 0)) . ' ' . self::BYTE_UNITS[$unit];
     }
 
     public static function number(int|float $value, int $decimals = 0): string
@@ -94,17 +76,6 @@ final class Format
             Period::SixHours => 'Last 6 hours',
             Period::OneDay => 'Last 24 hours',
             Period::SevenDays => 'Last 7 days',
-        };
-    }
-
-    /** where a curve of the period starts, read from now */
-    public static function periodStart(Period $period): string
-    {
-        return match ($period) {
-            Period::OneHour => '1 h ago',
-            Period::SixHours => '6 h ago',
-            Period::OneDay => '24 h ago',
-            Period::SevenDays => '7 d ago',
         };
     }
 

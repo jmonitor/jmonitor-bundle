@@ -42,7 +42,6 @@ final class CardBuilderTest extends TestCase
         self::assertFalse($card->reading);
         self::assertNull($card->reason);
         self::assertNull($card->note);
-        self::assertSame([], $card->badges);
 
         $system = Snapshots::system();
         $system['cgroup']['memory_limit'] = 2_000_000_000;
@@ -50,7 +49,7 @@ final class CardBuilderTest extends TestCase
         self::assertSame('Load is measured on the host node', $this->card(Snapshots::of(Component::System, ['system' => $system]))->note);
     }
 
-    public function testThePhpCardShowsOpcacheAndFpmWorkersWithItsEndOfLife(): void
+    public function testThePhpCardShowsOpcacheAndFpmWorkers(): void
     {
         $php = ['version' => '8.2.29'] + Snapshots::php();
         $card = $this->card(Snapshots::of(Component::Php, ['php' => $php, 'eol.php' => Snapshots::cycles()]), 'stack/php');
@@ -59,7 +58,6 @@ final class CardBuilderTest extends TestCase
         self::assertSame('PHP', $card->name);
         self::assertSame('8.2.29', $card->version);
         self::assertEquals(new Mark('warn', 'Warning'), $card->mark);
-        self::assertEquals([new Mark('warn', 'Security fixes only')], $card->badges);
         self::assertEquals([
             new Vital('OPcache memory', '70 %'),
             new Vital('OPcache hit rate', '90.8 %', 'since server start'),
@@ -74,10 +72,6 @@ final class CardBuilderTest extends TestCase
 
         self::assertSame(['OPcache memory' => '70 %', 'OPcache hit rate' => '90 %', 'FPM workers' => '2 / 8'], self::vitals($card));
         self::assertSame('over the last 60' . self::NBSP . 's', $card->vitals[1]->hint);
-
-        $ended = $this->card(Snapshots::of(Component::Php, ['php' => ['version' => '8.1.31'] + Snapshots::php(), 'eol.php' => Snapshots::cycles()]));
-        self::assertEquals([new Mark('bad', 'End of life')], $ended->badges);
-        self::assertSame([], $this->card(Snapshots::of(Component::Php, ['php' => Snapshots::php(), 'eol.php' => Snapshots::cycles()]))->badges);
     }
 
     public function testAVitalNeverShowsAThresholdItDidNotReach(): void
@@ -103,10 +97,6 @@ final class CardBuilderTest extends TestCase
         $card = $this->card(Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true, 'env' => 'dev'] + Snapshots::symfony(), 'symfony.flex' => $upToDate, 'eol.symfony' => Snapshots::cycles()]));
 
         self::assertSame(['Environment' => 'dev', 'Debug' => 'on', 'Flex recipes' => 'up to date'], self::vitals($card));
-        self::assertSame([], $card->badges);
-
-        $card = $this->card(Snapshots::of(Component::Symfony, ['symfony' => ['version' => '6.4.20'] + Snapshots::symfony(), 'eol.symfony' => Snapshots::cycles()]));
-        self::assertEquals([new Mark('warn', 'Security fixes only')], $card->badges);
     }
 
     public function testAMissingValueIsADash(): void
@@ -269,7 +259,6 @@ final class CardBuilderTest extends TestCase
         self::assertEquals(new Mark('ok', 'Healthy'), $card->mark);
         self::assertSame(['Threads' => '3 / 16', 'Queue' => '0'], self::vitals($card));
         self::assertSame('Classic mode', $card->note);
-        self::assertSame([], $card->badges);
         self::assertSame('stack/frankenphp', $card->path);
         self::assertNull($card->reason);
 
@@ -298,7 +287,6 @@ final class CardBuilderTest extends TestCase
         self::assertSame('2.4.62', $card->version);
         self::assertEquals(new Mark('ok', 'Healthy'), $card->mark);
         self::assertEquals([new Vital('Workers', '3 / 50'), new Vital('Requests', '—', 'at the next refresh')], array_map(self::readable(...), $card->vitals));
-        self::assertSame([], $card->badges);
         self::assertNull($card->note);
 
         $delta = Snapshots::delta(['total_accesses' => 51_880], ['total_accesses' => 52_000]);
@@ -307,7 +295,7 @@ final class CardBuilderTest extends TestCase
         self::assertEquals([new Vital('Workers', '3 / 50'), new Vital('Requests', '2.0 req/s', 'over the last 60' . self::NBSP . 's')], array_map(self::readable(...), $card->vitals));
     }
 
-    public function testAnApacheWithoutStatusPageStillShowsItsVersionAndItsSupport(): void
+    public function testAnApacheWithoutStatusPageStillShowsItsVersion(): void
     {
         $card = $this->card(Snapshots::of(Component::Apache, [
             'apache.software' => ['version' => '1.26.2'],
@@ -317,11 +305,10 @@ final class CardBuilderTest extends TestCase
         self::assertSame('1.26.2', $card->version);
         self::assertSame('Apache', $card->name);
         self::assertSame(Snapshots::FAILURE, $card->reason);
-        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
         self::assertSame([], $card->vitals);
     }
 
-    public function testTheNginxCardShowsItsConnectionsAndRequestsWithItsEndOfLife(): void
+    public function testTheNginxCardShowsItsConnectionsAndRequests(): void
     {
         $card = $this->card(Snapshots::of(Component::Nginx, [
             'nginx' => WebServerPayloads::nginxStatus(),
@@ -333,14 +320,12 @@ final class CardBuilderTest extends TestCase
         self::assertSame('Nginx', $card->name);
         self::assertSame('1.26.2', $card->version);
         self::assertEquals(new Mark('bad', 'Critical'), $card->mark);
-        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
         self::assertEquals([new Vital('Connections', '12 / 3072'), new Vital('Requests', '—', 'at the next refresh')], array_map(self::readable(...), $card->vitals));
 
         $delta = Snapshots::delta(WebServerPayloads::nginxStatus(requests: 41_080), WebServerPayloads::nginxStatus());
         $card = $this->card(Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()], deltas: ['nginx' => $delta]));
 
         self::assertEquals([new Vital('Connections', '12 / 3072'), new Vital('Requests', '2.0 req/s', 'over the last 60' . self::NBSP . 's')], array_map(self::readable(...), $card->vitals));
-        self::assertSame([], $card->badges);
     }
 
     public function testWithoutAKnownLimitTheCardShowsTheConnectionsAlone(): void
@@ -355,7 +340,7 @@ final class CardBuilderTest extends TestCase
         self::assertNull($card->version);
     }
 
-    public function testAnNginxWithoutStatusPageStillShowsItsVersionAndItsSupport(): void
+    public function testAnNginxWithoutStatusPageStillShowsItsVersion(): void
     {
         $card = $this->card(Snapshots::of(Component::Nginx, [
             'nginx.config' => WebServerPayloads::nginxConfig(),
@@ -364,7 +349,6 @@ final class CardBuilderTest extends TestCase
 
         self::assertSame('1.26.2', $card->version);
         self::assertSame(Snapshots::FAILURE, $card->reason);
-        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
         self::assertSame([], $card->vitals);
     }
 
@@ -428,7 +412,6 @@ final class CardBuilderTest extends TestCase
         self::assertSame('mysql.main', $card->id);
         self::assertSame('MySQL · main', $card->name);
         self::assertSame('MariaDB 11.4.10', $card->version);
-        self::assertEquals([new Mark('warn', 'Security fixes only')], $card->badges);
         self::assertEquals(new Mark('warn', 'Warning'), $card->mark);
         self::assertEquals([
             new Vital('Connections', '30 / 100'),
@@ -489,7 +472,6 @@ final class CardBuilderTest extends TestCase
         self::assertSame('postgresql.main', $card->id);
         self::assertSame('PostgreSQL · main', $card->name);
         self::assertSame('PostgreSQL 14.15', $card->version);
-        self::assertEquals([new Mark('warn', 'Security fixes only')], $card->badges);
         self::assertEquals([
             new Vital('Connections', '37', 'of 100'),
             new Vital('Cache hit rate', '99.8 %', 'over the last 60' . self::NBSP . 's'),
@@ -501,7 +483,6 @@ final class CardBuilderTest extends TestCase
         $alone = $this->cardOf(Component::Postgresql, new InstanceState('main', 'shop', null, Snapshots::of(Component::Postgresql, ['postgresql' => DatabasePayloads::postgresqlActivity()]), new Server('db1:5432', 'db1:5432')));
 
         self::assertNull($alone->version);
-        self::assertSame([], $alone->badges);
         self::assertSame(['Connections' => '37', 'Cache hit rate' => '99 %', 'Transactions' => '—'], self::vitals($alone));
         self::assertNull($alone->vitals[0]->hint, 'no limit read');
         self::assertSame('since the statistics were reset', $alone->vitals[1]->hint);
@@ -523,7 +504,6 @@ final class CardBuilderTest extends TestCase
         self::assertEquals(new Mark('bad', 'Critical'), $card->mark);
         self::assertFalse($card->reading);
         self::assertSame('PostgreSQL 13.18', $card->version);
-        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
         self::assertSame([], $card->vitals);
         self::assertSame('db1:5432', $card->note);
         self::assertNull($card->readAt);
@@ -557,7 +537,6 @@ final class CardBuilderTest extends TestCase
         self::assertSame('redis.main', $card->id);
         self::assertSame('Redis · main', $card->name);
         self::assertSame('Redis 7.2.4', $card->version);
-        self::assertEquals([new Mark('warn', 'Security fixes only')], $card->badges);
         self::assertEquals([
             new Vital('Memory', '1.4 GB', 'of 2' . self::NBSP . 'GB'),
             new Vital('Hit rate', '95.2 %', 'over the last 60' . self::NBSP . 's'),
@@ -569,7 +548,6 @@ final class CardBuilderTest extends TestCase
         $alone = $this->cardOf(Component::Redis, new InstanceState('main', null, null, Snapshots::of(Component::Redis, ['redis' => $kept]), new Server('cache:6379', 'cache:6379')));
 
         self::assertSame(['Memory' => '1.4 GB', 'Hit rate' => '90.4 %', 'Commands' => '—'], self::vitals($alone));
-        self::assertSame([], $alone->badges);
         self::assertSame('since the server started', $alone->vitals[1]->hint);
         self::assertSame('at the next refresh', $alone->vitals[2]->hint);
     }
@@ -650,7 +628,6 @@ final class CardBuilderTest extends TestCase
         $card = $this->cardOf(Component::Redis, new InstanceState('main', null, null, $snapshot, new Server('cache:6379', 'cache:6379')));
 
         self::assertSame('Valkey 7.2.5', $card->version);
-        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
     }
 
     public function testAnUnreachableRedisSaysWhy(): void
@@ -677,30 +654,6 @@ final class CardBuilderTest extends TestCase
 
         self::assertTrue($card->reading);
         self::assertSame(['Memory' => 'Reading…', 'Hit rate' => 'Reading…', 'Commands' => 'Reading…'], self::vitals($card));
-    }
-
-    /**
-     * @return iterable<string, array{Component, string}>
-     */
-    public static function roles(): iterable
-    {
-        yield 'server' => [Component::System, 'The machine everything runs on.'];
-        yield 'php' => [Component::Php, 'Runs your code.'];
-        yield 'symfony' => [Component::Symfony, 'Your framework.'];
-        yield 'frankenphp' => [Component::FrankenPhp, 'Receives the requests and hands them to PHP.'];
-        yield 'apache' => [Component::Apache, 'Receives the requests and hands them to PHP.'];
-        yield 'nginx' => [Component::Nginx, 'Receives the requests and hands them to PHP.'];
-        yield 'mysql' => [Component::Mysql, 'A database of your application.'];
-        yield 'postgresql' => [Component::Postgresql, 'A database of your application.'];
-        yield 'redis' => [Component::Redis, 'Keeps data in memory, often the cache, the sessions or the queues.'];
-    }
-
-    #[DataProvider('roles')]
-    public function testEachComponentSaysWhatItIsFor(Component $component, string $role): void
-    {
-        self::assertSame($role, $this->card(Snapshots::of($component, []))->role);
-        self::assertSame($role, $this->card(Snapshots::of($component, [], [$component->value => ResultState::Failed]))->role);
-        self::assertSame($role, $this->cardOf($component, new InstanceState('main', 'shop', null, Snapshots::of($component, [])), 'stack/' . $component->value, false)->role);
     }
 
     private function card(ComponentSnapshot $snapshot, ?string $path = null): ComponentCard

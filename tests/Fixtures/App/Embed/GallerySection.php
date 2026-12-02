@@ -7,22 +7,15 @@ namespace Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Brief;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
- * A section of the composed gallery screen, whatever is stored: one in alert, one steady, one that brings
- * nothing to the top of its page.
+ * A section of the composed gallery screen, whatever is stored: one in alert, one steady, one with a single row.
  */
 final class GallerySection implements SectionInterface
 {
@@ -43,15 +36,6 @@ final class GallerySection implements SectionInterface
         };
     }
 
-    public function summary(): string
-    {
-        return match ($this->id) {
-            'failing' => 'A section in alert: its anchor card is in the bad tone.',
-            'steady' => 'A steady section, whose table nests a row under another.',
-            'unbriefed' => 'A section without brief: no part of the sentence, no anchor card.',
-        };
-    }
-
     public function isAvailable(): bool
     {
         return true;
@@ -62,35 +46,12 @@ final class GallerySection implements SectionInterface
         return ['count' => 'desc', 'name' => 'asc'];
     }
 
-    public function emptyState(Period $period): array
-    {
-        return ['title' => 'Nothing in the ' . $period->label() . '.', 'text' => ''];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView
     {
         return match ($this->id) {
-            'failing' => new ScreenView(
-                [],
-                [$this->table([['carrier:pickup', '30', '3'], ['carrier:label', '15', '0']])],
-                checks: new CheckList([
-                    new CheckLine('deliveries.failed', new Mark('bad', 'Critical'), 'carrier:pickup failed 3 times.', 'A failed delivery is work that did not happen.', '', title: '3 deliveries failed', action: 'Open Exceptions to see what was thrown.'),
-                ], emptyText: 'no failed delivery'),
-                guide: new Guide([new GuideItem('Deliveries.', 'One row per carrier, the most active first.')]),
-                brief: new Brief('45', '45 deliveries', 'handled, 48 sent, 3 failed', '3 deliveries failed.', 'bad'),
-            ),
-            'steady' => new ScreenView(
-                [],
-                [$this->table([['import:prices', '8', '0'], ['import:stock', '4', '0']], [1 => [['import:stock --full', '1', '0']]])],
-                checks: new CheckList([], emptyText: 'no failed import'),
-                guide: new Guide([new GuideItem('Imports.', 'Run by the scheduler, every hour.'), new GuideItem('Rows.', 'What the imports read, whatever they kept.'), new GuideItem('A fourth item.', 'Left out: a guide keeps the first three.')]),
-                brief: new Brief('12', '12 imports', 'runs of 2 imports'),
-            ),
-            'unbriefed' => new ScreenView(
-                [],
-                [$this->table([['report:weekly', '4', '0']])],
-                guide: new Guide([new GuideItem('Reports.', 'Left out: this section brings no brief.')]),
-            ),
+            'failing' => new ScreenView([$this->table([['carrier:pickup', '30', '3'], ['carrier:label', '15', '0']])]),
+            'steady' => new ScreenView([$this->table([['import:prices', '8', '0'], ['import:stock', '4', '0']], [1 => [['import:stock --full', '1', '0']]])]),
+            'unbriefed' => new ScreenView([$this->table([['report:weekly', '4', '0']])]),
         };
     }
 

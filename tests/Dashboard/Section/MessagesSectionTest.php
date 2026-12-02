@@ -44,17 +44,11 @@ final class MessagesSectionTest extends TestCase
 
         static::assertSame('messages', $screen->id());
         static::assertSame('Messages', $screen->title());
-        static::assertSame('Work your code hands to Messenger to do later.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['handled' => 'desc', 'message' => 'asc', 'sent' => 'desc', 'avg' => 'desc', 'p95' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        static::assertSame([
-            'title' => 'No message was sent or handled in the last hour.',
-            'text' => 'Messages sent to a transport and messages handled by a worker show up here. Messages handled synchronously are part of their request.',
-        ], $screen->emptyState(Period::OneHour));
-        static::assertSame('No message was sent or handled in the last 7 days.', $screen->emptyState(Period::SevenDays)['title']);
     }
 
     public function testTheScreenFollowsItsAvailability(): void
@@ -112,12 +106,6 @@ final class MessagesSectionTest extends TestCase
         static::assertSame([], $reader->totalRequests);
         static::assertTrue($view->isEmpty());
         static::assertSame([[], []], [$view->tiles, $view->tables]);
-        foreach (Period::cases() as $period) {
-            static::assertSame([
-                'title' => 'Messages are not recorded.',
-                'text' => 'Recording the messages is off (jmonitor.recording.messenger). The queues are still counted.',
-            ], $screen->emptyState($period));
-        }
         static::assertSame(array_keys(self::section()->sorts()), array_keys($screen->sorts()));
     }
 
@@ -154,7 +142,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame('messages', $table->id);
         static::assertSame('Messages', $table->title);
         static::assertSame('message', $table->noun);
-        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
+        static::assertFalse($table->titled);
         static::assertSame(
             [
                 ['message', 'Message', false, 'message', null, false],
@@ -305,12 +293,11 @@ final class MessagesSectionTest extends TestCase
         static::assertSame('App\M006', $table->rows[99]->attributes['data-jm-message']);
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $view = $this->build([self::message('h1', 'App\A', 20, 1000.0, 95.0, self::HISTOGRAM, sent: 25, failed: 2)], other: self::message('ho', Aggregator::OTHER, 0, sent: 1));
 
-        static::assertSame([], $view->cards);
-        static::assertSame([null, null, null, null, null], [$view->lead, $view->brief, $view->checks, $view->guide, $view->raised]);
+        static::assertNull($view->raised);
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
     }
@@ -378,7 +365,6 @@ final class MessagesSectionTest extends TestCase
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raisedBy(4));
 
-        static::assertNull($view->checks);
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);

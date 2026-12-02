@@ -10,11 +10,11 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
 final class ProbeScreen implements BlockScreenInterface, ActionScreenInterface
 {
@@ -48,13 +48,13 @@ final class ProbeScreen implements BlockScreenInterface, ActionScreenInterface
     public function blocks(ScreenRequest $request): array
     {
         $runs = $this->runs();
-        $cards = Block::cards([new Card('Runs', (string) $runs)]);
+        $tiles = Block::tiles([new Tile('Runs', (string) $runs)]);
 
         if ($runs === 0) {
-            return [$cards, Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing probed yet', 'Send the probe.')];
+            return [$tiles, Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing probed yet', 'Send the probe.')];
         }
 
-        return [$cards, Block::table(new Table(
+        return [$tiles, Block::table(new Table(
             'probes',
             'Probes',
             [new Column('runs', 'Runs')],

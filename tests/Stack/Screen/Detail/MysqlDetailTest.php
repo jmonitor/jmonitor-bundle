@@ -81,7 +81,7 @@ final class MysqlDetailTest extends TestCase
 
         $table = $blocks[6];
         self::assertInstanceOf(Table::class, $table);
-        self::assertSame(['the slowest on average since the server started', null, false, true], [$table->hint, $table->note, $table->counted, $table->titled], 'its note is read on hover of its title, which shows no count');
+        self::assertSame(['the slowest on average since the server started', true], [$table->hint, $table->titled], 'its hint is read on hover of its title');
         self::assertSame(['query', 'executions', 'average', 'max', 'total'], array_map(static fn(Column $column): string => $column->id, $table->columns));
         self::assertSame(['Query', 'Executions', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $table->columns));
         self::assertEquals(new Cell('SELECT * FROM `order` WHERE `status` = ?', kind: 'sql'), $table->rows[0]->cells['query']);
@@ -286,7 +286,7 @@ final class MysqlDetailTest extends TestCase
         self::assertInstanceOf(Table::class, $table);
         self::assertNotNull($table->age);
         self::assertSame(['read ' . self::nb('1 h') . ' ago', null, null], [$table->age->text, $table->age->tone, $table->age->reason]);
-        self::assertSame(['the slowest on average since the server started', false], [$table->hint, $table->counted], 'the rest of the table is kept');
+        self::assertSame('the slowest on average since the server started', $table->hint, 'the rest of the table is kept');
 
         $fresh = (new MysqlDetail())->sections(self::connection(self::snapshot()), [], Snapshots::NOW)[6];
 

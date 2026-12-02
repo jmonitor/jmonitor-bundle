@@ -34,7 +34,7 @@ final class JmonitorExtensionTest extends TestCase
         $filters = array_map(static fn($filter): string => $filter->getName(), $this->extension->getFilters());
         $functions = array_map(static fn($function): string => $function->getName(), $this->extension->getFunctions());
 
-        static::assertSame(['jmonitor_duration', 'jmonitor_bytes', 'jmonitor_number', 'jmonitor_percent', 'jmonitor_period'], $filters);
+        static::assertSame(['jmonitor_number', 'jmonitor_period'], $filters);
         static::assertSame(['jmonitor_sparkline'], $functions);
     }
 }

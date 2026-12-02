@@ -6,11 +6,8 @@ namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
-use Jmonitor\JmonitorBundle\Storage\Read\Report;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 
 final class ApplicationChecks
 {
@@ -27,12 +24,6 @@ final class ApplicationChecks
         }
 
         $this->checks = $byId;
-    }
-
-    /** the read that names the first culprit of a check, null when no check has this id */
-    public function query(string $id, Period $period, int $now): ?ReportQuery
-    {
-        return isset($this->checks[$id]) ? $this->checks[$id]->query($period, $now) : null;
     }
 
     /** null when no check has this id */
@@ -89,33 +80,6 @@ final class ApplicationChecks
     }
 
     /**
-     * @param list<string>          $ids     the checks wanted
-     * @param array<string, Report> $reports check id => a report that already answers its query
-     *
-     * @return list<Finding> the most severe first, then in the order of $ids
-     */
-    public function findings(ReaderInterface $reader, Period $period, int $now, RaisedChecks $raised, array $ids, array $reports = []): array
-    {
-        $findings = [];
-
-        foreach (array_values(array_unique($ids)) as $id) {
-            $check = $this->checks[$id] ?? null;
-
-            if ($check === null || !$raised->has($id)) {
-                continue;
-            }
-
-            $report = $reports[$id] ?? $reader->read($check->query($period, $now));
-            $findings[] = $check->finding($report, $raised->totals($id), $period);
-        }
-
-        $critical = array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->severity === Severity::Critical));
-        $others = array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->severity !== Severity::Critical));
-
-        return [...$critical, ...$others];
-    }
-
-    /**
      * @param list<string> $ids the checks wanted
      *
      * @return list<Alert> one per raised check, the critical ones first, then in the order of $ids
@@ -151,39 +115,8 @@ final class ApplicationChecks
         return [...$critical, ...$others];
     }
 
-    /**
-     * @param list<Finding> $findings
-     *
-     * @return list<CheckLine>
-     */
-    public function lines(array $findings, string $screen, Period $period): array
-    {
-        return array_map(function (Finding $finding) use ($screen, $period): CheckLine {
-            $elsewhere = $finding->screen !== $screen;
-
-            return new CheckLine(
-                $finding->id,
-                self::mark($finding->severity),
-                $finding->sentence,
-                $finding->why,
-                $elsewhere ? $this->screenLabel($finding) : '',
-                $elsewhere ? $finding->screen : null,
-                null,
-                $elsewhere ? ['period' => $period->label()] : [],
-                $finding->title,
-                $finding->action,
-                $finding->code,
-            );
-        }, $findings);
-    }
-
     private static function mark(Severity $severity): Mark
     {
         return new Mark($severity->tone(), $severity->label());
-    }
-
-    private function screenLabel(Finding $finding): string
-    {
-        return isset($this->checks[$finding->id]) ? $this->checks[$finding->id]->screenLabel() : $finding->screen;
     }
 }

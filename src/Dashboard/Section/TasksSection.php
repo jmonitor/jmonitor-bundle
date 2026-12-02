@@ -53,11 +53,6 @@ final class TasksSection implements SectionInterface
         return 'Scheduled tasks';
     }
 
-    public function summary(): string
-    {
-        return 'What Symfony Scheduler starts by the clock.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->available;
@@ -72,14 +67,6 @@ final class TasksSection implements SectionInterface
             'runs' => 'desc',
             'avg' => 'desc',
             'problems' => 'desc',
-        ];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return [
-            'title' => 'No scheduled task is declared.',
-            'text' => 'Tasks declared in a schedule show up here with their next run, and their runs once a worker consumes the schedule.',
         ];
     }
 

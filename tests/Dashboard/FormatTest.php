@@ -17,12 +17,6 @@ final class FormatTest extends TestCase
         static::assertSame('<1 ms', Format::duration(0.4));
     }
 
-    public function testBytes(): void
-    {
-        static::assertSame('38 MB', Format::bytes(39845888));
-        static::assertSame('512 B', Format::bytes(512));
-    }
-
     public function testNumber(): void
     {
         static::assertSame('48,210', Format::number(48210));
@@ -36,14 +30,6 @@ final class FormatTest extends TestCase
         static::assertSame('Last 6 hours', Format::period(Period::SixHours));
         static::assertSame('Last 24 hours', Format::period(Period::OneDay));
         static::assertSame('Last 7 days', Format::period(Period::SevenDays));
-    }
-
-    public function testPeriodStart(): void
-    {
-        static::assertSame('1 h ago', Format::periodStart(Period::OneHour));
-        static::assertSame('6 h ago', Format::periodStart(Period::SixHours));
-        static::assertSame('24 h ago', Format::periodStart(Period::OneDay));
-        static::assertSame('7 d ago', Format::periodStart(Period::SevenDays));
     }
 
     public function testPercent(): void

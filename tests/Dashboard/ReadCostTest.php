@@ -220,7 +220,7 @@ final class ReadCostTest extends KernelTestCase
                     static::assertSame(self::COMPOSED_BLOCKS[$screen->id()], array_map(static fn(Block $block): string => $block->type, $page->blocks), sprintf('The "%s" screen does not show each of its sections with its figures.', $screen->id()));
                     foreach (array_filter($page->blocks, static fn(Block $block): bool => $block->type === Block::SECTION) as $block) {
                         static::assertInstanceOf(Section::class, $block->content);
-                        static::assertNull($block->content->empty, sprintf('The seeded database shows nothing in the "%s" section.', $block->content->id));
+                        static::assertContains(Block::TABLE, array_map(static fn(Block $inner): string => $inner->type, $block->content->blocks), sprintf('The seeded database shows nothing in the "%s" section.', $block->content->id));
                     }
                     static::assertLessThanOrEqual($budget, \count($recorder->statements), sprintf(
                         "The \"%s\" screen sorted by %s.%s reads:\n%s",
@@ -296,7 +296,6 @@ final class ReadCostTest extends KernelTestCase
         \assert($registry instanceof ScreenRegistry);
         $screen = $registry->get('background');
         \assert($screen instanceof ComposedScreen);
-        static::assertSame([false, true], [$screen->outline(), $screen->tiled()]);
         $reads = [];
 
         foreach (['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'] as $sort) {
@@ -352,7 +351,6 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNull($view->checks, $sort);
             static::assertNotNull($view->raised, $sort);
             static::assertSame([true, true, true, true], [$view->raised->has('requests.server_errors'), $view->raised->has('messages.failed'), $view->raised->has('tasks.failed'), $view->raised->has('commands.failed')], $sort);
             $reads[$sort] = \count($recorder->statements);
@@ -404,7 +402,6 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNull($view->checks, $sort);
             static::assertSame(['Critical', 'Warning'], array_map(static fn(Tile $tile): ?string => $tile->tag?->text, \array_slice($view->tiles, 2)), $sort);
             $reads[$sort] = \count($recorder->statements);
         }

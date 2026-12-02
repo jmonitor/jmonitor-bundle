@@ -215,15 +215,11 @@ final class OverviewScreenTest extends TestCase
         static::assertSame($report->series, self::box($view, 'Requests')?->series);
     }
 
-    public function testThePageHasNoLeadTableGuideNorCheckList(): void
+    public function testThePageHasNoTable(): void
     {
         $view = $this->view($this->reader([self::route('GET app_a', 3, errors: 1)], [self::SERVER_ERRORS => self::counted(1)]), stack: new StackGlance([self::card('php', 'ok')]));
 
-        static::assertNull($view->lead);
         static::assertSame([], $view->tables);
-        static::assertNull($view->guide);
-        static::assertNull($view->checks);
-        static::assertSame([], $view->cards);
     }
 
     public function testTheAlertsComeMostSevereFirstTheApplicationBeforeTheStack(): void
@@ -489,10 +485,7 @@ final class OverviewScreenTest extends TestCase
         static::assertEquals(new Map(runsOn: $stack), $view->map);
         static::assertEquals(self::places(), $view->places);
         static::assertSame([], self::labels($view));
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
         static::assertSame([], $view->tables);
-        static::assertNull($view->guide);
         static::assertNull($view->raised);
     }
 
@@ -583,9 +576,9 @@ final class OverviewScreenTest extends TestCase
     {
         return new ApplicationChecks([
             new ServerErrorsCheck(),
-            new SlowRequestsCheck(1000),
-            new SlowQueriesCheck(100),
-            new RepeatedQueriesCheck(10),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
             new HttpFailuresCheck(),
             new HttpErrorsCheck(),
             new CacheHitRateCheck(),

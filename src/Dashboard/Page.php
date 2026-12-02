@@ -81,10 +81,6 @@ final class Page
             }
 
             $states = [...$states, ...self::states($block->content->blocks)];
-
-            if ($block->content->empty !== null) {
-                $states[] = BlockState::Empty->value;
-            }
         }
 
         return $states;

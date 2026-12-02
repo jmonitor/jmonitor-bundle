@@ -45,11 +45,6 @@ final class CommandsSection implements SectionInterface
         return 'Commands';
     }
 
-    public function summary(): string
-    {
-        return 'Runs of bin/console, by cron, a deploy or by hand.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->available;
@@ -64,14 +59,6 @@ final class CommandsSection implements SectionInterface
             'avg' => 'desc',
             'max' => 'desc',
             'problems' => 'desc',
-        ];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return [
-            'title' => 'No command ran in the ' . lcfirst(Format::period($period)) . '.',
-            'text' => 'Run a console command: it shows up here as soon as it ends. Internal commands such as cache:clear and messenger:consume are not recorded.',
         ];
     }
 

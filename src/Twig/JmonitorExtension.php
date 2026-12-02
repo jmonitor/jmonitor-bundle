@@ -18,10 +18,7 @@ final class JmonitorExtension extends AbstractExtension
     public function getFilters(): array
     {
         return [
-            new TwigFilter('jmonitor_duration', Format::duration(...)),
-            new TwigFilter('jmonitor_bytes', Format::bytes(...)),
             new TwigFilter('jmonitor_number', Format::number(...)),
-            new TwigFilter('jmonitor_percent', Format::percent(...)),
             new TwigFilter('jmonitor_period', Format::period(...)),
         ];
     }

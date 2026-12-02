@@ -42,18 +42,11 @@ final class TasksSectionTest extends TestCase
 
         static::assertSame('tasks', $screen->id());
         static::assertSame('Scheduled tasks', $screen->title());
-        static::assertSame('What Symfony Scheduler starts by the clock.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['next' => 'asc', 'task' => 'asc', 'last' => 'desc', 'runs' => 'desc', 'avg' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        foreach (Period::cases() as $period) {
-            static::assertSame([
-                'title' => 'No scheduled task is declared.',
-                'text' => 'Tasks declared in a schedule show up here with their next run, and their runs once a worker consumes the schedule.',
-            ], $screen->emptyState($period));
-        }
     }
 
     public function testTheScreenFollowsItsAvailability(): void
@@ -90,7 +83,7 @@ final class TasksSectionTest extends TestCase
         static::assertSame('tasks', $table->id);
         static::assertSame('Tasks', $table->title);
         static::assertSame('task', $table->noun);
-        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
+        static::assertFalse($table->titled);
         static::assertSame(
             [
                 ['task', 'Task', false, 'task', null],
@@ -294,7 +287,7 @@ final class TasksSectionTest extends TestCase
         static::assertFalse($view->isEmpty());
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $hourly = RecurringMessage::every('1 hour', new RunCommandMessage('app:hourly'), '@' . (self::NOW - 600));
 
@@ -302,8 +295,7 @@ final class TasksSectionTest extends TestCase
             self::task('h1', new TaskKey('default', $hourly->getId(), 'app:hourly', 'every 1 hour'), runs: 4, last: self::NOW - 600, failed: 1, lastFailed: self::NOW - 600),
         ], ['default' => [$hourly]]);
 
-        static::assertSame([], $view->cards);
-        static::assertSame([null, null, null, null, null], [$view->lead, $view->brief, $view->checks, $view->guide, $view->raised]);
+        static::assertNull($view->raised);
         static::assertCount(1, $view->tables);
         static::assertCount(2, $view->tiles);
     }
@@ -371,7 +363,6 @@ final class TasksSectionTest extends TestCase
 
         $view = self::section(new DeclaredTasks())->build($reader, Period::OneHour, self::NOW, 'next', 'asc', $raised);
 
-        static::assertNull($view->checks);
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);

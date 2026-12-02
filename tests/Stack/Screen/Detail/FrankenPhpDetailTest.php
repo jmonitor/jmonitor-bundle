@@ -38,7 +38,7 @@ final class FrankenPhpDetailTest extends TestCase
 
         $table = $blocks[2];
         self::assertInstanceOf(Table::class, $table);
-        self::assertSame([false, true, null, null], [$table->counted, $table->titled, $table->note, $table->hint], 'its line of title, without its count');
+        self::assertSame([true, null], [$table->titled, $table->hint], 'its line of title');
         self::assertSame(
             ['worker' => 'Worker', 'busy' => 'Busy', 'ready' => 'Ready', 'requests' => 'Requests', 'time' => 'Avg time', 'queue' => 'Queue', 'crashes' => 'Crashes', 'restarts' => 'Restarts'],
             array_combine(array_map(static fn(Column $column): string => $column->id, $table->columns), array_map(static fn(Column $column): string => $column->label, $table->columns)),

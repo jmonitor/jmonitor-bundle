@@ -531,10 +531,9 @@ final class TestKernel extends Kernel
                 ->args([
                     'gallery-composed',
                     'Gallery composed',
-                    'A composed screen with an outline',
+                    'A composed screen',
                     Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GallerySection::class)->args([$id]), ['failing', 'steady', 'unbriefed']),
-                    true,
                 ])
                 ->tag('jmonitor.screen', ['priority' => 4]);
             $services->set('jmonitor.fixture.gallery_tiled', ComposedScreen::class)
@@ -556,8 +555,6 @@ final class TestKernel extends Kernel
                     'A screen of tiled sections that end their row with a tally',
                     Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GalleryTalliedSection::class)->args([$id]), ['transfers', 'backlog', 'exports']),
-                    false,
-                    true,
                 ])
                 ->tag('jmonitor.screen', ['priority' => 2]);
         }

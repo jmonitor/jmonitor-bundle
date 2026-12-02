@@ -36,11 +36,6 @@ final class StubSourceSection implements SectionInterface, BlockSourceInterface
         return $this->section->title();
     }
 
-    public function summary(): string
-    {
-        return $this->section->summary();
-    }
-
     public function isAvailable(): bool
     {
         return $this->section->isAvailable();
@@ -49,11 +44,6 @@ final class StubSourceSection implements SectionInterface, BlockSourceInterface
     public function sorts(): array
     {
         return $this->section->sorts();
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return $this->section->emptyState($period);
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

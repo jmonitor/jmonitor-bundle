@@ -16,8 +16,6 @@ final class ComposedScreen implements RecordedScreenInterface
     /**
      * @param non-empty-string           $id
      * @param iterable<SectionInterface> $sections
-     * @param bool                       $outline  whether its top shows one card per section, that leads to it
-     * @param bool                       $tiled    whether its sections have neither frame nor summary, even without tiles
      */
     public function __construct(
         private readonly string $id,
@@ -25,8 +23,6 @@ final class ComposedScreen implements RecordedScreenInterface
         private readonly string $heading,
         private readonly Space $space,
         iterable $sections,
-        private readonly bool $outline = false,
-        private readonly bool $tiled = false,
     ) {
         $this->sections = array_values([...$sections]);
     }
@@ -54,16 +50,6 @@ final class ComposedScreen implements RecordedScreenInterface
     public function space(): Space
     {
         return $this->space;
-    }
-
-    public function outline(): bool
-    {
-        return $this->outline;
-    }
-
-    public function tiled(): bool
-    {
-        return $this->tiled;
     }
 
     /** @return list<SectionInterface> the available ones */

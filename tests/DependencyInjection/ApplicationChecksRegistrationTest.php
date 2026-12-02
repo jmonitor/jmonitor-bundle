@@ -7,7 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\DependencyInjection;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
-use Jmonitor\JmonitorBundle\Dashboard\Check\Finding;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\JmonitorBundle;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
@@ -44,27 +44,23 @@ final class ApplicationChecksRegistrationTest extends TestCase
         'commands.failed',
     ];
 
-    public function testTheTenChecksAreRegisteredInOrderWithTheirThresholds(): void
+    public function testTheTenChecksAreRegisteredInOrder(): void
     {
-        $checks = $this->checks(['recording' => ['slow_threshold' => 700, 'sql' => ['slow_threshold' => 150, 'n_plus_one_threshold' => 8]]]);
+        $checks = $this->checks([]);
         $reader = new FixedReader(
             totals: array_fill_keys(self::METRICS, new MetricValue(1, 0.0, 0.0)),
             keyTotals: [Metric::CACHE_MISS => [md5('cache.app') => new MetricValue(20, 0.0, 0.0)]],
         );
 
         $raised = $checks->raised($reader, Period::OneHour, self::NOW);
-        $findings = $checks->findings($reader, Period::OneHour, self::NOW, $raised, self::IDS);
-        $sentences = array_column(array_map(static fn(Finding $finding): array => [$finding->id, $finding->sentence], $findings), 1, 0);
+        $alerts = $checks->alerts($raised, self::IDS, Period::OneHour);
 
         static::assertSame([self::METRICS], array_column($reader->totalRequests, 2));
         static::assertSame([[Metric::CACHE_HIT, Metric::CACHE_MISS]], $reader->keyedRequests);
         static::assertSame(
             ['requests.server_errors', 'http.failures', 'messages.failed', 'tasks.failed', 'commands.failed', 'requests.slow', 'queries.slow', 'queries.repeated', 'http.errors', 'cache.low_hit_rate'],
-            array_keys($sentences),
+            array_map(static fn(Alert $alert): string => $alert->id, $alerts),
         );
-        static::assertSame('Requests that took 700 ms or more in the last hour.', $sentences['requests.slow']);
-        static::assertSame('Queries that took 150 ms or more in the last hour.', $sentences['queries.slow']);
-        static::assertSame('Queries repeated 8 times or more inside one request in the last hour.', $sentences['queries.repeated']);
     }
 
     public function testTheChecksOfQueriesStayWhileSqlRecordingIsOff(): void

@@ -56,10 +56,6 @@ final class ExceptionsScreenTest extends TestCase
         static::assertSame('Errors per exception class', $screen->heading());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['count' => 'desc', 'last' => 'desc', 'class' => 'asc'], $screen->sorts());
-        static::assertSame(
-            ['title' => 'No exceptions recorded', 'text' => 'An exception behind a 5xx response, a failed command or a failed message shows up here within a few seconds.'],
-            $screen->emptyState(),
-        );
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -112,9 +108,6 @@ final class ExceptionsScreenTest extends TestCase
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
         );
         static::assertSame(['class', 'classes'], [$table->nounFor(1), $table->nounFor(3)]);
-        static::assertNull($table->note);
-        static::assertNull($table->footnote);
-        static::assertFalse($table->partsLegend);
 
         static::assertSame('h1', $row->key);
         static::assertFalse($row->muted);
@@ -357,11 +350,6 @@ final class ExceptionsScreenTest extends TestCase
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void
     {
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
-        static::assertNull($view->brief);
         static::assertCount(1, $view->tables);
     }
 
@@ -433,9 +421,9 @@ final class ExceptionsScreenTest extends TestCase
     {
         return new ApplicationChecks([
             new ServerErrorsCheck(),
-            new SlowRequestsCheck(1000),
-            new SlowQueriesCheck(100),
-            new RepeatedQueriesCheck(10),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
             new HttpFailuresCheck(),
             new HttpErrorsCheck(),
             new CacheHitRateCheck(),

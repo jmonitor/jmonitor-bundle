@@ -60,11 +60,6 @@ final class GalleryTalliedSection implements SectionInterface, BlockSourceInterf
         return ucfirst($this->id);
     }
 
-    public function summary(): string
-    {
-        return 'A summary that a tiled section does not show.';
-    }
-
     public function isAvailable(): bool
     {
         return true;
@@ -73,11 +68,6 @@ final class GalleryTalliedSection implements SectionInterface, BlockSourceInterf
     public function sorts(): array
     {
         return ['count' => 'desc', 'name' => 'asc'];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return ['title' => 'A line that a tiled section does not show.', 'text' => ''];
     }
 
     public function blocks(ScreenRequest $request): array

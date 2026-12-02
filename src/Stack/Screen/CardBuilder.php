@@ -7,13 +7,11 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
-use Jmonitor\JmonitorBundle\Stack\Metric\SupportStatus;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\ApacheReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\FrankenPhpReading;
@@ -60,10 +58,10 @@ final class CardBuilder
         $main = $snapshot?->result($component->value);
         $reason = self::reason($instance, $main);
         $waiting = $reading && $reason === null && ($main === null || $main->state === ResultState::Pending || $main->state === ResultState::Busy);
-        [$version, $vitals, $support, $note] = $snapshot === null || $reason !== null ? [null, [], null, null] : $this->figures($component, $snapshot, $reading);
+        [$version, $vitals, $note] = $snapshot === null || $reason !== null ? [null, [], null] : $this->figures($component, $snapshot, $reading);
 
         if ($reason !== null && $snapshot !== null) {
-            [$version, $support] = $this->version($component, $snapshot);
+            $version = $this->version($component, $snapshot);
         }
 
         $age = $this->age($instance, $main);
@@ -74,8 +72,6 @@ final class CardBuilder
             $age === null ? null : ucfirst($age) . ($main?->error === null ? '' : ', could not be read again'),
         ])) ?: null;
 
-        $badge = $support === null ? null : Marks::support($support);
-
         return new ComponentCard(
             $instance->id === null ? $component->value : $component->value . '.' . $instance->id,
             $instance->id === null ? $component->label() : $component->label() . ' · ' . $instance->id,
@@ -85,11 +81,9 @@ final class CardBuilder
             $path,
             $waiting,
             $reason,
-            $badge === null ? [] : [$badge],
             $note,
             $main?->ok() === true ? $main->collectedAt : null,
             $path === null || $instance->id === null ? [] : [ScreenRequest::INSTANCE => $instance->id],
-            self::role($component),
         );
     }
 
@@ -110,35 +104,19 @@ final class CardBuilder
         return array_values(array_filter([self::address($instance), $age, $retry], static fn(?string $mention): bool => $mention !== null));
     }
 
-    /**
-     * @return array{?string, ?SupportStatus} what a component says of its version without its main value
-     */
-    private function version(Component $component, ComponentSnapshot $snapshot): array
+    /** what a component says of its version without its main value */
+    private function version(Component $component, ComponentSnapshot $snapshot): ?string
     {
         $now = $this->clock->now();
 
-        switch ($component) {
-            case Component::FrankenPhp:
-                return [FrankenPhpReading::of($snapshot)->version, null];
-            case Component::Apache:
-                $apache = ApacheReading::of($snapshot, $now);
-
-                return [$apache->version, $apache->support];
-            case Component::Nginx:
-                $nginx = NginxReading::of($snapshot, $now);
-
-                return [$nginx->version, $nginx->support];
-            case Component::Mysql:
-                $mysql = MysqlReading::of($snapshot, $now);
-
-                return [MysqlDetail::version($mysql), $mysql->support];
-            case Component::Postgresql:
-                $postgresql = PostgresqlReading::of($snapshot, $now);
-
-                return [PostgresqlDetail::version($postgresql), $postgresql->support];
-            default:
-                return [null, null];
-        }
+        return match ($component) {
+            Component::FrankenPhp => FrankenPhpReading::of($snapshot)->version,
+            Component::Apache => ApacheReading::of($snapshot, $now)->version,
+            Component::Nginx => NginxReading::of($snapshot, $now)->version,
+            Component::Mysql => MysqlDetail::version(MysqlReading::of($snapshot, $now)),
+            Component::Postgresql => PostgresqlDetail::version(PostgresqlReading::of($snapshot, $now)),
+            default => null,
+        };
     }
 
     private static function reason(InstanceState $instance, ?CollectorResult $main): ?string
@@ -159,20 +137,8 @@ final class CardBuilder
         return self::reason($instance, $main) === null && $main?->state === ResultState::Stale ? Sections::read($main->collectedAt, $this->clock->now()->getTimestamp()) : null;
     }
 
-    private static function role(Component $component): string
-    {
-        return match ($component) {
-            Component::System => 'The machine everything runs on.',
-            Component::Php => 'Runs your code.',
-            Component::Symfony => 'Your framework.',
-            Component::FrankenPhp, Component::Apache, Component::Nginx => 'Receives the requests and hands them to PHP.',
-            Component::Mysql, Component::Postgresql => 'A database of your application.',
-            Component::Redis => 'Keeps data in memory, often the cache, the sessions or the queues.',
-        };
-    }
-
     /**
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string} the version, the vitals, the support, a note
+     * @return array{?string, list<Vital>, ?string} the version, the vitals, a note
      */
     private function figures(Component $component, ComponentSnapshot $snapshot, bool $reading): array
     {
@@ -194,7 +160,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main the value shown, or what it waits for
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function server(ServerReading $server, \Closure $main): array
     {
@@ -205,7 +171,6 @@ final class CardBuilder
                 new Vital('Memory', $main(self::percent($server->memoryPercent))),
                 new Vital('Disk', $main(self::percent($server->diskPercent))),
             ],
-            null,
             $server->container ? self::HOST_LOAD : null,
         ];
     }
@@ -213,7 +178,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function php(PhpReading $php, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -228,13 +193,13 @@ final class CardBuilder
             $vitals[] = new Vital('FPM workers', $main($workers));
         }
 
-        return [$php->version, $vitals, $php->support, null];
+        return [$php->version, $vitals, null];
     }
 
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function symfony(SymfonyReading $symfony, ComponentSnapshot $snapshot, \Closure $main, bool $reading): array
     {
@@ -253,13 +218,13 @@ final class CardBuilder
             $vitals[] = new Vital('Flex recipes', self::collector($snapshot, self::FLEX, $reading)($recipes));
         }
 
-        return [$symfony->version, $vitals, $symfony->support, null];
+        return [$symfony->version, $vitals, null];
     }
 
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function frankenPhp(FrankenPhpReading $frankenPhp, \Closure $main): array
     {
@@ -269,7 +234,6 @@ final class CardBuilder
                 new Vital('Threads', $main(FrankenPhpDetail::threads($frankenPhp))),
                 new Vital('Queue', $main($frankenPhp->queue === null ? null : (string) $frankenPhp->queue)),
             ],
-            null,
             match ($frankenPhp->mode) {
                 'worker' => 'Worker mode',
                 'classic' => 'Classic mode',
@@ -281,7 +245,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function apache(ApacheReading $apache, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -291,7 +255,6 @@ final class CardBuilder
                 new Vital('Workers', $main(ApacheDetail::workers($apache))),
                 self::requests($apache->requestsPerSecond, Sections::span($apache->requestsPerSecond, $snapshot, 'apache'), $main),
             ],
-            $apache->support,
             null,
         ];
     }
@@ -299,7 +262,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function nginx(NginxReading $nginx, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -309,7 +272,6 @@ final class CardBuilder
                 new Vital('Connections', $main(NginxDetail::connections($nginx))),
                 self::requests($nginx->requestsPerSecond, Sections::span($nginx->requestsPerSecond, $snapshot, 'nginx'), $main),
             ],
-            $nginx->support,
             null,
         ];
     }
@@ -317,7 +279,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function mysql(MysqlReading $mysql, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -330,7 +292,6 @@ final class CardBuilder
                 new Vital('Queries', $main(Sections::rate($mysql->queriesPerSecond)), Sections::span($mysql->queriesPerSecond, $snapshot, 'mysql')),
                 new Vital('Buffer pool hit rate', $main(self::percent($hitRate->value)), Sections::span($hitRate, $snapshot, 'mysql')),
             ],
-            $mysql->support,
             null,
         ];
     }
@@ -338,7 +299,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function postgresql(PostgresqlReading $postgresql, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -352,7 +313,6 @@ final class CardBuilder
                 new Vital('Cache hit rate', $main(self::percent($hitRate->value)), Sections::span($hitRate, $snapshot, 'postgresql')),
                 new Vital('Transactions', $main(self::perSecond($transactions)), Sections::span($transactions, $snapshot, 'postgresql')),
             ],
-            $postgresql->support,
             null,
         ];
     }
@@ -360,7 +320,7 @@ final class CardBuilder
     /**
      * @param \Closure(?string): string $main
      *
-     * @return array{?string, list<Vital>, ?SupportStatus, ?string}
+     * @return array{?string, list<Vital>, ?string}
      */
     private static function redis(RedisReading $redis, ComponentSnapshot $snapshot, \Closure $main): array
     {
@@ -374,7 +334,6 @@ final class CardBuilder
                 new Vital('Hit rate', $main(self::percent($hitRate->value)), Sections::span($hitRate, $snapshot, 'redis')),
                 new Vital('Commands', $main(self::perSecond($commands)), Sections::span($commands, $snapshot, 'redis')),
             ],
-            $redis->support,
             null,
         ];
     }

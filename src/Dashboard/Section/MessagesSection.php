@@ -58,11 +58,6 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface
         return 'Messages';
     }
 
-    public function summary(): string
-    {
-        return 'Work your code hands to Messenger to do later.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->messenger && ($this->recorded || $this->queues !== null);
@@ -82,21 +77,6 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface
             'avg' => 'desc',
             'p95' => 'desc',
             'problems' => 'desc',
-        ];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        if (!$this->recorded) {
-            return [
-                'title' => 'Messages are not recorded.',
-                'text' => 'Recording the messages is off (jmonitor.recording.messenger). The queues are still counted.',
-            ];
-        }
-
-        return [
-            'title' => 'No message was sent or handled in the ' . lcfirst(Format::period($period)) . '.',
-            'text' => 'Messages sent to a transport and messages handled by a worker show up here. Messages handled synchronously are part of their request.',
         ];
     }
 

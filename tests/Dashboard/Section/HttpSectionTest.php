@@ -39,17 +39,11 @@ final class HttpSectionTest extends TestCase
 
         static::assertSame('http', $screen->id());
         static::assertSame('HTTP', $screen->title());
-        static::assertSame('Calls your code makes to other sites and APIs through the Symfony HTTP client.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['total' => 'desc', 'calls' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        static::assertSame(
-            ['title' => 'No outgoing call in the last hour.', 'text' => 'Calls made through the http_client service or a scoped client show up here within a few seconds.'],
-            $screen->emptyState(Period::OneHour),
-        );
-        static::assertSame('No outgoing call in the last 24 hours.', $screen->emptyState(Period::OneDay)['title']);
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -184,7 +178,7 @@ final class HttpSectionTest extends TestCase
             [$sort, $direction] = explode(' ', $order);
             $table = $this->build($rows, sort: $sort, direction: $direction)->tables[0];
 
-            static::assertSame([false, null, null], [$table->titled, $table->note, $table->footnote], $order);
+            static::assertFalse($table->titled, $order);
         }
     }
 
@@ -299,14 +293,12 @@ final class HttpSectionTest extends TestCase
         static::assertSame([null, null], [$failures->tiles[2]->sort, $failures->tiles[2]->table]);
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $view = $this->build([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)], raised: self::raised(failures: true, errors: true));
 
-        static::assertSame([], $view->cards);
         static::assertCount(1, $view->tables);
         static::assertCount(4, $view->tiles);
-        static::assertSame([null, null, null, null], [$view->brief, $view->checks, $view->guide, $view->lead]);
     }
 
     public function testTheSectionReadsNothingMore(): void
@@ -330,7 +322,6 @@ final class HttpSectionTest extends TestCase
         static::assertSame([], $view->tables[0]->rows);
         static::assertSame([['Calls', '0'], ['Time in calls', '0'], ['Error responses', '0'], ['No answer', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
         static::assertSame([null, null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
-        static::assertNull($view->brief);
         static::assertFalse($this->build([self::host('h1', 'a.example')])->isEmpty());
     }
 
