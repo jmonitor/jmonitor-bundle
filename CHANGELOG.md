@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `recording.commands`, `recording.messenger` and `recording.scheduler` options: each turns its recording off, and `recording.commands.ignore` lists commands that are not recorded.
 - `JmonitorPage` service: shows the `/jmonitor` screens inside another page, with the routes, frame and access control of that page.
 - Light theme for the screens shown inside another page.
-- `easyadmin` option: shows the screens inside an EasyAdmin back office, under every dashboard, with its light or dark theme.
+- `easyadmin` option: shows the screens inside an EasyAdmin back office, under every dashboard, with its colours, font and margins.
 - `data-jm-theme="auto"`: the screens shown inside another page follow the Bootstrap colour mode of that page.
 - `/jmonitor` Stack screen: the server, PHP and Symfony read live, with what to check and a detail per component.
 - `stack` option: turns the live stack, one of its components or one of its two outgoing calls off, and silences a check with `ignore_checks`.

@@ -44,6 +44,22 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testTheEasyAdminSheetOnlyStylesTheEasyAdminPageWithTheColoursOfEasyAdmin(): void
+    {
+        $rules = self::rules('jmonitor-easyadmin.css');
+
+        static::assertNotEmpty($rules);
+        foreach ($rules as $rule) {
+            static::assertNull($rule['at']);
+            foreach ($rule['selectors'] as $selector) {
+                static::assertMatchesRegularExpression('/^(?:\.jm\.jm--easyadmin\[data-jm-theme\]$|\.jm--easyadmin )/', $selector);
+            }
+            foreach ($rule['declarations'] as [$property, $value]) {
+                static::assertDoesNotMatchRegularExpression(self::COLOUR, $value, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
+            }
+        }
+    }
+
     #[TestWith(['[data-bs-theme="light"] .jm[data-jm-theme="auto"]', true])]
     #[TestWith(['[data-bs-theme="dark"] .jm[data-jm-theme="auto"]', false])]
     #[TestWith(['.sidebar .jm', false])]
@@ -1456,9 +1472,9 @@ final class StylesheetTest extends TestCase
     /**
      * @return list<array{at: string|null, keyframes: bool, selectors: list<string>, declarations: list<array{string, string}>}>
      */
-    private static function rules(): array
+    private static function rules(string $file = 'jmonitor.css'): array
     {
-        $css = file_get_contents(__DIR__ . '/../../public/jmonitor.css');
+        $css = file_get_contents(__DIR__ . '/../../public/' . $file);
         static::assertIsString($css);
         $css = preg_replace('~/\*.*?\*/~s', '', $css) ?? '';
 

@@ -149,6 +149,7 @@ final class EasyAdminPageTest extends WebTestCase
         $jmonitor = $crawler->filter('.jm');
         static::assertCount(1, $jmonitor);
         static::assertSame('div', $jmonitor->nodeName());
+        static::assertSame('jm jm--easyadmin ea-not-prose', $jmonitor->attr('class'));
         static::assertSame('auto', $jmonitor->attr('data-jm-theme'));
         static::assertCount(0, $crawler->filter('.jm-brand'));
         static::assertCount(1, $crawler->filter('h1'));
@@ -156,7 +157,8 @@ final class EasyAdminPageTest extends WebTestCase
 
         $stylesheets = $crawler->filter('head link[rel="stylesheet"]')->each(static fn(Crawler $node): string => (string) $node->attr('href'));
         static::assertGreaterThan(1, \count($stylesheets));
-        static::assertStringStartsWith('/bundles/jmonitor/jmonitor.css?v=', end($stylesheets));
+        static::assertStringStartsWith('/bundles/jmonitor/jmonitor-easyadmin.css?v=', end($stylesheets));
+        static::assertStringStartsWith('/bundles/jmonitor/jmonitor.css?v=', $stylesheets[\count($stylesheets) - 2]);
         static::assertStringContainsString('/bundles/easyadmin/', $stylesheets[0]);
 
         $scripts = $crawler->filter('head script[src]');
@@ -685,7 +687,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('script[src*="/bundles/jmonitor/"][nonce="n0nce"]'));
-        static::assertCount(1, $crawler->filter('link[rel="stylesheet"][href*="/bundles/jmonitor/"][nonce="n0nce"]'));
+        static::assertCount(2, $crawler->filter('link[rel="stylesheet"][href*="/bundles/jmonitor/"][nonce="n0nce"]'));
 
         self::ensureKernelShutdown();
         $client = $this->client();
@@ -694,7 +696,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('script[src*="/bundles/jmonitor/"]'));
-        static::assertCount(1, $crawler->filter('link[rel="stylesheet"][href*="/bundles/jmonitor/"]'));
+        static::assertCount(2, $crawler->filter('link[rel="stylesheet"][href*="/bundles/jmonitor/"]'));
         static::assertCount(0, $crawler->filter('script[src*="/bundles/jmonitor/"][nonce]'));
         static::assertCount(0, $crawler->filter('link[href*="/bundles/jmonitor/"][nonce]'));
     }

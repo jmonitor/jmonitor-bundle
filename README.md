@@ -844,7 +844,7 @@ yield MenuItem::linkToRoute('JMonitor', 'internal:desktop', 'admin_jmonitor_inde
 
 `dashboard.enabled` and `dashboard.permission` only apply to the `/jmonitor` page.
 
-These pages are not recorded, even when access is refused. When your application has a `csp_nonce` Twig function, the stylesheet and the script of the screens carry its nonce. With the option off, the bundle adds nothing to EasyAdmin.
+The screens take the colours, the font and the margins of the back office, in its light or dark scheme and with the theme of the dashboard. These pages are not recorded, even when access is refused. When your application has a `csp_nonce` Twig function, the stylesheets and the script of the screens carry its nonce. With the option off, the bundle adds nothing to EasyAdmin.
 
 #### Coming from jmonitor/easyadmin-bundle
 

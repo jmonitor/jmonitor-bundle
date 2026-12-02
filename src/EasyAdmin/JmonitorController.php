@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\EasyAdmin;
 
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
+use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,8 +33,13 @@ final class JmonitorController
         $content = $this->jmonitor->page($request, $path, $this->urls($request));
         $twig = $this->services->get('twig');
         \assert($twig instanceof Environment);
+        $assets = $this->services->get(Assets::class);
+        \assert($assets instanceof Assets);
 
-        return new Response($twig->render('@JmonitorEasyAdmin/page.html.twig', ['content' => $content]), Response::HTTP_OK, $content->headers);
+        return new Response($twig->render('@JmonitorEasyAdmin/page.html.twig', [
+            'content' => $content,
+            'stylesheets' => [...$content->stylesheets, $assets->easyAdminStylesheet($request)],
+        ]), Response::HTTP_OK, $content->headers);
     }
 
     #[AdminRoute(path: '/_fragment/{path}', name: 'fragment', options: self::ROUTE + ['methods' => ['GET']])]
