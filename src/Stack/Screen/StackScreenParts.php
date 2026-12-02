@@ -99,14 +99,24 @@ final class StackScreenParts
     }
 
     /**
-     * What was left out of the instances listed, as a sentence.
+     * Whether an instance has something to judge: it was read, or it is in error.
      */
-    public static function more(StackState $state): ?string
+    public static function tells(InstanceState $instance): bool
+    {
+        return $instance->snapshot !== null || $instance->error !== null;
+    }
+
+    /**
+     * What was left out of the instances listed, as a sentence.
+     *
+     * @param bool $unavailableShown whether an instance in error is shown without being read, so that it is not one more
+     */
+    public static function more(StackState $state, bool $unavailableShown = false): ?string
     {
         $unread = ['connection' => 0, 'server' => 0];
 
         foreach ($state->components as $component) {
-            $unread[$component->component->groupsByServer() ? 'server' : 'connection'] += $component->unread;
+            $unread[$component->component->groupsByServer() ? 'server' : 'connection'] += $component->unread - ($unavailableShown ? self::unavailable($component) : 0);
         }
 
         $more = array_map(
@@ -120,6 +130,27 @@ final class StackScreenParts
         );
 
         return implode(', ', array_filter($more)) ?: null;
+    }
+
+    /**
+     * The instances in error among those that were not read; their servers for a component grouped by server.
+     */
+    private static function unavailable(ComponentState $component): int
+    {
+        $read = [];
+        $unavailable = [];
+
+        foreach ($component->instances as $index => $instance) {
+            $group = $component->component->groupsByServer() && $instance->server !== null ? $instance->server->key : "\0" . $index;
+
+            if ($instance->snapshot !== null) {
+                $read[$group] = true;
+            } elseif ($instance->error !== null) {
+                $unavailable[$group] = true;
+            }
+        }
+
+        return count(array_diff_key($unavailable, $read));
     }
 
     /**
@@ -150,7 +181,7 @@ final class StackScreenParts
     {
         $components = array_map(static fn(ComponentState $component): ComponentState => new ComponentState(
             $component->component,
-            array_values(array_filter($component->instances, static fn(InstanceState $instance): bool => $instance->snapshot !== null || $instance->error !== null)),
+            array_values(array_filter($component->instances, self::tells(...))),
             $component->unread,
         ), $state->components);
 

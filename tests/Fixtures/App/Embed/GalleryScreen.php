@@ -9,6 +9,7 @@ use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
 use Jmonitor\JmonitorBundle\Dashboard\NavBadgeScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
@@ -20,6 +21,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
 use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
@@ -49,7 +53,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Every block of the live stack in every state, the blocks that guide the reading of a screen, a status in each tone and
+ * Every block of the live stack in every state, the tiles of the components in each of theirs, the blocks that guide the reading of a screen, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
  * without its count whose tags lead to other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
@@ -58,6 +62,7 @@ use Symfony\Contracts\Service\ResetInterface;
 final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterface, ResetInterface
 {
     private const HOST = 'redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379';
+    private const INSTANCE = 'reporting_read_replica_with_a_name_of_sixty_four_characters_long';
     private const LONG = 'A sentence long enough to wrap on a narrow screen, so that the layout shows how it breaks: the cache of compiled scripts is nearly full and new scripts are compiled on every request.';
 
     private ?int $requests = null;
@@ -153,6 +158,32 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new ComponentCard('mysql', 'MySQL', $critical, [new Vital('Connections', '98 %')], '8.0.36', reason: 'SQLSTATE[HY000] [2002] Connection refused while reading the status of the server at a-very-long-host-name.internal.example:3306'),
                 new ComponentCard('redis', 'Redis', $info, [new Vital('Memory', '12 %'), new Vital('Host', self::HOST)], badges: [new Mark('bad', 'End of life')]),
             ], ['Nginx: SERVER_SOFTWARE does not name it', 'PostgreSQL: no Doctrine connection uses it', 'Memcached: ' . self::HOST . ' did not answer'], 'web-1', '2 more connections'))->withReading(),
+            Block::componentTiles(new ComponentTiles([
+                new ComponentTile('system', 'Server', 'ok', [new Vital('Load', '12 %'), new Vital('Memory', '41.3 %'), new Vital('Disk', '63.2 %')], version: 'Debian GNU/Linux 13 (trixie)', path: 'gallery', hint: 'Load is measured on the host node', readAt: 1800000000),
+                new ComponentTile('php', 'PHP', 'warn', [new Vital('OPcache memory', '92.4 %'), new Vital('OPcache hit rate', '99.8 %', 'over the last 14 s')], [
+                    new ComponentLine('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full'),
+                ], '8.5.13', 'gallery', readAt: 1800000000),
+                new ComponentTile('symfony', 'Symfony', 'ok', [new Vital('Environment', 'prod'), new Vital('Debug', 'off'), new Vital('Flex recipes', Vital::READING)], version: '8.1.12', path: 'gallery', readAt: 1800000000),
+                new ComponentTile('frankenphp', 'FrankenPHP', 'ok', [new Vital('Threads', '2 / 8'), new Vital('Queue', '0'), new Vital('Requests', Tile::NO_VALUE, 'at the next refresh')], version: '1.9.0', path: 'gallery', hint: 'Worker mode', readAt: 1800000000),
+                new ComponentTile('apache', 'Apache', 'unknown', lines: [
+                    new ComponentLine('apache.failed', 'Unknown', 'unknown', 'Apache could not be read', 'http://localhost/server-status answered HTTP 404: it is not a status page.'),
+                ], path: 'gallery'),
+                new ComponentTile('mysql.default', 'MySQL · default', 'bad', lines: [
+                    new ComponentLine('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused while reading the status of the server at a-very-long-host-name-that-does-not-fit.internal.example:3306'),
+                ], version: 'MySQL 8.4.3', path: 'gallery', query: ['connection' => 'default'], hint: 'db.internal:3306 · 2 connections'),
+                new ComponentTile('mysql.reports', 'MySQL · reports', 'unknown', path: 'gallery', query: ['connection' => 'reports'], reading: true),
+                new ComponentTile('postgresql.' . self::INSTANCE, 'PostgreSQL · ' . self::INSTANCE, 'warn', [new Vital('Connections', '98', 'of 100'), new Vital('Cache hit rate', '99.2 %', 'since the server started'), new Vital('Transactions', '5.8/s', 'over the last 14 s')], [
+                    new ComponentLine('postgresql.connections', 'Warning', 'warn', self::LONG),
+                ], 'PostgreSQL 17.2', 'gallery', ['connection' => self::INSTANCE], readAt: 1800000000),
+                new ComponentTile('redis.' . self::HOST, 'Redis · ' . self::HOST, 'bad', [new Vital('Memory', '251.9 MB', 'of 256 MB'), new Vital('Hit rate', '96.4 %', 'since the server started'), new Vital('Commands', '4.9/s', 'over the last 14 s')], [
+                    new ComponentLine('redis.failed', 'Critical', 'bad', 'Redis cannot be reached', 'The connection is refused, cannot be opened, or gets no answer in time.'),
+                    new ComponentLine('redis.memory', 'Warning', 'warn', 'Memory is 98.4 % of maxmemory'),
+                ], 'Redis 7.0.15', 'gallery', ['connection' => self::HOST], 'Read 2 min ago, could not be read again', readAt: 1800000000),
+                new ComponentTile('memcached', 'Memcached', 'ok', [new Vital('Memory', '12 %')]),
+            ], '2 more connections', [
+                new AbsentComponent('Nginx', 'SERVER_SOFTWARE does not name it'),
+                new AbsentComponent('Valkey', self::HOST . ' did not answer'),
+            ])),
             Block::gauges(new Gauges('Memory', [
                 new Gauge('OPcache memory', 92.4, '92 % of 128 MB', $critical, 'Wasted memory counts as used'),
                 new Gauge('Interned strings', 71.0, '71 % of 8 MB', $warning),

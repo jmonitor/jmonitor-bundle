@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
+use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Detection\Server;
@@ -20,6 +21,8 @@ use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 use Jmonitor\JmonitorBundle\Stack\Screen\OverviewGlance;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
+use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
+use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\CountingCachePool;
@@ -75,6 +78,50 @@ final class OverviewGlanceTest extends TestCase
                 ['system.disk', 'warn', 'Warning', 'Disk is 90' . Figures::NBSP . '% full', 'Server', 'stack/system', []],
             ],
             array_map(static fn(Alert $alert): array => [$alert->id, $alert->mark->tone, $alert->mark->label, $alert->title, $alert->where, $alert->path, $alert->query], $glance->alerts),
+        );
+    }
+
+    public function testTheAlertOfAFailureSaysItsHeadlineAndTheCardKeepsItsReason(): void
+    {
+        $php = Snapshots::php();
+        unset($php['fpm']);
+        $state = Snapshots::state([
+            'php' => [new InstanceState(null, null, null, new ComponentSnapshot(Component::Php, [
+                'php' => new CollectorResult('php', $php, ResultState::Stale, 'The PHP endpoint answered 502: Bad Gateway.', Snapshots::NOW - 120, expiresAt: Snapshots::NOW + 300),
+            ]))],
+            'mysql' => [new InstanceState('main', 'shop', null, new ComponentSnapshot(Component::Mysql, [
+                'mysql' => new CollectorResult('mysql', [], ResultState::Failed, 'SQLSTATE[HY000] [2002]: Connection refused', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+            ]), new Server('db1:3306', 'db1:3306'))],
+        ]);
+
+        $glance = $this->glance(new FakeStackReader($state))->glance();
+
+        self::assertSame(
+            [
+                ['mysql.failed', 'bad', 'MySQL cannot be reached', 'MySQL', 'stack/mysql', ['connection' => 'main']],
+                ['php.failed', 'warn', 'PHP could not be read again', 'PHP', 'stack/php', []],
+            ],
+            array_map(static fn(Alert $alert): array => [$alert->id, $alert->mark->tone, $alert->title, $alert->where, $alert->path, $alert->query], $glance->alerts),
+        );
+        self::assertSame(
+            ['php' => null, 'mysql.main' => 'SQLSTATE[HY000] [2002]: Connection refused'],
+            array_combine(array_map(static fn(ComponentCard $card): string => $card->id, $glance->cards), array_map(static fn(ComponentCard $card): ?string => $card->reason, $glance->cards)),
+            'the line of Runs on still gives the reason',
+        );
+    }
+
+    public function testAnInstanceInErrorBeyondThoseReadIsStillCountedAsOneMoreAndGivesItsAlert(): void
+    {
+        $read = array_map(static fn(int $i): InstanceState => self::postgresql('c' . $i, true), range(1, 8));
+        $state = Snapshots::state(['postgresql' => [...$read, new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null), self::postgresql('spare', false)]]);
+
+        $glance = $this->glance(new FakeStackReader($state))->glance();
+
+        self::assertCount(8, $glance->cards);
+        self::assertSame('2 more connections', $glance->more);
+        self::assertSame(
+            [['postgresql.failed', 'PostgreSQL is not available', ['connection' => 'ghost']]],
+            array_values(array_map(static fn(Alert $alert): array => [$alert->id, $alert->title, $alert->query], array_filter($glance->alerts, static fn(Alert $alert): bool => $alert->id === 'postgresql.failed'))),
         );
     }
 

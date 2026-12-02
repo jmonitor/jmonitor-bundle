@@ -373,6 +373,19 @@ final class OverviewScreenTest extends TestCase
         static::assertNull(self::box($this->view($this->reader([self::route('GET app_a')], [Metric::MESSAGE_DURATION => self::counted(2)]), screen: $screen, withStack: false), 'Messages'));
     }
 
+    public function testACardOfAStackCheckKeepsTheTitleOfTheGlanceAndRunsOnItsReason(): void
+    {
+        $alert = new Alert('mysql.failed', new Mark('bad', 'Critical'), 'MySQL cannot be reached', 'MySQL', 'stack/mysql', ['connection' => 'main']);
+        $card = new ComponentCard('mysql.main', 'MySQL · main', new Mark('bad', 'Critical'), version: 'MySQL 8.4.3', path: 'stack/mysql', reason: 'SQLSTATE[HY000] [2002]: Connection refused', query: ['connection' => 'main']);
+        $stack = new StackGlance([$card], [$alert]);
+
+        $view = $this->view($this->reader([self::route('GET app_a')]), stack: $stack);
+
+        static::assertSame([$alert], $view->alerts->alerts ?? []);
+        static::assertSame($stack, $view->map?->runsOn);
+        static::assertSame('SQLSTATE[HY000] [2002]: Connection refused', $view->map->runsOn->cards[0]->reason);
+    }
+
     public function testTheBoxesComeInTheirColumns(): void
     {
         $stack = new StackGlance([self::card('php', 'ok')]);

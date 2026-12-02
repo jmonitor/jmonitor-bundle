@@ -84,7 +84,7 @@ final class OverviewGlance implements StackGlanceInterface
             $alerts[] = new Alert(
                 $finding->id,
                 Marks::severity($finding->severity),
-                $finding->sentence,
+                $finding->headline,
                 $finding->component->label(),
                 StackScreenParts::path($finding->component),
                 $finding->instance === null ? [] : [ScreenRequest::INSTANCE => $finding->instance],

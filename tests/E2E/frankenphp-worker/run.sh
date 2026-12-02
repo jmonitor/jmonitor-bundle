@@ -239,7 +239,11 @@ redis_clients() {
 }
 
 card() {
-    printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<article /\n<article /g' | grep "data-jm-component=\"$2\"" | sed 's|</article>.*||'
+    printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
+}
+
+in_view() {
+    printf '%s\n' "$1" | sed -e 's/ title="[^"]*"//g' -e 's/<\([a-z0-9]*\) class="jm-visually-hidden">[^<]*<\/\1>//g'
 }
 
 php_read_at() {
@@ -262,23 +266,38 @@ for _ in $(seq 1 30); do
 done
 [ "$complete" = 1 ] || fail "the Stack screen did not show the frankenphp, mysql, two postgresql, redis, system, php and symfony cards without data-jm-reading within 30 s: $(cards_of "$page")"
 [ -n "$(slow_entries)" ] || fail "the cache holds no version of FrankenPHP once the Stack screen has read it: the check of the Overview looks at nothing"
-printf '%s\n' "$page" | grep -q 'aria-label="Worth a look"' || fail 'the Stack screen has no "Worth a look" block'
+if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen'; then
+    fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
+fi
+[ "$(printf '%s\n' "$page" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//')" = Stack ] || fail 'the only first-level title of the Stack screen is not the name of the screen'
 printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
+for component in system php symfony frankenphp mysql.main postgresql.pg_main postgresql.pg_reports "$REDIS_CARD"; do
+    shown="$(card "$page" "$component")"
+    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the Stack screen does not show one $component card: $shown"
+    printf '%s\n' "$shown" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the $component card of the Stack screen does not say when it was read: $shown"
+    if printf '%s\n' "$shown" | grep -q 'data-jm-verdict="ok"'; then
+        if printf '%s\n' "$shown" | grep -q 'data-jm-check='; then
+            fail "the $component card of the Stack screen is healthy and carries a line of check: $shown"
+        fi
+    else
+        printf '%s\n' "$shown" | grep -q 'data-jm-check=' || fail "the $component card of the Stack screen is not healthy and carries no line of check: $shown"
+    fi
+done
 mysql="$(card "$page" mysql.main)"
 [ "$(printf '%s\n' "$page" | grep -c 'data-jm-component="mysql\.')" = 1 ] || fail "the two connections of one MySQL server do not share one card: $(cards_of "$page")"
-printf '%s\n' "$mysql" | grep -Eq 'class="jm-component__version">MySQL [0-9]+\.[0-9]+\.[0-9]+<' || fail "the MySQL card shows no version: $mysql"
+printf '%s\n' "$mysql" | grep -Eq '>MySQL [0-9]+\.[0-9]+\.[0-9]+<' || fail "the MySQL card shows no version: $mysql"
 if printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="unknown"'; then
     fail "the MySQL card is unknown: $mysql"
 fi
 for connection in pg_main pg_reports; do
     postgresql="$(card "$page" "postgresql.$connection")"
-    printf '%s\n' "$postgresql" | grep -Eq 'class="jm-component__version">PostgreSQL [0-9]+\.[0-9]+<' || fail "the PostgreSQL card of $connection shows no version: $postgresql"
+    printf '%s\n' "$postgresql" | grep -Eq '>PostgreSQL [0-9]+\.[0-9]+<' || fail "the PostgreSQL card of $connection shows no version: $postgresql"
     if printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="unknown"'; then
         fail "the PostgreSQL card of $connection is unknown: $postgresql"
     fi
 done
 redis="$(card "$page" "$REDIS_CARD")"
-printf '%s\n' "$redis" | grep -Eq 'class="jm-component__version">Redis [0-9]+\.[0-9]+\.[0-9]+<' || fail "the Redis card shows no version: $redis"
+printf '%s\n' "$redis" | grep -Eq '>Redis [0-9]+\.[0-9]+\.[0-9]+<' || fail "the Redis card shows no version: $redis"
 if printf '%s\n' "$redis" | grep -q 'data-jm-verdict="unknown"'; then
     fail "the Redis card is unknown: $redis"
 fi
@@ -286,7 +305,7 @@ frankenphp="$(card "$page" frankenphp)"
 if printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"'; then
     fail "the FrankenPHP card is unknown: $frankenphp"
 fi
-printf '%s\n' "$frankenphp" | grep -Eq 'class="jm-component__version">[0-9]+\.[0-9]+\.[0-9]+<' || fail "the FrankenPHP card shows no version: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the FrankenPHP card shows no version: $frankenphp"
 
 first="$(php_read_at)"
 sleep 1
@@ -361,7 +380,12 @@ mysql="$(card "$page" mysql.main)"
 before="$(read_at "$mysql")"
 printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL card is not critical with a stopped server: $mysql"
 printf '%s\n' "$mysql" | grep -q '>Critical<' || fail "the MySQL card does not say Critical with a stopped server: $mysql"
-printf '%s\n' "$page" | grep -q 'MySQL cannot be reached' || fail "the Stack screen does not say that MySQL cannot be reached"
+printf '%s\n' "$mysql" | grep -q 'data-jm-check="mysql.failed"' || fail "the MySQL card carries no line of its check with a stopped server: $mysql"
+printf '%s\n' "$mysql" | grep -q '>MySQL cannot be reached<' || fail "the MySQL card does not say that MySQL cannot be reached: $mysql"
+if in_view "$mysql" | grep -q 'SQLSTATE'; then
+    fail "the MySQL card shows the error of the driver in view: $(in_view "$mysql")"
+fi
+[ "$(printf '%s\n' "$mysql" | grep -o 'SQLSTATE' | wc -l)" = 2 ] || fail "the MySQL card does not carry the error of the driver twice, on hover and for a screen reader: $mysql"
 timed '/jmonitor/stack?rest=1'
 faster_than 1 || fail "the display after a stopped MySQL server took $took s"
 echo "the next display: $took s"
@@ -396,6 +420,9 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [ "$readable" = 1 ] || fail "the MySQL card was not read again within 30 s of a refresh, once the server was back: $mysql"
+if printf '%s\n' "$mysql" | grep -q 'data-jm-check="mysql.failed"'; then
+    fail "the MySQL card still carries the line of its failure once the server is back: $mysql"
+fi
 
 $COMPOSE stop postgres >/dev/null 2>&1 || fail "the PostgreSQL server could not be stopped"
 sleep 11
@@ -643,7 +670,12 @@ for _ in $(seq 1 30); do
 done
 [ "$probed" = 1 ] || fail "the FrankenPHP card was still read 30 s after a status page that is an address of the application: $frankenphp"
 printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"' || fail "the FrankenPHP card is not unknown when its status page is an address of the application: $frankenphp"
-printf '%s\n' "$frankenphp" | grep -q 'http://localhost/no-status-page answered HTTP 404' || fail "the FrankenPHP card does not say that the application answered HTTP 404: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -q '>Unknown<' || fail "the FrankenPHP card does not say Unknown when its status page is an address of the application: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -q 'data-jm-check="frankenphp.failed"' || fail "the FrankenPHP card carries no line of its check when its status page is an address of the application: $frankenphp"
+if in_view "$frankenphp" | grep -q 'answered HTTP 404'; then
+    fail "the FrankenPHP card shows in view that the application answered HTTP 404: $(in_view "$frankenphp")"
+fi
+[ "$(printf '%s\n' "$frankenphp" | grep -o 'http://localhost/no-status-page answered HTTP 404' | wc -l)" = 2 ] || fail "the FrankenPHP card does not say twice, on hover and for a screen reader, that the application answered HTTP 404: $frankenphp"
 status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/teapot")"
 [ "$status" = 418 ] || fail "GET /teapot answered $status instead of 418"
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"' 'the Requests screen did not list "GET app_teapot" after the probe of an address of the application'
@@ -654,4 +686,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP, worth a look, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"

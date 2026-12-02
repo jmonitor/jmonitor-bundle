@@ -122,6 +122,17 @@ final class CardBuilderTest extends TestCase
         self::assertNull($card->vitals[1]->hint);
     }
 
+    public function testAVitalBeingReadOrWithoutValueIsOneTheViewMutes(): void
+    {
+        $reading = $this->card(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Pending]));
+        $missing = $this->card(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed]));
+
+        self::assertSame(Vital::READING, $reading->vitals[2]->value);
+        self::assertSame([true, false, false], [$reading->vitals[2]->isMuted(), $reading->vitals[2]->isRead(), $reading->vitals[2]->isMissing()]);
+        self::assertSame([true, false, true], [$missing->vitals[2]->isMuted(), $missing->vitals[2]->isRead(), $missing->vitals[2]->isMissing()]);
+        self::assertSame([false, true, false], [$reading->vitals[0]->isMuted(), $reading->vitals[0]->isRead(), $reading->vitals[0]->isMissing()]);
+    }
+
     public function testAVitalSaysReadingWhileItsCollectorWasNeverRead(): void
     {
         foreach ([ResultState::Pending, ResultState::Busy] as $state) {

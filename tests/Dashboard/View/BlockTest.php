@@ -11,6 +11,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -21,6 +24,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -97,6 +101,7 @@ final class BlockTest extends TestCase
         $notice = new Notice('warn', 'Title');
         $checks = new CheckList([]);
         $components = new ComponentCards([]);
+        $tiles = new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')]);
         $gauges = new Gauges('Memory', []);
         $facts = new Facts('Runtime', []);
 
@@ -104,6 +109,7 @@ final class BlockTest extends TestCase
         yield 'notice' => ['notice', static fn(): Block => Block::notice($notice), $notice];
         yield 'checks' => ['checks', static fn(): Block => Block::checks($checks), $checks];
         yield 'components' => ['components', static fn(): Block => Block::components($components), $components];
+        yield 'component tiles' => ['component_tiles', static fn(): Block => Block::componentTiles($tiles), $tiles];
         yield 'gauges' => ['gauges', static fn(): Block => Block::gauges($gauges), $gauges];
         yield 'facts' => ['facts', static fn(): Block => Block::facts($facts), $facts];
     }
@@ -130,6 +136,46 @@ final class BlockTest extends TestCase
         $block = $create()->withReading();
 
         static::assertSame([$type, BlockState::Ready, $content, true], [$block->type, $block->state, $block->content, $block->reading]);
+    }
+
+    public function testARowOfComponentTilesHasNeitherSentenceNorAbsentComponentUnlessGiven(): void
+    {
+        $row = new ComponentTiles([]);
+        $tile = new ComponentTile('mysql.main', 'MySQL · main', 'ok');
+
+        static::assertSame([[], null, []], [$row->tiles, $row->more, $row->absent]);
+        static::assertSame(
+            ['mysql.main', 'MySQL · main', 'ok', [], [], null, null, [], null, false, null],
+            [$tile->id, $tile->name, $tile->verdict, $tile->figures, $tile->lines, $tile->version, $tile->path, $tile->query, $tile->hint, $tile->reading, $tile->readAt],
+        );
+        static::assertNull((new ComponentLine('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full'))->cause);
+    }
+
+    public function testAComponentTileIsFramedByTheToneOfItsFirstLine(): void
+    {
+        $warning = new ComponentLine('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full');
+        $critical = new ComponentLine('php.end_of_life', 'Critical', 'bad', 'PHP 8.1 has reached its end of life');
+        $unknown = new ComponentLine('php.failed', 'Unknown', 'unknown', 'PHP could not be read');
+        $tone = static fn(string $verdict, ComponentLine ...$lines): ?string => (new ComponentTile('php', 'PHP', $verdict, lines: array_values($lines)))->tone();
+
+        static::assertNull($tone('ok'));
+        static::assertNull($tone('bad'), 'the verdict alone frames nothing');
+        static::assertSame('bad', $tone('bad', $critical, $warning));
+        static::assertSame('warn', $tone('bad', $warning, $critical), 'the lines come sorted: the first one decides');
+        static::assertSame('unknown', $tone('unknown', $unknown));
+    }
+
+    public function testAFigureAtZeroWithoutValueOrBeingReadIsMuted(): void
+    {
+        $states = static fn(string $value): array => [(new Vital('Queue', $value))->isMuted(), (new Vital('Queue', $value))->isMissing(), (new Vital('Queue', $value))->isReading(), (new Vital('Queue', $value))->isRead()];
+
+        static::assertSame([false, false, false, true], $states('12 %'));
+        static::assertSame([true, false, false, true], $states('0'));
+        static::assertSame([true, true, false, false], $states(Tile::NO_VALUE));
+        static::assertSame([true, false, true, false], $states('Reading…'));
+        static::assertSame([false, false, false, true], $states('0 %'));
+        static::assertSame([false, false, false, true], $states(''));
+        static::assertSame('Reading…', Vital::READING);
     }
 
     public function testASectionIsReadyAndReadingWhenOneOfItsBlocksIs(): void
