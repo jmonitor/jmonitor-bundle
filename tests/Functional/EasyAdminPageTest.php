@@ -634,7 +634,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         $crawler = $client->request('GET', '/admin/jmonitor/probe', server: self::SUPER);
         static::assertResponseStatusCodeSame(200);
-        static::assertSame('0', $crawler->filter('.jm-card__value')->text());
+        static::assertSame('0', $crawler->filter('.jm-tile__value')->text());
         static::assertCount(0, $crawler->filter('tr[data-jm-probe-runs]'));
     }
 

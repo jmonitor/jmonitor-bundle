@@ -305,12 +305,11 @@ final class MessagesSectionTest extends TestCase
         static::assertSame('App\M006', $table->rows[99]->attributes['data-jm-message']);
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $view = $this->build([self::message('h1', 'App\A', 20, 1000.0, 95.0, self::HISTOGRAM, sent: 25, failed: 2)], other: self::message('ho', Aggregator::OTHER, 0, sent: 1));
 
-        static::assertSame([], $view->cards);
-        static::assertSame([null, null, null, null, null], [$view->lead, $view->brief, $view->checks, $view->guide, $view->raised]);
+        static::assertNull($view->raised);
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
     }
@@ -378,7 +377,6 @@ final class MessagesSectionTest extends TestCase
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raisedBy(4));
 
-        static::assertNull($view->checks);
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);

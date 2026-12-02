@@ -213,17 +213,6 @@ final class ComponentScreenTest extends TestCase
         self::assertSame(['system', 'Server', 'Debian GNU/Linux 12 (bookworm)', []], [$host->id, $host->name, $host->version, $host->notes], 'where the load is measured is read on hover of the load');
     }
 
-    public function testTheDetailHasNeitherLeadNorGuide(): void
-    {
-        foreach ([Component::System, Component::Php, Component::Symfony] as $component) {
-            $state = self::stack(Snapshots::of(Component::System, ['system' => Snapshots::system()]), Snapshots::of(Component::Php, ['php' => Snapshots::php()]), Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()]));
-            $types = array_map(static fn(Block $block): string => $block->type, $this->screen(new FakeStackReader($state), $component)->blocks(new ScreenRequest(Snapshots::NOW)));
-
-            self::assertNotContains(Block::LEAD, $types, $component->value);
-            self::assertNotContains(Block::GUIDE, $types, $component->value);
-        }
-    }
-
     public function testTheDetailOnlyReadsItsComponent(): void
     {
         $reader = new FakeStackReader(self::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()])));

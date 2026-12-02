@@ -278,7 +278,7 @@ final class UsersScreenTest extends TestCase
 
     public function testTheWordOfATileIsTheSeverityOfItsCheck(): void
     {
-        $checks = new ApplicationChecks([new OtherSeverityCheck(new ServerErrorsCheck(), Severity::Warning), new OtherSeverityCheck(new SlowRequestsCheck(1000), Severity::Critical)]);
+        $checks = new ApplicationChecks([new OtherSeverityCheck(new ServerErrorsCheck(), Severity::Warning), new OtherSeverityCheck(new SlowRequestsCheck(), Severity::Critical)]);
         $view = (new UsersScreen(true, $checks, 1000))->build(self::reader([self::user('h1', 'alice', 3, 20.0, 1, 1)]), Period::OneHour, self::NOW, 'requests', 'desc');
 
         static::assertSame([['Warning', 'warn'], ['Critical', 'bad']], array_map(static fn(Tile $tile): array => [$tile->tag?->text, $tile->tag?->tone], \array_slice($view->tiles, 2)));
@@ -366,11 +366,6 @@ final class UsersScreenTest extends TestCase
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void
     {
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
-        static::assertNull($view->brief);
         static::assertCount(1, $view->tables);
     }
 
@@ -431,12 +426,12 @@ final class UsersScreenTest extends TestCase
 
     private static function screen(int $threshold = 1000): UsersScreen
     {
-        return new UsersScreen(true, self::checks($threshold), $threshold);
+        return new UsersScreen(true, self::checks(), $threshold);
     }
 
-    private static function checks(int $threshold = 1000): ApplicationChecks
+    private static function checks(): ApplicationChecks
     {
-        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck($threshold), new SlowQueriesCheck(100), new RepeatedQueriesCheck(10), new FailedMessagesCheck()]);
+        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(), new SlowQueriesCheck(), new RepeatedQueriesCheck(), new FailedMessagesCheck()]);
     }
 
     private static function user(string $hash, string $identifier, int $requests = 1, float $totalMs = 20.0, int $slow = 0, int $errors = 0): ReportRow

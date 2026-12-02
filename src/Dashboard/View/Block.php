@@ -6,20 +6,16 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
 final class Block
 {
-    public const CARDS = 'cards';
     public const TILES = 'tiles';
     public const TABLE = 'table';
     public const SUBNAV = 'subnav';
     public const NOTICE = 'notice';
-    public const CHECKS = 'checks';
     public const COMPONENT_TILES = 'component_tiles';
     public const COMPONENT_HEAD = 'component_head';
     public const COMPONENT_CHECKS = 'component_checks';
     public const FIGURE_BOXES = 'figure_boxes';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
-    public const LEAD = 'lead';
-    public const GUIDE = 'guide';
     public const MAP = 'map';
     public const PLACES = 'places';
     public const STATUS = 'status';
@@ -34,12 +30,6 @@ final class Block
         public readonly string $text = '',
         public readonly bool $reading = false,
     ) {}
-
-    /** @param list<Card> $cards */
-    public static function cards(array $cards): self
-    {
-        return new self(self::CARDS, BlockState::Ready, $cards);
-    }
 
     /** @param list<Tile> $tiles */
     public static function tiles(array $tiles): self
@@ -60,11 +50,6 @@ final class Block
     public static function notice(Notice $notice): self
     {
         return new self(self::NOTICE, BlockState::Ready, $notice);
-    }
-
-    public static function checks(CheckList $checks): self
-    {
-        return new self(self::CHECKS, BlockState::Ready, $checks);
     }
 
     public static function componentTiles(ComponentTiles $tiles): self
@@ -94,16 +79,6 @@ final class Block
     public static function instances(InstanceNav $nav): self
     {
         return new self(self::INSTANCES, BlockState::Ready, $nav);
-    }
-
-    public static function lead(Lead $lead): self
-    {
-        return new self(self::LEAD, BlockState::Ready, $lead);
-    }
-
-    public static function guide(Guide $guide): self
-    {
-        return new self(self::GUIDE, BlockState::Ready, $guide);
     }
 
     public static function map(Map $map): self

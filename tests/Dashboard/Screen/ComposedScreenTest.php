@@ -23,13 +23,12 @@ final class ComposedScreenTest extends TestCase
         static::assertNotInstanceOf(StorageScreenInterface::class, $screen);
     }
 
-    public function testItSaysWhetherItHasAnOutlineAndWhetherItsSectionsAreTiled(): void
+    public function testItSaysWhetherItsSectionsAreTiled(): void
     {
         $plain = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, []);
-        $outlined = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [], true);
-        $tiled = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [], false, true);
+        $tiled = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [], true);
 
-        static::assertSame([[false, false], [true, false], [false, true]], array_map(static fn(ComposedScreen $screen): array => [$screen->outline(), $screen->tiled()], [$plain, $outlined, $tiled]));
+        static::assertSame([false, true], array_map(static fn(ComposedScreen $screen): bool => $screen->tiled(), [$plain, $tiled]));
     }
 
     public function testItKeepsTheAvailableSectionsInTheirOrder(): void

@@ -296,7 +296,7 @@ final class ReadCostTest extends KernelTestCase
         \assert($registry instanceof ScreenRegistry);
         $screen = $registry->get('background');
         \assert($screen instanceof ComposedScreen);
-        static::assertSame([false, true], [$screen->outline(), $screen->tiled()]);
+        static::assertTrue($screen->tiled());
         $reads = [];
 
         foreach (['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'] as $sort) {
@@ -352,7 +352,6 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNull($view->checks, $sort);
             static::assertNotNull($view->raised, $sort);
             static::assertSame([true, true, true, true], [$view->raised->has('requests.server_errors'), $view->raised->has('messages.failed'), $view->raised->has('tasks.failed'), $view->raised->has('commands.failed')], $sort);
             $reads[$sort] = \count($recorder->statements);
@@ -404,7 +403,6 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertNull($view->checks, $sort);
             static::assertSame(['Critical', 'Warning'], array_map(static fn(Tile $tile): ?string => $tile->tag?->text, \array_slice($view->tiles, 2)), $sort);
             $reads[$sort] = \count($recorder->statements);
         }

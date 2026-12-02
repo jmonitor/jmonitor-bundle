@@ -69,15 +69,14 @@ final class CacheSectionTest extends TestCase
         }
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'cache.app', 30, 2)];
         $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows));
 
-        static::assertSame([], $view->cards);
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
-        static::assertSame([null, null, null, null, null, null, null], [$view->brief, $view->checks, $view->guide, $view->lead, $view->map, $view->status, $view->alerts]);
+        static::assertSame([null, null, null], [$view->map, $view->status, $view->alerts]);
     }
 
     public function testTheTableOfThePools(): void
@@ -285,7 +284,6 @@ final class CacheSectionTest extends TestCase
         static::assertTrue($view->isEmpty());
         static::assertSame([], $view->tables[0]->rows);
         static::assertSame([['Reads', '0', null], ['Hit rate', '—', null], ['Pools under 50 %', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
-        static::assertSame([null, null, []], [$view->brief, $view->checks, $view->cards]);
     }
 
     private static function section(): CacheSection

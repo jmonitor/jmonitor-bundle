@@ -357,11 +357,6 @@ final class ExceptionsScreenTest extends TestCase
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void
     {
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
-        static::assertNull($view->brief);
         static::assertCount(1, $view->tables);
     }
 
@@ -433,9 +428,9 @@ final class ExceptionsScreenTest extends TestCase
     {
         return new ApplicationChecks([
             new ServerErrorsCheck(),
-            new SlowRequestsCheck(1000),
-            new SlowQueriesCheck(100),
-            new RepeatedQueriesCheck(10),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
             new HttpFailuresCheck(),
             new HttpErrorsCheck(),
             new CacheHitRateCheck(),

@@ -120,15 +120,12 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->tag('jmonitor.check');
 
     $services->set(SlowRequestsCheck::class)
-        ->args([param('jmonitor.recording.slow_threshold')])
         ->tag('jmonitor.check');
 
     $services->set(SlowQueriesCheck::class)
-        ->args([param('jmonitor.recording.sql.slow_threshold')])
         ->tag('jmonitor.check');
 
     $services->set(RepeatedQueriesCheck::class)
-        ->args([param('jmonitor.recording.sql.n_plus_one_threshold')])
         ->tag('jmonitor.check');
 
     $services->set(HttpFailuresCheck::class)
@@ -207,7 +204,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             'Everything your application does without a visitor waiting for the answer',
             Space::Application,
             [service(MessagesSection::class), service(TasksSection::class), service(CommandsSection::class)],
-            false,
             true,
         ])
         ->tag('jmonitor.screen', ['priority' => 15]);

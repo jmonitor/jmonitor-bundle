@@ -118,9 +118,9 @@ final class RaisedChecksTest extends TestCase
     {
         $checks = new ApplicationChecks([
             new ServerErrorsCheck(),
-            new SlowRequestsCheck(500),
-            new SlowQueriesCheck(100),
-            new RepeatedQueriesCheck(10),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
             new HttpFailuresCheck(),
             new HttpErrorsCheck(),
             new FailedMessagesCheck(),
@@ -164,7 +164,7 @@ final class RaisedChecksTest extends TestCase
 
     private static function checks(): ApplicationChecks
     {
-        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(500), new SlowQueriesCheck(100), new RepeatedQueriesCheck(10)]);
+        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(), new SlowQueriesCheck(), new RepeatedQueriesCheck()]);
     }
 
     /** @return list<array{string, int, string}>|null */

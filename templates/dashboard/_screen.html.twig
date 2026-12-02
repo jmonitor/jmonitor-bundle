@@ -1,6 +1,6 @@
 {% autoescape 'html' %}
 {% set opening = page.body[0] ?? null %}
-{% set lead_titles = opening is not null and opening.state.value == 'ready' and (opening.type in ['lead', 'status'] or (opening.type == 'tiles' and opening.content|filter(tile => tile.namesPage) is not empty)) %}
+{% set lead_titles = opening is not null and opening.state.value == 'ready' and (opening.type == 'status' or (opening.type == 'tiles' and opening.content|filter(tile => tile.namesPage) is not empty)) %}
 {% set head_at = null %}
 {% set head_reached = true %}
 {% for block in page.body %}

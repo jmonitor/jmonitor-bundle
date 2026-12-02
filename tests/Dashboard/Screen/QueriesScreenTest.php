@@ -11,7 +11,6 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CheckInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Check\Finding;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
@@ -126,11 +125,6 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], array_map(static fn(Tile $tile): string => $tile->label, $view->tiles));
         static::assertSame(['queries', 'nplus1'], array_map(static fn(Table $table): string => $table->id, $view->tables));
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
-        static::assertNull($view->brief);
         static::assertNotNull($view->raised);
         static::assertSame([0, 2], [$view->raised->badge('queries')?->critical, $view->raised->badge('queries')?->warning]);
         static::assertNull($view->raised->badge('requests'));
@@ -333,7 +327,7 @@ final class QueriesScreenTest extends TestCase
         $nPlusOne = [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)];
 
         foreach ([[Severity::Critical, Severity::Warning], [Severity::Warning, Severity::Critical]] as [$slow, $repeated]) {
-            $checks = new ApplicationChecks([self::withSeverity(new SlowQueriesCheck(100), $slow), self::withSeverity(new RepeatedQueriesCheck(10), $repeated)]);
+            $checks = new ApplicationChecks([self::withSeverity(new SlowQueriesCheck(), $slow), self::withSeverity(new RepeatedQueriesCheck(), $repeated)]);
             $view = (new QueriesScreen(true, $checks, 100, 10))->build($this->reader($rows, nPlusOne: $nPlusOne), Period::OneHour, self::NOW, 'total', 'desc');
 
             static::assertSame(
@@ -450,7 +444,7 @@ final class QueriesScreenTest extends TestCase
         $view = $this->screen()->build($reader, Period::SixHours, self::NOW, 'total', 'desc');
 
         static::assertSame([Family::Query, Family::NPlusOne], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertEquals((new RepeatedQueriesCheck(10))->query(Period::SixHours, self::NOW), $reader->queries[1]);
+        static::assertEquals(RepeatedQueriesCheck::query(Period::SixHours, self::NOW), $reader->queries[1]);
         static::assertSame([[self::QUERY_ID]], $reader->labelRequests);
         static::assertCount(1, $reader->totalRequests);
         static::assertCount(2, $view->tables);
@@ -462,7 +456,6 @@ final class QueriesScreenTest extends TestCase
 
         static::assertNotNull($view->raised);
         static::assertNull($view->raised->badge('queries'));
-        static::assertNull($view->checks);
     }
 
     public function testAnEmptyScreenReadsNoCheck(): void
@@ -475,12 +468,8 @@ final class QueriesScreenTest extends TestCase
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $view->tiles);
-        static::assertSame([], $view->cards);
         static::assertCount(1, $view->tables);
         static::assertSame('queries', $view->tables[0]->id);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
         static::assertNull($view->raised);
     }
 
@@ -638,7 +627,7 @@ final class QueriesScreenTest extends TestCase
 
     private static function checks(): ApplicationChecks
     {
-        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(1000), new SlowQueriesCheck(100), new RepeatedQueriesCheck(10)]);
+        return new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(), new SlowQueriesCheck(), new RepeatedQueriesCheck()]);
     }
 
     /**
@@ -759,19 +748,9 @@ final class QueriesScreenTest extends TestCase
                 return $this->check->metrics();
             }
 
-            public function query(Period $period, int $now): ReportQuery
-            {
-                return $this->check->query($period, $now);
-            }
-
             public function headline(array $totals): string
             {
                 return $this->check->headline($totals);
-            }
-
-            public function finding(Report $report, array $totals, Period $period): Finding
-            {
-                return $this->check->finding($report, $totals, $period);
             }
         };
     }

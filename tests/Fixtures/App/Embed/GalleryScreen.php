@@ -15,10 +15,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -28,12 +25,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Map;
 use Jmonitor\JmonitorBundle\Dashboard\View\MapBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -54,9 +48,9 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The blocks of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
- * component in each of theirs, the blocks that guide the reading of a screen, a status in each tone and
+ * component in each of theirs, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
- * without its count whose tags lead to other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
+ * without its count whose tags lead to other tables, a section in each of its states, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -149,12 +143,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             Block::notice(new Notice('bad', 'The stack could not be read', 'Cannot reach redis://cache:6379: Connection refused')),
             Block::notice(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.')),
             Block::notice(new Notice('info', 'Some figures are still being read from ' . self::HOST)),
-            Block::checks(new CheckList([
-                new CheckLine('php.opcache_memory', $critical, 'OPcache memory is full', self::LONG, 'PHP', 'gallery', '12 s ago'),
-                new CheckLine('symfony.debug', $warning, 'Debug mode is on in production', 'The debug mode slows every request down and shows internals to visitors. Set APP_DEBUG=0.', 'Symfony', 'gallery'),
-                new CheckLine('server.load', new Mark('info', 'Info'), self::LONG, 'Inside a container, the load is the one of the host node.', 'Server · a-very-long-host-name-that-does-not-fit.internal.example'),
-            ])),
-            Block::checks(new CheckList([], 'Nothing to check', 'No check was raised at the last reading.')),
             Block::componentTiles(new ComponentTiles([
                 new ComponentTile('system', 'Server', 'ok', [new Vital('Load', '12 %'), new Vital('Memory', '41.3 %'), new Vital('Disk', '63.2 %')], version: 'Debian GNU/Linux 13 (trixie)', path: 'gallery', hint: 'Load is measured on the host node', readAt: 1800000000),
                 new ComponentTile('php', 'PHP', 'warn', [new Vital('OPcache memory', '92.4 %'), new Vital('OPcache hit rate', '99.8 %', 'over the last 14 s')], [
@@ -259,13 +247,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Alert('cache.low_hit_rate', $warning, 'Low cache hit rate', 'Cache & HTTP', 'gallery', ['period' => '1h']),
                 new Alert('http.errors', $warning, '7 error responses', 'Cache & HTTP', 'gallery', ['period' => '1h']),
             ])),
-            Block::lead(new Lead('1,284 requests in the last hour, 3 of them ended in a server error', 'The busiest minute served 64 requests.', [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16], 'requests per minute', '1 hour ago')),
-            Block::lead(new Lead('Nothing ran slower than 100 ms', self::LONG)),
-            Block::checks(new CheckList([
-                new CheckLine('queries.slow', $critical, 'One query took 1.4 s on average', 'A slow query holds its request for as long as it runs, and every request that runs it waits as long.', 'GET app_checkout', 'gallery', title: 'Slow query', action: 'Look at its plan with EXPLAIN, then add the index it misses or read fewer rows.', code: 'SELECT o.id, o.total, c.email FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? AND c.country = ? ORDER BY o.created_at DESC'),
-                new CheckLine('queries.repeated', $warning, 'One query ran 48 times in a single request', self::LONG, '', title: 'Repeated query', action: 'Load the related rows in one query, with a join or a WHERE … IN.'),
-            ], title: 'Worth a look')),
-            Block::checks(new CheckList([], 'Nothing to flag', 'No problem was seen in the last hour.', 'Worth a look')),
             Block::table(new Table('gallery-routes', 'Routes', [
                 new Column('route', 'Route', false),
                 new Column('total', 'Total time'),
@@ -327,16 +308,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             ], [
                 new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
             ], noun: 'query', pluralNoun: 'queries', counted: false, hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
-            Block::guide(new Guide([
-                new GuideItem('Total time', 'adds up the time of every request of the route: a route called often can weigh more than a slow one.'),
-                new GuideItem('Time split', 'shows where an average request spends its time: your PHP code, SQL queries, outgoing HTTP calls.', ['See the gallery' => 'gallery', 'See a missing screen' => 'missing']),
-                new GuideItem('Problems', self::LONG),
-            ])),
-            Block::cards([
-                new Card('A section with figures', '1,284', 'runs, 3 failed', 'bad', anchor: 'full'),
-                new Card('A section without activity', '0', 'nothing ran', anchor: 'quiet'),
-                new Card('Not a link', '12', 'A card without anchor'),
-            ]),
             Block::section(new Section('full', 'A section with figures', 'A table, sorted within the section.', [
                 Block::table(new Table('gallery-full', 'Commands', [
                     new Column('command', 'Command', false, 'command'),
@@ -351,10 +322,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             Block::section(new Section('counting', 'A section with a block still being read', 'Its own block fills in on a quick refresh.', [
                 Block::unavailable(Block::TALLY, BlockState::Reading, 'Counting…', 'The figures of this block are being read.'),
             ], 'runs', 'desc', ['runs' => 'desc'], ['title' => 'Nothing ran in the last hour.', 'text' => ''])),
-            Block::checks(new CheckList([
-                new CheckLine('queries.repeated', $warning, 'One query ran 48 times in a single request', 'Each run waits for the database.', 'GET app_checkout', 'gallery', title: 'Repeated query', action: 'Load the related rows in one query.'),
-                new CheckLine('php.opcache_memory', $info, 'OPcache memory is nearly full', self::LONG, 'Stack · PHP', 'gallery'),
-            ], title: 'Worth a look')),
             Block::map(new Map(
                 [
                     new MapBox('Requests', '1,284', [new Tag('12 × 5xx', 'bad'), new Tag('38 slow', 'warn')], 'gallery', 'full', 'bad', [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16]),

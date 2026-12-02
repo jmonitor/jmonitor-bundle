@@ -13,12 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
-use Jmonitor\JmonitorBundle\Dashboard\View\Brief;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
-use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
-use Jmonitor\JmonitorBundle\Dashboard\View\Lead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
@@ -218,8 +212,6 @@ final class ScreenBuilder
         }
 
         $blocks = [];
-        $briefed = [];
-        $shown = [];
 
         foreach ($parts as $i => [$section, $own, $sectionSort, $sectionDirection]) {
             $view = $views[$i] ?? null;
@@ -232,14 +224,6 @@ final class ScreenBuilder
             if ($view !== null && !$view->isEmpty()) {
                 $tiles = $view->tiles;
                 $tables = $view->tables;
-
-                if (!$tiled) {
-                    $shown[] = $view;
-                }
-
-                if (!$tiled && $view->brief !== null) {
-                    $briefed[] = [$section, $view, $view->brief];
-                }
             } elseif ($view !== null && $cause === null && $tiled) {
                 $tiles = $view->tiles;
             } elseif ($view !== null && $cause === null) {
@@ -257,8 +241,6 @@ final class ScreenBuilder
 
         if ($cause !== null) {
             $blocks = [Block::unavailable(Block::TABLE, $cause), ...$blocks];
-        } elseif ($briefed !== []) {
-            $blocks = [...self::top($briefed, $period, $screen->outline()), ...$blocks, ...self::guide($shown)];
         }
 
         return new Page(
@@ -271,67 +253,6 @@ final class ScreenBuilder
             $request->instance === null ? [] : [ScreenRequest::INSTANCE => $request->instance],
             raised: $raised,
         );
-    }
-
-    /**
-     * @param non-empty-list<array{SectionInterface, ScreenView, Brief}> $briefed the sections shown with their figures and a brief, in order
-     *
-     * @return list<Block> the sentence, the checks, then the cards that lead to each section when the screen has an outline
-     */
-    private static function top(array $briefed, Period $period, bool $outline): array
-    {
-        $inPeriod = ' in the ' . strtolower(Format::period($period)) . '.';
-        $clauses = array_map(static fn(array $part): string => $part[2]->clause, $briefed);
-        $last = array_pop($clauses);
-        $sentence = ucfirst(($clauses === [] ? $last : implode(', ', $clauses) . ' and ' . $last) . $inPeriod);
-        $detail = implode(' ', array_filter(array_map(static fn(array $part): string => $part[2]->standout, $briefed), static fn(string $standout): bool => $standout !== ''));
-
-        $lines = [];
-        $checked = [];
-
-        foreach ($briefed as [, $view]) {
-            if ($view->checks !== null) {
-                array_push($lines, ...$view->checks->lines);
-
-                if ($view->checks->emptyText !== '') {
-                    $checked[] = $view->checks->emptyText;
-                }
-            }
-        }
-
-        $bad = array_values(array_filter($lines, static fn(CheckLine $line): bool => $line->mark->tone === 'bad'));
-        $others = array_values(array_filter($lines, static fn(CheckLine $line): bool => $line->mark->tone !== 'bad'));
-        $blocks = [
-            Block::lead(new Lead($sentence, $detail)),
-            Block::checks(new CheckList([...$bad, ...$others], 'Nothing to flag', $checked === [] ? '' : ucfirst(implode(', ', $checked)) . $inPeriod, 'Worth a look')),
-        ];
-
-        if ($outline) {
-            $blocks[] = Block::cards(array_map(
-                static fn(array $part): Card => new Card($part[0]->title(), $part[2]->count, $part[2]->figures, $part[2]->tone, anchor: $part[0]->id()),
-                $briefed,
-            ));
-        }
-
-        return $blocks;
-    }
-
-    /**
-     * @param list<ScreenView> $shown the views of the sections shown with their figures, in order
-     *
-     * @return list<Block>
-     */
-    private static function guide(array $shown): array
-    {
-        $items = [];
-
-        foreach ($shown as $view) {
-            if ($view->guide !== null) {
-                array_push($items, ...$view->guide->items);
-            }
-        }
-
-        return $items === [] ? [] : [Block::guide(new Guide(\array_slice($items, 0, 3)))];
     }
 
     /**
@@ -404,31 +325,17 @@ final class ScreenBuilder
             $blocks[] = Block::status($view->status);
         }
 
-        if ($view->lead !== null) {
-            $blocks[] = Block::lead($view->lead);
-        }
-
         if ($view->alerts !== null) {
             $blocks[] = Block::alerts($view->alerts);
-        }
-
-        if ($view->checks !== null) {
-            $blocks[] = Block::checks($view->checks);
         }
 
         if ($view->map !== null) {
             $blocks[] = Block::map($view->map);
         } elseif ($view->tiles !== []) {
             $blocks[] = Block::tiles($view->tiles);
-        } elseif ($view->cards !== [] || ($view->status === null && $view->lead === null && $view->places === null)) {
-            $blocks[] = Block::cards($view->cards);
         }
 
         array_push($blocks, ...array_map(Block::table(...), $view->tables));
-
-        if ($view->guide !== null) {
-            $blocks[] = Block::guide($view->guide);
-        }
 
         if ($view->places !== null) {
             $blocks[] = Block::places($view->places);

@@ -218,12 +218,11 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('app:006', $table->rows[99]->attributes['data-jm-command']);
     }
 
-    public function testTheViewIsTilesAndOneTableWithoutCardsBriefChecksNorGuide(): void
+    public function testTheViewIsTilesAndOneTable(): void
     {
         $view = $this->build([self::command('h1', 'app:a', 3, 3000.0, 2000.0, 1)], other: self::command('ho', Aggregator::OTHER));
 
-        static::assertSame([], $view->cards);
-        static::assertSame([null, null, null, null, null], [$view->lead, $view->brief, $view->checks, $view->guide, $view->raised]);
+        static::assertNull($view->raised);
         static::assertCount(1, $view->tables);
         static::assertCount(2, $view->tiles);
     }
@@ -283,7 +282,6 @@ final class CommandsSectionTest extends TestCase
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'last', 'desc', $raised);
 
-        static::assertNull($view->checks);
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);

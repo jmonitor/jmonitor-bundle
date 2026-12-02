@@ -76,10 +76,6 @@ final class RequestsScreenTest extends TestCase
         static::assertSame([Block::TILES, Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks));
 
         $view = $this->build([$this->route('GET app_a', errors: 1, slow: 1)], nPlusOne: [$this->repeat(Entry::TYPE_REQUEST, 'GET app_a')]);
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
     }
 
     public function testTheColumnsOfTheTable(): void
@@ -345,10 +341,9 @@ final class RequestsScreenTest extends TestCase
         $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc');
 
         static::assertSame([Family::Request, Family::NPlusOne], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertEquals((new RepeatedQueriesCheck(10))->query(Period::OneHour, self::NOW), $reader->queries[1]);
+        static::assertEquals(RepeatedQueriesCheck::query(Period::OneHour, self::NOW), $reader->queries[1]);
         static::assertCount(1, $reader->totalRequests);
         static::assertSame([['N+1'], []], array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): string => $tag->text, $row->cells['problems']->tags), $this->table($view)->rows));
-        static::assertNull($view->checks);
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('queries.repeated'));
         static::assertNull($view->raised->badge('requests'), 'The check of Queries does not count on the tab of Requests.');
@@ -365,7 +360,6 @@ final class RequestsScreenTest extends TestCase
 
         static::assertCount(100, $this->table($view)->rows);
         static::assertSame([], array_merge(...array_map(static fn(Row $row): array => $row->cells['problems']->tags, $this->table($view)->rows)));
-        static::assertNull($view->checks);
     }
 
     public function testARepeatInACommandOnlyDoesNotShowOnRequests(): void
@@ -376,7 +370,6 @@ final class RequestsScreenTest extends TestCase
 
         static::assertSame([Family::Request, Family::NPlusOne], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
         static::assertSame([], $this->table($view)->rows[0]->cells['problems']->tags);
-        static::assertNull($view->checks);
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('queries.repeated'));
     }
@@ -390,7 +383,6 @@ final class RequestsScreenTest extends TestCase
             $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc');
 
             static::assertSame([], $this->table($view)->rows[0]->cells['problems']->tags);
-            static::assertNull($view->checks);
             static::assertCount(2, $reader->queries);
         }
     }
@@ -525,10 +517,6 @@ final class RequestsScreenTest extends TestCase
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $view->tiles);
-        static::assertSame([], $view->cards);
-        static::assertNull($view->lead);
-        static::assertNull($view->checks);
-        static::assertNull($view->guide);
         static::assertNull($view->raised);
     }
 
@@ -571,7 +559,7 @@ final class RequestsScreenTest extends TestCase
 
     private function screen(int $threshold = self::THRESHOLD): RequestsScreen
     {
-        return new RequestsScreen(new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck($threshold), new SlowQueriesCheck(100), new RepeatedQueriesCheck(10)]), $threshold);
+        return new RequestsScreen(new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck(), new SlowQueriesCheck(), new RepeatedQueriesCheck()]), $threshold);
     }
 
     /**
