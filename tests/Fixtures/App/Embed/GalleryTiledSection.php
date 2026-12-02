@@ -34,11 +34,6 @@ final class GalleryTiledSection implements SectionInterface
         return ucfirst($this->id);
     }
 
-    public function summary(): string
-    {
-        return 'A summary that a tiled section does not show.';
-    }
-
     public function isAvailable(): bool
     {
         return true;
@@ -47,11 +42,6 @@ final class GalleryTiledSection implements SectionInterface
     public function sorts(): array
     {
         return ['count' => 'desc', 'name' => 'asc', 'problems' => 'desc'];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return ['title' => 'A line that a tiled section does not show.', 'text' => ''];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

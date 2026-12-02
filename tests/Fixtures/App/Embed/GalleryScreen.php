@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -35,7 +34,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Place;
 use Jmonitor\JmonitorBundle\Dashboard\View\Places;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
-use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
@@ -50,7 +48,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * The blocks of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
  * component in each of theirs, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
- * without its count whose tags lead to other tables, a section in each of its states, then the map of an application and what to find where. Each request
+ * without its count whose tags lead to other tables, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -257,7 +255,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Row('login', ['route' => Cell::route('POST app_login'), 'total' => Cell::bar('640 ms', 0.36), 'split' => Cell::split(['php' => 120.0, 'sql' => 0.0, 'http' => 0.0], 'PHP only'), 'problems' => Cell::tags([])]),
                 new Row('search', ['route' => Cell::route('GET app_search_with_a_route_name_long_enough_to_wrap'), 'total' => Cell::bar('12 ms', 0.007), 'split' => Cell::split(['php' => 3.0, 'sql' => 40.0, 'http' => 0.0], '3 · 40 ms, a text long enough to be cut'), 'problems' => Cell::tags([new Tag('slow', 'warn')])]),
                 new Row('other', ['route' => new Cell('Other routes'), 'total' => Cell::bar('90 ms', 0.05), 'split' => Cell::split(['php' => 0.0, 'sql' => 0.0, 'http' => 0.0], '—'), 'problems' => Cell::tags([])], muted: true),
-            ], 12, 'route', partsLegend: true, footnote: 'Averages per request. The PHP part is what is left once SQL and outgoing HTTP calls are taken away.')),
+            ], 12, 'route')),
             Block::table(new Table('gallery-nested', 'Exceptions', [
                 new Column('exception', 'Exception', false),
                 new Column('count', 'Count'),
@@ -301,27 +299,13 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             ], [
                 new Row('food', ['query' => new Cell('SELECT f.id, f.name FROM food f WHERE f.id = ?', kind: 'sql'), 'calls' => new Cell('14'), 'problems' => Cell::tags([new Tag('Routes', 'warn', table: 'gallery-routes'), new Tag('Missing table', 'warn', table: 'gallery-missing')])]),
                 new Row('consumption', ['query' => new Cell('SELECT c.id FROM consumption c WHERE c.user_id = ?', kind: 'sql'), 'calls' => new Cell('3'), 'problems' => Cell::tags([new Tag('3 failed', 'bad', 'gallery-composed', 'failing')])]),
-            ], 2, 'query', 'queries', counted: false)),
+            ], 2, 'query', 'queries')),
             Block::table(new Table('gallery-aged', 'Slowest queries, read a while ago', [
                 new Column('query', 'Query', false),
                 new Column('average', 'Average'),
             ], [
                 new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
-            ], noun: 'query', pluralNoun: 'queries', counted: false, hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
-            Block::section(new Section('full', 'A section with figures', 'A table, sorted within the section.', [
-                Block::table(new Table('gallery-full', 'Commands', [
-                    new Column('command', 'Command', false, 'command'),
-                    new Column('runs', 'Runs', sort: 'runs'),
-                    new Column('failed', 'Failed', sort: 'failed'),
-                ], [
-                    new Row('app:import', ['command' => new Cell('app:import', kind: 'code'), 'runs' => new Cell('1,280'), 'failed' => new Cell('3', 'bad')]),
-                    new Row('app:report', ['command' => new Cell('app:report', kind: 'code'), 'runs' => new Cell('4'), 'failed' => new Cell('0', 'zero')]),
-                ], noun: 'command')),
-            ], 'runs', 'desc', ['runs' => 'desc', 'command' => 'asc', 'failed' => 'desc'])),
-            Block::section(new Section('quiet', 'A section without activity', 'One line stands where its figures would be.', [], 'runs', 'desc', ['runs' => 'desc'], ['title' => 'Nothing ran in the last hour.', 'text' => self::LONG])),
-            Block::section(new Section('counting', 'A section with a block still being read', 'Its own block fills in on a quick refresh.', [
-                Block::unavailable(Block::TALLY, BlockState::Reading, 'Counting…', 'The figures of this block are being read.'),
-            ], 'runs', 'desc', ['runs' => 'desc'], ['title' => 'Nothing ran in the last hour.', 'text' => ''])),
+            ], noun: 'query', pluralNoun: 'queries', hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
             Block::map(new Map(
                 [
                     new MapBox('Requests', '1,284', [new Tag('12 × 5xx', 'bad'), new Tag('38 slow', 'warn')], 'gallery', 'full', 'bad', [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16]),

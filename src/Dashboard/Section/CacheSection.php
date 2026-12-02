@@ -46,11 +46,6 @@ final class CacheSection implements SectionInterface
         return 'Cache';
     }
 
-    public function summary(): string
-    {
-        return 'What your code keeps aside to avoid computing or fetching it again.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->available;
@@ -59,14 +54,6 @@ final class CacheSection implements SectionInterface
     public function sorts(): array
     {
         return ['reads' => 'desc', 'pool' => 'asc', 'rate' => 'desc', 'writes' => 'desc', 'problems' => 'desc'];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return [
-            'title' => 'No cache read or write in the ' . lcfirst(Format::period($period)) . '.',
-            'text' => 'Reads and writes on cache.app and on the pools your application declares show up here within a few seconds.',
-        ];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

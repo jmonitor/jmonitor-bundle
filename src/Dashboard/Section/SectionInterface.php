@@ -16,15 +16,10 @@ interface SectionInterface
 
     public function title(): string;
 
-    public function summary(): string;
-
     public function isAvailable(): bool;
 
     /** @return non-empty-array<string, 'asc'|'desc'> sort id => default direction, the default sort first */
     public function sorts(): array;
-
-    /** @return array{title: string, text: string} */
-    public function emptyState(Period $period): array;
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView;
 }

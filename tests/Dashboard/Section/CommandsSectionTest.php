@@ -37,17 +37,11 @@ final class CommandsSectionTest extends TestCase
 
         static::assertSame('commands', $screen->id());
         static::assertSame('Commands', $screen->title());
-        static::assertSame('Runs of bin/console, by cron, a deploy or by hand.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['last' => 'desc', 'command' => 'asc', 'runs' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        static::assertSame([
-            'title' => 'No command ran in the last hour.',
-            'text' => 'Run a console command: it shows up here as soon as it ends. Internal commands such as cache:clear and messenger:consume are not recorded.',
-        ], $screen->emptyState(Period::OneHour));
-        static::assertSame('No command ran in the last 7 days.', $screen->emptyState(Period::SevenDays)['title']);
     }
 
     public function testTheScreenFollowsItsAvailability(): void
@@ -78,7 +72,7 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('commands', $table->id);
         static::assertSame('Commands', $table->title);
         static::assertSame('command', $table->noun);
-        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
+        static::assertFalse($table->titled);
         static::assertSame(
             [
                 ['command', 'Command', false, 'command', null, false],

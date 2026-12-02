@@ -55,11 +55,6 @@ final class StubScreen implements StorageScreenInterface
         return ['count' => 'desc', 'name' => 'asc', 'max' => 'desc'];
     }
 
-    public function emptyState(): array
-    {
-        return ['title' => 'Nothing yet', 'text' => 'No stub recorded yet.'];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $this->builds[] = [$period, $now, $sort, $direction];

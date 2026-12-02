@@ -17,12 +17,6 @@ final class FormatTest extends TestCase
         static::assertSame('<1 ms', Format::duration(0.4));
     }
 
-    public function testBytes(): void
-    {
-        static::assertSame('38 MB', Format::bytes(39845888));
-        static::assertSame('512 B', Format::bytes(512));
-    }
-
     public function testNumber(): void
     {
         static::assertSame('48,210', Format::number(48210));

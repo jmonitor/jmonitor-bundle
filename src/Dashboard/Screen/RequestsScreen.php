@@ -81,14 +81,6 @@ final class RequestsScreen implements StorageScreenInterface
         ];
     }
 
-    public function emptyState(): array
-    {
-        return [
-            'title' => 'Waiting for traffic',
-            'text' => 'No requests recorded yet. Browse your application, then come back: data shows up within a few seconds.',
-        ];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
@@ -97,7 +89,10 @@ final class RequestsScreen implements StorageScreenInterface
         $otherRow = $report->other !== null && $report->other->count(Metric::REQUEST_DURATION) > 0 ? $report->other : null;
 
         if ($listed === [] && $otherRow === null) {
-            return new ScreenView([self::table([], 0)]);
+            return new ScreenView([self::table([], 0)], emptyState: [
+                'title' => 'Waiting for traffic',
+                'text' => 'No requests recorded yet. Browse your application, then come back: data shows up within a few seconds.',
+            ]);
         }
 
         $raised = $this->checks->raised($reader, $period, $now);

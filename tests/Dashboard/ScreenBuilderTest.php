@@ -262,11 +262,6 @@ final class ScreenBuilderTest extends TestCase
                 return $this->storage->sorts();
             }
 
-            public function emptyState(): array
-            {
-                return $this->storage->emptyState();
-            }
-
             public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
             {
                 return $this->storage->build($reader, $period, $now, $sort, $direction);
@@ -325,12 +320,23 @@ final class ScreenBuilderTest extends TestCase
         static::assertFalse($page->showsTable('stubs'));
     }
 
-    public function testAnEmptyScreenWithoutTilesKeepsItsEmptyState(): void
+    public function testAnEmptyScreenWithoutTilesShowsTheTextItsViewCarries(): void
+    {
+        $empty = ['title' => 'Waiting for stubs', 'text' => 'Stubs show up here.'];
+        $page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)], emptyState: $empty)), null, null, null);
+
+        static::assertSame(['table empty'], self::shape($page));
+        static::assertSame(['Waiting for stubs', 'Stubs show up here.'], [$page->blocks[0]->title, $page->blocks[0]->text]);
+        static::assertSame([['tiles ready'], 'ready'], [self::shape($page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)], emptyState: $empty, tiles: [new Tile('Stubs', '0', namesPage: true)])), null, null, null)), $page->state()]);
+    }
+
+    public function testAnEmptyScreenWithoutTilesNorTextShowsNoBlock(): void
     {
         $page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)])), null, null, null);
 
-        static::assertSame(['table empty'], self::shape($page));
-        static::assertSame(['Nothing yet', 'No stub recorded yet.'], [$page->blocks[0]->title, $page->blocks[0]->text]);
+        static::assertSame([], $page->blocks);
+        static::assertSame('ready', $page->state());
+        static::assertSame(['table recording_disabled'], self::shape($this->builder(recordingEnabled: false)->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)])), null, null, null)));
     }
 
     public function testACauseOfThePageLeavesOutTheTilesOfAnEmptyScreen(): void
@@ -381,7 +387,6 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertFalse($this->builder(null)->create(new StubBlockScreen(blocks: [$tiles]), null, null, null)->isReading());
         static::assertTrue($this->builder(null)->create(new StubBlockScreen(blocks: [$tiles, $tiles->withReading()]), null, null, null)->isReading());
-        static::assertTrue($this->builder(null)->create(new StubBlockScreen(blocks: [$tiles, Block::unavailable(Block::TABLE, BlockState::Reading)]), null, null, null)->isReading());
     }
 
     public function testAComposedScreenShowsEachAvailableSectionInOrder(): void
@@ -396,9 +401,8 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(Period::SixHours, $page->period);
         static::assertSame(['', '', []], [$page->sort, $page->direction, $page->sorts]);
         $section = self::sectionOf($page, 'first');
-        static::assertSame(['First', 'What the first section shows.'], [$section->title, $section->summary]);
+        static::assertSame('First', $section->title);
         static::assertSame([Block::TABLE], self::types($section->blocks));
-        static::assertNull($section->empty);
         static::assertSame([[Period::SixHours, 1800000000, 'count', 'desc']], $first->builds);
         static::assertSame([[Period::SixHours, 1800000000, 'count', 'desc']], $second->builds);
         static::assertSame(Period::OneHour, $this->builder()->create(self::composed($first), 'abc', null, null)->period);
@@ -414,15 +418,12 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([], $hidden->builds);
     }
 
-    public function testAnEmptySectionIsOneLineBetweenTheOthers(): void
+    public function testAnEmptySectionWithoutTilesIsLeftOut(): void
     {
         $page = $this->builder()->create(self::composed($this->section('first', rows: 1), $this->section('quiet', rows: 0), $this->section('last', rows: 1)), '6h', null, null);
 
-        static::assertSame(['section first', 'section quiet', 'section last'], self::shape($page));
-        static::assertSame('mixed', $page->state());
-        $quiet = self::sectionOf($page, 'quiet');
-        static::assertSame([], $quiet->blocks);
-        static::assertSame(['title' => 'No quiet in 6h.', 'text' => 'Help about quiet.'], $quiet->empty);
+        static::assertSame(['section first', 'section last'], self::shape($page));
+        static::assertSame('ready', $page->state());
         static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'last')->blocks));
     }
 
@@ -436,9 +437,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame([Block::NOTICE, Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
         static::assertSame($notice, self::sectionOf($page, 'full')->blocks[0]);
-        static::assertNull(self::sectionOf($page, 'full')->empty);
         static::assertSame([$notice], self::sectionOf($page, 'quiet')->blocks);
-        static::assertNotNull(self::sectionOf($page, 'quiet')->empty);
         static::assertEquals([new ScreenRequest(1800000000, true, 'reports')], $full->requests);
         static::assertSame(['connection' => 'reports'], $page->query);
         static::assertSame([], $this->builder()->create(self::composed($full), null, null, null)->query);
@@ -456,7 +455,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['table no_connection', 'section own'], self::shape($page));
         static::assertEquals(Block::unavailable(Block::TABLE, BlockState::NoConnection), $page->blocks[0]);
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
-        static::assertNull(self::sectionOf($page, 'own')->empty);
         static::assertSame([], $plain->builds);
         static::assertSame([], $own->section->builds);
         static::assertSame('no_connection', $this->builder(null)->create(self::composed($plain), null, null, null)->state());
@@ -515,7 +513,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertCount(2, $reader->queries);
         static::assertSame(['table storage_error', 'section first'], self::shape($page));
         static::assertSame([$notice], self::sectionOf($page, 'first')->blocks);
-        static::assertNull(self::sectionOf($page, 'first')->empty);
     }
 
     public function testRecordingOffIsToldOnceWhenEverySectionIsEmpty(): void
@@ -526,7 +523,6 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['table recording_disabled', 'section own'], self::shape($page));
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
-        static::assertNull(self::sectionOf($page, 'own')->empty);
     }
 
     public function testAnUnusableBufferDirectoryIsToldOnceWhenEverySectionIsEmpty(): void
@@ -561,9 +557,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['table recording_disabled', 'section full', 'section own'], self::shape($page));
         static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
-        static::assertNull(self::sectionOf($page, 'full')->empty);
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
-        static::assertNull(self::sectionOf($page, 'own')->empty);
     }
 
     public function testAnUnusableBufferDirectorySaysNothingWhenEverySectionHoldsFigures(): void
@@ -590,7 +584,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['table buffer_unavailable', 'section full', 'section own'], self::shape($page));
         static::assertSame([Block::TABLE], self::types(self::sectionOf($page, 'full')->blocks));
         static::assertSame([$notice], self::sectionOf($page, 'own')->blocks);
-        static::assertNull(self::sectionOf($page, 'own')->empty);
         static::assertSame(['table recording_disabled', 'section full', 'section own'], self::shape($this->builder(recordingEnabled: false, bufferDirectory: $unusable)->create($screen, null, null, null)));
     }
 
@@ -674,7 +667,7 @@ final class ScreenBuilderTest extends TestCase
 
     public function testAReadingOwnBlockMarksThePage(): void
     {
-        $reading = new StubSourceSection($this->section('queues', rows: 0), [Block::unavailable(Block::TALLY, BlockState::Reading)]);
+        $reading = new StubSourceSection($this->section('queues', rows: 0), [Block::tally(new Tally('Queues', status: 'Counting…'))->withReading()]);
         $screen = self::composed($this->section('first', rows: 1), $reading);
 
         $page = $this->builder()->create($screen, null, null, null);
@@ -847,28 +840,19 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section cache', 'section plain'], self::shape($page));
         $cache = self::sectionOf($page, 'cache');
-        static::assertTrue($cache->tiled);
         static::assertSame([Block::TILES, Block::TABLE], self::types($cache->blocks));
         static::assertEquals([new Tile('Reads', '12'), new Tile('Pools under 50 %', '0')], $cache->blocks[0]->content);
-        static::assertNull($cache->empty);
         $plain = self::sectionOf($page, 'plain');
-        static::assertFalse($plain->tiled);
         static::assertSame([Block::TABLE], self::types($plain->blocks));
     }
 
-    public function testAnEmptyTiledSectionShowsItsTilesAloneBesideAnEmptySectionThatKeepsItsLine(): void
+    public function testAnEmptyTiledSectionShowsItsTilesAlone(): void
     {
-        $page = $this->builder()->create(self::composed($this->tiled('cache', rows: 0), $this->section('quiet', rows: 0), $this->tiled('http', rows: 1)), '6h', null, null);
+        $page = $this->builder()->create(self::composed($this->tiled('cache', rows: 0), $this->tiled('http', rows: 1)), '6h', null, null);
 
-        static::assertSame(['section cache', 'section quiet', 'section http'], self::shape($page));
+        static::assertSame(['section cache', 'section http'], self::shape($page));
         $cache = self::sectionOf($page, 'cache');
-        static::assertTrue($cache->tiled);
         static::assertSame([Block::TILES], self::types($cache->blocks));
-        static::assertNull($cache->empty);
-        $quiet = self::sectionOf($page, 'quiet');
-        static::assertFalse($quiet->tiled);
-        static::assertSame([], $quiet->blocks);
-        static::assertSame(['title' => 'No quiet in 6h.', 'text' => 'Help about quiet.'], $quiet->empty);
         static::assertSame([Block::TILES, Block::TABLE], self::types(self::sectionOf($page, 'http')->blocks));
         static::assertFalse($page->showsTable('cache'));
         static::assertTrue($page->showsTable('http'));
@@ -892,7 +876,6 @@ final class ScreenBuilderTest extends TestCase
             static::assertSame($shape, self::shape($page), $case);
             if (\count($shape) > 1) {
                 static::assertSame([Block::TILES, Block::TABLE], self::types(self::sectionOf($page, 'http')->blocks), $case);
-                static::assertTrue(self::sectionOf($page, 'http')->tiled, $case);
             }
         }
     }
@@ -906,8 +889,6 @@ final class ScreenBuilderTest extends TestCase
         $cache = self::sectionOf($page, 'cache');
         static::assertSame([Block::NOTICE, Block::TILES], self::types($cache->blocks));
         static::assertSame($notice, $cache->blocks[0]);
-        static::assertTrue($cache->tiled);
-        static::assertNull($cache->empty);
     }
 
     public function testTheTallyOfATiledSectionEndsItsRowOfTilesAndAnotherOwnBlockKeepsItsPlace(): void
@@ -926,40 +907,18 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame($notice, $cache->blocks[0]);
         static::assertEquals([new Tile('Reads', '12'), new Tile('Pools under 50 %', '0')], $cache->blocks[1]->content);
         static::assertSame([$tally], $cache->tallies);
-        static::assertTrue($cache->tiled);
         $http = self::sectionOf($page, 'http');
         static::assertSame([Block::TILES], self::types($http->blocks));
         static::assertSame([$tally], $http->tallies);
-        static::assertNull($http->empty);
         $plain = self::sectionOf($page, 'plain');
         static::assertSame([Block::TILES, Block::TABLE], self::types($plain->blocks));
         static::assertSame([], $plain->tallies);
     }
 
-    public function testASectionWithAFrameKeepsItsTallyAboveItsFigures(): void
-    {
-        $tally = self::tally();
-
-        $page = $this->builder()->create(self::composed(
-            new StubSourceSection($this->section('full', rows: 1), [$tally]),
-            new StubSourceSection($this->section('quiet', rows: 0), [$tally]),
-        ), null, null, null);
-
-        $full = self::sectionOf($page, 'full');
-        static::assertFalse($full->tiled);
-        static::assertSame([$tally, Block::TABLE], [$full->blocks[0], $full->blocks[1]->type]);
-        static::assertSame([], $full->tallies);
-        $quiet = self::sectionOf($page, 'quiet');
-        static::assertSame([$tally], $quiet->blocks);
-        static::assertSame([], $quiet->tallies);
-        static::assertNotNull($quiet->empty);
-        static::assertSame([$tally], self::sectionOf($this->builder(null)->create(self::composed(new StubSourceSection($this->section('full', rows: 1), [$tally])), null, null, null), 'full')->blocks);
-    }
-
     public function testAScreenOfTiledSectionsKeepsTheTiledFormWithoutTiles(): void
     {
         $tally = self::tally();
-        $screen = self::tiledScreen(
+        $screen = self::composed(
             new StubSourceSection($this->section('messages', rows: 1), [$tally]),
             $this->section('tasks', rows: 2),
         );
@@ -968,13 +927,10 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages', 'section tasks'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
-        static::assertTrue($messages->tiled);
         static::assertSame([Block::TILES, Block::TABLE], self::types($messages->blocks));
         static::assertSame([], $messages->blocks[0]->content);
         static::assertSame([$tally], $messages->tallies);
-        static::assertNull($messages->empty);
         $tasks = self::sectionOf($page, 'tasks');
-        static::assertTrue($tasks->tiled);
         static::assertSame([Block::TABLE], self::types($tasks->blocks));
         static::assertSame([], $tasks->tallies);
     }
@@ -985,15 +941,13 @@ final class ScreenBuilderTest extends TestCase
         $notice = Block::notice(new Notice('info', 'Own'));
         $nothing = static fn(string $id): StubSection => new StubSection($id, static fn(): ScreenView => new ScreenView());
 
-        $page = $this->builder()->create(self::tiledScreen(new StubSourceSection($nothing('messages'), [$notice, $tally]), $nothing('tasks'), new StubSourceSection($nothing('reports')), $this->tiled('commands', rows: 0)), null, null, null);
+        $page = $this->builder()->create(self::composed(new StubSourceSection($nothing('messages'), [$notice, $tally]), $nothing('tasks'), new StubSourceSection($nothing('reports')), $this->tiled('commands', rows: 0)), null, null, null);
 
         static::assertSame(['section messages', 'section commands'], self::shape($page), 'a section with neither tile, table nor block of its own is left out');
         $messages = self::sectionOf($page, 'messages');
-        static::assertTrue($messages->tiled);
         static::assertSame([Block::NOTICE, Block::TILES], self::types($messages->blocks));
         static::assertSame([], $messages->blocks[1]->content);
         static::assertSame([$tally], $messages->tallies);
-        static::assertNull($messages->empty);
         $commands = self::sectionOf($page, 'commands');
         static::assertSame([Block::TILES], self::types($commands->blocks));
         static::assertEquals([new Tile('Reads', '12'), new Tile('Pools under 50 %', '0')], $commands->blocks[0]->content);
@@ -1006,7 +960,7 @@ final class ScreenBuilderTest extends TestCase
         touch($file);
         $tally = self::tally();
         $throwing = new FixedReader(static fn(): Report => throw new \RuntimeException('Storage is down'));
-        $screen = fn(): ComposedScreen => self::tiledScreen(
+        $screen = fn(): ComposedScreen => self::composed(
             new StubSourceSection($this->tiled('messages', rows: 0), [$tally]),
             $this->tiled('tasks', rows: 0),
             new StubSourceSection($this->section('commands', rows: 0)),
@@ -1021,17 +975,15 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertTrue($messages->tiled, $case);
             static::assertSame([Block::TILES], self::types($messages->blocks), $case);
             static::assertSame([], $messages->blocks[0]->content, $case);
             static::assertSame([$tally], $messages->tallies, $case);
-            static::assertNull($messages->empty, $case);
         }
     }
 
     public function testAReadingTallyMarksThePageFromTheRowOfItsSection(): void
     {
-        $screen = self::tiledScreen(new StubSourceSection($this->section('messages', rows: 1), [self::tally()->withReading()]), $this->section('tasks', rows: 1));
+        $screen = self::composed(new StubSourceSection($this->section('messages', rows: 1), [self::tally()->withReading()]), $this->section('tasks', rows: 1));
 
         $page = $this->builder()->create($screen, null, null, null);
 
@@ -1039,19 +991,19 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([true, false], array_map(static fn(Block $block): bool => $block->reading, $page->blocks));
         static::assertTrue($page->isReading());
         static::assertTrue($this->builder(null)->create($screen, null, null, null)->isReading());
-        static::assertFalse($this->builder()->create(self::tiledScreen(new StubSourceSection($this->section('messages', rows: 1), [self::tally()])), null, null, null)->isReading());
+        static::assertFalse($this->builder()->create(self::composed(new StubSourceSection($this->section('messages', rows: 1), [self::tally()])), null, null, null)->isReading());
     }
 
     public function testAScreenOfTiledSectionsWithNothingToShowIsAPageWithoutBlock(): void
     {
         $nothing = new StubSection('messages', static fn(): ScreenView => new ScreenView());
 
-        $page = $this->builder()->create(self::tiledScreen($nothing), null, null, null);
+        $page = $this->builder()->create(self::composed($nothing), null, null, null);
 
         static::assertSame([], $page->blocks);
         static::assertSame('ready', $page->state());
         static::assertFalse($page->isReading());
-        static::assertSame(['table no_connection'], self::shape($this->builder(null)->create(self::tiledScreen($nothing), null, null, null)));
+        static::assertSame(['table no_connection'], self::shape($this->builder(null)->create(self::composed($nothing), null, null, null)));
     }
 
     public function testTheBackgroundScreenIsItsThreeTiledSections(): void
@@ -1061,8 +1013,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(['section messages', 'section tasks', 'section commands'], self::shape($page));
         foreach (['messages' => ['Sent', 'Handled', 'Failed'], 'tasks' => ['Runs', 'Failed'], 'commands' => ['Runs', 'Failed']] as $id => $labels) {
             $section = self::sectionOf($page, $id);
-            static::assertTrue($section->tiled, $id);
-            static::assertNull($section->empty, $id);
             static::assertSame([Block::TILES, Block::TABLE], self::types($section->blocks), $id);
             $tiles = $section->blocks[0]->content;
             static::assertIsArray($tiles);
@@ -1087,7 +1037,6 @@ final class ScreenBuilderTest extends TestCase
         foreach (['messages' => ['0', '0', '0'], 'tasks' => ['0', '0'], 'commands' => ['0', '0']] as $id => $values) {
             $section = self::sectionOf($page, $id);
             static::assertSame([Block::TILES], self::types($section->blocks), $id);
-            static::assertNull($section->empty, $id);
             $tiles = $section->blocks[0]->content;
             static::assertIsArray($tiles);
             static::assertSame($values, array_map(static fn(Tile $tile): string => $tile->value, $tiles), $id);
@@ -1113,11 +1062,9 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertTrue($messages->tiled, $case);
             static::assertSame([Block::TILES], self::types($messages->blocks), $case);
             static::assertSame([], $messages->blocks[0]->content, $case);
             static::assertCount(1, $messages->tallies, $case);
-            static::assertNull($messages->empty, $case);
         }
     }
 
@@ -1127,22 +1074,21 @@ final class ScreenBuilderTest extends TestCase
         $counted = new MessagesSection(true, false, new StubSourceSection(new StubSection('queues'), [self::tally()]), $checks);
         $uncounted = new MessagesSection(true, false, new StubSourceSection(new StubSection('queues')), $checks);
 
-        $page = $this->builder()->create(self::tiledScreen($counted), null, null, null);
+        $page = $this->builder()->create(self::composed($counted), null, null, null);
 
         static::assertSame(['section messages'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
         static::assertSame([Block::TILES], self::types($messages->blocks));
         static::assertSame([], $messages->blocks[0]->content);
         static::assertCount(1, $messages->tallies);
-        static::assertNull($messages->empty);
-        static::assertSame([], $this->builder()->create(self::tiledScreen($uncounted), null, null, null)->blocks);
+        static::assertSame([], $this->builder()->create(self::composed($uncounted), null, null, null)->blocks);
     }
 
     private function background(): ComposedScreen
     {
         $checks = new ApplicationChecks([new FailedMessagesCheck(), new FailedTasksCheck(), new FailedCommandsCheck()]);
 
-        return self::tiledScreen(
+        return self::composed(
             new MessagesSection(true, true, new StubSourceSection(new StubSection('queues'), [self::tally()]), $checks),
             new TasksSection(true, new DeclaredTasks(), $checks),
             new CommandsSection(true, $checks),
@@ -1178,11 +1124,6 @@ final class ScreenBuilderTest extends TestCase
     private static function tally(): Block
     {
         return Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
-    }
-
-    private static function tiledScreen(SectionInterface ...$sections): ComposedScreen
-    {
-        return new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, $sections, tiled: true);
     }
 
     private static function composed(SectionInterface ...$sections): ComposedScreen
@@ -1401,11 +1342,6 @@ final class ScreenBuilderTest extends TestCase
                 return 'Commands';
             }
 
-            public function summary(): string
-            {
-                return '';
-            }
-
             public function isAvailable(): bool
             {
                 throw new \LogicException('Broken section');
@@ -1414,11 +1350,6 @@ final class ScreenBuilderTest extends TestCase
             public function sorts(): array
             {
                 return ['runs' => 'desc'];
-            }
-
-            public function emptyState(Period $period): array
-            {
-                return ['title' => '', 'text' => ''];
             }
 
             public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView
@@ -1585,7 +1516,7 @@ final class ScreenBuilderTest extends TestCase
     {
         $table = $this->table($rows);
 
-        return new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([$table]));
+        return new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([$table], emptyState: ['title' => 'Nothing yet', 'text' => 'No stub recorded yet.']));
     }
 
     private function table(int $rows): Table

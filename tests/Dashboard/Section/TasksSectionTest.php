@@ -42,18 +42,11 @@ final class TasksSectionTest extends TestCase
 
         static::assertSame('tasks', $screen->id());
         static::assertSame('Scheduled tasks', $screen->title());
-        static::assertSame('What Symfony Scheduler starts by the clock.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['next' => 'asc', 'task' => 'asc', 'last' => 'desc', 'runs' => 'desc', 'avg' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        foreach (Period::cases() as $period) {
-            static::assertSame([
-                'title' => 'No scheduled task is declared.',
-                'text' => 'Tasks declared in a schedule show up here with their next run, and their runs once a worker consumes the schedule.',
-            ], $screen->emptyState($period));
-        }
     }
 
     public function testTheScreenFollowsItsAvailability(): void
@@ -90,7 +83,7 @@ final class TasksSectionTest extends TestCase
         static::assertSame('tasks', $table->id);
         static::assertSame('Tasks', $table->title);
         static::assertSame('task', $table->noun);
-        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
+        static::assertFalse($table->titled);
         static::assertSame(
             [
                 ['task', 'Task', false, 'task', null],

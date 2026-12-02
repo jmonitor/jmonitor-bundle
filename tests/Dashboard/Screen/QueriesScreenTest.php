@@ -50,10 +50,6 @@ final class QueriesScreenTest extends TestCase
         static::assertSame('SQL queries run through Doctrine DBAL', $screen->heading());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['total' => 'desc', 'count' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'], $screen->sorts());
-        static::assertSame(
-            ['title' => 'No queries recorded yet', 'text' => 'SQL queries run through Doctrine DBAL show up here within a few seconds.'],
-            $screen->emptyState(),
-        );
     }
 
     public function testTheScreenIsUnavailableWithoutSqlRecording(): void
@@ -140,7 +136,6 @@ final class QueriesScreenTest extends TestCase
         static::assertFalse($table->titled);
         static::assertSame('query', $table->noun);
         static::assertSame('queries', $table->nounFor(2));
-        static::assertNull($table->note);
         static::assertSame(
             [
                 ['sql', 'Query', false, null, null],
@@ -152,8 +147,6 @@ final class QueriesScreenTest extends TestCase
             ],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
-        static::assertFalse($table->partsLegend);
-        static::assertNull($table->footnote);
         static::assertSame('h1', $row->key);
         static::assertSame(['data-jm-query' => 'h1', 'data-jm-executions' => '12'], $row->attributes);
         static::assertFalse($row->muted);
@@ -216,7 +209,6 @@ final class QueriesScreenTest extends TestCase
             $table = $this->table($this->build($rows, $sort, $direction));
 
             static::assertFalse($table->titled, $sort . ' ' . $direction);
-            static::assertNull($table->note, $sort . ' ' . $direction);
         }
     }
 
@@ -471,6 +463,7 @@ final class QueriesScreenTest extends TestCase
         static::assertCount(1, $view->tables);
         static::assertSame('queries', $view->tables[0]->id);
         static::assertNull($view->raised);
+        static::assertSame(['title' => 'No queries recorded yet', 'text' => 'SQL queries run through Doctrine DBAL show up here within a few seconds.'], $view->emptyState);
     }
 
     public function testOnlyOtherQueriesStillShow(): void
@@ -503,11 +496,8 @@ final class QueriesScreenTest extends TestCase
         static::assertSame('nplus1', $table->id);
         static::assertSame('Repeated queries (N+1)', $table->title);
         static::assertTrue($table->titled);
-        static::assertFalse($table->counted);
         static::assertSame('query', $table->noun);
         static::assertSame('queries', $table->nounFor(2));
-        static::assertNull($table->note);
-        static::assertFalse($table->partsLegend);
         static::assertSame(
             [
                 ['where', 'Where', false, null, null],

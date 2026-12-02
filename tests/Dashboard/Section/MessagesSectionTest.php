@@ -44,17 +44,11 @@ final class MessagesSectionTest extends TestCase
 
         static::assertSame('messages', $screen->id());
         static::assertSame('Messages', $screen->title());
-        static::assertSame('Work your code hands to Messenger to do later.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['handled' => 'desc', 'message' => 'asc', 'sent' => 'desc', 'avg' => 'desc', 'p95' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        static::assertSame([
-            'title' => 'No message was sent or handled in the last hour.',
-            'text' => 'Messages sent to a transport and messages handled by a worker show up here. Messages handled synchronously are part of their request.',
-        ], $screen->emptyState(Period::OneHour));
-        static::assertSame('No message was sent or handled in the last 7 days.', $screen->emptyState(Period::SevenDays)['title']);
     }
 
     public function testTheScreenFollowsItsAvailability(): void
@@ -112,12 +106,6 @@ final class MessagesSectionTest extends TestCase
         static::assertSame([], $reader->totalRequests);
         static::assertTrue($view->isEmpty());
         static::assertSame([[], []], [$view->tiles, $view->tables]);
-        foreach (Period::cases() as $period) {
-            static::assertSame([
-                'title' => 'Messages are not recorded.',
-                'text' => 'Recording the messages is off (jmonitor.recording.messenger). The queues are still counted.',
-            ], $screen->emptyState($period));
-        }
         static::assertSame(array_keys(self::section()->sorts()), array_keys($screen->sorts()));
     }
 
@@ -154,7 +142,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame('messages', $table->id);
         static::assertSame('Messages', $table->title);
         static::assertSame('message', $table->noun);
-        static::assertSame([false, false], [$table->titled, $table->partsLegend]);
+        static::assertFalse($table->titled);
         static::assertSame(
             [
                 ['message', 'Message', false, 'message', null, false],

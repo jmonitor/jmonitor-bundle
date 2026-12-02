@@ -7,7 +7,6 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
-use Jmonitor\JmonitorBundle\Stack\Metric\SupportStatus;
 
 final class Marks
 {
@@ -28,14 +27,5 @@ final class Marks
             Severity::Warning => 'warn',
             Severity::Info => 'info',
         }, $severity->label());
-    }
-
-    public static function support(SupportStatus $status): ?Mark
-    {
-        return match ($status) {
-            SupportStatus::SecurityOnly => new Mark('warn', 'Security fixes only'),
-            SupportStatus::Ended => new Mark('bad', 'End of life'),
-            SupportStatus::Active => null,
-        };
     }
 }

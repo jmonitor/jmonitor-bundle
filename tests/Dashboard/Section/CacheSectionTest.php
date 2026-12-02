@@ -38,13 +38,8 @@ final class CacheSectionTest extends TestCase
 
         static::assertSame('cache', $screen->id());
         static::assertSame('Cache', $screen->title());
-        static::assertSame('What your code keeps aside to avoid computing or fetching it again.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['reads' => 'desc', 'pool' => 'asc', 'rate' => 'desc', 'writes' => 'desc', 'problems' => 'desc'], $screen->sorts());
-        static::assertSame([
-            'title' => 'No cache read or write in the last hour.',
-            'text' => 'Reads and writes on cache.app and on the pools your application declares show up here within a few seconds.',
-        ], $screen->emptyState(Period::OneHour));
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -85,7 +80,6 @@ final class CacheSectionTest extends TestCase
         $row = $table->rows[0];
 
         static::assertSame(['pools', 'Pools', 'pool', false], [$table->id, $table->title, $table->noun, $table->titled]);
-        static::assertSame([null, null], [$table->note, $table->footnote]);
         static::assertSame(
             [
                 ['pool', 'Pool', false, 'pool', null],

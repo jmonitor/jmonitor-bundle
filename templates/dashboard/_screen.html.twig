@@ -11,7 +11,7 @@
 {% if page.tabs %}
     {{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}}) }}
 {% endif %}
-{% if opening is not null and ((opening.type == 'section' and opening.content.tiled) or (opening.type == 'component_tiles' and opening.state.value == 'ready' and opening.content.tiles is not empty)) %}
+{% if opening is not null and (opening.type == 'section' or (opening.type == 'component_tiles' and opening.state.value == 'ready' and opening.content.tiles is not empty)) %}
     <h1 class="jm-visually-hidden">{{ page.screen.label }}</h1>
 {% elseif not lead_titles and head_at is null %}
     <div class="jm-heading">

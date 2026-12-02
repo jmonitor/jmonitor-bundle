@@ -82,7 +82,6 @@ final class FrankenPhpDetail implements DetailInterface
                 'restarts' => new Cell(self::count($worker->restarts)),
             ], ['data-jm-worker' => $worker->name]), $workers),
             noun: 'worker',
-            counted: false,
         );
     }
 

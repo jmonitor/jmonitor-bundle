@@ -49,10 +49,6 @@ final class UsersScreenTest extends TestCase
         static::assertSame('Activity per signed-in user', $screen->heading());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['requests' => 'desc', 'avg' => 'desc', 'problems' => 'desc', 'slow' => 'desc'], $screen->sorts());
-        static::assertSame(
-            ['title' => 'No signed-in activity yet', 'text' => 'Requests made by an authenticated user show up here within a few seconds.'],
-            $screen->emptyState(),
-        );
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -118,8 +114,6 @@ final class UsersScreenTest extends TestCase
         static::assertSame('users', $table->id);
         static::assertSame('Users', $table->title);
         static::assertFalse($table->titled);
-        static::assertNull($table->note);
-        static::assertNull($table->footnote);
         static::assertSame(['user', 'users'], [$table->nounFor(1), $table->nounFor(2)]);
         static::assertSame(
             [['user', 'User', false, null, null], ['requests', 'Requests', true, 'requests', null], ['avg', 'Avg', true, 'avg', 'The mean response time of their requests.'], ['problems', 'Problems', false, 'problems', null]],

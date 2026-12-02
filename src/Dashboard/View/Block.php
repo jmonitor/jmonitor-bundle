@@ -119,7 +119,7 @@ final class Block
             throw new \LogicException('An unavailable block cannot be ready.');
         }
 
-        return new self($type, $state, null, $title, $text, $state === BlockState::Reading);
+        return new self($type, $state, null, $title, $text);
     }
 
     public function withReading(): self

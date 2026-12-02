@@ -261,7 +261,7 @@ final class StylesheetTest extends TestCase
         foreach ([null, '@media (max-width: 1080px)', '@media (max-width: 720px)', '@media (max-width: 560px)'] as $at) {
             $margins = [];
             foreach (self::rules() as $rule) {
-                if ($rule['at'] === $at && \in_array('body.jm .jm-section', $rule['selectors'], true)) {
+                if ($rule['at'] === $at && \in_array('body.jm .jm-part', $rule['selectors'], true)) {
                     array_push($margins, ...array_filter($rule['declarations'], static fn(array $declaration): bool => $declaration[0] === 'scroll-margin-top'));
                 }
             }
@@ -385,15 +385,6 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testASectionStacksItsHeaderOnANarrowScreen(): void
-    {
-        $found = array_filter(self::rules(), static fn(array $rule): bool => $rule['at'] === '@media (max-width: 720px)'
-            && \in_array('.jm-section__header', $rule['selectors'], true)
-            && \in_array(['flex-direction', 'column'], $rule['declarations'], true));
-
-        static::assertNotEmpty($found);
-    }
-
     /**
      * @return iterable<string, array{list<string>, string}>
      */
@@ -457,7 +448,7 @@ final class StylesheetTest extends TestCase
             array_push($selectors, ...$rule['selectors']);
         }
 
-        foreach (['.jm-bar', '.jm-bar__fill', '.jm-bar__value', '.jm-split', '.jm-split__text', '.jm-split__part--php', '.jm-split__part--sql', '.jm-split__part--http', '.jm-tag', '.jm-tag--warn', '.jm-tag--bad', '.jm-legend', '.jm-legend__swatch--php', '.jm-panel__footnote'] as $class) {
+        foreach (['.jm-bar', '.jm-bar__fill', '.jm-bar__value', '.jm-split', '.jm-split__text', '.jm-split__part--php', '.jm-split__part--sql', '.jm-split__part--http', '.jm-tag', '.jm-tag--warn', '.jm-tag--bad', '.jm-legend', '.jm-legend__swatch--php'] as $class) {
             static::assertNotEmpty(array_filter($selectors, static fn(string $selector): bool => preg_match('/' . preg_quote($class, '/') . '(?![a-z0-9_-])/', $selector) === 1), $class);
         }
     }
@@ -514,11 +505,6 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTwoSectionsAreSpaced(): void
-    {
-        static::assertSame([['margin-top', '20px']], self::declarationsOf('.jm-section + .jm-section', null));
-    }
-
     public function testANestedRowIsIndentedOnAFainterBackground(): void
     {
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm-table tbody .jm-row--nested > *', null));
@@ -531,7 +517,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-table .jm-code', null));
         static::assertSame([['overflow-wrap', 'anywhere'], ['min-width', '140px']], self::declarationsOf('.jm-table .jm-col-user', null));
         static::assertSame([['min-width', '140px']], self::declarationsOf('.jm-table tbody th:has(> .jm-code)', null), 'A name that wraps keeps a column wide enough to be read.');
-        static::assertSame([['white-space', 'normal']], self::declarationsOf('.jm-section .jm-table:has(.jm-split) td.jm-col-problems', null));
         static::assertSame([['white-space', 'nowrap']], self::declarationsOf('.jm-table:has(.jm-split) td:has(> .jm-tag)', null), 'The problems of a route stay on one line.');
     }
 
@@ -845,20 +830,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius)'], ['background', 'var(--jm-surface)'], ['overflow', 'hidden']], self::declarationsOf('.jm-panel', null), 'the table of a tiled section is an ordinary panel');
     }
 
-    public function testATiledSectionReachedByItsAnchorStopsUnderTheStickyHeaderLikeASection(): void
-    {
-        $steps = 0;
-        foreach (self::rules() as $rule) {
-            if (\in_array('body.jm .jm-section', $rule['selectors'], true) && \in_array('scroll-margin-top', array_column($rule['declarations'], 0), true)) {
-                static::assertContains('body.jm .jm-part', $rule['selectors'], (string) $rule['at']);
-                ++$steps;
-            }
-        }
-
-        static::assertSame(4, $steps);
-        static::assertSame(self::declarationsOf('body.jm .jm-section', null), self::declarationsOf('body.jm .jm-part', null));
-    }
-
     public function testTheLabelOfATileIsInMutedSmallCapitalsAndItsValueInTabularFigures(): void
     {
         $label = self::declarationsOf('.jm .jm-tile__label', null);
@@ -999,7 +970,7 @@ final class StylesheetTest extends TestCase
     {
         $steps = [];
         foreach (self::rules() as $rule) {
-            if (\in_array('body.jm .jm-section', $rule['selectors'], true)) {
+            if (\in_array('body.jm .jm-part', $rule['selectors'], true)) {
                 foreach ($rule['declarations'] as [$property, $value]) {
                     if ($property === 'scroll-margin-top') {
                         $steps[$rule['at'] ?? ''] = $value;

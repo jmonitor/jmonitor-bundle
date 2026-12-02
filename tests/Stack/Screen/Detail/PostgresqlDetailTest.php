@@ -93,11 +93,11 @@ final class PostgresqlDetailTest extends TestCase
         $blocked = $blocks[4];
         self::assertInstanceOf(Table::class, $blocked);
         self::assertSame(['Session', 'Waiting for', 'Blocked by', 'State of the blocker'], array_map(static fn(Column $column): string => $column->label, $blocked->columns));
-        self::assertSame([false, true, null, null], [$blocked->counted, $blocked->titled, $blocked->note, $blocked->hint]);
+        self::assertSame([true, null], [$blocked->titled, $blocked->hint]);
 
         $slowest = $blocks[7];
         self::assertInstanceOf(Table::class, $slowest);
-        self::assertSame(['the slowest on average since the statistics were reset', null, false, true], [$slowest->hint, $slowest->note, $slowest->counted, $slowest->titled], 'its note is read on hover of its title, which shows no count');
+        self::assertSame(['the slowest on average since the statistics were reset', true], [$slowest->hint, $slowest->titled], 'its hint is read on hover of its title');
         self::assertSame(['Query', 'Executions', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $slowest->columns));
     }
 

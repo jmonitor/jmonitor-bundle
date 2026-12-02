@@ -204,7 +204,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             'Everything your application does without a visitor waiting for the answer',
             Space::Application,
             [service(MessagesSection::class), service(TasksSection::class), service(CommandsSection::class)],
-            true,
         ])
         ->tag('jmonitor.screen', ['priority' => 15]);
 

@@ -26,6 +26,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -78,7 +79,6 @@ final class BlockTest extends TestCase
 
         static::assertFalse($tiles->reading);
         static::assertFalse(Block::unavailable(Block::TABLE, BlockState::Empty)->reading);
-        static::assertTrue(Block::unavailable(Block::TABLE, BlockState::Reading)->reading);
         static::assertSame([Block::TILES, BlockState::Ready, $tiles->content, true], [$partial->type, $partial->state, $partial->content, $partial->reading]);
     }
 
@@ -243,22 +243,22 @@ final class BlockTest extends TestCase
     public function testATableSaysNothingOnHoverOfItsTitleUnlessGivenAHint(): void
     {
         static::assertNull((new Table('routes', 'Routes', [], []))->hint);
-        static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], counted: false, hint: 'the slowest on average'))->hint);
+        static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], hint: 'the slowest on average'))->hint);
     }
 
     public function testATableTakesAnAgeWithoutLosingWhatItHolds(): void
     {
         $columns = [new Column('query', 'Query', false)];
         $rows = [new Row('q1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
-        $table = new Table('queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint');
+        $table = new Table('queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', false, 'a hint');
         $age = new BoxAge('read 2 min ago', 'warn', 'It did not answer.');
         $aged = $table->withAge($age);
-        $parts = static fn(Table $shown): array => [$shown->id, $shown->title, $shown->columns, $shown->rows, $shown->remaining, $shown->noun, $shown->nounFor(2), $shown->note, $shown->partsLegend, $shown->footnote, $shown->titled, $shown->counted, $shown->hint];
+        $parts = static fn(Table $shown): array => [$shown->id, $shown->title, $shown->columns, $shown->rows, $shown->remaining, $shown->noun, $shown->nounFor(2), $shown->titled, $shown->hint];
 
         static::assertNull($table->age);
         static::assertSame($age, $aged->age);
         static::assertSame($parts($table), $parts($aged));
-        static::assertSame(['queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint'], $parts($aged));
+        static::assertSame(['queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', false, 'a hint'], $parts($aged));
     }
 
     public function testABoxIsFramedByTheWorstToneOfItsFiguresMarkedCriticalOrWarning(): void
@@ -299,14 +299,14 @@ final class BlockTest extends TestCase
 
     public function testASectionIsReadyAndReadingWhenOneOfItsBlocksIs(): void
     {
-        $section = new Section('commands', 'Commands', 'Runs of bin/console.', [Block::tiles([])]);
+        $section = new Section('commands', 'Commands', [Block::tiles([])]);
         $block = Block::section($section);
 
         static::assertSame([Block::SECTION, BlockState::Ready, $section, false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/section.html.twig');
-        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::tiles([]), Block::unavailable(Block::TALLY, BlockState::Reading)]))->reading);
-        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::tiles([])->withReading()]))->reading);
-        static::assertFalse(Block::section(new Section('messages', 'Messages', '', [], empty: ['title' => 'Nothing', 'text' => '']))->reading);
+        static::assertTrue(Block::section(new Section('messages', 'Messages', [Block::tiles([])], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))->withReading()]))->reading);
+        static::assertTrue(Block::section(new Section('messages', 'Messages', [Block::tiles([])->withReading()]))->reading);
+        static::assertFalse(Block::section(new Section('messages', 'Messages', [], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))]))->reading);
     }
 
     public function testAStatusAndAlertsAreReadyWithTheirContentAndNameTheirTemplate(): void

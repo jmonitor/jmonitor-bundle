@@ -73,14 +73,6 @@ final class UsersScreen implements StorageScreenInterface
         return array_fill_keys(array_keys(self::SORTS), 'desc');
     }
 
-    public function emptyState(): array
-    {
-        return [
-            'title' => 'No signed-in activity yet',
-            'text' => 'Requests made by an authenticated user show up here within a few seconds.',
-        ];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $sort = isset(self::SORTS[$sort]) ? $sort : 'requests';

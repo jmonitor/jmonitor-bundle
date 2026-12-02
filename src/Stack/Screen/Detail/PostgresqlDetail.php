@@ -146,7 +146,6 @@ final class PostgresqlDetail implements DetailInterface
                 'blocking_state' => new Cell(Sections::value($session->blockingState)),
             ]), $postgresql->blocked),
             noun: 'session',
-            counted: false,
         );
 
         return $sections;
@@ -236,7 +235,6 @@ final class PostgresqlDetail implements DetailInterface
             ]), $postgresql->slowQueries),
             noun: 'query',
             pluralNoun: 'queries',
-            counted: false,
             hint: 'the slowest on average ' . self::SINCE_RESET . match ($hidden) {
                 0 => '',
                 1 => '; 1 of the slowest statements read is hidden from this role',

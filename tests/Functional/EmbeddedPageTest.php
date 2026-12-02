@@ -334,8 +334,6 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(4, $table->filter('.jm-bar svg[aria-hidden="true"]'));
         static::assertSame([3, 1, 2, 0], $table->filter('.jm-split')->each(static fn(Crawler $split): int => $split->filter('rect')->count()));
         static::assertCount(3, $table->filter('.jm-tag'));
-        static::assertSame('your PHP code SQL HTTP out', $crawler->filter('.jm-legend')->text());
-        static::assertCount(1, $crawler->filter('.jm-panel__footnote'));
     }
 
     public function testTheGalleryShowsTilesAndATableWithoutItsLineOfTitle(): void
@@ -408,23 +406,6 @@ final class EmbeddedPageTest extends WebTestCase
         );
     }
 
-    public function testTheGalleryShowsASectionInEachState(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        $sections = $crawler->filter('.jm-screen > section.jm-section');
-        static::assertSame(['jm-full', 'jm-quiet', 'jm-counting'], $sections->each(static fn(Crawler $section): string => (string) $section->attr('id')));
-        static::assertCount(1, $sections->eq(0)->filter('table'));
-        static::assertCount(0, $sections->eq(0)->filter('.jm-panel h2'));
-        static::assertStringEndsWith('#jm-full', (string) $sections->eq(0)->filter('a.jm-sort')->attr('href'));
-        static::assertCount(1, $sections->eq(1)->filter('p.jm-section__empty'));
-        static::assertCount(0, $sections->eq(1)->filter('table'));
-        static::assertCount(1, $sections->eq(2)->filter('[data-jm-reading]'));
-    }
-
     public function testTheGalleryShowsNestedRows(): void
     {
         $client = static::createClient(['gallery' => true]);
@@ -434,7 +415,6 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $table = $crawler->filter('#jm-gallery-nested-wrap');
         static::assertSame(['', 'jm-row--nested', 'jm-row--nested', ''], $table->filter('tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('class')));
-        static::assertSame('2 exceptions', $table->closest('.jm-panel')?->filter('.jm-panel__meta')->text());
     }
 
     public function testTheGalleryShowsAComposedScreen(): void
@@ -445,7 +425,7 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertSame(['Gallery composed'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('.jm-screen > section.jm-section')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
+        static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertSame(['', '', 'jm-row--nested'], $crawler->filter('#jm-steady tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('class')));
     }
 

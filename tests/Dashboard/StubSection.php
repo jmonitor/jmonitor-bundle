@@ -42,11 +42,6 @@ final class StubSection implements SectionInterface
         return ucfirst($this->id);
     }
 
-    public function summary(): string
-    {
-        return 'What the ' . $this->id . ' section shows.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->available;
@@ -55,11 +50,6 @@ final class StubSection implements SectionInterface
     public function sorts(): array
     {
         return $this->sorts;
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return ['title' => 'No ' . $this->id . ' in ' . $period->label() . '.', 'text' => 'Help about ' . $this->id . '.'];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

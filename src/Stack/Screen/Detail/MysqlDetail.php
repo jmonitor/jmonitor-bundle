@@ -170,7 +170,6 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
             ]), $mysql->slowQueries),
             noun: 'query',
             pluralNoun: 'queries',
-            counted: false,
             hint: 'the slowest on average ' . self::SINCE_START,
         )];
     }

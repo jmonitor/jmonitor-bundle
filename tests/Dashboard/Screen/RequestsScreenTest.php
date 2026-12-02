@@ -97,8 +97,6 @@ final class RequestsScreenTest extends TestCase
         static::assertSame('routes', $table->id);
         static::assertSame('Routes', $table->title);
         static::assertFalse($table->titled);
-        static::assertNull($table->note);
-        static::assertNull($table->footnote);
     }
 
     public function testEverySortKey(): void
@@ -518,6 +516,7 @@ final class RequestsScreenTest extends TestCase
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $view->tiles);
         static::assertNull($view->raised);
+        static::assertSame(['title' => 'Waiting for traffic', 'text' => 'No requests recorded yet. Browse your application, then come back: data shows up within a few seconds.'], $view->emptyState);
     }
 
     public function testOtherRoutesComeLastWhateverTheSort(): void

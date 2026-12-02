@@ -42,6 +42,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -636,7 +637,7 @@ final class PageRendererTest extends TestCase
 
     public function testAFragmentAndTheRestKeepTheConnection(): void
     {
-        $renderer = $this->renderer([new StubBlockScreen('probe', blocks: [Block::unavailable(Block::TABLE, BlockState::Reading)])]);
+        $renderer = $this->renderer([new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()])]);
         $request = Request::create('/', parameters: ['connection' => 'reports']);
 
         $crawler = new Crawler($renderer->page($request, 'probe', new FakeHostUrls())->html);
@@ -680,7 +681,7 @@ final class PageRendererTest extends TestCase
 
     public function testAnArrayInPlaceOfTheConnectionIsIgnored(): void
     {
-        $screen = new StubBlockScreen('probe', blocks: [Block::unavailable(Block::TABLE, BlockState::Reading)]);
+        $screen = new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()]);
         $renderer = $this->renderer([$screen]);
         $request = Request::create('/', parameters: ['connection' => ['x']]);
 
@@ -813,7 +814,7 @@ final class PageRendererTest extends TestCase
 
     public function testAReadingBlockMarksTheScreenAndOffersToLoadTheRest(): void
     {
-        $reading = new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')]), Block::unavailable(Block::TABLE, BlockState::Reading)]);
+        $reading = new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')]), Block::tiles([new Tile('Hits', '12')])->withReading()]);
         $partial = new StubParentScreen('child', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()]);
         $renderer = $this->renderer([$reading, new StubParentScreen('stub', ['child' => $partial]), new StubBlockScreen('plain', blocks: [Block::tiles([new Tile('Hits', '12')])])]);
 
@@ -1511,7 +1512,7 @@ final class PageRendererTest extends TestCase
 
         foreach (['empty' => true, 'recording_disabled' => false] as $state => $recording) {
             $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(2, 0.0, 0.0)]);
-            $requests = new StubScreen('requests', view: static fn(ReaderInterface $reader): ScreenView => new ScreenView(raised: $checks->raised($reader, Period::OneHour, 1800000000)));
+            $requests = new StubScreen('requests', view: static fn(ReaderInterface $reader): ScreenView => new ScreenView(raised: $checks->raised($reader, Period::OneHour, 1800000000), emptyState: ['title' => 'Nothing yet', 'text' => 'No stub recorded yet.']));
             $renderer = $this->renderer([$requests, self::tableScreen('queries')], reader: $reader, checks: $checks, recording: $recording);
 
             $html = $renderer->page(Request::create('/'), 'requests', new FakeHostUrls())->html;
@@ -1621,7 +1622,7 @@ final class PageRendererTest extends TestCase
 
     public function testLoadTheRestKeepsThePeriodAndTheSort(): void
     {
-        $queues = new StubSourceSection(new StubSection('messages'), [Block::unavailable(Block::TALLY, BlockState::Reading)]);
+        $queues = new StubSourceSection(new StubSection('messages'), [Block::tally(new Tally('Queues', status: 'Counting…'))->withReading()]);
         $renderer = $this->renderer([self::composed($queues, self::sectionWithATable('commands'))]);
 
         foreach ([

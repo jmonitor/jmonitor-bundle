@@ -36,15 +36,6 @@ final class GallerySection implements SectionInterface
         };
     }
 
-    public function summary(): string
-    {
-        return match ($this->id) {
-            'failing' => 'A section in alert: its table counts failures.',
-            'steady' => 'A steady section, whose table nests a row under another.',
-            'unbriefed' => 'A section with a single row.',
-        };
-    }
-
     public function isAvailable(): bool
     {
         return true;
@@ -53,11 +44,6 @@ final class GallerySection implements SectionInterface
     public function sorts(): array
     {
         return ['count' => 'desc', 'name' => 'asc'];
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return ['title' => 'Nothing in the ' . $period->label() . '.', 'text' => ''];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

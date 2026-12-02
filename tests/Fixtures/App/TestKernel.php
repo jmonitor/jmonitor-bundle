@@ -555,7 +555,6 @@ final class TestKernel extends Kernel
                     'A screen of tiled sections that end their row with a tally',
                     Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GalleryTalliedSection::class)->args([$id]), ['transfers', 'backlog', 'exports']),
-                    true,
                 ])
                 ->tag('jmonitor.screen', ['priority' => 2]);
         }

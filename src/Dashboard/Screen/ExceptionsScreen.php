@@ -65,14 +65,6 @@ final class ExceptionsScreen implements StorageScreenInterface
         return ['count' => 'desc', 'last' => 'desc', 'class' => 'asc'];
     }
 
-    public function emptyState(): array
-    {
-        return [
-            'title' => 'No exceptions recorded',
-            'text' => 'An exception behind a 5xx response, a failed command or a failed message shows up here within a few seconds.',
-        ];
-    }
-
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));

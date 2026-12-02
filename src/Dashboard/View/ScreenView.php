@@ -9,8 +9,9 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 final class ScreenView
 {
     /**
-     * @param list<Table> $tables
-     * @param list<Tile>  $tiles
+     * @param list<Table>                             $tables
+     * @param list<Tile>                              $tiles
+     * @param array{title: string, text: string}|null $emptyState
      */
     public function __construct(
         public readonly array $tables = [],
@@ -20,6 +21,7 @@ final class ScreenView
         public readonly ?Status $status = null,
         public readonly ?Alerts $alerts = null,
         public readonly array $tiles = [],
+        public readonly ?array $emptyState = null,
     ) {}
 
     public function isEmpty(): bool

@@ -123,9 +123,11 @@ final class ScreenBuilder
             return [[Block::tiles($view->tiles)], $view->raised];
         }
 
-        $empty = $screen->emptyState();
+        if ($view->emptyState === null) {
+            return [[], $view->raised];
+        }
 
-        return [[Block::unavailable(Block::TABLE, BlockState::Empty, $empty['title'], $empty['text'])], $view->raised];
+        return [[Block::unavailable(Block::TABLE, BlockState::Empty, $view->emptyState['title'], $view->emptyState['text'])], $view->raised];
     }
 
     private function overviewPage(OverviewScreen $screen, Period $period, bool $storageFailed, int $now): Page
@@ -215,28 +217,24 @@ final class ScreenBuilder
 
         foreach ($parts as $i => [$section, $own, $sectionSort, $sectionDirection]) {
             $view = $views[$i] ?? null;
-            $tiled = $screen->tiled() || ($view !== null && $view->tiles !== []);
-            $tallies = $tiled ? array_values(array_filter($own, static fn(Block $block): bool => $block->content instanceof Tally)) : [];
+            $tallies = array_values(array_filter($own, static fn(Block $block): bool => $block->content instanceof Tally));
             $tiles = [];
             $tables = [];
-            $empty = null;
 
             if ($view !== null && !$view->isEmpty()) {
                 $tiles = $view->tiles;
                 $tables = $view->tables;
-            } elseif ($view !== null && $cause === null && $tiled) {
-                $tiles = $view->tiles;
             } elseif ($view !== null && $cause === null) {
-                $empty = $section->emptyState($period);
+                $tiles = $view->tiles;
             }
 
             $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables, $tallies !== [])];
 
-            if ($content === [] && $empty === null) {
+            if ($content === []) {
                 continue;
             }
 
-            $blocks[] = Block::section(new Section($section->id(), $section->title(), $section->summary(), $content, $sectionSort, $sectionDirection, $section->sorts(), $empty, $tiled, $tallies));
+            $blocks[] = Block::section(new Section($section->id(), $section->title(), $content, $sectionSort, $sectionDirection, $section->sorts(), $tallies));
         }
 
         if ($cause !== null) {

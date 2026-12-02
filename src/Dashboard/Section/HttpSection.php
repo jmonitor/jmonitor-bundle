@@ -54,11 +54,6 @@ final class HttpSection implements SectionInterface
         return 'HTTP';
     }
 
-    public function summary(): string
-    {
-        return 'Calls your code makes to other sites and APIs through the Symfony HTTP client.';
-    }
-
     public function isAvailable(): bool
     {
         return $this->available;
@@ -67,14 +62,6 @@ final class HttpSection implements SectionInterface
     public function sorts(): array
     {
         return array_fill_keys(array_keys(self::SORTS), 'desc');
-    }
-
-    public function emptyState(Period $period): array
-    {
-        return [
-            'title' => 'No outgoing call in the ' . lcfirst(Format::period($period)) . '.',
-            'text' => 'Calls made through the http_client service or a scoped client show up here within a few seconds.',
-        ];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

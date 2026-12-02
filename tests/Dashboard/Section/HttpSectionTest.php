@@ -39,17 +39,11 @@ final class HttpSectionTest extends TestCase
 
         static::assertSame('http', $screen->id());
         static::assertSame('HTTP', $screen->title());
-        static::assertSame('Calls your code makes to other sites and APIs through the Symfony HTTP client.', $screen->summary());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['total' => 'desc', 'calls' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
-        static::assertSame(
-            ['title' => 'No outgoing call in the last hour.', 'text' => 'Calls made through the http_client service or a scoped client show up here within a few seconds.'],
-            $screen->emptyState(Period::OneHour),
-        );
-        static::assertSame('No outgoing call in the last 24 hours.', $screen->emptyState(Period::OneDay)['title']);
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -184,7 +178,7 @@ final class HttpSectionTest extends TestCase
             [$sort, $direction] = explode(' ', $order);
             $table = $this->build($rows, sort: $sort, direction: $direction)->tables[0];
 
-            static::assertSame([false, null, null], [$table->titled, $table->note, $table->footnote], $order);
+            static::assertFalse($table->titled, $order);
         }
     }
 
