@@ -1018,10 +1018,7 @@ final class StylesheetTest extends TestCase
 
         static::assertNotEmpty($has);
         foreach ($has as $selector) {
-            static::assertDoesNotMatchRegularExpression('/jm-tiles?\b|jm-tile_|jm-tile-|jm-legend-heading|jm-table--legend|jm-table-wrap/', $selector, 'a browser without :has() would let the page or the table grow');
-            if (str_contains($selector, 'jm-legend')) {
-                static::assertSame('.jm-panel__header:has(> .jm-legend)', $selector, 'the legend in a header of a table holds without :has()');
-            }
+            static::assertDoesNotMatchRegularExpression('/jm-tiles?\b|jm-tile_|jm-tile-|jm-legend|jm-table--legend|jm-table-wrap/', $selector, 'a browser without :has() would let the page or the table grow');
         }
     }
 
@@ -1249,7 +1246,6 @@ final class StylesheetTest extends TestCase
         foreach (['components', 'gauges', 'facts'] as $block) {
             static::assertFileDoesNotExist(__DIR__ . '/../../templates/dashboard/block/' . $block . '.html.twig');
         }
-        static::assertSame([['animation', 'jm-breathe 1.6s ease-in-out infinite']], self::declarationsOf('.jm-state[data-jm-reading] .jm-state__icon', null), 'the icon of a state being read still breathes');
     }
 
     public function testTheHeadOfAComponentWrapsOnOneLineAndBreaksALongNameOrVersion(): void

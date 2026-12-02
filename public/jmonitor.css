@@ -1284,10 +1284,6 @@ body.jm .jm-header {
     font-variant-numeric: tabular-nums;
 }
 
-.jm-panel__header:has(> .jm-legend) {
-    flex-wrap: wrap;
-}
-
 .jm-legend {
     display: flex;
     flex-wrap: wrap;
@@ -1903,21 +1899,6 @@ body.jm .jm-table-wrap {
 .jm-rest a {
     color: var(--jm-primary-light);
     font-weight: 600;
-}
-
-.jm-state[data-jm-reading] .jm-state__icon {
-    animation: jm-breathe 1.6s ease-in-out infinite;
-}
-
-@keyframes jm-breathe {
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: .45;
-    }
 }
 
 .jm-mark {

@@ -808,9 +808,9 @@ foreach ($bases as $name => $connection) {
     $stored = fillPeriods($connection, $now, DISPLAYED);
     $checks = new ApplicationChecks([
         new ServerErrorsCheck(),
-        new SlowRequestsCheck(1000),
-        new SlowQueriesCheck(100),
-        new RepeatedQueriesCheck(10),
+        new SlowRequestsCheck(),
+        new SlowQueriesCheck(),
+        new RepeatedQueriesCheck(),
         new HttpFailuresCheck(),
         new HttpErrorsCheck(),
         new CacheHitRateCheck(),
@@ -828,7 +828,7 @@ foreach ($bases as $name => $connection) {
     }
     foreach ([
         new ComposedScreen('cache-http', 'Cache & HTTP', '', Space::Application, [new CacheSection(true, $checks), new HttpSection(true, $checks)]),
-        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)], false, true),
+        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
     ] as $screen) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks);
         report(sprintf('display, %s screen, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100 * \count($screen->sections()), sprintf('(%d rows shown, %d rows stored)', $rows, $stored));
