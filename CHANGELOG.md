@@ -47,7 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exceptions screen: key figures, then one table, with under each class where it was thrown.
 - `/jmonitor` opens on an Overview that fits on one screen: a status pill, a card per thing worth a look, then a map of your application, from what comes in to what it calls.
 - Navigation: a badge on Application when something is worth a look.
-- Stack screen: on the detail of a component, every check with its explanation in view.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
 - Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
@@ -61,11 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.
 - Overview: the card of a server that cannot be reached says so without the technical error.
-- Stack screen: the detail of a component is a head line with its name, its version and the address of its server, one card per check, boxes of named figures, then its tables.
-- Stack screen: on a detail, what a figure is measured over or against shows on hover, and a figure that is the share of a limit has a bar.
-- Stack screen: on a detail, figures and tables kept from an earlier reading say their age.
-- Stack screen: on a detail, the keys of Redis, the bundles and the outdated recipes of Symfony show as boxes.
-- Stack screen: a detail shows neither the word `Healthy`, the support badge of a version, `Nothing to flag` nor an empty table.
+- Stack screen: the detail of a component shows its name, its version and its address, one card per check with its explanation, then its figures and its tables.
 
 ### Changed
 - Requires PHP 8.2.
