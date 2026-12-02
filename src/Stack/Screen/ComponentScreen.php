@@ -9,13 +9,18 @@ use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
 use Jmonitor\JmonitorBundle\Stack\Component;
@@ -23,6 +28,8 @@ use Jmonitor\JmonitorBundle\Stack\Read\ComponentState;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\VersionCommentInterface;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
@@ -133,15 +140,77 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         $reading = $state->cache !== CacheState::OutOfOrder;
-        $card = Block::components(new ComponentCards([$this->cards->card($this->component, $instance, $health, null, $reading)]));
+        $now = $this->parts->now();
+        $card = $this->cards->card($this->component, $instance, $health, null, $reading);
         $findings = $health->of($this->component, $instance->id);
+        $head = Block::componentHead(new ComponentHead(
+            $card->id,
+            $card->name,
+            $card->mark->tone,
+            $card->version,
+            $this->detail instanceof VersionCommentInterface ? $this->detail->versionComment($instance, $now) : null,
+            $this->cards->mentions($this->component, $instance),
+            $card->reading,
+            $card->readAt,
+        ));
+        $blocks[] = StackScreenParts::followUp($state) ? $head->withReading() : $head;
 
-        return [
-            ...$blocks,
-            StackScreenParts::followUp($state) ? $card->withReading() : $card,
-            Block::checks($this->parts->checkList($findings, false, 'Nothing to flag on ' . $this->label())),
-            ...$this->detail->sections($instance, $findings, $this->parts->now(), $reading),
-        ];
+        if ($findings !== []) {
+            $blocks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));
+        }
+
+        if ($card->reason !== null && array_filter($findings, static fn(Finding $finding): bool => $finding->cause === $card->reason) === []) {
+            $blocks[] = Block::notice(new Notice('warn', $this->label() . ' could not be read', $card->reason));
+        }
+
+        return [...$blocks, ...self::sections($this->detail->sections($instance, $findings, $now, $reading), $card)];
+    }
+
+    private static function check(Finding $finding, int $now): ComponentCheck
+    {
+        $mark = Marks::severity($finding->severity);
+
+        return new ComponentCheck(
+            $finding->id,
+            $mark->label,
+            $mark->tone,
+            $finding->headline,
+            $finding->explanation,
+            $finding->cause,
+            $finding->age === null ? null : Sections::read($now - $finding->age, $now),
+        );
+    }
+
+    /**
+     * The notices first, then every box in one row, then the tables. A single box says what is still being read, the
+     * last one, unless the head already says so.
+     *
+     * @param list<FigureBox|Notice|Table> $sections
+     *
+     * @return list<Block>
+     */
+    private static function sections(array $sections, ComponentCard $card): array
+    {
+        $notices = $boxes = $tables = [];
+        $awaited = false;
+
+        foreach ($sections as $section) {
+            if ($section instanceof Notice) {
+                $notices[] = Block::notice($section);
+            } elseif ($section instanceof Table) {
+                $tables[] = Block::table($section);
+            } elseif ($section->reading) {
+                $awaited = true;
+            } elseif (!$section->isEmpty()) {
+                $boxes[] = $section;
+            }
+        }
+
+        if ($awaited && !$card->reading) {
+            $boxes[] = FigureBox::beingRead(Sections::MORE);
+        }
+
+        return [...$notices, ...($boxes === [] ? [] : [Block::figureBoxes($boxes)]), ...$tables];
     }
 
     private static function shown(ComponentState $component, ?string $id): ?InstanceState
@@ -216,11 +285,13 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
     private function mark(InstanceState $instance, StackHealth $health): ?Mark
     {
-        return match (true) {
-            ($instance->error ?? $instance->snapshot?->error) !== null => new Mark('warn', 'Unavailable'),
-            $instance->snapshot !== null => Marks::verdict($health->verdict($this->component, $instance->id)),
-            default => null,
-        };
+        if (($instance->error ?? $instance->snapshot?->error) !== null) {
+            return new Mark('warn', 'Unavailable');
+        }
+
+        $verdict = $instance->snapshot === null ? Verdict::Healthy : $health->verdict($this->component, $instance->id);
+
+        return $verdict === Verdict::Healthy ? null : Marks::verdict($verdict);
     }
 
     private function subnav(Verdict $verdict, ?string $node): SubNav

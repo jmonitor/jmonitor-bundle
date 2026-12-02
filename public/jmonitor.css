@@ -1208,9 +1208,19 @@ body.jm .jm-header {
 
 .jm-fboxes {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 12px;
     margin-bottom: 16px;
+}
+
+.jm-fboxes__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.jm-fboxes__row--names {
+    align-items: flex-start;
 }
 
 .jm .jm-fbox {
@@ -1388,14 +1398,6 @@ body.jm .jm-header {
     color: var(--jm-muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-}
-
-.jm-panel__note {
-    min-width: 0;
-    color: var(--jm-faint);
-    font-size: 12.5px;
-    text-align: right;
-    overflow-wrap: anywhere;
 }
 
 .jm-panel__footer {
@@ -2094,9 +2096,7 @@ body.jm .jm-table-wrap {
     font-weight: 600;
 }
 
-.jm-state[data-jm-reading] .jm-state__icon,
-.jm-component[data-jm-reading] .jm-vital__value,
-.jm-component__reading {
+.jm-state[data-jm-reading] .jm-state__icon {
     animation: jm-breathe 1.6s ease-in-out infinite;
 }
 
@@ -2156,10 +2156,7 @@ body.jm .jm-table-wrap {
 .jm-notice,
 .jm-lead,
 .jm-guide,
-.jm-checks,
-.jm-components,
-.jm-gauges,
-.jm-facts {
+.jm-checks {
     margin-bottom: 20px;
 }
 
@@ -2535,309 +2532,6 @@ body.jm .jm-table-wrap {
 .jm-checks__empty-text {
     color: var(--jm-muted);
     font-size: 14px;
-}
-
-.jm .jm-components__group {
-    margin-bottom: 10px;
-    color: var(--jm-muted);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    overflow-wrap: anywhere;
-}
-
-.jm-components__grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.jm-component {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-    padding: 16px 18px;
-    border: 1px solid var(--jm-border);
-    border-radius: var(--jm-radius);
-    background: var(--jm-surface);
-}
-
-.jm-component[data-jm-verdict="warn"] {
-    border-color: var(--jm-warn-border);
-}
-
-.jm-component[data-jm-verdict="bad"] {
-    border-color: var(--jm-bad-border);
-}
-
-.jm-component--link:hover {
-    background: var(--jm-surface-strong);
-}
-
-.jm-component__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 10px;
-}
-
-.jm-component__name {
-    margin: 0;
-    color: var(--jm-text-strong);
-    font-size: 16px;
-    font-weight: 650;
-    overflow-wrap: anywhere;
-}
-
-.jm-component__link {
-    text-decoration: none;
-}
-
-.jm-component__link:hover {
-    color: inherit;
-}
-
-.jm-component__link::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: var(--jm-radius);
-}
-
-.jm-component__link:focus-visible {
-    outline: none;
-}
-
-.jm-component__link:focus-visible::after {
-    outline: 2px solid var(--jm-focus);
-    outline-offset: 2px;
-}
-
-.jm-component__role {
-    flex-basis: 100%;
-    color: var(--jm-muted);
-    font-size: 13px;
-}
-
-.jm-component__version {
-    color: var(--jm-muted);
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-
-.jm-component__marks {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-left: auto;
-}
-
-.jm-component__reason {
-    font-size: 13.5px;
-    overflow-wrap: anywhere;
-}
-
-.jm-component__reading {
-    color: var(--jm-muted);
-}
-
-.jm-component__note {
-    color: var(--jm-faint);
-    font-size: 12.5px;
-    overflow-wrap: anywhere;
-}
-
-.jm-vitals {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-    gap: 10px 16px;
-    margin: 0;
-}
-
-.jm-vital {
-    min-width: 0;
-}
-
-.jm-vital__label {
-    color: var(--jm-muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-}
-
-.jm-vital__value {
-    margin: 0;
-    color: var(--jm-text-strong);
-    font-size: 18px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-
-.jm-component[data-jm-reading] .jm-vital__value {
-    color: var(--jm-muted);
-    font-size: 15px;
-    font-weight: 500;
-}
-
-.jm-vital__hint {
-    margin: 0;
-    color: var(--jm-faint);
-    font-size: 12px;
-    overflow-wrap: anywhere;
-}
-
-.jm .jm-components__more {
-    margin-top: 12px;
-    color: var(--jm-muted);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-}
-
-.jm .jm-components__absent {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin-top: 12px;
-    color: var(--jm-faint);
-    font-size: 13px;
-}
-
-.jm-components__absent-item {
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.jm-components__absent-label {
-    color: var(--jm-muted);
-    font-weight: 600;
-}
-
-.jm-gauges__list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 18px 28px;
-    padding: 16px 18px;
-}
-
-.jm-gauge {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-}
-
-.jm-gauge__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 10px;
-}
-
-.jm-gauge__label {
-    min-width: 0;
-    color: var(--jm-muted);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-}
-
-.jm-gauge__value {
-    min-width: 0;
-    margin-left: auto;
-    color: var(--jm-text-strong);
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    overflow-wrap: anywhere;
-}
-
-.jm-gauge__bar {
-    display: block;
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
-}
-
-.jm-gauge__track {
-    fill: var(--jm-surface-strong);
-}
-
-.jm-gauge__fill {
-    fill: var(--jm-primary-light);
-}
-
-.jm-gauge--warn .jm-gauge__fill {
-    fill: var(--jm-warn);
-}
-
-.jm-gauge--warn .jm-gauge__value {
-    color: var(--jm-warn);
-}
-
-.jm-gauge--bad .jm-gauge__fill {
-    fill: var(--jm-bad-strong);
-}
-
-.jm-gauge--bad .jm-gauge__value {
-    color: var(--jm-bad);
-}
-
-.jm-gauge__hint {
-    color: var(--jm-faint);
-    font-size: 12px;
-    overflow-wrap: anywhere;
-}
-
-.jm-facts__list {
-    margin: 0;
-    padding: 2px 18px;
-}
-
-.jm-fact {
-    display: grid;
-    grid-template-columns: minmax(140px, 30%) minmax(0, 1fr);
-    gap: 2px 16px;
-    padding: 10px 0;
-}
-
-.jm-fact + .jm-fact {
-    border-top: 1px solid var(--jm-border-subtle);
-}
-
-.jm-fact__label {
-    color: var(--jm-muted);
-    font-size: 14px;
-    font-weight: 400;
-    overflow-wrap: anywhere;
-}
-
-.jm-fact__value {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 10px;
-    min-width: 0;
-    margin: 0;
-    color: var(--jm-text-strong);
-    font-size: 14px;
-    overflow-wrap: anywhere;
-}
-
-.jm-fact__value > span {
-    min-width: 0;
-}
-
-.jm-fact__hint {
-    grid-column: 2;
-    margin: 0;
-    color: var(--jm-faint);
-    font-size: 12.5px;
-    overflow-wrap: anywhere;
 }
 
 .jm-guide {
@@ -3222,10 +2916,6 @@ body.jm .jm-table-wrap {
     .jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card:nth-child(4):last-child) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    .jm-components__grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 1499px) {
@@ -3381,11 +3071,6 @@ body.jm .jm-table-wrap {
         display: none;
     }
 
-    .jm-components__grid {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 12px;
-    }
-
     .jm-check {
         grid-template-columns: auto minmax(0, 1fr);
         padding: 12px 16px;
@@ -3435,14 +3120,6 @@ body.jm .jm-table-wrap {
         flex: none;
     }
 
-    .jm-fact {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .jm-fact__hint {
-        grid-column: 1;
-    }
-
     .jm-place {
         grid-template-columns: 120px minmax(0, 1fr);
         padding: 12px 16px;
@@ -3465,15 +3142,6 @@ body.jm .jm-table-wrap {
 @media (max-width: 400px) {
     .jm-screen > .jm-cards:not(:has(> .jm-card--wide)):has(> .jm-card > .jm-card__label > .jm-card__link) {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .jm-panel__header:has(> .jm-panel__note) {
-        flex-direction: column;
-        gap: 2px;
-    }
-
-    .jm-panel__note {
-        text-align: left;
     }
 
     .jm-place {
@@ -3571,19 +3239,6 @@ body.jm .jm-table-wrap {
         background: Highlight;
         color: HighlightText;
         forced-color-adjust: none;
-    }
-
-    .jm-gauge__bar {
-        border: 1px solid CanvasText;
-        forced-color-adjust: none;
-    }
-
-    .jm-gauge .jm-gauge__track {
-        fill: Canvas;
-    }
-
-    .jm-gauge .jm-gauge__fill {
-        fill: Highlight;
     }
 
     .jm-fbox__bar {

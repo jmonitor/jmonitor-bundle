@@ -12,13 +12,10 @@ final class Block
     public const SUBNAV = 'subnav';
     public const NOTICE = 'notice';
     public const CHECKS = 'checks';
-    public const COMPONENTS = 'components';
     public const COMPONENT_TILES = 'component_tiles';
     public const COMPONENT_HEAD = 'component_head';
     public const COMPONENT_CHECKS = 'component_checks';
     public const FIGURE_BOXES = 'figure_boxes';
-    public const GAUGES = 'gauges';
-    public const FACTS = 'facts';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
     public const LEAD = 'lead';
@@ -70,11 +67,6 @@ final class Block
         return new self(self::CHECKS, BlockState::Ready, $checks);
     }
 
-    public static function components(ComponentCards $components): self
-    {
-        return new self(self::COMPONENTS, BlockState::Ready, $components);
-    }
-
     public static function componentTiles(ComponentTiles $tiles): self
     {
         return new self(self::COMPONENT_TILES, BlockState::Ready, $tiles);
@@ -97,16 +89,6 @@ final class Block
         $reading = array_filter($boxes, static fn(FigureBox $box): bool => $box->reading) !== [];
 
         return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: $reading);
-    }
-
-    public static function gauges(Gauges $gauges): self
-    {
-        return new self(self::GAUGES, BlockState::Ready, $gauges);
-    }
-
-    public static function facts(Facts $facts): self
-    {
-        return new self(self::FACTS, BlockState::Ready, $facts);
     }
 
     public static function instances(InstanceNav $nav): self

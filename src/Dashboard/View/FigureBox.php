@@ -45,6 +45,11 @@ final class FigureBox
         return new self($title, [], [], true, null, null);
     }
 
+    public function withAge(BoxAge $age): self
+    {
+        return new self($this->title, $this->figures, $this->names, $this->reading, $this->hint, $age);
+    }
+
     public function isEmpty(): bool
     {
         return !$this->reading && $this->figures === [] && $this->names === [];

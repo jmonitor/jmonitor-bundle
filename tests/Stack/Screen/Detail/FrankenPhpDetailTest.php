@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\FrankenPhpDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
@@ -25,17 +26,19 @@ final class FrankenPhpDetailTest extends TestCase
         $blocks = (new FrankenPhpDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         self::assertSame([
-            ['gauges', 'Threads', ['Busy' => self::nb('25 %')]],
-            ['facts', 'Server', ['Version' => '1.13.0', 'Mode' => 'Worker', 'Threads' => self::nb('1 / 4'), 'Queue' => '0']],
+            ['box', 'Threads', ['Busy' => self::nb('1 / 4')]],
+            ['box', 'Server', ['Mode' => 'Worker', 'Queue' => '0']],
             ['table', 'Workers', [
                 '/app/public/index.php | 2 | 8 | — | ' . self::nb('12.6 ms') . ' | 0 | 1 | 3',
                 'api | 4 | 4 | — | ' . self::nb('20.0 ms') . ' | 2 | 0 | 0',
             ]],
         ], self::describe($blocks));
-        self::assertSame('12 threads run the workers', self::hints($blocks)['Threads / Busy']);
+        self::assertSame(self::nb('25 %') . ', 12 threads run the workers', self::hints($blocks)['Threads / Busy']);
+        self::assertSame(['Threads / Busy' => 25.0], self::shares($blocks));
 
-        $table = $blocks[2]->content;
+        $table = $blocks[2];
         self::assertInstanceOf(Table::class, $table);
+        self::assertSame([false, true, null, null], [$table->counted, $table->titled, $table->note, $table->hint], 'its line of title, without its count');
         self::assertSame(
             ['worker' => 'Worker', 'busy' => 'Busy', 'ready' => 'Ready', 'requests' => 'Requests', 'time' => 'Avg time', 'queue' => 'Queue', 'crashes' => 'Crashes', 'restarts' => 'Restarts'],
             array_combine(array_map(static fn(Column $column): string => $column->id, $table->columns), array_map(static fn(Column $column): string => $column->label, $table->columns)),
@@ -72,41 +75,44 @@ final class FrankenPhpDetailTest extends TestCase
         $blocks = (new FrankenPhpDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         self::assertSame([
-            ['gauges', 'Threads', ['Busy' => self::nb('18.7 %')]],
-            ['facts', 'Server', ['Version' => '1.13.0', 'Mode' => 'Classic', 'Threads' => self::nb('3 / 16'), 'Queue' => '0']],
+            ['box', 'Threads', ['Busy' => self::nb('3 / 16')]],
+            ['box', 'Server', ['Mode' => 'Classic', 'Queue' => '0']],
         ], self::describe($blocks));
-        self::assertNull(self::hints($blocks)['Threads / Busy']);
+        self::assertSame(self::nb('18.7 %'), self::hints($blocks)['Threads / Busy']);
+        self::assertSame(['Threads / Busy' => 18.75], self::shares($blocks));
     }
 
-    public function testAVersionThatCouldNotBeReadIsADash(): void
+    public function testAVersionThatCouldNotBeReadLeavesNoTraceInTheBoxes(): void
     {
         $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpClassic()], ['frankenphp.version' => ResultState::Failed]);
+        $findings = self::findings($snapshot);
 
-        $blocks = (new FrankenPhpDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $blocks = (new FrankenPhpDetail())->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
         self::assertSame(['Threads', 'Server'], self::titles($blocks));
-        self::assertSame('—', self::describe($blocks)[1][2]['Version']);
+        self::assertSame(['Mode' => 'Classic', 'Queue' => '0'], self::describe($blocks)[1][2]);
+        self::assertSame(['frankenphp.version.failed'], array_map(static fn(Finding $finding): string => $finding->id, $findings), 'its check tells the failure');
     }
 
-    public function testASectionSaysReadingWhileItsCollectorWasNeverRead(): void
+    public function testABoxSaysReadingWhileItsCollectorWasNeverRead(): void
     {
         $snapshot = Snapshots::of(Component::FrankenPhp, [], ['frankenphp' => ResultState::Pending, 'frankenphp.version' => ResultState::Pending]);
 
-        self::assertSame([['reading', 'gauges']], self::describe((new FrankenPhpDetail())->sections(self::instance($snapshot), [], Snapshots::NOW)));
+        self::assertSame([['reading', 'More figures']], self::describe((new FrankenPhpDetail())->sections(self::instance($snapshot), [], Snapshots::NOW)));
         self::assertSame([], (new FrankenPhpDetail())->sections(self::instance($snapshot), [], Snapshots::NOW, false));
     }
 
-    public function testAnOutdatedValueSaysItsAge(): void
+    public function testAnOutdatedMainValueLeavesItsAgeToTheHeadOfThePage(): void
     {
         $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpWorker()], ['frankenphp' => ResultState::Stale]);
 
         $blocks = (new FrankenPhpDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['notice', 'info', 'Read ' . self::nb('1 h') . ' ago', ''], self::describe($blocks)[0]);
-        self::assertSame(['Threads', 'Server', 'Workers'], array_slice(self::titles($blocks), 1));
+        self::assertSame(['Threads', 'Server', 'Workers'], self::titles($blocks));
+        self::assertSame([], self::ages($blocks));
     }
 
-    public function testAStatusPageThatCouldNotBeReadLeavesItsReasonToTheCard(): void
+    public function testAStatusPageThatCouldNotBeReadLeavesItsReasonToItsCheck(): void
     {
         $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp.version' => ['version' => '1.13.0']], ['frankenphp' => ResultState::Failed]);
 
@@ -127,13 +133,17 @@ final class FrankenPhpDetailTest extends TestCase
         ]);
 
         self::assertSame([
-            ['gauges', 'Threads', ['Busy' => '']],
-            ['facts', 'Server', ['Version' => '—', 'Mode' => '—', 'Threads' => '—', 'Queue' => '—']],
+            ['box', 'Threads', ['Busy' => '—']],
+            ['box', 'Server', ['Mode' => '—', 'Queue' => '—']],
         ], self::describe($empty));
         self::assertSame([
-            ['gauges', 'Threads', ['Busy' => '']],
-            ['facts', 'Server', ['Version' => '—', 'Mode' => 'Worker', 'Threads' => '—', 'Queue' => '—']],
+            ['box', 'Threads', ['Busy' => '—']],
+            ['box', 'Server', ['Mode' => 'Worker', 'Queue' => '—']],
             ['table', 'Workers', [' | — | — | — | — | — | — | —']],
         ], self::describe($odd));
+        self::assertSame([[], []], [self::shares($empty), self::shares($odd)]);
+
+        $idle = (new FrankenPhpDetail())->sections(self::instance(Snapshots::of(Component::FrankenPhp, ['frankenphp' => ['workers' => []] + WebServerPayloads::frankenphpWorker()])), [], Snapshots::NOW);
+        self::assertSame(['Threads', 'Server'], self::titles($idle), 'a table without a row is not rendered');
     }
 }

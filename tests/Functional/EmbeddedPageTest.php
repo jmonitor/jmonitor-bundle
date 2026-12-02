@@ -311,7 +311,7 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $screen = $crawler->filter('.jm-screen');
-        foreach (['nav.jm-subnav', '.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '.jm-checks--empty', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-gauge [role="meter"]', '.jm-facts'] as $selector) {
+        foreach (['nav.jm-subnav', '.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '.jm-checks--empty', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
             static::assertGreaterThan(0, $screen->filter($selector)->count(), $selector);
         }
         foreach (['bad', 'warn', 'ok', 'unknown', 'info'] as $tone) {
@@ -590,28 +590,29 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(0, $cards->eq(1)->filter('.jm-ccheck__cause, .jm-ccheck__age'));
 
         $row = $crawler->filter('.jm-screen > div.jm-fboxes');
-        $boxes = $row->children('section.jm-fbox');
+        $boxes = $row->filter('section.jm-fbox');
         static::assertSame('', $row->attr('data-jm-reading'));
         static::assertSame(
-            ['Traffic', 'OPcache', 'Usage', 'Cache', 'Settings', 'Keyspace', 'Bundles', 'Flex', 'Outdated recipes', 'More figures'],
-            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('aria-label')),
-            'a box with nothing to show is left out',
+            [['Traffic', 'OPcache', 'Usage', 'Cache', 'Settings', 'Keyspace', 'Flex', 'More figures'], ['Bundles', 'Outdated recipes']],
+            $row->children('div.jm-fboxes__row')->each(static fn(Crawler $line): array => $line->children('section.jm-fbox')->each(static fn(Crawler $box): string => (string) $box->attr('aria-label'))),
+            'a box with nothing to show is left out, and the lists of names have a row of their own',
         );
+        static::assertSame(['jm-fboxes__row', 'jm-fboxes__row jm-fboxes__row--names'], $row->children()->each(static fn(Crawler $line): string => (string) $line->attr('class')));
         static::assertSame(
-            ['jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox'],
+            ['jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox jm-fbox--names'],
             $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')),
         );
-        static::assertSame([4, 2, 3, 3, 10, 16, 0, 1, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('[data-jm-figure]')->count()));
+        static::assertSame([4, 2, 3, 3, 10, 16, 1, 0, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('[data-jm-figure]')->count()));
         static::assertSame([0, 2, 2, 0, 0, 0, 0, 0, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('svg.jm-fbox__bar')->count()));
         static::assertSame(['Warning', 'Critical', 'Info', 'Warning'], $boxes->filter('.jm-fbox__line > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame([['Slow queries', '0'], ['Requests', '']], $boxes->eq(0)->filter('.jm-fbox__figure--zero')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertSame('at the next refresh', $boxes->eq(0)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
         static::assertCount(10, $boxes->eq(4)->filter('.jm-fbox__label--setting'));
         static::assertSame(40, \strlen((string) $boxes->eq(4)->filter('[data-jm-figure]')->eq(2)->attr('data-jm-figure')));
-        static::assertCount(30, $boxes->eq(6)->filter('ul.jm-fbox__names > li'));
+        static::assertCount(30, $boxes->eq(8)->filter('ul.jm-fbox__names > li'));
         static::assertSame(['read 2 min ago', 'read 12 min ago'], $boxes->filter('.jm-fbox__head > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertStringStartsWith('Could not be read again', $boxes->eq(8)->filter('.jm-fbox__head > .jm-visually-hidden')->text());
-        static::assertSame('Reading…', $boxes->eq(9)->text());
+        static::assertStringStartsWith('Could not be read again', $boxes->eq(9)->filter('.jm-fbox__head > .jm-visually-hidden')->text());
+        static::assertSame('Reading…', $boxes->eq(7)->text());
         static::assertCount(1, $crawler->filter('h1'));
     }
 
@@ -686,21 +687,6 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(2, $selector->filter('a[aria-current="true"]'));
         static::assertSame('Unavailable', $selector->filter('a .jm-mark--warn')->text());
         static::assertSame('/back-office/monitoring/gallery?menu=3&connection=analytics', $selector->filter('a')->eq(1)->attr('href'));
-    }
-
-    public function testTheGalleryShowsANotedFactList(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        $queues = $crawler->filter('.jm-facts[aria-label="Queues"]');
-        static::assertCount(1, $queues);
-        static::assertSame("Messages waiting in each transport, counted 12\u{00A0}s ago", $queues->filter('.jm-panel__header .jm-panel__note')->text());
-        static::assertSame(['1,234', 'Uncountable'], $queues->filter('.jm-fact__value')->each(static fn(Crawler $value): string => $value->text()));
-        static::assertCount(1, $queues->filter('.jm-fact__hint'));
-        static::assertCount(1, $crawler->filter('.jm-panel__note'));
     }
 
     public function testTheGalleryMovesOnEveryRequest(): void

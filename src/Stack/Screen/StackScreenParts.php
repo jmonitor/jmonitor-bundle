@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
-use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
-use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
-use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
@@ -151,27 +146,6 @@ final class StackScreenParts
         }
 
         return count(array_diff_key($unavailable, $read));
-    }
-
-    /**
-     * @param list<Finding> $findings
-     * @param bool          $linked   whether each line links to the detail of its component
-     */
-    public function checkList(array $findings, bool $linked, string $emptyTitle = 'Nothing to flag'): CheckList
-    {
-        $now = $this->now();
-        $lines = array_map(static fn(Finding $finding): CheckLine => new CheckLine(
-            $finding->id,
-            Marks::severity($finding->severity),
-            $finding->sentence,
-            $finding->explanation,
-            $finding->instance === null ? $finding->component->label() : $finding->component->label() . ' · ' . $finding->instance,
-            $linked ? self::path($finding->component) : null,
-            $finding->age === null ? null : Format::ago($now - $finding->age, $now),
-            $linked && $finding->instance !== null ? [ScreenRequest::INSTANCE => $finding->instance] : [],
-        ), $findings);
-
-        return new CheckList($lines, $emptyTitle, title: 'Worth a look');
     }
 
     /**

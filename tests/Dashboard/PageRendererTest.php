@@ -1739,7 +1739,7 @@ final class PageRendererTest extends TestCase
 
     public function testLoadTheRestKeepsThePeriodAndTheSort(): void
     {
-        $queues = new StubSourceSection(new StubSection('messages'), [Block::unavailable(Block::FACTS, BlockState::Reading)]);
+        $queues = new StubSourceSection(new StubSection('messages'), [Block::unavailable(Block::TALLY, BlockState::Reading)]);
         $renderer = $this->renderer([self::composed($queues, self::sectionWithATable('commands'))]);
 
         foreach ([

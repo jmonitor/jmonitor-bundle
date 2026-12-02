@@ -192,11 +192,11 @@ final class StylesheetTest extends TestCase
         static::assertContains(['border-color', 'ButtonText'], self::declarationsOf('.jm-live', '@media (forced-colors: active)'));
     }
 
-    public function testForcedColorsCoverTheMarksAndTheGauges(): void
+    public function testForcedColorsCoverTheMarksAndTheBars(): void
     {
         $rules = array_filter(self::rules(), static fn(array $rule): bool => $rule['at'] === '@media (forced-colors: active)');
 
-        foreach (['.jm-mark' => ['CanvasText'], '.jm-gauge' => ['CanvasText', 'Highlight']] as $block => $colours) {
+        foreach (['.jm-mark' => ['CanvasText'], '.jm-fbox' => ['CanvasText', 'Highlight']] as $block => $colours) {
             foreach ($colours as $colour) {
                 $found = array_filter($rules, static fn(array $rule): bool => array_filter($rule['selectors'], static fn(string $selector): bool => str_contains($selector, $block)) !== []
                     && array_filter($rule['declarations'], static fn(array $declaration): bool => str_contains($declaration[1], $colour)) !== []);
@@ -1301,7 +1301,7 @@ final class StylesheetTest extends TestCase
         yield 'boxes' => [
             'figure_boxes',
             '/jm-fbox(?:es)?(?:__[a-z]+)?(?:--[a-z]+)?/',
-            ['jm-fbox', 'jm-fbox--names', 'jm-fbox__bar', 'jm-fbox__data', 'jm-fbox__figure', 'jm-fbox__figure--share', 'jm-fbox__figure--zero', 'jm-fbox__figures', 'jm-fbox__fill', 'jm-fbox__head', 'jm-fbox__label', 'jm-fbox__label--setting', 'jm-fbox__line', 'jm-fbox__name', 'jm-fbox__names', 'jm-fbox__reading', 'jm-fbox__title', 'jm-fbox__track', 'jm-fbox__value', 'jm-fboxes'],
+            ['jm-fbox', 'jm-fbox--names', 'jm-fbox__bar', 'jm-fbox__data', 'jm-fbox__figure', 'jm-fbox__figure--share', 'jm-fbox__figure--zero', 'jm-fbox__figures', 'jm-fbox__fill', 'jm-fbox__head', 'jm-fbox__label', 'jm-fbox__label--setting', 'jm-fbox__line', 'jm-fbox__name', 'jm-fbox__names', 'jm-fbox__reading', 'jm-fbox__title', 'jm-fbox__track', 'jm-fbox__value', 'jm-fboxes', 'jm-fboxes__row', 'jm-fboxes__row--names'],
             ['jm-fbox__figure--bad', 'jm-fbox__figure--warn'],
         ];
     }
@@ -1353,6 +1353,20 @@ final class StylesheetTest extends TestCase
         static::assertStringNotContainsString(' style=', $template);
     }
 
+    public function testNoRuleIsLeftForTheCardTheGaugesAndTheFactsOfTheOldDetail(): void
+    {
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                static::assertDoesNotMatchRegularExpression('/\.jm-(?:components?|vitals?|gauges?|facts?)(?![a-z0-9])|\.jm-panel__note(?![a-z0-9_-])/', $selector);
+            }
+        }
+
+        foreach (['components', 'gauges', 'facts'] as $block) {
+            static::assertFileDoesNotExist(__DIR__ . '/../../templates/dashboard/block/' . $block . '.html.twig');
+        }
+        static::assertSame([['animation', 'jm-breathe 1.6s ease-in-out infinite']], self::declarationsOf('.jm-state[data-jm-reading] .jm-state__icon', null), 'the icon of a state being read still breathes');
+    }
+
     public function testTheHeadOfAComponentWrapsOnOneLineAndBreaksALongNameOrVersion(): void
     {
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '16px'], ['margin-bottom', '16px']], self::declarationsOf('.jm-chead', null));
@@ -1394,7 +1408,9 @@ final class StylesheetTest extends TestCase
 
     public function testTheBoxesWrapEachAtTheWidthOfItsContentAndGiveWayBeforeThePageGrows(): void
     {
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '12px'], ['margin-bottom', '16px']], self::declarationsOf('.jm-fboxes', null), 'no alignment is set: the boxes of a row share its height');
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '12px'], ['margin-bottom', '16px']], self::declarationsOf('.jm-fboxes', null));
+        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '12px']], self::declarationsOf('.jm-fboxes__row', null), 'no alignment is set: the boxes of figures of a row share its height');
+        static::assertSame([['align-items', 'flex-start']], self::declarationsOf('.jm-fboxes__row--names', null), 'a short list of names keeps its own height beside a long one');
         static::assertSame([['flex', '0 1 auto'], ['flex-direction', 'column'], ['align-items', 'stretch'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm .jm-fbox', null));
         static::assertSame([], self::declarationsOf('.jm-fbox', null), 'a rule of the tile it also is must not win over its own');
         static::assertSame([['max-width', '560px']], self::declarationsOf('.jm .jm-fbox--names', null));

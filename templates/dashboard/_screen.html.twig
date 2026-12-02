@@ -1,20 +1,26 @@
 {% autoescape 'html' %}
 {% set opening = page.body[0] ?? null %}
 {% set lead_titles = opening is not null and opening.state.value == 'ready' and (opening.type in ['lead', 'status'] or (opening.type == 'tiles' and opening.content|filter(tile => tile.namesPage) is not empty)) %}
+{% set head_at = null %}
+{% set head_reached = true %}
+{% for block in page.body %}
+{% if head_reached and block.state.value == 'ready' and block.type == 'component_head' %}{% set head_at = loop.index0 %}{% endif %}
+{% if block.state.value != 'ready' or block.type not in ['notice', 'instances'] %}{% set head_reached = false %}{% endif %}
+{% endfor %}
 <div class="jm-screen" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
 {% if page.tabs %}
     {{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}}) }}
 {% endif %}
 {% if opening is not null and ((opening.type == 'section' and opening.content.tiled) or (opening.type == 'component_tiles' and opening.state.value == 'ready' and opening.content.tiles is not empty)) %}
     <h1 class="jm-visually-hidden">{{ page.screen.label }}</h1>
-{% elseif not lead_titles %}
+{% elseif not lead_titles and head_at is null %}
     <div class="jm-heading">
         <h1 class="jm-heading__title">{{ page.screen.label }}</h1>
         <p class="jm-heading__text">{{ page.screen.heading }}{% if page.period %}, {{ page.period|jmonitor_period|lower }}{% endif %}.</p>
     </div>
 {% endif %}
 {% for block in page.body %}
-    {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: lead_titles and loop.first}) }}
+    {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: (lead_titles and loop.first) or loop.index0 is same as(head_at)}) }}
 {% endfor %}
 {% if page.reading %}
     <p class="jm-rest"><a data-jm-rest href="{{ urls.page(path ?? page.screen.id, (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query)|merge({rest: '1'})) }}">Load the rest</a></p>

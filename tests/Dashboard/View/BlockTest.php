@@ -11,16 +11,13 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
@@ -105,18 +102,12 @@ final class BlockTest extends TestCase
         $subnav = new SubNav('Stack', []);
         $notice = new Notice('warn', 'Title');
         $checks = new CheckList([]);
-        $components = new ComponentCards([]);
         $tiles = new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')]);
-        $gauges = new Gauges('Memory', []);
-        $facts = new Facts('Runtime', []);
 
         yield 'subnav' => ['subnav', static fn(): Block => Block::subnav($subnav), $subnav];
         yield 'notice' => ['notice', static fn(): Block => Block::notice($notice), $notice];
         yield 'checks' => ['checks', static fn(): Block => Block::checks($checks), $checks];
-        yield 'components' => ['components', static fn(): Block => Block::components($components), $components];
         yield 'component tiles' => ['component_tiles', static fn(): Block => Block::componentTiles($tiles), $tiles];
-        yield 'gauges' => ['gauges', static fn(): Block => Block::gauges($gauges), $gauges];
-        yield 'facts' => ['facts', static fn(): Block => Block::facts($facts), $facts];
     }
 
     /**
@@ -245,6 +236,23 @@ final class BlockTest extends TestCase
         static::assertSame(['read 2 min ago', 'warn', 'It did not answer.'], [($late = new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))->text, $late->tone, $late->reason]);
     }
 
+    public function testABoxTakesAnAgeWithoutLosingWhatItHolds(): void
+    {
+        $figure = new Figure('Flex recipes', '3 outdated');
+        $age = new BoxAge('read 2 min ago');
+        $parts = static fn(FigureBox $box): array => [$box->title, $box->figures, $box->names, $box->reading, $box->hint, $box->age];
+
+        static::assertSame(['Flex', [$figure], [], false, 'A note', $age], $parts(FigureBox::ofFigures('Flex', [$figure], 'A note')->withAge($age)));
+        static::assertSame(['Recipes', [], ['symfony/flex'], false, null, $age], $parts(FigureBox::ofNames('Recipes', ['symfony/flex'], age: new BoxAge('read earlier'))->withAge($age)));
+        static::assertNull(FigureBox::ofFigures('Flex', [$figure])->age);
+    }
+
+    public function testATableSaysNothingOnHoverOfItsTitleUnlessGivenAHint(): void
+    {
+        static::assertNull((new Table('routes', 'Routes', [], []))->hint);
+        static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], counted: false, hint: 'the slowest on average'))->hint);
+    }
+
     public function testABoxIsFramedByTheToneOfItsFirstFigureMarkedCriticalOrWarning(): void
     {
         $plain = new Figure('Clients', '12');
@@ -282,7 +290,7 @@ final class BlockTest extends TestCase
 
         static::assertSame([Block::SECTION, BlockState::Ready, $section, false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/section.html.twig');
-        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::cards([]), Block::unavailable(Block::FACTS, BlockState::Reading)]))->reading);
+        static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::cards([]), Block::unavailable(Block::TALLY, BlockState::Reading)]))->reading);
         static::assertTrue(Block::section(new Section('messages', 'Messages', '', [Block::cards([])->withReading()]))->reading);
         static::assertFalse(Block::section(new Section('messages', 'Messages', '', [], empty: ['title' => 'Nothing', 'text' => '']))->reading);
     }
@@ -306,11 +314,5 @@ final class BlockTest extends TestCase
 
         static::assertSame('Overview', $status->title);
         static::assertNull($status->mark);
-    }
-
-    public function testAFactListMayCarryANote(): void
-    {
-        static::assertNull((new Facts('Runtime', []))->note);
-        static::assertSame('Messages waiting in each transport, counted just now', (new Facts('Queues', [], 'Messages waiting in each transport, counted just now'))->note);
     }
 }

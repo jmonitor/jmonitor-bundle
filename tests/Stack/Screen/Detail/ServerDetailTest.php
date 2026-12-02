@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
@@ -24,10 +26,13 @@ final class ServerDetailTest extends TestCase
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         self::assertSame([
-            ['gauges', 'Usage', ['Load' => self::nb('62 %'), 'Memory' => self::nb('75 %'), 'Disk' => self::nb('75 %')]],
-            ['facts', 'Load', [self::nb('1 min') => '2.48', self::nb('5 min') => '1.10', self::nb('15 min') => '0.90', 'CPU cores' => '4']],
-            ['facts', 'System', ['OS' => 'Debian GNU/Linux 12 (bookworm)', 'Uptime' => self::nb('1 d'), 'Hostname' => 'web-1']],
-        ], self::describe($blocks));
+            ['box', 'Usage', ['Load' => self::nb('62 %'), 'Memory' => self::nb('75 %'), 'Disk' => self::nb('75 %')]],
+            ['box', 'Load', [self::nb('1 min') => '2.48', self::nb('5 min') => '1.10', self::nb('15 min') => '0.90', 'CPU cores' => '4']],
+            ['box', 'System', ['Uptime' => self::nb('1 d'), 'Hostname' => 'web-1']],
+        ], self::describe($blocks), 'the OS is the version the head of the page says');
+        self::assertSame(['Usage / Load' => 62.0, 'Usage / Memory' => 75.0, 'Usage / Disk' => 75.0], self::shares($blocks), 'only the shares of a limit draw a bar');
+        self::assertSame([], self::settings($blocks));
+        self::assertSame([], self::ages($blocks));
         self::assertSame([
             'Usage / Load' => null,
             'Usage / Memory' => '5.6 GB of 7.5 GB',
@@ -36,7 +41,6 @@ final class ServerDetailTest extends TestCase
             'Load / 5 min' => null,
             'Load / 15 min' => null,
             'Load / CPU cores' => null,
-            'System / OS' => null,
             'System / Uptime' => null,
             'System / Hostname' => null,
         ], array_combine(
@@ -54,12 +58,12 @@ final class ServerDetailTest extends TestCase
 
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertSame(['facts', 'Load', [self::nb('1 min') => '2.48', self::nb('5 min') => '1.10', self::nb('15 min') => '0.90', 'CPU cores' => '4', 'CPU quota' => self::nb('1.5 CPUs')]], self::describe($blocks)[1]);
-        self::assertSame(['facts', 'System', ['OS' => 'Debian GNU/Linux 12 (bookworm)', 'Uptime' => self::nb('3 d 4 h'), 'Hostname' => 'web-1', 'Memory limit' => self::nb('2 GB')]], self::describe($blocks)[2]);
+        self::assertSame(['box', 'Load', [self::nb('1 min') => '2.48', self::nb('5 min') => '1.10', self::nb('15 min') => '0.90', 'CPU cores' => '4', 'CPU quota' => self::nb('1.5 CPUs')]], self::describe($blocks)[1]);
+        self::assertSame(['box', 'System', ['Uptime' => self::nb('3 d 4 h'), 'Hostname' => 'web-1', 'Memory limit' => self::nb('2 GB')]], self::describe($blocks)[2]);
         self::assertSame('Load is measured on the host node', self::hints($blocks)['Usage / Load']);
     }
 
-    public function testARaisedCheckMarksItsGauge(): void
+    public function testARaisedCheckMarksItsFigure(): void
     {
         $system = Snapshots::system();
         $system['disk']['free'] = 3_000_000_000;
@@ -70,16 +74,19 @@ final class ServerDetailTest extends TestCase
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         self::assertSame(
-            ['gauges', 'Usage', ['Load' => self::nb('130 %') . ' [Warning]', 'Memory' => self::nb('87.5 %') . ' [Warning]', 'Disk' => self::nb('97 %') . ' [Critical]']],
+            ['box', 'Usage', ['Load' => self::nb('130 %') . ' [Warning]', 'Memory' => self::nb('87.5 %') . ' [Warning]', 'Disk' => self::nb('97 %') . ' [Critical]']],
             self::describe($blocks)[0],
         );
+        self::assertSame('warn', $blocks[0]->tone(), 'the first figure marked critical or warning frames the box');
+        self::assertSame(130.0, self::shares($blocks)['Usage / Load'], 'the bar is bounded where it is drawn, not here');
 
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['gauges', 'Usage', ['Load' => self::nb('130 %'), 'Memory' => self::nb('87.5 %'), 'Disk' => self::nb('97 %')]], self::describe($blocks)[0]);
+        self::assertSame(['box', 'Usage', ['Load' => self::nb('130 %'), 'Memory' => self::nb('87.5 %'), 'Disk' => self::nb('97 %')]], self::describe($blocks)[0]);
+        self::assertNull($blocks[0]->tone());
     }
 
-    public function testAGaugeNeverShowsAThresholdItDidNotReach(): void
+    public function testAFigureNeverShowsAThresholdItDidNotReach(): void
     {
         foreach ([154 => self::nb('84.6 %'), 54 => self::nb('94.6 %') . ' [Warning]'] as $available => $shown) {
             $system = Snapshots::system();
@@ -90,22 +97,23 @@ final class ServerDetailTest extends TestCase
         }
     }
 
-    public function testASectionSaysReadingWhileItsCollectorWasNeverRead(): void
+    public function testABoxSaysReadingWhileItsCollectorWasNeverRead(): void
     {
         foreach ([ResultState::Pending, ResultState::Busy] as $state) {
             $snapshot = Snapshots::of(Component::System, [], ['system' => $state]);
 
-            self::assertSame([['reading', 'gauges']], self::describe((new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW)));
+            self::assertSame([['reading', 'More figures']], self::describe((new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW)));
             self::assertSame([], (new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW, false));
         }
 
         $blocks = (new ServerDetail())->sections(self::instance(new ComponentSnapshot(Component::System, [])), [], Snapshots::NOW);
 
-        self::assertSame([['reading', 'gauges']], self::describe($blocks));
+        self::assertSame([['reading', 'More figures']], self::describe($blocks));
+        self::assertInstanceOf(FigureBox::class, $blocks[0]);
         self::assertTrue($blocks[0]->reading);
     }
 
-    public function testAnOutdatedValueSaysItsAge(): void
+    public function testAnOutdatedMainValueLeavesItsAgeToTheHeadOfThePage(): void
     {
         $snapshot = new ComponentSnapshot(Component::System, [
             'system' => new CollectorResult('system', Snapshots::system(), ResultState::Stale, collectedAt: Snapshots::NOW - 185, expiresAt: Snapshots::NOW - 125),
@@ -113,11 +121,11 @@ final class ServerDetailTest extends TestCase
 
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['notice', 'info', 'Read ' . self::nb('3 min') . ' ago', ''], self::describe($blocks)[0]);
-        self::assertSame(['notice: Read ' . self::nb('3 min') . ' ago', 'Usage', 'Load', 'System'], self::titles($blocks));
+        self::assertSame(['Usage', 'Load', 'System'], self::titles($blocks));
+        self::assertSame([], self::ages($blocks));
     }
 
-    public function testAFailedRenewalSaysWhyAndWhenItIsRetried(): void
+    public function testAFailedRenewalOfTheMainValueLeavesItsReasonToItsCheck(): void
     {
         $snapshot = new ComponentSnapshot(Component::System, [
             'system' => new CollectorResult('system', Snapshots::system(), ResultState::Stale, 'open_basedir forbids /proc', Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 480),
@@ -125,11 +133,15 @@ final class ServerDetailTest extends TestCase
 
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['notice', 'warn', 'Could not be read again: open_basedir forbids /proc', 'next try in ' . self::nb('8 min')], self::describe($blocks)[0]);
-        self::assertSame(['Usage', 'Load', 'System'], array_slice(self::titles($blocks), 1));
+        self::assertSame(['Usage', 'Load', 'System'], self::titles($blocks));
+        self::assertSame([], self::ages($blocks));
+        self::assertSame(
+            [['system.failed', 'Server could not be read again', 'open_basedir forbids /proc']],
+            array_map(static fn(Finding $finding): array => [$finding->id, $finding->headline, $finding->cause], self::findings($snapshot)),
+        );
     }
 
-    public function testAFailedServerLeavesItsReasonToTheCard(): void
+    public function testAFailedServerLeavesItsReasonToItsCheck(): void
     {
         $failed = Snapshots::of(Component::System, [], ['system' => ResultState::Failed]);
 
@@ -153,10 +165,11 @@ final class ServerDetailTest extends TestCase
         ]);
 
         self::assertSame([
-            ['gauges', 'Usage', ['Load' => '', 'Memory' => '', 'Disk' => '']],
-            ['facts', 'Load', [self::nb('1 min') => '—', self::nb('5 min') => '—', self::nb('15 min') => '—', 'CPU cores' => '—']],
-            ['facts', 'System', ['OS' => '—', 'Uptime' => '—', 'Hostname' => '—']],
+            ['box', 'Usage', ['Load' => '—', 'Memory' => '—', 'Disk' => '—']],
+            ['box', 'Load', [self::nb('1 min') => '—', self::nb('5 min') => '—', self::nb('15 min') => '—', 'CPU cores' => '—']],
+            ['box', 'System', ['Uptime' => '—', 'Hostname' => '—']],
         ], self::describe($empty));
+        self::assertSame([], self::shares($empty), 'a share that is not known draws no bar');
         self::assertSame(['Usage', 'Load', 'System'], self::titles($odd));
         self::assertSame('42', self::describe($odd)[2][2]['Hostname']);
         self::assertSame('—', self::describe($odd)[2][2]['Uptime']);

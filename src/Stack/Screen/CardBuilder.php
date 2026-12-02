@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
-use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -44,7 +43,6 @@ final class CardBuilder
     public const HOST_LOAD = 'Load is measured on the host node';
 
     private const NBSP = Figures::NBSP;
-    private const READING = 'Reading…';
     private const MISSING = '—';
     private const FLEX = 'symfony.flex';
 
@@ -59,7 +57,7 @@ final class CardBuilder
     {
         $snapshot = $instance->snapshot;
         $main = $snapshot?->result($component->value);
-        $reason = $instance->error ?? $snapshot->error ?? ($main?->state === ResultState::Failed ? $main->error ?? 'no reason given' : null);
+        $reason = self::reason($instance, $main);
         $waiting = $reading && $reason === null && ($main === null || $main->state === ResultState::Pending || $main->state === ResultState::Busy);
         [$version, $vitals, $support, $note] = $snapshot === null || $reason !== null ? [null, [], null, null] : $this->figures($component, $snapshot, $reading);
 
@@ -78,11 +76,12 @@ final class CardBuilder
             [$version, $support] = [PostgresqlDetail::version($postgresql), $postgresql->support];
         }
 
+        $age = $this->age($instance, $main);
         $note = implode(' · ', array_filter([
             $note,
-            $instance->server?->address === $instance->id ? null : $instance->server?->address,
+            self::address($instance),
             $instance->siblings > 0 ? ($instance->siblings + 1) . ' connections' : null,
-            $reason === null && $main?->state === ResultState::Stale ? $this->age($main) : null,
+            $age === null ? null : ucfirst($age) . ($main?->error === null ? '' : ', could not be read again'),
         ])) ?: null;
 
         $badge = $support === null ? null : Marks::support($support);
@@ -102,6 +101,38 @@ final class CardBuilder
             $path === null || $instance->id === null ? [] : [ScreenRequest::INSTANCE => $instance->id],
             self::role($component),
         );
+    }
+
+    /**
+     * What the head of a detail says after the version: the address of the server unless the instance is named after
+     * it, then the age of an outdated main value.
+     *
+     * @return list<string>
+     */
+    public function mentions(Component $component, InstanceState $instance): array
+    {
+        return array_values(array_filter(
+            [self::address($instance), $this->age($instance, $instance->snapshot?->result($component->value))],
+            static fn(?string $mention): bool => $mention !== null,
+        ));
+    }
+
+    private static function reason(InstanceState $instance, ?CollectorResult $main): ?string
+    {
+        return $instance->error ?? $instance->snapshot->error ?? ($main?->state === ResultState::Failed ? $main->error ?? 'no reason given' : null);
+    }
+
+    private static function address(InstanceState $instance): ?string
+    {
+        return $instance->server?->address === $instance->id ? null : $instance->server?->address;
+    }
+
+    /**
+     * Such as "read 2 min ago", for an instance that shows an older main value.
+     */
+    private function age(InstanceState $instance, ?CollectorResult $main): ?string
+    {
+        return self::reason($instance, $main) === null && $main?->state === ResultState::Stale ? Sections::read($main->collectedAt, $this->clock->now()->getTimestamp()) : null;
     }
 
     private static function role(Component $component): string
@@ -340,14 +371,7 @@ final class CardBuilder
         $state = $snapshot->result($name)?->state;
         $waiting = $reading && ($state === null || $state === ResultState::Pending || $state === ResultState::Busy);
 
-        return static fn(?string $value): string => $waiting ? self::READING : $value ?? self::MISSING;
-    }
-
-    private function age(CollectorResult $main): string
-    {
-        $read = $main->collectedAt === null ? 'Read earlier' : 'Read ' . Sections::unbroken(Format::ago($main->collectedAt, $this->clock->now()->getTimestamp()));
-
-        return $main->error === null ? $read : $read . ', could not be read again';
+        return static fn(?string $value): string => $waiting ? Vital::READING : $value ?? self::MISSING;
     }
 
     private static function percent(?float $percent): ?string

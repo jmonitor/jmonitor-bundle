@@ -8,7 +8,7 @@
 {% if table.titled and (not section or table.counted or table.partsLegend) %}
     <div class="jm-panel__header">
 {% if not section %}
-        <h2 class="jm-panel__title" id="{{ title_id }}">{{ table.title }}</h2>
+        <h2 class="jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
 {% endif %}
 {% if table.counted %}
         <p class="jm-panel__meta">{{ shown|jmonitor_number }} {{ table.nounFor(shown) }}{% if table.note is not null %}, {{ table.note }}{% endif %}</p>

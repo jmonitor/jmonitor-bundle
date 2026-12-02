@@ -13,6 +13,7 @@ final class Table
      * @param bool         $partsLegend whether its header names the parts of its split cells
      * @param bool         $titled      whether it shows its line of title, count and legend; without it, its title is only read aloud
      * @param bool         $counted     whether its line of title shows its count and its note
+     * @param ?string      $hint        read on hover of its title
      */
     public function __construct(
         public readonly string $id,
@@ -27,6 +28,7 @@ final class Table
         public readonly ?string $footnote = null,
         public readonly bool $titled = true,
         public readonly bool $counted = true,
+        public readonly ?string $hint = null,
     ) {}
 
     public function nounFor(int $count): string

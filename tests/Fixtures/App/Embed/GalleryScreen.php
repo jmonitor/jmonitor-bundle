@@ -21,18 +21,13 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
-use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
 use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
 use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -58,7 +53,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Every block of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
+ * The blocks of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
  * component in each of theirs, the blocks that guide the reading of a screen, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
  * without its count whose tags lead to other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
@@ -160,13 +155,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new CheckLine('server.load', new Mark('info', 'Info'), self::LONG, 'Inside a container, the load is the one of the host node.', 'Server · a-very-long-host-name-that-does-not-fit.internal.example'),
             ])),
             Block::checks(new CheckList([], 'Nothing to check', 'No check was raised at the last reading.')),
-            Block::components(new ComponentCards([
-                new ComponentCard('server', 'Server', $healthy, [new Vital('Load', '0.42'), new Vital('Memory', '61 %'), new Vital('Disk', '48 %')], 'Ubuntu 24.04 LTS', 'gallery', readAt: 1800000000, note: 'Load is the one of the host node'),
-                new ComponentCard('php', 'PHP', $warning, [new Vital('OPcache memory', '92 %'), new Vital('OPcache hit rate', '—', 'available in a few seconds'), new Vital('FPM workers', '3 / 8')], '8.2.29', 'gallery', badges: [new Mark('warn', 'Security fixes only')], readAt: 1800000000),
-                new ComponentCard('symfony', 'Symfony', $unknown, [new Vital('Environment', 'prod'), new Vital('Debug', 'off'), new Vital('Flex recipes', '3 outdated')], '7.4.0', 'gallery', reading: true),
-                new ComponentCard('mysql', 'MySQL', $critical, [new Vital('Connections', '98 %')], '8.0.36', reason: 'SQLSTATE[HY000] [2002] Connection refused while reading the status of the server at a-very-long-host-name.internal.example:3306'),
-                new ComponentCard('redis', 'Redis', $info, [new Vital('Memory', '12 %'), new Vital('Host', self::HOST)], badges: [new Mark('bad', 'End of life')]),
-            ], ['Nginx: SERVER_SOFTWARE does not name it', 'PostgreSQL: no Doctrine connection uses it', 'Memcached: ' . self::HOST . ' did not answer'], 'web-1', '2 more connections'))->withReading(),
             Block::componentTiles(new ComponentTiles([
                 new ComponentTile('system', 'Server', 'ok', [new Vital('Load', '12 %'), new Vital('Memory', '41.3 %'), new Vital('Disk', '63.2 %')], version: 'Debian GNU/Linux 13 (trixie)', path: 'gallery', hint: 'Load is measured on the host node', readAt: 1800000000),
                 new ComponentTile('php', 'PHP', 'warn', [new Vital('OPcache memory', '92.4 %'), new Vital('OPcache hit rate', '99.8 %', 'over the last 14 s')], [
@@ -193,27 +181,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new AbsentComponent('Nginx', 'SERVER_SOFTWARE does not name it'),
                 new AbsentComponent('Valkey', self::HOST . ' did not answer'),
             ])),
-            Block::gauges(new Gauges('Memory', [
-                new Gauge('OPcache memory', 92.4, '92 % of 128 MB', $critical, 'Wasted memory counts as used'),
-                new Gauge('Interned strings', 71.0, '71 % of 8 MB', $warning),
-                new Gauge('APCu', 12.5, '12 % of 32 MB', $healthy),
-                new Gauge('Shared memory', 40.0, '40 % of ' . self::HOST),
-                new Gauge('Connections beyond the maximum', 130.0, '130 / 100', $critical),
-                new Gauge('Swap', null, ''),
-                new Gauge('Realpath cache, a label long enough to wrap on a narrow screen', null, 'unlimited'),
-            ])),
-            Block::facts(new Facts('Runtime', [
-                new Fact('Version', '8.2.29', new Mark('warn', 'Security fixes only'), 'Security support ends on 31 Dec 2026'),
-                new Fact('SAPI', 'fpm-fcgi'),
-                new Fact('Session handler', self::HOST, hint: self::HOST),
-                new Fact('memory_limit', '512M'),
-                new Fact('Loaded extensions', 'Core, date, libxml, openssl, pcre, sqlite3, zlib, ctype, curl, dom, fileinfo, filter, hash, iconv, json, mbstring, SPL, PDO, pdo_mysql, session, posix, Reflection, standard, SimpleXML, Phar, tokenizer, xml, xmlreader, xmlwriter, mysqlnd, apcu, intl, opcache'),
-                new Fact('OPcache', 'off', $critical),
-            ])),
-            Block::facts(new Facts('Queues', [
-                new Fact('async', '1,234'),
-                new Fact('failed', 'Uncountable', hint: 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused while counting the messages waiting in doctrine://default?queue_name=failed'),
-            ], "Messages waiting in each transport, counted 12\u{00A0}s ago")),
             Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000)),
             Block::componentHead(new ComponentHead('redis.cache', 'Redis · redis:6379', 'unknown', reading: true)),
             Block::componentHead(new ComponentHead('postgresql.' . self::INSTANCE, self::INSTANCE, 'warn', self::VERSION, null, [self::HOST], readAt: 1800000000)),
@@ -375,7 +342,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             ], 'runs', 'desc', ['runs' => 'desc', 'command' => 'asc', 'failed' => 'desc'])),
             Block::section(new Section('quiet', 'A section without activity', 'One line stands where its figures would be.', [], 'runs', 'desc', ['runs' => 'desc'], ['title' => 'Nothing ran in the last hour.', 'text' => self::LONG])),
             Block::section(new Section('counting', 'A section with a block still being read', 'Its own block fills in on a quick refresh.', [
-                Block::unavailable(Block::FACTS, BlockState::Reading, 'Counting…', 'The figures of this block are being read.'),
+                Block::unavailable(Block::TALLY, BlockState::Reading, 'Counting…', 'The figures of this block are being read.'),
             ], 'runs', 'desc', ['runs' => 'desc'], ['title' => 'Nothing ran in the last hour.', 'text' => ''])),
             Block::checks(new CheckList([
                 new CheckLine('queries.repeated', $warning, 'One query ran 48 times in a single request', 'Each run waits for the database.', 'GET app_checkout', 'gallery', title: 'Repeated query', action: 'Load the related rows in one query.'),

@@ -745,7 +745,7 @@ final class ScreenBuilderTest extends TestCase
 
     public function testAReadingOwnBlockMarksThePage(): void
     {
-        $reading = new StubSourceSection($this->section('queues', rows: 0), [Block::unavailable(Block::FACTS, BlockState::Reading)]);
+        $reading = new StubSourceSection($this->section('queues', rows: 0), [Block::unavailable(Block::TALLY, BlockState::Reading)]);
         $screen = self::composed($this->section('first', rows: 1), $reading);
 
         $page = $this->builder()->create($screen, null, null, null);

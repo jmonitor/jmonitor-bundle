@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
-use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
+use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
@@ -43,7 +42,7 @@ final class RedisDetailTest extends TestCase
         'rejected_connections' => 0,
     ]];
 
-    public function testAServerShowsItsSixSectionsInOrder(): void
+    public function testAServerShowsItsSixBoxesInOrder(): void
     {
         $data = self::data(['memory' => ['max_memory' => self::LIMIT]]);
         $snapshot = self::snapshot($data, Snapshots::delta(self::PREVIOUS, $data));
@@ -51,28 +50,27 @@ final class RedisDetailTest extends TestCase
         $blocks = (new RedisDetail())->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         self::assertSame([
-            ['gauges', 'Usage', ['Memory' => self::nb('69.8 %'), 'Clients' => '12']],
-            ['facts', 'Traffic', [
-                'Commands per second' => self::nb('1,000 cmd/s'),
+            ['box', 'Usage', ['Memory' => self::nb('69.8 %'), 'Clients' => '12']],
+            ['box', 'Traffic', [
+                'Commands' => self::nb('1,000 cmd/s'),
                 'Hit rate' => self::nb('95.2 %'),
                 'Evicted keys' => '3 [Info]',
                 'Refused connections' => '0',
             ]],
-            ['facts', 'Memory', [
+            ['box', 'Memory', [
                 'Used' => self::nb('1.4 GB'),
                 'Peak' => self::nb('1.5 GB'),
                 'Limit' => self::nb('2 GB'),
                 'Policy' => 'allkeys-lru',
             ]],
-            ['facts', 'Persistence', [
+            ['box', 'Persistence', [
                 'Last RDB snapshot' => 'ok',
                 'Last saved' => '5' . self::NBSP . 'min ago',
                 'Changes not saved' => '42',
                 'AOF' => 'off',
             ]],
-            ['table', 'Keyspace', ['db0 | 1,500 | 1,200', 'db1 | 10 | 0']],
-            ['facts', 'Server', [
-                'Version' => 'Redis 7.2.4 [Security fixes only]',
+            ['box', 'Keyspace', ['db0' => '1,500', 'db1' => '10']],
+            ['box', 'Server', [
                 'Mode' => 'standalone',
                 'Role' => 'master',
                 'Uptime' => self::nb('4 d 4 h'),
@@ -82,16 +80,27 @@ final class RedisDetailTest extends TestCase
         $hints = self::hints($blocks);
         self::assertSame(self::nb('1.4 GB') . ' of ' . self::nb('2 GB'), $hints['Usage / Memory']);
         self::assertSame('connected', $hints['Usage / Clients']);
-        self::assertSame('over the last ' . self::nb('60 s'), $hints['Traffic / Commands per second']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['Traffic / Commands']);
         self::assertSame('over the last ' . self::nb('60 s'), $hints['Traffic / Hit rate']);
         self::assertSame('over the last ' . self::nb('60 s'), $hints['Traffic / Evicted keys']);
         self::assertSame('over the last ' . self::nb('60 s'), $hints['Traffic / Refused connections']);
         self::assertSame('since the server started', $hints['Memory / Peak']);
         self::assertSame('any key may be evicted at the limit', $hints['Memory / Policy']);
 
-        $keyspace = $blocks[4]->content;
-        self::assertInstanceOf(Table::class, $keyspace);
-        self::assertSame(['Database', 'Keys', 'With an expiry'], array_map(static fn(Column $column): string => $column->label, $keyspace->columns));
+        self::assertSame(['1,200 with an expiry', '0 with an expiry'], [$hints['Keyspace / db0'], $hints['Keyspace / db1']]);
+        self::assertSame(['Keyspace / db0', 'Keyspace / db1'], self::settings($blocks), 'the name of a database is written like the one of a setting');
+        self::assertSame(['Usage / Memory'], array_keys(self::shares($blocks)));
+        self::assertEqualsWithDelta(69.8, self::shares($blocks)['Usage / Memory'], 0.1);
+        self::assertContains('redis.security_only', array_map(static fn(Finding $finding): string => $finding->id, self::findings($snapshot)), 'the version and its support are left to the head of the page and to its check');
+        self::assertCount(0, array_filter($blocks, static fn(FigureBox|Notice|Table $section): bool => !$section instanceof FigureBox), 'no table: the keyspace is a box');
+    }
+
+    public function testADatabaseWhoseExpiriesAreNotKnownSaysNothingOnHover(): void
+    {
+        $blocks = (new RedisDetail())->sections(self::server(self::snapshot(self::data(['databases' => ['db0' => ['expires' => null], 'db1' => ['expires' => 'some']]]))), [], Snapshots::NOW);
+
+        self::assertSame(['db0' => '1,500', 'db1' => '10'], self::describe($blocks)[4][2]);
+        self::assertSame([null, null], [self::hints($blocks)['Keyspace / db0'], self::hints($blocks)['Keyspace / db1']]);
     }
 
     public function testWithoutASecondReadingTheWindowsWait(): void
@@ -100,8 +109,8 @@ final class RedisDetailTest extends TestCase
         $traffic = self::describe($blocks)[1][2];
         $hints = self::hints($blocks);
 
-        self::assertSame(['Commands per second' => '—', 'Hit rate' => self::nb('90.4 %'), 'Evicted keys' => '—', 'Refused connections' => '—'], $traffic);
-        self::assertSame('at the next refresh', $hints['Traffic / Commands per second']);
+        self::assertSame(['Commands' => '—', 'Hit rate' => self::nb('90.4 %'), 'Evicted keys' => '—', 'Refused connections' => '—'], $traffic);
+        self::assertSame('at the next refresh', $hints['Traffic / Commands']);
         self::assertSame('since the server started', $hints['Traffic / Hit rate']);
         self::assertSame('at the next refresh', $hints['Traffic / Evicted keys']);
         self::assertSame('at the next refresh', $hints['Traffic / Refused connections']);
@@ -115,7 +124,7 @@ final class RedisDetailTest extends TestCase
 
         $hints = self::hints((new RedisDetail())->sections(self::server($dead), [], Snapshots::NOW));
 
-        self::assertNull($hints['Traffic / Commands per second']);
+        self::assertNull($hints['Traffic / Commands']);
         self::assertNull($hints['Traffic / Evicted keys']);
         self::assertNull($hints['Traffic / Refused connections']);
         self::assertSame('since the server started', $hints['Traffic / Hit rate']);
@@ -138,15 +147,13 @@ final class RedisDetailTest extends TestCase
         self::assertSame('107,530', self::describe($blocks)[3][2]['Changes not saved']);
     }
 
-    public function testWithoutALimitTheMemoryIsAFact(): void
+    public function testWithoutALimitTheMemoryIsItsSizeWithoutABar(): void
     {
         $blocks = (new RedisDetail())->sections(self::server(self::snapshot(self::data())), [], Snapshots::NOW);
-        $usage = $blocks[0]->content;
 
-        self::assertInstanceOf(Gauges::class, $usage);
-        self::assertNull($usage->gauges[0]->percent, 'nothing to draw');
-        self::assertSame(self::nb('1.4 GB'), $usage->gauges[0]->value);
-        self::assertSame('no limit', $usage->gauges[0]->hint);
+        self::assertSame([], self::shares($blocks), 'nothing to draw');
+        self::assertSame(self::nb('1.4 GB'), self::describe($blocks)[0][2]['Memory']);
+        self::assertSame('no limit', self::hints($blocks)['Usage / Memory']);
         self::assertSame('no limit', self::describe($blocks)[2][2]['Limit']);
         self::assertNull(self::hints($blocks)['Memory / Policy'], 'a policy only acts at a limit');
     }
@@ -185,10 +192,10 @@ final class RedisDetailTest extends TestCase
         $described = self::describe((new RedisDetail())->sections(self::server(self::snapshot($kept)), [], Snapshots::NOW));
 
         self::assertSame('standalone', $described[5][2]['Mode']);
-        self::assertSame('Valkey 8.1.1', $described[5][2]['Version']);
+        self::assertSame(['Mode', 'Role', 'Uptime'], array_keys($described[5][2]), 'the version is in the head of the page');
     }
 
-    public function testAFactCarriesTheMarkOfItsCheck(): void
+    public function testAFigureCarriesTheMarkOfItsCheck(): void
     {
         $data = self::data([
             'memory' => ['used' => 2_126_008_812, 'max_memory' => self::LIMIT, 'max_memory_policy' => 'noeviction'],
@@ -197,8 +204,10 @@ final class RedisDetailTest extends TestCase
         ]);
         $snapshot = self::snapshot($data, Snapshots::delta(self::PREVIOUS, $data));
 
-        $described = self::describe((new RedisDetail())->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW));
+        $blocks = (new RedisDetail())->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $described = self::describe($blocks);
 
+        self::assertSame(['bad', 'warn', null, 'bad', null, null], array_map(static fn(FigureBox $box): ?string => $box->tone(), $blocks), 'the Info mark of the hit rate frames nothing: the warning after it does');
         self::assertSame(self::nb('99 %') . ' [Critical]', $described[0][2]['Memory']);
         self::assertSame(self::nb('19 %') . ' [Info]', $described[1][2]['Hit rate']);
         self::assertSame('2 [Warning]', $described[1][2]['Refused connections']);
@@ -229,7 +238,7 @@ final class RedisDetailTest extends TestCase
         self::assertSame(self::nb('99 %'), $memoryOf($expiring), 'the keys with an expiry are evicted');
     }
 
-    public function testTheFigureOfAFactIsTheOneOfItsSentence(): void
+    public function testTheFigureOfTheMemoryIsTheOneOfItsSentence(): void
     {
         $data = self::data(['memory' => ['used' => 2_000_000_000, 'max_memory' => self::LIMIT, 'max_memory_policy' => 'noeviction']]);
         $snapshot = self::snapshot($data);
@@ -237,11 +246,11 @@ final class RedisDetailTest extends TestCase
         $sentences = array_column(array_map(static fn(Finding $finding): array => [$finding->id, $finding->sentence], $findings), 1, 0);
 
         $blocks = (new RedisDetail())->sections(self::server($snapshot), $findings, Snapshots::NOW);
-        $memory = $blocks[0]->content;
+        $memory = $blocks[0];
 
-        self::assertInstanceOf(Gauges::class, $memory);
-        self::assertStringContainsString(' ' . $memory->gauges[0]->value . ' ', $sentences['redis.memory']);
-        self::assertStringContainsString('(' . $memory->gauges[0]->hint . ')', $sentences['redis.memory']);
+        self::assertInstanceOf(FigureBox::class, $memory);
+        self::assertStringContainsString(' ' . $memory->figures[0]->value . ' ', $sentences['redis.memory']);
+        self::assertStringContainsString('(' . $memory->figures[0]->hint . ')', $sentences['redis.memory']);
     }
 
     public function testASnapshotOrARewriteInProgressIsTold(): void
@@ -260,33 +269,22 @@ final class RedisDetailTest extends TestCase
         self::assertSame('in progress', $described[3][2]['Last AOF rewrite']);
     }
 
-    public function testValkeyShowsItsOwnVersion(): void
-    {
-        $snapshot = self::snapshot(self::data(['server' => ['name' => 'valkey', 'valkey_version' => '8.0.1']]));
-
-        $described = self::describe((new RedisDetail())->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW));
-
-        self::assertSame('Valkey 8.0.1', $described[5][2]['Version']);
-    }
-
-    public function testAnEmptyServerSaysSo(): void
+    public function testAnEmptyServerHasNoKeyspaceBox(): void
     {
         $blocks = (new RedisDetail())->sections(self::server(self::snapshot(self::data(['databases' => null]))), [], Snapshots::NOW);
-        $keyspace = $blocks[4];
 
-        self::assertSame([BlockState::Empty, Block::TABLE, 'No key in this server'], [$keyspace->state, $keyspace->type, $keyspace->title]);
-        self::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', BlockState::Empty->value, 'Server'], self::titles($blocks));
+        self::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], self::titles($blocks));
     }
 
-    public function testTheSectionsWaitForTheirCollector(): void
+    public function testTheBoxesWaitForTheirCollector(): void
     {
         $snapshot = Snapshots::of(Component::Redis, [], ['redis' => ResultState::Pending]);
 
-        self::assertSame([[BlockState::Reading->value, Block::GAUGES]], self::describe((new RedisDetail())->sections(self::server($snapshot), [], Snapshots::NOW)));
+        self::assertSame([['reading', 'More figures']], self::describe((new RedisDetail())->sections(self::server($snapshot), [], Snapshots::NOW)));
         self::assertSame([], (new RedisDetail())->sections(self::server($snapshot), [], Snapshots::NOW, false));
     }
 
-    public function testAnUnreachableServerIsToldOnce(): void
+    public function testAnUnreachableServerIsLeftToItsCheckAndToTheHeadOfThePage(): void
     {
         $reason = 'The connection is refused, cannot be opened, or gets no answer in time.';
         $dead = new ComponentSnapshot(Component::Redis, [
@@ -296,11 +294,16 @@ final class RedisDetailTest extends TestCase
             'redis' => new CollectorResult('redis', self::data(), ResultState::Stale, $reason, Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
         ]);
 
-        self::assertSame([], (new RedisDetail())->sections(self::server($dead), [], Snapshots::NOW), 'the card tells why');
+        self::assertSame([], (new RedisDetail())->sections(self::server($dead), [], Snapshots::NOW), 'its check tells why');
 
-        $titles = self::titles((new RedisDetail())->sections(self::server($read), [], Snapshots::NOW));
+        $blocks = (new RedisDetail())->sections(self::server($read), [], Snapshots::NOW);
 
-        self::assertSame(['notice: Could not be read again: ' . $reason, 'Usage', 'Traffic', 'Memory', 'Persistence', 'Keyspace', 'Server'], $titles);
+        self::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Keyspace', 'Server'], self::titles($blocks));
+        self::assertSame([], self::ages($blocks));
+        self::assertSame(
+            [['redis.failed', 'Critical', 'Redis cannot be reached', $reason]],
+            array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], array_values(array_filter(self::findings($read), static fn(Finding $finding): bool => $finding->id === 'redis.failed'))),
+        );
         self::assertSame([], (new RedisDetail())->sections(new InstanceState('main', null, 'The DSN of this connection cannot be read.', null), [], Snapshots::NOW));
     }
 
@@ -324,21 +327,23 @@ final class RedisDetailTest extends TestCase
         self::assertStringContainsString('&lt;u&gt;policy&lt;/u&gt;', $html);
         self::assertStringContainsString('&lt;em&gt;err&lt;/em&gt;', $html);
         self::assertStringContainsString('&lt;i&gt;role&lt;/i&gt;', $html);
-        self::assertStringContainsString('Valkey &lt;s&gt;8&lt;/s&gt;', $html);
+        self::assertStringContainsString('data-jm-figure="&lt;script&gt;alert(1)&lt;/script&gt;"', $html);
     }
 
     /**
-     * @param list<Block> $blocks
+     * @param list<FigureBox|Notice|Table> $sections
      */
-    private static function render(array $blocks): string
+    private static function render(array $sections): string
     {
+        $blocks = [Block::figureBoxes(array_values(array_filter($sections, static fn(FigureBox|Notice|Table $section): bool => $section instanceof FigureBox)))];
+
         $loader = new FilesystemLoader();
         $loader->addPath(\dirname(__DIR__, 4) . '/templates', 'Jmonitor');
         $twig = new Environment($loader, ['autoescape' => false, 'strict_variables' => true]);
         $twig->addExtension(new JmonitorExtension());
 
         return implode('', array_map(
-            static fn(Block $block): string => $twig->render('@Jmonitor/dashboard/block/' . ($block->state === BlockState::Ready ? $block->type : 'state') . '.html.twig', ['block' => $block]),
+            static fn(Block $block): string => $twig->render('@Jmonitor/dashboard/block/' . $block->type . '.html.twig', ['block' => $block]),
             $blocks,
         ));
     }
