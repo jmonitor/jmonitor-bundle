@@ -14,6 +14,9 @@ final class Block
     public const CHECKS = 'checks';
     public const COMPONENTS = 'components';
     public const COMPONENT_TILES = 'component_tiles';
+    public const COMPONENT_HEAD = 'component_head';
+    public const COMPONENT_CHECKS = 'component_checks';
+    public const FIGURE_BOXES = 'figure_boxes';
     public const GAUGES = 'gauges';
     public const FACTS = 'facts';
     public const INSTANCES = 'instances';
@@ -75,6 +78,25 @@ final class Block
     public static function componentTiles(ComponentTiles $tiles): self
     {
         return new self(self::COMPONENT_TILES, BlockState::Ready, $tiles);
+    }
+
+    public static function componentHead(ComponentHead $head): self
+    {
+        return new self(self::COMPONENT_HEAD, BlockState::Ready, $head);
+    }
+
+    /** @param list<ComponentCheck> $checks */
+    public static function componentChecks(array $checks): self
+    {
+        return new self(self::COMPONENT_CHECKS, BlockState::Ready, $checks);
+    }
+
+    /** @param list<FigureBox> $boxes */
+    public static function figureBoxes(array $boxes): self
+    {
+        $reading = array_filter($boxes, static fn(FigureBox $box): bool => $box->reading) !== [];
+
+        return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: $reading);
     }
 
     public static function gauges(Gauges $gauges): self

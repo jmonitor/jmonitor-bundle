@@ -564,6 +564,57 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
     }
 
+    public function testTheGalleryShowsTheHeadTheChecksAndTheBoxesOfAComponentInEachState(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $heads = $crawler->filter('.jm-screen > div.jm-chead');
+        static::assertSame(
+            [['mysql.default', 'ok', '1800000000', false], ['redis.cache', 'unknown', null, true], ['postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', 'warn', '1800000000', false]],
+            $heads->each(static fn(Crawler $head): array => [$head->attr('data-jm-component'), $head->attr('data-jm-verdict'), $head->attr('data-jm-read-at'), $head->attr('data-jm-reading') !== null]),
+        );
+        static::assertSame('MySQL · default MySQL 8.4.3 db.internal:3306 read 2 min ago', $heads->eq(0)->text());
+        static::assertSame('Redis · redis:6379 Reading…', $heads->eq(1)->text());
+        static::assertSame([64, 60], [\strlen($heads->eq(2)->filter('h2.jm-chead__name')->text()), \strlen($heads->eq(2)->filter('.jm-chead__version')->text())]);
+
+        $cards = $crawler->filter('.jm-screen > ul.jm-cchecks[aria-label="Checks"] > li.jm-ccheck');
+        static::assertSame(
+            [['mysql.failed', 'bad', 'Critical'], ['php.opcache_memory', 'warn', 'Warning'], ['redis.hit_rate', 'info', 'Info']],
+            $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity'), $card->children('.jm-tag')->text()]),
+        );
+        static::assertSame(300, \strlen($cards->eq(0)->filter('.jm-ccheck__cause')->text()));
+        static::assertSame('read 2 min ago', $cards->eq(0)->filter('.jm-ccheck__age')->text());
+        static::assertCount(0, $cards->eq(1)->filter('.jm-ccheck__cause, .jm-ccheck__age'));
+
+        $row = $crawler->filter('.jm-screen > div.jm-fboxes');
+        $boxes = $row->children('section.jm-fbox');
+        static::assertSame('', $row->attr('data-jm-reading'));
+        static::assertSame(
+            ['Traffic', 'OPcache', 'Usage', 'Cache', 'Settings', 'Keyspace', 'Bundles', 'Flex', 'Outdated recipes', 'More figures'],
+            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('aria-label')),
+            'a box with nothing to show is left out',
+        );
+        static::assertSame(
+            ['jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox'],
+            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')),
+        );
+        static::assertSame([4, 2, 3, 3, 10, 16, 0, 1, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('[data-jm-figure]')->count()));
+        static::assertSame([0, 2, 2, 0, 0, 0, 0, 0, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('svg.jm-fbox__bar')->count()));
+        static::assertSame(['Warning', 'Critical', 'Info', 'Warning'], $boxes->filter('.jm-fbox__line > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame([['Slow queries', '0'], ['Requests', '']], $boxes->eq(0)->filter('.jm-fbox__figure--zero')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
+        static::assertSame('at the next refresh', $boxes->eq(0)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
+        static::assertCount(10, $boxes->eq(4)->filter('.jm-fbox__label--setting'));
+        static::assertSame(40, \strlen((string) $boxes->eq(4)->filter('[data-jm-figure]')->eq(2)->attr('data-jm-figure')));
+        static::assertCount(30, $boxes->eq(6)->filter('ul.jm-fbox__names > li'));
+        static::assertSame(['read 2 min ago', 'read 12 min ago'], $boxes->filter('.jm-fbox__head > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertStringStartsWith('Could not be read again', $boxes->eq(8)->filter('.jm-fbox__head > .jm-visually-hidden')->text());
+        static::assertSame('Reading…', $boxes->eq(9)->text());
+        static::assertCount(1, $crawler->filter('h1'));
+    }
+
     public function testTheGalleryShowsATallyAfterTheTilesOfATiledSectionAndAloneUnderATitle(): void
     {
         $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);

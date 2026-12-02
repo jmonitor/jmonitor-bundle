@@ -8,13 +8,18 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -176,6 +181,98 @@ final class BlockTest extends TestCase
         static::assertSame([false, false, false, true], $states('0 %'));
         static::assertSame([false, false, false, true], $states(''));
         static::assertSame('Reading…', Vital::READING);
+    }
+
+    public function testTheHeadOfAComponentIsReadyWithItsContentAndNamesItsTemplate(): void
+    {
+        $head = new ComponentHead('mysql.main', 'MySQL · main', 'ok');
+        $block = Block::componentHead($head);
+
+        static::assertSame([Block::COMPONENT_HEAD, BlockState::Ready, $head, false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('component_head', Block::COMPONENT_HEAD);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/component_head.html.twig');
+        static::assertTrue($block->withReading()->reading);
+        static::assertFalse(Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->reading, 'a head never read only asks for the rest of the page when its screen says so');
+        static::assertSame(
+            ['mysql.main', 'MySQL · main', 'ok', null, null, [], false, null],
+            [$head->id, $head->name, $head->verdict, $head->version, $head->versionHint, $head->notes, $head->reading, $head->readAt],
+        );
+    }
+
+    public function testTheChecksOfAComponentAreReadyWithTheirContentAndNameTheirTemplate(): void
+    {
+        $check = new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Once full, OPcache caches no new script.');
+        $block = Block::componentChecks([$check]);
+
+        static::assertSame([Block::COMPONENT_CHECKS, BlockState::Ready, [$check], false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('component_checks', Block::COMPONENT_CHECKS);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/component_checks.html.twig');
+        static::assertSame([], Block::componentChecks([])->content);
+        static::assertSame(
+            ['php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Once full, OPcache caches no new script.', null, null],
+            [$check->id, $check->word, $check->tone, $check->title, $check->explanation, $check->cause, $check->age],
+        );
+    }
+
+    public function testTheBoxesOfFiguresAreReadyWithTheirContentAndReadingWhenOneOfThemIs(): void
+    {
+        $boxes = [FigureBox::ofFigures('Usage', [new Figure('Connections', '9 / 151')]), FigureBox::ofNames('Bundles', ['FrameworkBundle'])];
+        $block = Block::figureBoxes($boxes);
+
+        static::assertSame([Block::FIGURE_BOXES, BlockState::Ready, $boxes, false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('figure_boxes', Block::FIGURE_BOXES);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/figure_boxes.html.twig');
+        static::assertFalse(Block::figureBoxes([])->reading);
+        static::assertTrue(Block::figureBoxes([...$boxes, FigureBox::beingRead('More figures')])->reading);
+        static::assertTrue($block->withReading()->reading);
+    }
+
+    public function testABoxHoldsFiguresOrNamesOrIsBeingRead(): void
+    {
+        $figure = new Figure('Connections', '9 / 151');
+        $age = new BoxAge('read 2 min ago');
+        $figures = FigureBox::ofFigures('Usage', [$figure], 'As cached by MySQL', $age);
+        $names = FigureBox::ofNames('Bundles', ['FrameworkBundle', 'TwigBundle'], 'In the order of the kernel', $age);
+        $reading = FigureBox::beingRead('More figures');
+        $parts = static fn(FigureBox $box): array => [$box->title, $box->figures, $box->names, $box->reading, $box->hint, $box->age, $box->isEmpty()];
+
+        static::assertSame(['Usage', [$figure], [], false, 'As cached by MySQL', $age, false], $parts($figures));
+        static::assertSame(['Bundles', [], ['FrameworkBundle', 'TwigBundle'], false, 'In the order of the kernel', $age, false], $parts($names));
+        static::assertSame(['More figures', [], [], true, null, null, false], $parts($reading));
+        static::assertSame(['Usage', [], [], false, null, null, true], $parts(FigureBox::ofFigures('Usage', [])));
+        static::assertSame(['Bundles', [], [], false, null, null, true], $parts(FigureBox::ofNames('Bundles', [])));
+        static::assertSame(['read 2 min ago', null, null], [$age->text, $age->tone, $age->reason]);
+        static::assertSame(['read 2 min ago', 'warn', 'It did not answer.'], [($late = new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))->text, $late->tone, $late->reason]);
+    }
+
+    public function testABoxIsFramedByTheToneOfItsFirstFigureMarkedCriticalOrWarning(): void
+    {
+        $plain = new Figure('Clients', '12');
+        $info = new Figure('Hit rate', '61.2 %', mark: new Mark('info', 'Info'));
+        $warning = new Figure('Memory', '92.4 %', mark: new Mark('warn', 'Warning'));
+        $critical = new Figure('Connections', '151 / 151', mark: new Mark('bad', 'Critical'));
+        $tone = static fn(Figure ...$figures): ?string => FigureBox::ofFigures('Usage', array_values($figures))->tone();
+
+        static::assertSame([null, null, 'warn', 'bad'], [$plain->tone(), $info->tone(), $warning->tone(), $critical->tone()]);
+        static::assertNull($tone($plain));
+        static::assertNull($tone($plain, $info), 'an Info mark frames nothing');
+        static::assertSame('warn', $tone($plain, $info, $warning, $critical), 'the first one decides');
+        static::assertSame('bad', $tone($critical, $warning));
+        static::assertNull(FigureBox::ofNames('Bundles', ['TwigBundle'])->tone());
+        static::assertNull(FigureBox::beingRead('More figures')->tone());
+    }
+
+    public function testAFigureOfABoxAtZeroOrWithoutValueIsMuted(): void
+    {
+        $states = static fn(Figure $figure): array => [$figure->isMuted(), $figure->isMissing()];
+        $figure = new Figure('Queue');
+
+        static::assertSame(['Queue', Tile::NO_VALUE, null, null, null, false], [$figure->label, $figure->value, $figure->hint, $figure->mark, $figure->share, $figure->setting]);
+        static::assertSame([true, true], $states($figure));
+        static::assertSame([true, false], $states(new Figure('Queue', '0')));
+        static::assertSame([false, false], $states(new Figure('Queue', '0 %')));
+        static::assertSame([false, false], $states(new Figure('Queue', '12')));
+        static::assertSame([false, false], $states(new Figure('Queue', '')));
     }
 
     public function testASectionIsReadyAndReadingWhenOneOfItsBlocksIs(): void

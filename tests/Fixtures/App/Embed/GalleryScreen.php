@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
@@ -21,11 +22,15 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
 use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
 use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
@@ -53,7 +58,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Every block of the live stack in every state, the tiles of the components in each of theirs, the blocks that guide the reading of a screen, a status in each tone and
+ * Every block of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
+ * component in each of theirs, the blocks that guide the reading of a screen, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
  * without its count whose tags lead to other tables, cards that lead to the sections below, a section in each of its states, then the map of an application and what to find where. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
@@ -63,6 +69,9 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
 {
     private const HOST = 'redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379';
     private const INSTANCE = 'reporting_read_replica_with_a_name_of_sixty_four_characters_long';
+    private const VERSION = 'PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64-pc-linux';
+    private const SETTING = 'performance_schema_max_statement_classes';
+    private const RECENT = 'over the last 14 s';
     private const LONG = 'A sentence long enough to wrap on a narrow screen, so that the layout shows how it breaks: the cache of compiled scripts is nearly full and new scripts are compiled on every request.';
 
     private ?int $requests = null;
@@ -205,6 +214,57 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Fact('async', '1,234'),
                 new Fact('failed', 'Uncountable', hint: 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused while counting the messages waiting in doctrine://default?queue_name=failed'),
             ], "Messages waiting in each transport, counted 12\u{00A0}s ago")),
+            Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000)),
+            Block::componentHead(new ComponentHead('redis.cache', 'Redis · redis:6379', 'unknown', reading: true)),
+            Block::componentHead(new ComponentHead('postgresql.' . self::INSTANCE, self::INSTANCE, 'warn', self::VERSION, null, [self::HOST], readAt: 1800000000)),
+            Block::componentChecks([
+                new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'The application reaches this server through the same connection: when it cannot be reached from here, the application cannot use it either. Fix the cause given, then refresh.', substr(str_repeat('SQLSTATE[HY000][2002]php_network_getaddresses:getaddrinfo-failed/', 5), 0, 300), 'read 2 min ago'),
+                new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Once full, OPcache caches no new script, and PHP compiles those on every request. Raise opcache.memory_consumption before it fills up.'),
+                new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', 'A lookup that finds no key leaves the application to compute or fetch the value again. A low rate is usual when the application checks for a key before writing it, or right after a restart. Otherwise, the keys may expire too soon, or be evicted for lack of memory.'),
+            ]),
+            Block::figureBoxes([
+                FigureBox::ofFigures('Traffic', [
+                    new Figure('Queries', '8.4 q/s', self::RECENT),
+                    new Figure('Running threads', '2'),
+                    new Figure('Slow queries', '0', 'longer than 1 s, since the server started'),
+                    new Figure('Requests', hint: 'at the next refresh'),
+                ]),
+                FigureBox::ofFigures('OPcache', [
+                    new Figure('Memory', '92.4 %', '236 MB used and 0 B wasted, of 256 MB', $warning, 92.4),
+                    new Figure('Hit rate', '99.8 %', self::RECENT, share: 99.8),
+                ]),
+                FigureBox::ofFigures('Usage', [
+                    new Figure('Connections', '151 / 151', '100 %', $critical, 100.0),
+                    new Figure('Buffer pool', '71.4 %', 'of 2 GB', share: 71.4),
+                    new Figure('Clients', '12', 'connected'),
+                ]),
+                FigureBox::ofFigures('Cache', [
+                    new Figure('Commands', '4.9 cmd/s', self::RECENT),
+                    new Figure('Hit rate', '61.2 %', self::RECENT, $info),
+                    new Figure('Evicted keys', '0', self::RECENT),
+                ]),
+                FigureBox::ofFigures('Settings', [
+                    new Figure('max_connections', '151', setting: true),
+                    new Figure('innodb_buffer_pool_size', '2 GB', setting: true),
+                    new Figure(self::SETTING, '218', setting: true),
+                    new Figure('wait_timeout', '8 h', setting: true),
+                    new Figure('slow_query_log', 'on', setting: true),
+                    new Figure('long_query_time', '1 s', setting: true),
+                    new Figure('error_log', '/etc/nginx/conf.d/very-long-name.conf', setting: true),
+                    new Figure('sendfile', 'on', setting: true),
+                    new Figure('keepalive_timeout', '65 s', setting: true),
+                    new Figure('gzip', 'off', setting: true),
+                ], 'As cached by MySQL, up to a day old'),
+                FigureBox::ofFigures('Keyspace', array_map(
+                    static fn(int $database): Figure => new Figure('db' . $database, number_format(1284 * ($database + 1)), number_format(1102 * ($database + 1)) . ' with an expiry', setting: true),
+                    range(0, 15),
+                )),
+                FigureBox::ofNames('Bundles', array_map(static fn(int $bundle): string => ($bundle === 7 ? 'AVendorWithALongName\\Bundle\\ReportingWarehouse\\' : '') . 'Number' . $bundle . 'Bundle', range(1, 30))),
+                FigureBox::ofFigures('Flex', [new Figure('Flex recipes', '3 outdated', mark: $warning)], age: new BoxAge('read 2 min ago')),
+                FigureBox::ofNames('Outdated recipes', ['symfony/framework-bundle', 'symfony/messenger', 'doctrine/doctrine-bundle'], age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: composer did not answer in time. Next try in 30 s.')),
+                FigureBox::ofFigures('Nothing to show', []),
+                FigureBox::beingRead('More figures'),
+            ]),
             Block::status(new Status('Overview', new Mark('ok', 'Answers normally'))),
             Block::status(new Status('Overview', new Mark('bad', '12 server errors'))),
             Block::status(new Status('Overview', new Mark('warn', '1 slow request'))),

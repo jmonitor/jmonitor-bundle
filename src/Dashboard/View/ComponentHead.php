@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+final class ComponentHead
+{
+    /**
+     * @param string                      $id          "mysql.main", the component and its instance
+     * @param 'ok'|'warn'|'bad'|'unknown' $verdict
+     * @param ?string                     $versionHint read on hover of the version
+     * @param list<string>                $notes       shown after the version, such as the address of its server
+     * @param bool                        $reading     it was never read yet
+     * @param ?int                        $readAt      Unix timestamp of the data shown
+     */
+    public function __construct(
+        public readonly string $id,
+        public readonly string $name,
+        public readonly string $verdict,
+        public readonly ?string $version = null,
+        public readonly ?string $versionHint = null,
+        public readonly array $notes = [],
+        public readonly bool $reading = false,
+        public readonly ?int $readAt = null,
+    ) {}
+}
