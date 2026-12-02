@@ -246,6 +246,46 @@ in_view() {
     printf '%s\n' "$1" | sed -e 's/ title="[^"]*"//g' -e 's/<\([a-z0-9]*\) class="jm-visually-hidden">[^<]*<\/\1>//g'
 }
 
+titles_of() {
+    flat "$1" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//'
+}
+
+detail_head() {
+    flat "$1" | sed -n "s|.*\(<[a-z0-9]* [^>]*data-jm-component=\"$2\".*\)|\1|p" | sed -e 's|<[a-z0-9]* [^>]*data-jm-check=.*||' -e 's|<[a-z0-9]* [^>]*data-jm-figure=.*||'
+}
+
+box() {
+    flat "$1" | sed 's|<[a-z0-9]* [^>]*aria-label="|\n&|g' | grep "^<[a-z0-9]* [^>]*aria-label=\"$2\"" || true
+}
+
+figure() {
+    printf '%s\n' "$1" | sed -n "s|.*data-jm-figure=\"$2\" data-jm-value=\"\([^\"]*\)\".*|\1|p" | head -n 1
+}
+
+check_card() {
+    flat "$1" | sed 's|<[a-z0-9]* [^>]*data-jm-check="|\n&|g' | grep "^<[a-z0-9]* [^>]*data-jm-check=\"$2\"" | sed 's|<[a-z0-9]* [^>]*data-jm-figure=.*||' || true
+}
+
+detail_of() {
+    [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
+    head="$(detail_head "$1" "$2")"
+    printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|>Healthy<'; then
+        fail "the $3 screen shows a \"Worth a look\" block, \"Nothing to flag\" or the word Healthy"
+    fi
+    verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
+    serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
+    case "$verdict" in
+        ok) [ "$serious" = 0 ] || fail "the $3 screen is healthy and shows $serious cards of a critical or warning check" ;;
+        bad | warn) [ "$serious" -gt 0 ] || fail "the $3 screen is $verdict and shows no card of a critical or warning check" ;;
+        unknown) ;;
+        *) fail "the head of the $3 screen carries no verdict: $head" ;;
+    esac
+    for id in $(printf '%s\n' "$1" | grep -o 'data-jm-check="[^"]*"' | sed 's/.*="\(.*\)"/\1/'); do
+        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id on the $3 screen does not write its identifier: $(check_card "$1" "$id")"
+    done
+}
+
 php_read_at() {
     page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
@@ -324,8 +364,11 @@ refreshed="$(php_read_at)"
 hit /jmonitor/stack/php 200
 hit /jmonitor/stack/frankenphp 200
 detail="$(curl -sf "$BASE/jmonitor/stack/frankenphp")" || fail "GET /jmonitor/stack/frankenphp did not return 2xx"
-printf '%s\n' "$detail" | grep -q 'class="jm-panel__title"[^>]*>Workers<' || fail "the FrankenPHP screen has no Workers table"
-printf '%s\n' "$detail" | grep -q '/app/tests/E2E/frankenphp-worker/worker.php' || fail "the Workers table of the FrankenPHP screen does not name the worker script"
+detail_of "$detail" frankenphp FrankenPHP
+printf '%s\n' "$head" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the head of the FrankenPHP screen does not say when it was read: $head"
+figure "$(box "$detail" Threads)" Busy | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the Threads box of the FrankenPHP screen does not count its busy threads against their total: $(box "$detail" Threads)"
+flat "$detail" | grep -q 'id="jm-workers-title"[^>]*>Workers<' || fail "the FrankenPHP screen has no Workers table"
+printf '%s\n' "$detail" | grep -q 'data-jm-worker="/app/tests/E2E/frankenphp-worker/worker.php"' || fail "the Workers table of the FrankenPHP screen has no row for the worker script"
 
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack")" || fail "GET /admin/jmonitor/stack failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
@@ -337,7 +380,11 @@ detail="$(curl -sf "$BASE/jmonitor/stack/mysql?connection=reports&rest=1")" || f
 instances="$(printf '%s\n' "$detail" | tr '\n' ' ' | sed -n 's|.*\(<div class="jm-instances".*\)|\1|p' | sed 's|</div>.*||')"
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=main"' || fail "the selector of the MySQL detail does not link to main: $instances"
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=reports" aria-current="true"' || fail "the selector of the MySQL detail does not show reports as the current connection: $instances"
-printf '%s\n' "$detail" | grep -q 'aria-label="Database · jmonitor"' || fail "the MySQL detail of reports has no Database section"
+detail_of "$detail" mysql.reports 'MySQL · reports'
+database="$(box "$detail" 'Database · jmonitor')"
+for size in Data Indexes Total; do
+    printf '%s\n' "$database" | grep -q "data-jm-figure=\"$size\" data-jm-value=" || fail "the Database box of the MySQL detail of reports has no $size figure: $database"
+done
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/mysql?connection=reports")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/mysql?connection=reports answered $status instead of 200"
 
@@ -346,18 +393,20 @@ detail="$(curl -sf "$BASE/jmonitor/stack/postgresql?connection=pg_reports&rest=1
 instances="$(printf '%s\n' "$detail" | tr '\n' ' ' | sed -n 's|.*\(<div class="jm-instances".*\)|\1|p' | sed 's|</div>.*||')"
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_main"' || fail "the selector of the PostgreSQL detail does not link to pg_main: $instances"
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_reports" aria-current="true"' || fail "the selector of the PostgreSQL detail does not show pg_reports as the current connection: $instances"
+detail_of "$detail" postgresql.pg_reports 'PostgreSQL · pg_reports'
 for section in Usage Traffic Sessions Tables Settings; do
-    printf '%s\n' "$detail" | grep -q "aria-label=\"$section\"" || fail "the PostgreSQL detail of pg_reports has no $section section"
+    printf '%s\n' "$(box "$detail" "$section")" | grep -q 'data-jm-figure=' || fail "the PostgreSQL detail of pg_reports has no $section box with figures"
 done
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/postgresql?connection=pg_reports")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/postgresql?connection=pg_reports answered $status instead of 200"
 
 hit /jmonitor/stack/redis 200
 detail="$(curl -sf "$BASE/jmonitor/stack/redis")" || fail "GET /jmonitor/stack/redis did not return 2xx"
+detail_of "$detail" "$REDIS_CARD" "Redis · ${REDIS_CARD#redis.}"
 for section in Usage Traffic Memory Persistence Server; do
-    printf '%s\n' "$detail" | grep -q "aria-label=\"$section\"" || fail "the Redis detail has no $section section"
+    printf '%s\n' "$(box "$detail" "$section")" | grep -q 'data-jm-figure=' || fail "the Redis detail has no $section box with figures"
 done
-printf '%s\n' "$detail" | grep -q 'id="jm-redis-keyspace-title">Keyspace<' || fail "the Redis detail has no Keyspace table"
+figure "$(box "$detail" Keyspace)" db0 | grep -Eq '^[0-9,]+$' || fail "the Keyspace box of the Redis detail does not count the keys of db0: $(box "$detail" Keyspace)"
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/redis")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/redis answered $status instead of 200"
 
@@ -390,6 +439,18 @@ timed '/jmonitor/stack?rest=1'
 faster_than 1 || fail "the display after a stopped MySQL server took $took s"
 echo "the next display: $took s"
 printf '%s\n' "$(card "$page" mysql.main)" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL card is no longer critical on the next display"
+timed '/jmonitor/stack/mysql?rest=1'
+faster_than 1 || fail "the detail of MySQL took $took s with a stopped server"
+detail_of "$page" mysql.main 'MySQL · main'
+printf '%s\n' "$head" | grep -q 'data-jm-verdict="bad"' || fail "the head of the MySQL detail is not critical with a stopped server: $head"
+printf '%s\n' "$head" | grep -Eq '>read [^<]* ago<' || fail "the head of the MySQL detail does not say how old its values are with a stopped server: $head"
+failure="$(check_card "$page" mysql.failed)"
+[ "$(printf '%s\n' "$failure" | grep -c .)" = 1 ] || fail "the MySQL detail does not show one card of mysql.failed with a stopped server"
+printf '%s\n' "$failure" | grep -q 'data-jm-severity="bad"' || fail "the card of mysql.failed on the MySQL detail is not critical: $failure"
+printf '%s\n' "$failure" | grep -q '>Critical<' || fail "the card of mysql.failed on the MySQL detail does not say Critical: $failure"
+printf '%s\n' "$failure" | grep -q '>MySQL cannot be reached<' || fail "the card of mysql.failed on the MySQL detail does not say that MySQL cannot be reached: $failure"
+in_view "$failure" | grep -q 'SQLSTATE' || fail "the card of mysql.failed on the MySQL detail does not show the error of the driver in view: $(in_view "$failure")"
+figure "$(box "$page" Usage)" Connections | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the Usage box of the MySQL detail does not keep the connections it last read with a stopped server: $(box "$page" Usage)"
 hit /teapot 418
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"[^>]*data-jm-requests="1"' 'the Requests screen did not list 1 "GET app_teapot" after the stopped MySQL server'
 printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requests="30"' || fail 'the Requests screen does not count 30 requests for "GET app_hello" after the stopped MySQL server'
@@ -686,4 +747,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its boxes of figures, the Workers table of FrankenPHP and the Keyspace box of Redis, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"

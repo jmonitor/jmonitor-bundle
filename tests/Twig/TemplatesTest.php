@@ -23,20 +23,20 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCards;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
-use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Guide;
 use Jmonitor\JmonitorBundle\Dashboard\View\GuideItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -338,7 +338,7 @@ final class TemplatesTest extends TestCase
 
     public function testAReadingStateCanNameWhatItReads(): void
     {
-        $page = new Page(new StubBlockScreen(), [Block::unavailable(Block::FACTS, BlockState::Reading, '<b>Counting', '<b>Text')], null, '', '', []);
+        $page = new Page(new StubBlockScreen(), [Block::unavailable(Block::FIGURE_BOXES, BlockState::Reading, '<b>Counting', '<b>Text')], null, '', '', []);
 
         $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'probe', 'badges' => []]);
 
@@ -352,7 +352,7 @@ final class TemplatesTest extends TestCase
     public function testTheLinkToTheRestKeepsThePeriodAndTheSort(): void
     {
         $screen = new StubScreen('messages');
-        $page = new Page($screen, [Block::unavailable(Block::FACTS, BlockState::Reading)], Period::SixHours, 'count', 'asc', $screen->sorts());
+        $page = new Page($screen, [Block::unavailable(Block::FIGURE_BOXES, BlockState::Reading)], Period::SixHours, 'count', 'asc', $screen->sorts());
 
         $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'messages', 'badges' => []]);
 
@@ -361,21 +361,11 @@ final class TemplatesTest extends TestCase
 
     public function testTheLinkToTheRestOfAScreenWithoutPeriodOnlyAsksForTheRest(): void
     {
-        $page = new Page(new StubBlockScreen('stack'), [Block::unavailable(Block::FACTS, BlockState::Reading)], null, '', '', []);
+        $page = new Page(new StubBlockScreen('stack'), [Block::unavailable(Block::FIGURE_BOXES, BlockState::Reading)], null, '', '', []);
 
         $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stack', 'badges' => []]);
 
         static::assertStringContainsString('<p class="jm-rest"><a data-jm-rest href="/host/page/stack?menu=3&amp;rest=1">Load the rest</a></p>', $html);
-    }
-
-    public function testTheNoteOfAFactListIsEscaped(): void
-    {
-        $html = $this->screen(Block::facts(new Facts('Queues', [new Fact('async', '3')], self::HOSTILE)));
-
-        static::assertStringContainsString('<h2 class="jm-panel__title">Queues</h2>', $html);
-        static::assertStringContainsString('<p class="jm-panel__note">&lt;b&gt;&amp;&quot;x</p>', $html);
-        static::assertStringNotContainsString('<b>', $html);
-        static::assertStringNotContainsString('jm-panel__note', $this->screen(Block::facts(new Facts('Runtime', [new Fact('SAPI', 'cli')]))));
     }
 
     public function testABadgeIsEscaped(): void
@@ -602,18 +592,14 @@ final class TemplatesTest extends TestCase
         yield 'notice' => [Block::notice(new Notice('bad', $h, $h))];
         yield 'checks' => [Block::checks(new CheckList([new CheckLine($h, $mark, $h, $h, $h, $h, $h), new CheckLine($h, $mark, $h, $h, $h)]))];
         yield 'empty checks' => [Block::checks(new CheckList([], $h, $h))];
-        yield 'components' => [Block::components(new ComponentCards([
-            new ComponentCard($h, $h, $mark, [new Vital($h, $h, $h)], $h, $h, false, null, [$mark], $h, 1800000000),
-            new ComponentCard($h, $h, $mark, [new Vital($h, $h, $h)], reading: true),
-            new ComponentCard($h, $h, $mark, reason: $h),
-        ], [$h, $h], $h, $h))];
         yield 'component tiles' => [Block::componentTiles(new ComponentTiles([
             new ComponentTile($h, $h, 'bad', [new Vital($h, $h, $h), new Vital($h, Tile::NO_VALUE, $h)], [new ComponentLine($h, $h, 'bad', $h, $h)], $h, $h, [$h => $h], $h, false, 1800000000),
             new ComponentTile($h, $h, 'unknown', lines: [new ComponentLine($h, $h, 'unknown', $h)], reading: true),
         ], $h, [new AbsentComponent($h, $h)]))];
         yield 'absent components alone' => [Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent($h, $h)]))];
-        yield 'gauges' => [Block::gauges(new Gauges($h, [new Gauge($h, 42.0, $h, $mark, $h), new Gauge($h, null, $h, hint: $h)]))];
-        yield 'facts' => [Block::facts(new Facts($h, [new Fact($h, $h, $mark, $h), new Fact($h, $h)]))];
+        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000))];
+        yield 'component checks' => [Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h), new ComponentCheck($h, $h, 'info', $h, $h)])];
+        yield 'figure boxes' => [Block::figureBoxes([FigureBox::ofFigures($h, [new Figure($h, $h, $h, $mark, 42.0, true), new Figure($h, hint: $h)], $h, new BoxAge($h, 'warn', $h)), FigureBox::ofNames($h, [$h]), FigureBox::beingRead($h)])];
     }
 
     #[DataProvider('hostileStackBlocks')]
@@ -635,10 +621,7 @@ final class TemplatesTest extends TestCase
             foreach ([
                 Block::subnav(new SubNav('Stack', [new SubNavItem('PHP', 'stack/php', false, $mark)])),
                 Block::checks(new CheckList([new CheckLine('php.x', $mark, 'Sentence', 'Explanation', 'PHP')])),
-                Block::components(new ComponentCards([new ComponentCard('php', 'PHP', $mark)])),
-                Block::components(new ComponentCards([new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), badges: [$mark])])),
-                Block::facts(new Facts('Runtime', [new Fact('Version', '8.4', $mark)])),
-                Block::gauges(new Gauges('Memory', [new Gauge('Used', 50.0, '50 %', $mark)])),
+                Block::instances(new InstanceNav([new InstanceNavRow('Connections', [new InstanceNavItem('main', 'stack/mysql', [], mark: $mark)])])),
             ] as $block) {
                 static::assertStringContainsString($expected, $this->screen($block), $block->type . ' ' . $tone);
             }
@@ -693,93 +676,6 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-panel jm-checks jm-checks--warn', $frame($application('warn')));
     }
 
-    public function testACardShowsItsRoleUnderItsName(): void
-    {
-        $crawler = new Crawler($this->screen(Block::components(new ComponentCards([
-            new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), [new Vital('OPcache memory', '42 %')], '8.4.1', 'stack/php', role: 'Runs your code.'),
-            new ComponentCard('symfony', 'Symfony', new Mark('ok', 'Healthy')),
-        ]))));
-        $head = $crawler->filter('[data-jm-component="php"] > .jm-component__head');
-
-        static::assertSame(['h3', 'span', 'span', 'p'], $head->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame('Runs your code.', $head->filter('p.jm-component__role')->text());
-        static::assertCount(0, $crawler->filter('[data-jm-component="symfony"] .jm-component__role'));
-    }
-
-    public function testACardThatIsReadingSaysSoAndMarksItself(): void
-    {
-        $reading = new ComponentCard('php', 'PHP', new Mark('unknown', 'Unknown'), [new Vital('OPcache memory', '42 %')], '8.4.1', 'stack/php', reading: true);
-        $read = new ComponentCard('symfony', 'Symfony', new Mark('ok', 'Healthy'), [new Vital('Environment', 'prod')], readAt: 1800000000);
-
-        $crawler = new Crawler($this->screen(Block::components(new ComponentCards([$reading, $read]))));
-        $card = $crawler->filter('[data-jm-component="php"][data-jm-verdict="unknown"]');
-
-        static::assertCount(1, $crawler->filter('[data-jm-component="php"][data-jm-reading]'));
-        static::assertStringContainsString('Reading…', $card->text());
-        static::assertStringNotContainsString('42 %', $card->text());
-        static::assertNull($card->attr('data-jm-read-at'));
-        static::assertNull($crawler->filter('[data-jm-component="symfony"]')->attr('data-jm-reading'));
-        static::assertSame('1800000000', $crawler->filter('[data-jm-component="symfony"]')->attr('data-jm-read-at'));
-        static::assertStringContainsString('prod', $crawler->filter('[data-jm-component="symfony"]')->text());
-    }
-
-    public function testACardWithAReasonShowsItInsteadOfItsVitals(): void
-    {
-        $card = new ComponentCard('server', 'Server', new Mark('unknown', 'Unknown'), [new Vital('Memory', '61 %')], reason: 'Cannot read /proc/meminfo');
-
-        $crawler = (new Crawler($this->screen(Block::components(new ComponentCards([$card])))))->filter('[data-jm-component="server"]');
-
-        static::assertStringContainsString('Cannot read /proc/meminfo', $crawler->text());
-        static::assertStringNotContainsString('Memory', $crawler->text());
-        static::assertStringNotContainsString('61 %', $crawler->text());
-    }
-
-    public function testACardWithoutPathIsNotALink(): void
-    {
-        $crawler = new Crawler($this->screen(Block::components(new ComponentCards([
-            new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), path: 'stack/php'),
-            new ComponentCard('redis', 'Redis', new Mark('ok', 'Healthy')),
-        ]))));
-
-        static::assertSame(['/host/page/stack/php?menu=3'], $crawler->filter('[data-jm-component="php"] a')->each(static fn(Crawler $a): string => (string) $a->attr('href')));
-        static::assertCount(0, $crawler->filter('[data-jm-component="redis"] a'));
-        static::assertSame('Redis', $crawler->filter('[data-jm-component="redis"] .jm-component__name')->text());
-    }
-
-    public function testAGaugeWithoutValueShowsADash(): void
-    {
-        $crawler = new Crawler($this->screen(Block::gauges(new Gauges('Memory', [
-            new Gauge('Used', 142.5, '142 %', new Mark('bad', 'Critical')),
-            new Gauge('Swap', null, ''),
-            new Gauge('Pool', null, 'unlimited'),
-        ]))));
-        $gauges = $crawler->filter('.jm-gauge');
-
-        $meter = $gauges->eq(0)->filter('[role="meter"]');
-        static::assertSame(['100', '0', '100', 'Used'], [$meter->attr('aria-valuenow'), $meter->attr('aria-valuemin'), $meter->attr('aria-valuemax'), $meter->attr('aria-label')]);
-        static::assertStringContainsString('142 %', $gauges->eq(0)->text());
-        static::assertCount(0, $gauges->eq(1)->filter('[role="meter"]'));
-        static::assertSame('—', $gauges->eq(1)->filter('.jm-gauge__value')->text());
-        static::assertCount(0, $gauges->eq(2)->filter('[role="meter"]'));
-        static::assertSame('unlimited', $gauges->eq(2)->filter('.jm-gauge__value')->text());
-    }
-
-    public function testAGaugeShowsTheWordOfItsMark(): void
-    {
-        $gauges = (new Crawler($this->screen(Block::gauges(new Gauges('Memory', [
-            new Gauge('OPcache memory', 92.0, '92 %', new Mark('bad', 'Critical')),
-            new Gauge('APCu', 12.0, '12 %', new Mark('info', 'Info')),
-            new Gauge('Swap', 5.0, '5 %'),
-        ])))))->filter('.jm-gauge');
-
-        static::assertSame('jm-gauge jm-gauge--bad', $gauges->eq(0)->attr('class'));
-        static::assertSame('Critical', $gauges->eq(0)->filter('.jm-gauge__head .jm-mark.jm-mark--bad')->text());
-        static::assertSame('jm-gauge', $gauges->eq(1)->attr('class'));
-        static::assertSame('Info', $gauges->eq(1)->filter('.jm-mark--info')->text());
-        static::assertSame('jm-gauge', $gauges->eq(2)->attr('class'));
-        static::assertCount(0, $gauges->eq(2)->filter('.jm-mark'));
-    }
-
     public function testNeighbouringWordsAreSeparatedInTheText(): void
     {
         $warning = new Mark('warn', 'Warning');
@@ -787,17 +683,18 @@ final class TemplatesTest extends TestCase
             Block::subnav(new SubNav('Stack', [new SubNavItem('PHP', 'stack/php', false, $warning)])),
             Block::notice(new Notice('bad', 'The stack could not be read')),
             Block::checks(new CheckList([new CheckLine('php.x', $warning, 'Sentence', 'Explanation', 'PHP', 'stack/php', '12 s ago')])),
-            Block::components(new ComponentCards([new ComponentCard('php', 'PHP', $warning, version: '8.2.29', badges: [new Mark('warn', 'Security fixes only')])])),
-            Block::facts(new Facts('Runtime', [new Fact('Version', '8.2.29', new Mark('warn', 'Security fixes only'))])),
-            Block::gauges(new Gauges('Memory', [new Gauge('Used', 50.0, '50 %', $warning)])),
+            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['db.internal:3306', 'read 2 min ago'])),
+            Block::componentChecks([new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Raise it.', null, 'read 2 min ago')]),
+            Block::figureBoxes([FigureBox::ofFigures('OPcache', [new Figure('Memory', '92.4 %', mark: $warning, share: 92.4)], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))]),
         ));
 
         static::assertSame('PHP Warning', $crawler->filter('.jm-subnav__item')->text());
         static::assertSame('Error The stack could not be read', $crawler->filter('.jm-notice__title')->text());
         static::assertSame('PHP 12 s ago', $crawler->filter('.jm-check__where')->text());
-        static::assertSame('PHP 8.2.29 Warning Security fixes only', $crawler->filter('[data-jm-component="php"] .jm-component__head')->text());
-        static::assertSame('8.2.29 Security fixes only', $crawler->filter('.jm-fact__value')->text());
-        static::assertSame('Used Warning 50 %', $crawler->filter('.jm-gauge__head')->text());
+        static::assertSame('MySQL · main MySQL 8.4.3 db.internal:3306 read 2 min ago', $crawler->filter('.jm-chead__line')->text());
+        static::assertSame('Warning OPcache memory is 92.4 % full php.opcache_memory read 2 min ago Raise it.', $crawler->filter('.jm-ccheck')->text());
+        static::assertSame('OPcache read 2 min ago It did not answer.', $crawler->filter('.jm-fbox__head')->text());
+        static::assertSame('Memory 92.4 % Warning', $crawler->filter('.jm-fbox__figure')->text());
     }
 
     public function testEveryDashboardTemplateEscapesExplicitlyAndOnlyTheLayoutPrintsRawHtml(): void
@@ -849,7 +746,7 @@ final class TemplatesTest extends TestCase
     {
         $html = $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('php'), [
             Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('PHP', 'stack/php', true)], '<b>&"x')),
-            Block::components(new ComponentCards([new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'))])),
+            Block::componentHead(new ComponentHead('php', 'PHP', 'ok')),
         ], null, '', '', []), 'path' => 'stack/php', 'badges' => []]);
         $lines = (new Crawler($html))->filter('[data-jm-node]');
 
@@ -864,7 +761,7 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->screen(
             Block::subnav(new SubNav('Stack', [new SubNavItem('Overview', 'stack', true), new SubNavItem('PHP', 'stack/php')])),
             Block::checks(new CheckList([new CheckLine('php.x', new Mark('warn', 'Warning'), 'Sentence', 'Explanation', 'PHP', 'stack/php')])),
-            Block::components(new ComponentCards([new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), path: 'stack/php')])),
+            Block::componentTiles(new ComponentTiles([new ComponentTile('php', 'PHP', 'ok', path: 'stack/php')])),
         ));
 
         static::assertSame(
@@ -902,7 +799,7 @@ final class TemplatesTest extends TestCase
         $item = static fn(string $name): InstanceNavItem => new InstanceNavItem($name, 'stack/mysql', ['connection' => $name]);
         $crawler = new Crawler($this->screen(
             Block::instances(new InstanceNav([new InstanceNavRow('Databases', array_map($item, $names))])),
-            Block::components(new ComponentCards(array_map(static fn(string $name): ComponentCard => new ComponentCard('mysql.' . $name, 'MySQL · ' . $name, new Mark('ok', 'Healthy'), path: 'stack/mysql', query: ['connection' => $name]), $names))),
+            Block::componentTiles(new ComponentTiles(array_map(static fn(string $name): ComponentTile => new ComponentTile('mysql.' . $name, 'MySQL · ' . $name, 'ok', path: 'stack/mysql', query: ['connection' => $name]), $names))),
             Block::checks(new CheckList(array_map(static fn(string $name): CheckLine => new CheckLine('mysql.connections', new Mark('warn', 'Warning'), 'Sentence', '', 'MySQL · ' . $name, 'stack/mysql', query: ['connection' => $name]), $names))),
         ));
 
@@ -3071,6 +2968,579 @@ final class TemplatesTest extends TestCase
         static::assertSame([$h, $h, $h], [$crawler->filter('.jm-ctile')->attr('data-jm-component'), $crawler->filter('.jm-ctile')->attr('title'), $crawler->filter('.jm-ctile__line')->attr('data-jm-check')]);
         static::assertSame([[$h, $h, $h], [$h, '', $h]], $crawler->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]));
         static::assertSame([$h, $h], [$crawler->filter('.jm-ctile__line')->attr('title'), $crawler->filter('.jm-ctiles__absent')->attr('title')]);
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testTheHeadOfAComponentShowsItsNameItsVersionThenItsNotesOnOneLine(): void
+    {
+        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000)));
+        $crawler = new Crawler($html);
+        $head = $crawler->filter('.jm-screen > div.jm-chead');
+
+        static::assertCount(1, $head);
+        static::assertSame(
+            ['mysql.default', 'ok', '1800000000', null],
+            array_map($head->attr(...), ['data-jm-component', 'data-jm-verdict', 'data-jm-read-at', 'data-jm-reading']),
+        );
+        static::assertSame(['div.jm-chead__line'], $head->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(
+            ['h1.jm-chead__name MySQL · default', 'span.jm-chead__version MySQL 8.4.3', 'span.jm-chead__note db.internal:3306', 'span.jm-chead__note read 2 min ago'],
+            $head->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+        );
+        static::assertSame('MySQL Community Server - GPL', $head->filter('.jm-chead__version')->attr('title'));
+        static::assertSame([null, null, null], $head->filter('.jm-chead__name, .jm-chead__note')->each(static fn(Crawler $part): ?string => $part->attr('title')));
+        static::assertSame('MySQL · default MySQL 8.4.3 db.internal:3306 read 2 min ago', $head->text());
+        static::assertStringNotContainsString('MySQL Community Server', $head->text(), 'the comment of the version is only read on hover');
+        static::assertSame(['MySQL · default'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertCount(0, $head->filter('a, [id], .jm-mark, .jm-tag, .jm-chead__reading'));
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testTheHeadOfAComponentGoesWithoutVersionNoteOrTimeOfReadingUnlessGiven(): void
+    {
+        $crawler = new Crawler($this->screen(
+            Block::componentHead(new ComponentHead('php', 'PHP', 'warn')),
+            Block::componentHead(new ComponentHead('symfony', 'Symfony', 'bad', '8.1.12')),
+        ));
+        $bare = $crawler->filter('[data-jm-component="php"]');
+        $versioned = $crawler->filter('[data-jm-component="symfony"]');
+
+        static::assertSame(['h1.jm-chead__name PHP'], $bare->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame(['warn', null, null], array_map($bare->attr(...), ['data-jm-verdict', 'data-jm-read-at', 'data-jm-reading']));
+        static::assertSame(['h2.jm-chead__name Symfony', 'span.jm-chead__version 8.1.12'], $versioned->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame(['bad', null], [$versioned->attr('data-jm-verdict'), $versioned->filter('.jm-chead__version')->attr('title')]);
+    }
+
+    public function testTheNameOfAHeadIsTheTitleOfThePageOnlyWhenItsCallerSaysSo(): void
+    {
+        $block = Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13'));
+        $names = fn(bool $titles): array => (new Crawler($this->render('block/component_head.html.twig', ['block' => $block, 'page_title' => $titles])))
+            ->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+
+        static::assertSame(['h1.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(true));
+        static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false));
+
+        $page = new Crawler($this->screen($block, $block));
+        static::assertSame(['PHP'], $page->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), 'only the first head titles the page');
+        static::assertSame(['PHP'], $page->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+    }
+
+    public function testAHeadNeverReadSaysReadingUnderItsLineAndMarksItself(): void
+    {
+        $waiting = Block::componentHead(new ComponentHead('redis.cache', 'Redis · redis:6379', 'unknown', reading: true));
+        $crawler = new Crawler($this->screen($waiting, Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13', readAt: 1800000000))));
+        $head = $crawler->filter('[data-jm-component="redis.cache"]');
+
+        static::assertSame(['', 'unknown', null], array_map($head->attr(...), ['data-jm-reading', 'data-jm-verdict', 'data-jm-read-at']));
+        static::assertSame(['div.jm-chead__line', 'p.jm-chead__reading'], $head->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['h1.jm-chead__name'], $head->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(Vital::READING, $head->filter('.jm-chead__reading')->text());
+        static::assertSame('Redis · redis:6379 Reading…', $head->text());
+        static::assertCount(1, $crawler->filter('.jm-chead[data-jm-reading]'));
+        static::assertCount(1, $crawler->filter('.jm-chead__reading'));
+        static::assertNull($crawler->filter('.jm-screen')->attr('data-jm-reading'), 'the page only asks for its rest when the block says so');
+        static::assertSame('', (new Crawler($this->screen($waiting->withReading())))->filter('.jm-screen')->attr('data-jm-reading'));
+        static::assertNull((new Crawler($this->screen(Block::componentHead(new ComponentHead('php', 'PHP', 'ok'))->withReading())))->filter('.jm-chead')->attr('data-jm-reading'), 'a head that was read is not marked, whatever the page still reads');
+    }
+
+    public function testALongNameAndALongVersionOfAHeadKeepOneElementEach(): void
+    {
+        $name = str_pad('reporting_read_replica_with_a_very_long_name', 64, '_and_a_longer_one');
+        $version = str_pad('PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64', 60, '-pc-linux-gnu');
+        $crawler = new Crawler($this->screen(Block::componentHead(new ComponentHead('postgresql.' . $name, $name, 'ok', $version, null, ['db.internal:5432']))));
+
+        static::assertSame([64, 60], [\strlen($name), \strlen($version)]);
+        static::assertSame([$name], $crawler->filter('.jm-chead__name')->each(static fn(Crawler $part): string => $part->text()));
+        static::assertSame([$version], $crawler->filter('.jm-chead__version')->each(static fn(Crawler $part): string => $part->text()));
+        static::assertSame('postgresql.' . $name, $crawler->filter('.jm-chead')->attr('data-jm-component'));
+    }
+
+    public function testNothingIsRenderedWithoutACheckOfTheComponent(): void
+    {
+        static::assertSame('', trim($this->render('block/component_checks.html.twig', ['block' => Block::componentChecks([])])));
+
+        $crawler = new Crawler($this->screen(Block::componentChecks([])));
+        static::assertCount(0, $crawler->filter('.jm-cchecks, .jm-ccheck, ul, [data-jm-check]'));
+        static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading'));
+    }
+
+    public function testACheckOfTheComponentIsACardWithItsWordItsTitleItsIdThenItsCauseAndItsExplanation(): void
+    {
+        $refused = 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused';
+        $why = 'The application reaches this server through the same connection. Fix the cause given, then refresh.';
+        $html = $this->screen(Block::componentChecks([
+            new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', $why, $refused, 'read 2 min ago'),
+            new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Once full, OPcache caches no new script.'),
+            new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', ''),
+        ]));
+        $crawler = new Crawler($html);
+        $list = $crawler->filter('.jm-screen > ul.jm-cchecks');
+        $cards = $list->children();
+        $parts = static fn(Crawler $element): array => $element->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+
+        static::assertCount(1, $list);
+        static::assertSame('Checks', $list->attr('aria-label'));
+        static::assertSame(['li', 'li', 'li'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
+        static::assertSame(
+            ['jm-tile jm-ccheck jm-tile--bad', 'jm-tile jm-ccheck jm-tile--warn', 'jm-tile jm-ccheck'],
+            $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')),
+            'an Info check keeps the plain frame',
+        );
+        static::assertSame(
+            [['mysql.failed', 'bad'], ['php.opcache_memory', 'warn'], ['redis.hit_rate', 'info']],
+            $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity')]),
+        );
+        static::assertSame(
+            [['span.jm-tag jm-tag--bad Critical', 'div.jm-ccheck__body'], ['span.jm-tag jm-tag--warn Warning', 'div.jm-ccheck__body'], ['span.jm-tag jm-tag--info Info', 'div.jm-ccheck__body']],
+            $cards->each(static fn(Crawler $card): array => [$parts($card)[0], $card->children()->eq(1)->nodeName() . '.' . $card->children()->eq(1)->attr('class')]),
+        );
+        static::assertSame(
+            ['p.jm-ccheck__head MySQL cannot be reached mysql.failed read 2 min ago', 'p.jm-ccheck__cause ' . $refused, 'p.jm-ccheck__text ' . $why],
+            $parts($cards->eq(0)->filter('.jm-ccheck__body')),
+        );
+        static::assertSame(
+            ['strong.jm-ccheck__title MySQL cannot be reached', 'code.jm-ccheck__id mysql.failed', 'span.jm-ccheck__age read 2 min ago'],
+            $parts($cards->eq(0)->filter('.jm-ccheck__head')),
+        );
+        static::assertSame(
+            ['p.jm-ccheck__head OPcache memory is 92.4 % full php.opcache_memory', 'p.jm-ccheck__text Once full, OPcache caches no new script.'],
+            $parts($cards->eq(1)->filter('.jm-ccheck__body')),
+            'neither cause nor age unless given',
+        );
+        static::assertSame(['strong.jm-ccheck__title OPcache memory is 92.4 % full', 'code.jm-ccheck__id php.opcache_memory'], $parts($cards->eq(1)->filter('.jm-ccheck__head')));
+        static::assertSame(['p.jm-ccheck__head The hit rate is 61.2 % over the last 14 s redis.hit_rate'], $parts($cards->eq(2)->filter('.jm-ccheck__body')), 'no line for an explanation that says nothing');
+        static::assertSame(3, $cards->children('.jm-tag')->reduce(static fn(Crawler $tag): bool => trim($tag->text()) !== '')->count(), 'a tone is never told by its colour alone');
+        static::assertCount(0, $list->filter('a, [id], [title], .jm-mark, .jm-visually-hidden, h2'));
+        static::assertSame(['Stack'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testACauseWithoutASpaceAndALongExplanationKeepOneElementEach(): void
+    {
+        $cause = substr(str_repeat('SQLSTATE[HY000][2002]php_network_getaddresses:getaddrinfo-failed/', 5), 0, 300);
+        $why = 'A lookup that finds no key leaves the application to compute the value again. A low rate is usual right after a restart. Otherwise, the keys may expire too soon.';
+        $crawler = new Crawler($this->screen(Block::componentChecks([new ComponentCheck('redis.failed', 'Critical', 'bad', 'Redis cannot be reached', $why, $cause)])));
+
+        static::assertSame(300, \strlen($cause));
+        static::assertStringNotContainsString(' ', $cause);
+        static::assertSame([$cause], $crawler->filter('.jm-ccheck__cause')->each(static fn(Crawler $part): string => $part->text()));
+        static::assertSame([$why], $crawler->filter('.jm-ccheck__text')->each(static fn(Crawler $part): string => $part->text()));
+    }
+
+    public function testARowWithoutABoxToShowIsNotRenderedAndABoxWithNothingToShowIsLeftOut(): void
+    {
+        $empty = [FigureBox::ofFigures('Usage', []), FigureBox::ofNames('Bundles', [])];
+
+        static::assertSame('', trim($this->render('block/figure_boxes.html.twig', ['block' => Block::figureBoxes([])])));
+        static::assertSame('', trim($this->render('block/figure_boxes.html.twig', ['block' => Block::figureBoxes($empty)])));
+        static::assertSame('', trim($this->render('block/figure_boxes.html.twig', ['block' => Block::figureBoxes($empty)->withReading()])));
+        static::assertCount(0, (new Crawler($this->screen(Block::figureBoxes($empty))))->filter('.jm-fboxes, .jm-fbox, section, dl'));
+
+        $crawler = new Crawler($this->screen(Block::figureBoxes([$empty[0], FigureBox::ofFigures('Traffic', [new Figure('Queries', '8.4 q/s')]), $empty[1], FigureBox::ofNames('Recipes', ['symfony/flex'])])));
+        static::assertSame(['Traffic', 'Recipes'], $crawler->filter('.jm-screen > div.jm-fboxes > div.jm-fboxes__row > section')->each(static fn(Crawler $box): string => (string) $box->attr('aria-label')));
+        static::assertSame(['Traffic', 'Recipes'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+    }
+
+    public function testABoxIsASectionNamedByItsTitleWithItsFiguresAsLabelsOverValues(): void
+    {
+        $html = $this->screen(Block::figureBoxes([
+            FigureBox::ofFigures('Traffic', [new Figure('Queries', '8.4 q/s', 'over the last 14 s'), new Figure('Running threads', '2')]),
+            FigureBox::ofFigures('Database · app', [new Figure('max_connections', '151', setting: true), new Figure('Data', '1.8 GB')], 'As cached by MySQL, up to a day old'),
+        ]));
+        $crawler = new Crawler($html);
+        $row = $crawler->filter('.jm-screen > div.jm-fboxes');
+        $boxes = $row->children()->children();
+        $figures = $boxes->eq(0)->filter('dl.jm-fbox__figures > div');
+
+        static::assertCount(1, $row);
+        static::assertNull($row->attr('data-jm-reading'));
+        static::assertSame(['div.jm-fboxes__row'], $row->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), 'one row while no box lists names');
+        static::assertSame(['section', 'section'], $boxes->each(static fn(Crawler $box): string => $box->nodeName()));
+        static::assertSame(['jm-tile jm-fbox', 'jm-tile jm-fbox'], $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')));
+        static::assertSame(['Traffic', 'Database · app'], $boxes->each(static fn(Crawler $box): string => (string) $box->attr('aria-label')));
+        static::assertSame(['div.jm-fbox__head', 'dl.jm-fbox__figures'], $boxes->eq(0)->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['h2.jm-fbox__title Traffic'], $boxes->eq(0)->filter('.jm-fbox__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame([null, 'As cached by MySQL, up to a day old'], $boxes->each(static fn(Crawler $box): ?string => $box->filter('h2')->attr('title')));
+        static::assertSame(['jm-fbox__figure', 'jm-fbox__figure'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame(
+            [['Queries', '8.4 q/s', 'over the last 14 s'], ['Running threads', '2', null]],
+            $figures->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]),
+        );
+        static::assertSame(
+            [['dt.jm-fbox__label Queries', 'dd.jm-fbox__data 8.4 q/s'], ['dt.jm-fbox__label Running threads', 'dd.jm-fbox__data 2']],
+            $figures->each(static fn(Crawler $figure): array => $figure->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text())),
+        );
+        static::assertSame(['span.jm-fbox__line'], $figures->eq(0)->filter('dd')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['span.jm-fbox__value 8.4 q/s'], $figures->eq(0)->filter('.jm-fbox__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame(['jm-fbox__label jm-fbox__label--setting', 'jm-fbox__label'], $boxes->eq(1)->filter('dt')->each(static fn(Crawler $label): string => (string) $label->attr('class')), 'the name of a setting is told apart from a label');
+        static::assertStringNotContainsString('over the last 14 s', $row->text(), 'a hint is only read on hover');
+        static::assertSame('Traffic Queries 8.4 q/s Running threads 2', $boxes->eq(0)->text());
+        static::assertCount(0, $row->filter('a, [id], svg, ul, .jm-tag, .jm-mark, .jm-visually-hidden, [aria-hidden], .jm-fbox__figure--zero, .jm-fbox__reading'));
+        static::assertSame(['Stack'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testAFigureCarriesTheWordOfItsMarkAndTheWorstCriticalOrWarningOneFramesItsBox(): void
+    {
+        $critical = new Mark('bad', 'Critical');
+        $warning = new Mark('warn', 'Warning');
+        $info = new Mark('info', 'Info');
+        $crawler = new Crawler($this->screen(Block::figureBoxes([
+            FigureBox::ofFigures('OPcache', [new Figure('Hit rate', '99.8 %'), new Figure('Memory', '92.4 %', mark: $warning), new Figure('Keys', '100 %', mark: $critical)]),
+            FigureBox::ofFigures('Usage', [new Figure('Connections', '151 / 151', mark: $critical), new Figure('Memory', '81 %', mark: $warning)]),
+            FigureBox::ofFigures('Traffic', [new Figure('Hit rate', '61.2 %', mark: $info), new Figure('Commands', '4.9 cmd/s')]),
+            FigureBox::ofFigures('Server', [new Figure('Mode', 'standalone')]),
+        ])));
+        $boxes = $crawler->filter('.jm-fboxes__row > section');
+        $figure = static fn(int $box, int $rank): Crawler => $boxes->eq($box)->filter('[data-jm-figure]')->eq($rank);
+
+        static::assertSame(
+            ['jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox'],
+            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')),
+            'a warning that comes first does not hide a critical one, and an Info mark frames nothing',
+        );
+        static::assertSame(
+            [['jm-fbox__figure', 'jm-fbox__figure jm-fbox__figure--warn', 'jm-fbox__figure jm-fbox__figure--bad'], ['jm-fbox__figure jm-fbox__figure--bad', 'jm-fbox__figure jm-fbox__figure--warn'], ['jm-fbox__figure', 'jm-fbox__figure'], ['jm-fbox__figure']],
+            $boxes->each(static fn(Crawler $box): array => $box->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class'))),
+        );
+        static::assertSame(
+            ['span.jm-fbox__value 92.4 %', 'span.jm-tag jm-tag--warn Warning'],
+            $figure(0, 1)->filter('dd > .jm-fbox__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+        );
+        static::assertSame(
+            ['jm-tag jm-tag--warn Warning', 'jm-tag jm-tag--bad Critical', 'jm-tag jm-tag--bad Critical', 'jm-tag jm-tag--warn Warning', 'jm-tag jm-tag--info Info'],
+            $crawler->filter('.jm-fbox .jm-fbox__line > .jm-tag')->each(static fn(Crawler $tag): string => $tag->attr('class') . ' ' . $tag->text()),
+        );
+        static::assertSame('92.4 % Warning', $figure(0, 1)->filter('dd')->text());
+        static::assertSame('92.4 %', $figure(0, 1)->attr('data-jm-value'), 'the word of the mark is not part of the value');
+        static::assertCount(0, $crawler->filter('.jm-fbox .jm-mark, .jm-fbox svg'));
+    }
+
+    public function testAFigureOfABoxAtZeroOrWithoutValueIsMutedAndADashSaysItsReasonToAScreenReader(): void
+    {
+        $crawler = new Crawler($this->screen(Block::figureBoxes([FigureBox::ofFigures('Traffic', [
+            new Figure('Queries', '8.4 q/s'),
+            new Figure('Slow queries', '0', 'longer than 1 s'),
+            new Figure('Requests', Tile::NO_VALUE, 'at the next refresh'),
+            new Figure('Workers'),
+            new Figure('Lock waits', '0 %'),
+        ])])));
+        $figures = $crawler->filter('.jm-fbox [data-jm-figure]');
+
+        static::assertSame(
+            ['jm-fbox__figure', 'jm-fbox__figure jm-fbox__figure--zero', 'jm-fbox__figure jm-fbox__figure--zero', 'jm-fbox__figure jm-fbox__figure--zero', 'jm-fbox__figure'],
+            $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')),
+        );
+        static::assertSame(
+            [['Queries', '8.4 q/s', null], ['Slow queries', '0', 'longer than 1 s'], ['Requests', '', 'at the next refresh'], ['Workers', '', null], ['Lock waits', '0 %', null]],
+            $figures->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]),
+        );
+        $missing = $figures->eq(2)->filter('.jm-fbox__value');
+        static::assertSame(['span', 'span'], $missing->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['true', '—'], [$missing->children()->eq(0)->attr('aria-hidden'), $missing->children()->eq(0)->text()]);
+        static::assertSame(['jm-visually-hidden', 'at the next refresh'], [$missing->children()->eq(1)->attr('class'), $missing->children()->eq(1)->text()]);
+        static::assertSame('— at the next refresh', $missing->text());
+        static::assertCount(0, $figures->eq(1)->filter('.jm-fbox__value')->children(), 'a zero says itself: its hint stays on hover');
+        static::assertCount(0, $figures->eq(3)->filter('.jm-fbox__value')->children());
+        static::assertSame(['0', '—'], [$figures->eq(1)->filter('.jm-fbox__value')->text(), $figures->eq(3)->filter('.jm-fbox__value')->text()]);
+        static::assertCount(1, $crawler->filter('.jm-fbox [aria-hidden]'));
+        static::assertCount(1, $crawler->filter('.jm-fbox .jm-visually-hidden'));
+    }
+
+    public function testOnlyAFigureWithAShareDrawsABarBoundedAndHiddenFromAssistiveTechnology(): void
+    {
+        $html = $this->screen(Block::figureBoxes([FigureBox::ofFigures('Usage', [
+            new Figure('Connections', '9 / 151', share: 5.96),
+            new Figure('Memory', '92.4 %', '236 MB of 256 MB', new Mark('warn', 'Warning'), 92.44),
+            new Figure('Disk', '100 %', mark: new Mark('bad', 'Critical'), share: 130.0),
+            new Figure('Swap', '0 %', share: 0.0),
+            new Figure('Load', '2 %', share: -5.0),
+            new Figure('Clients', '12'),
+            new Figure('Hit rate', '61.2 %', mark: new Mark('info', 'Info'), share: 61.2),
+        ])]));
+        $crawler = new Crawler($html);
+        $figures = $crawler->filter('.jm-fbox [data-jm-figure]');
+
+        static::assertSame(
+            [
+                'jm-fbox__figure jm-fbox__figure--share',
+                'jm-fbox__figure jm-fbox__figure--share jm-fbox__figure--warn',
+                'jm-fbox__figure jm-fbox__figure--share jm-fbox__figure--bad',
+                'jm-fbox__figure jm-fbox__figure--share',
+                'jm-fbox__figure jm-fbox__figure--share',
+                'jm-fbox__figure',
+                'jm-fbox__figure jm-fbox__figure--share',
+            ],
+            $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')),
+            'a share at zero still draws its bar, and an Info mark keeps the colour of a plain one',
+        );
+        static::assertSame([1, 1, 1, 1, 1, 0, 1], $figures->each(static fn(Crawler $figure): int => $figure->filter('dd > svg.jm-fbox__bar')->count()));
+        static::assertSame(['6', '92.4', '100', '0', '0', '61.2'], $crawler->filter('svg.jm-fbox__bar > rect.jm-fbox__fill')->each(static fn(Crawler $fill): string => (string) $fill->attr('width')));
+        static::assertSame(['100', '100', '100', '100', '100', '100'], $crawler->filter('svg.jm-fbox__bar > rect.jm-fbox__track')->each(static fn(Crawler $track): string => (string) $track->attr('width')));
+        static::assertSame(['true', 'true', 'true', 'true', 'true', 'true'], $crawler->filter('svg.jm-fbox__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('aria-hidden')));
+        static::assertSame(6, substr_count($html, '<svg class="jm-fbox__bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">'));
+        static::assertSame(
+            ['span.jm-fbox__line', 'svg.jm-fbox__bar'],
+            $figures->eq(1)->filter('dd')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
+            'the bar comes under the line of the value and its mark',
+        );
+        static::assertSame(['span.jm-fbox__value', 'span.jm-tag jm-tag--warn'], $figures->eq(1)->filter('.jm-fbox__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['span.jm-fbox__line'], $figures->eq(5)->filter('dd')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['92.4 %', '236 MB of 256 MB'], [$figures->eq(1)->attr('data-jm-value'), $figures->eq(1)->attr('title')]);
+        static::assertCount(0, $crawler->filter('.jm-fbox [role="meter"], .jm-fbox [aria-valuenow]'), 'the value already says the share');
+        static::assertStringNotContainsString(' style=', $html);
+    }
+
+    public function testABoxOfNamesListsThemOneElementEach(): void
+    {
+        $names = array_map(static fn(int $i): string => 'Vendor\\Bundle\\Number' . $i . 'Bundle', range(1, 30));
+        $crawler = new Crawler($this->screen(Block::figureBoxes([FigureBox::ofNames('Bundles', $names, 'In the order the kernel registers them')])));
+        $box = $crawler->filter('.jm-fboxes > .jm-fboxes__row > section');
+
+        static::assertSame(['jm-fboxes__row jm-fboxes__row--names'], $crawler->filter('.jm-fboxes')->children()->each(static fn(Crawler $row): string => (string) $row->attr('class')));
+        static::assertSame(['jm-tile jm-fbox jm-fbox--names', 'Bundles'], [$box->attr('class'), $box->attr('aria-label')]);
+        static::assertSame(['div.jm-fbox__head', 'ul.jm-fbox__names'], $box->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['Bundles', 'In the order the kernel registers them'], [$box->filter('h2.jm-fbox__title')->text(), $box->filter('h2')->attr('title')]);
+        static::assertSame($names, $box->filter('ul.jm-fbox__names > li.jm-fbox__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertCount(0, $box->filter('dl, [data-jm-figure], svg, .jm-tag'));
+    }
+
+    public function testTheAgeOfABoxIsATagBesideItsTitleThatSaysItsReasonOnHoverAndToAScreenReader(): void
+    {
+        $reason = 'Could not be read again: composer did not answer. Next try in 30 s.';
+        $crawler = new Crawler($this->screen(Block::figureBoxes([
+            FigureBox::ofFigures('Flex', [new Figure('Flex recipes', '3 outdated')], age: new BoxAge('read 2 min ago')),
+            FigureBox::ofFigures('Settings', [new Figure('gzip', 'on', setting: true)], age: new BoxAge('read 12 min ago', 'warn', $reason)),
+            FigureBox::ofFigures('Runtime', [new Figure('SAPI', 'fpm-fcgi')]),
+            FigureBox::ofNames('Outdated recipes', ['symfony/flex'], age: new BoxAge('read 2 min ago')),
+        ])));
+        $heads = $crawler->filter('.jm-fbox > .jm-fbox__head');
+        $parts = static fn(int $rank): array => $heads->eq($rank)->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+
+        static::assertSame(['h2.jm-fbox__title Flex', 'span.jm-tag read 2 min ago'], $parts(0));
+        static::assertSame(['h2.jm-fbox__title Settings', 'span.jm-tag jm-tag--warn read 12 min ago', 'span.jm-visually-hidden ' . $reason], $parts(1));
+        static::assertSame(['h2.jm-fbox__title Runtime'], $parts(2));
+        static::assertSame(['h2.jm-fbox__title Outdated recipes', 'span.jm-tag read 2 min ago'], $parts(3), 'a box of names carries its age the same way');
+        static::assertSame([null, $reason, null], $crawler->filter('.jm-fbox__head > .jm-tag')->each(static fn(Crawler $tag): ?string => $tag->attr('title')));
+        static::assertSame(['Flex', 'Settings', 'Runtime', 'Outdated recipes'], $crawler->filter('.jm-fbox')->each(static fn(Crawler $box): string => (string) $box->attr('aria-label')), 'the age is not part of the name of the box');
+        static::assertSame(['jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-fbox--names'], $crawler->filter('.jm-fbox')->each(static fn(Crawler $box): string => (string) $box->attr('class')), 'the tone of an age frames nothing');
+    }
+
+    public function testABoxBeingReadOnlySaysReadingAndItsRowMarksItself(): void
+    {
+        $figures = FigureBox::ofFigures('Runtime', [new Figure('SAPI', 'fpm-fcgi')]);
+        $crawler = new Crawler($this->screen(Block::figureBoxes([$figures, FigureBox::beingRead('More figures')])));
+        $box = $crawler->filter('.jm-fboxes > .jm-fboxes__row > section')->eq(1);
+
+        static::assertSame(['jm-tile jm-fbox', 'More figures'], [$box->attr('class'), $box->attr('aria-label')]);
+        static::assertSame(['p.jm-fbox__reading ' . Vital::READING], $box->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame(['Runtime'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), 'a box being read has no visible title');
+        static::assertSame('', $crawler->filter('.jm-fboxes')->attr('data-jm-reading'));
+        static::assertSame('', $crawler->filter('.jm-screen')->attr('data-jm-reading'));
+        static::assertCount(1, $crawler->filter('.jm-fbox__reading'));
+
+        $steady = new Crawler($this->screen(Block::figureBoxes([$figures])));
+        static::assertSame([null, null], [$steady->filter('.jm-fboxes')->attr('data-jm-reading'), $steady->filter('.jm-screen')->attr('data-jm-reading')]);
+        static::assertCount(0, $steady->filter('.jm-fbox__reading'));
+
+        $told = new Crawler($this->screen(Block::figureBoxes([$figures])->withReading()));
+        static::assertSame(['', ''], [$told->filter('.jm-fboxes')->attr('data-jm-reading'), $told->filter('.jm-screen')->attr('data-jm-reading')]);
+        static::assertCount(0, $told->filter('.jm-fbox__reading'));
+    }
+
+    public function testTheBoxesOfNamesComeOnARowOfTheirOwnAfterEveryBoxOfFigures(): void
+    {
+        $crawler = new Crawler($this->screen(Block::figureBoxes([
+            FigureBox::ofFigures('Application', [new Figure('Environment', 'prod')]),
+            FigureBox::ofNames('Bundles', ['FrameworkBundle', 'TwigBundle']),
+            FigureBox::ofFigures('Flex', [new Figure('Flex recipes', '2 outdated')]),
+            FigureBox::ofNames('Outdated recipes', ['symfony/flex']),
+            FigureBox::ofFigures('Nothing', []),
+            FigureBox::beingRead('More figures'),
+        ])));
+        $rows = $crawler->filter('.jm-screen > div.jm-fboxes')->children();
+
+        static::assertSame(['div.jm-fboxes__row', 'div.jm-fboxes__row jm-fboxes__row--names'], $rows->each(static fn(Crawler $row): string => $row->nodeName() . '.' . $row->attr('class')));
+        static::assertSame(
+            [['Application', 'Flex', 'More figures'], ['Bundles', 'Outdated recipes']],
+            $rows->each(static fn(Crawler $row): array => $row->children('section')->each(static fn(Crawler $box): string => (string) $box->attr('aria-label'))),
+            'a box of figures never shares the row of a list, and the box being read ends the row of the figures',
+        );
+        static::assertCount(0, $rows->eq(0)->filter('.jm-fbox--names, ul'));
+        static::assertCount(0, $rows->eq(1)->filter('dl, .jm-fbox__reading'));
+        static::assertSame('', $crawler->filter('.jm-fboxes')->attr('data-jm-reading'));
+        static::assertCount(0, $rows->filter('[data-jm-reading]'), 'the block marks itself once');
+
+        $figures = (new Crawler($this->screen(Block::figureBoxes([FigureBox::ofFigures('Application', [new Figure('Environment', 'prod')])]))))->filter('.jm-fboxes')->children();
+        static::assertSame(['jm-fboxes__row'], $figures->each(static fn(Crawler $row): string => (string) $row->attr('class')), 'no empty row');
+    }
+
+    public function testAHeadThatComesAfterNoticesAndTheSelectorOnlyTitlesThePage(): void
+    {
+        $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('MySQL', 'stack/mysql', true)], 'web-1'));
+        $head = Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3'));
+        $notice = Block::notice(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown.'));
+        $nav = Block::instances(new InstanceNav([new InstanceNavRow('Databases', [new InstanceNavItem('main', 'stack/mysql', ['connection' => 'main'], true), new InstanceNavItem('reports', 'stack/mysql', ['connection' => 'reports'])])]));
+        $boxes = Block::figureBoxes([FigureBox::ofFigures('Usage', [new Figure('Connections', '9 / 151', share: 6.0)])]);
+        $table = Block::table(new Table('mysql-slow-queries', 'Slowest queries', [new Column('query', 'Query', false)], [new Row('k1', ['query' => new Cell('SELECT 1', kind: 'sql')])], counted: false));
+        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), array_values($blocks), null, '', '', []), 'path' => 'stack/mysql', 'badges' => []]));
+
+        foreach ([
+            'alone' => $page($subnav, $head, $boxes, $table),
+            'without tabs' => $page($head, $boxes),
+            'after the selector' => $page($subnav, $nav, $head, $boxes),
+            'after the notice of the cache' => $page($subnav, $notice, $head, $boxes),
+            'after both' => $page($subnav, $nav, $notice, $head, $boxes, $table),
+            'reading' => $page($subnav, $head->withReading(), $boxes),
+        ] as $case => $crawler) {
+            static::assertSame(['h1.jm-chead__name MySQL · main'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__title, .jm-heading__text, h1.jm-visually-hidden'), $case);
+            static::assertStringNotContainsString('Stub heading', $crawler->filter('.jm-screen')->text(), $case);
+            static::assertCount(0, $crawler->filter('.jm-chead h2'), $case);
+        }
+
+        foreach ([
+            'after boxes' => $page($subnav, $boxes, $head),
+            'after a table' => $page($subnav, $table, $head),
+            'after a state' => $page($subnav, Block::unavailable(Block::TABLE, BlockState::Error), $head),
+            'after a notice that is not ready' => $page($subnav, Block::unavailable(Block::NOTICE, BlockState::Reading), $head),
+        ] as $case => $crawler) {
+            static::assertSame(['h1.jm-heading__title Mysql'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()), $case);
+            static::assertSame('Stub heading.', $crawler->filter('.jm-heading > p.jm-heading__text')->text(), $case);
+            static::assertSame(['MySQL · main'], $crawler->filter('.jm-chead h2.jm-chead__name')->each(static fn(Crawler $h2): string => $h2->text()), $case);
+        }
+
+        foreach ([
+            'a notice alone' => $page($subnav, $notice),
+            'the selector and a notice' => $page($subnav, Block::notice(new Notice('warn', 'No connection named "x" is read')), $nav),
+            'a head that is not ready' => $page($subnav, Block::unavailable(Block::COMPONENT_HEAD, BlockState::Error)),
+        ] as $case => $crawler) {
+            static::assertSame(['h1.jm-heading__title Mysql'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()), $case);
+            static::assertCount(0, $crawler->filter('.jm-chead'), $case);
+        }
+    }
+
+    public function testATableSaysItsHintOnHoverOfItsTitleAndShowsNoCountWhenToldNot(): void
+    {
+        $rows = [new Row('k1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
+        $table = static fn(?string $hint, bool $counted): Table => new Table('slow', 'Slowest queries', [new Column('query', 'Query', false)], $rows, noun: 'query', pluralNoun: 'queries', counted: $counted, hint: $hint);
+        $render = fn(Table $shown): string => $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$shown])), 'block' => Block::table($shown)]);
+        $hinted = new Crawler($render($table(self::HOSTILE, false)));
+
+        static::assertSame(['Slowest queries', self::HOSTILE], [$hinted->filter('h2.jm-panel__title')->text(), $hinted->filter('h2.jm-panel__title')->attr('title')]);
+        static::assertStringNotContainsString('<b>', $render($table(self::HOSTILE, false)));
+        static::assertCount(0, $hinted->filter('.jm-panel__meta'));
+        static::assertSame(['div.jm-panel__header', 'div.jm-table-wrap'], $hinted->filter('section.jm-panel')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertStringContainsString('<h2 class="jm-panel__title" id="jm-slow-title">Slowest queries</h2>', $render($table(null, false)), 'a table without a hint is rendered as before');
+        static::assertSame('1 query', (new Crawler($render($table(null, true))))->filter('.jm-panel__meta')->text());
+    }
+
+    public function testATableOfOlderValuesSaysItsAgeBesideItsTitleAndItsReasonOnHoverAndToAScreenReader(): void
+    {
+        $rows = [new Row('k1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
+        $table = new Table('slow', 'Slowest queries', [new Column('query', 'Query', false)], $rows, noun: 'query', pluralNoun: 'queries', counted: false, hint: 'the slowest on average');
+        $render = fn(Table $shown): string => $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$shown])), 'block' => Block::table($shown)]);
+        $header = fn(Table $shown): array => (new Crawler($render($shown)))->filter('section.jm-panel > .jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+        $reason = 'Could not be read again: Access denied. (next try in 30 s)';
+
+        static::assertSame(['h2.jm-panel__title Slowest queries'], $header($table));
+        static::assertSame(['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age read 2 min ago'], $header($table->withAge(new BoxAge('read 2 min ago'))));
+        static::assertSame(
+            ['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age jm-tag--warn read 12 min ago', 'span.jm-visually-hidden ' . $reason],
+            $header($table->withAge(new BoxAge('read 12 min ago', 'warn', $reason))),
+        );
+
+        $aged = new Crawler($render($table->withAge(new BoxAge('read 12 min ago', 'warn', self::HOSTILE))));
+        static::assertSame([self::HOSTILE, 'the slowest on average'], [$aged->filter('.jm-panel__age')->attr('title'), $aged->filter('h2')->attr('title')]);
+        static::assertSame('jm-slow-title', $aged->filter('section.jm-panel')->attr('aria-labelledby'), 'the age is not part of the name of the table');
+        static::assertStringNotContainsString('<b>', $render($table->withAge(new BoxAge(self::HOSTILE, 'warn', self::HOSTILE))));
+        static::assertNull((new Crawler($render($table->withAge(new BoxAge('read 2 min ago')))))->filter('.jm-panel__age')->attr('title'));
+
+        $plain = static fn(?BoxAge $age): Table => new Table('routes', 'Routes', [new Column('query', 'Query', false)], $rows, 2, 'route', note: 'in the last hour', partsLegend: true, footnote: 'A note.', age: $age);
+        static::assertStringNotContainsString('jm-panel__age', $render($plain(null)), 'a table without an age writes nothing of it');
+        static::assertSame(
+            ['h2.jm-panel__title', 'span.jm-tag jm-panel__age', 'p.jm-panel__meta', 'div.jm-legend'],
+            (new Crawler($render($plain(new BoxAge('read 2 min ago')))))->filter('.jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
+            'the age follows the title, before the count and the legend',
+        );
+
+        $section = new Section('commands', 'Commands', 'Summary.', [Block::table($table->withAge(new BoxAge('read 2 min ago')))], 'count', 'desc', ['count' => 'desc']);
+        static::assertCount(0, (new Crawler($this->composed(Block::section($section))))->filter('.jm-panel__age'), 'in a section, whose title is not the one of the table, the age is not written');
+    }
+
+    public function testSixteenFiguresALongNameOfSettingAndALongValueKeepOneElementEach(): void
+    {
+        $setting = str_pad('opcache.', 40, 'interned_strings_buffer_');
+        $path = '/etc/nginx/conf.d/very-long-name.conf';
+        $databases = array_map(static fn(int $i): Figure => new Figure('db' . $i, (string) (1000 + $i), $i . ' with an expiry', setting: true), range(0, 15));
+        $crawler = new Crawler($this->screen(Block::figureBoxes([
+            FigureBox::ofFigures('Keyspace', $databases),
+            FigureBox::ofFigures('Settings', [new Figure($setting, '8 MB', setting: true), new Figure('Configuration file', $path)]),
+        ])));
+
+        static::assertSame(40, \strlen($setting));
+        static::assertCount(16, $crawler->filter('section[aria-label="Keyspace"] dl > div[data-jm-figure]'));
+        static::assertSame(array_map(static fn(int $i): string => (string) (1000 + $i), range(0, 15)), $crawler->filter('section[aria-label="Keyspace"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertSame('15 with an expiry', $crawler->filter('[data-jm-figure="db15"]')->attr('title'));
+        static::assertSame([$setting, 'Configuration file'], $crawler->filter('section[aria-label="Settings"] dt')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertSame(['8 MB', $path], $crawler->filter('section[aria-label="Settings"] .jm-fbox__value')->each(static fn(Crawler $value): string => $value->text()));
+    }
+
+    public function testAHostGlobalDoesNotStandInForAVariableOfTheBlocksOfADetail(): void
+    {
+        $blocks = [
+            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000))],
+            'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
+            'checks' => ['jm-cchecks', Block::componentChecks([
+                new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
+                new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 %', ''),
+            ])],
+            'boxes' => ['jm-fboxes', Block::figureBoxes([
+                FigureBox::ofFigures('Usage', [new Figure('Memory', '92.4 %', '236 MB of 256 MB', new Mark('warn', 'Warning'), 92.4), new Figure('Requests', Tile::NO_VALUE, 'at the next refresh'), new Figure('max_connections', '0', setting: true)], 'A note', new BoxAge('read 2 min ago', 'warn', 'It did not answer.')),
+                FigureBox::ofNames('Bundles', ['FrameworkBundle', 'TwigBundle']),
+                FigureBox::ofFigures('Nothing', []),
+                FigureBox::beingRead('More figures'),
+            ])],
+        ];
+        $names = ['head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
+        $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'versionHint' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
+
+        foreach ($blocks as $case => [$class, $block]) {
+            $context = ['page' => new Page(new StubBlockScreen('stack'), [$block], null, '', '', []), 'path' => 'stack', 'badges' => []];
+            $expected = $this->render('_screen.html.twig', $context);
+            $alone = ['block' => $block, 'page_title' => true];
+            $titled = $this->render('block/' . $block->type . '.html.twig', $alone);
+
+            static::assertStringContainsString('class="' . $class . '"', $expected, $case);
+            foreach ($globals as $global) {
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys($names, $global)), $case . ' ' . get_debug_type($global));
+                static::assertSame($titled, $this->render('block/' . $block->type . '.html.twig', $alone, array_fill_keys(array_diff($names, ['block', 'page_title']), $global)), $case . ' alone ' . get_debug_type($global));
+            }
+        }
+    }
+
+    public function testTheTextsOfTheBlocksOfADetailAreEscapedInEveryPlace(): void
+    {
+        $h = self::HOSTILE;
+        $html = $this->screen(
+            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h, $h], true, 1800000000)),
+            Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h)]),
+            Block::figureBoxes([
+                FigureBox::ofFigures($h, [new Figure($h, $h, $h, new Mark('warn', $h), 50.0, true), new Figure($h, Tile::NO_VALUE, $h)], $h, new BoxAge($h, 'warn', $h)),
+                FigureBox::ofNames($h, [$h, $h], $h),
+                FigureBox::beingRead($h),
+            ]),
+        );
+        $crawler = new Crawler($html);
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('"x', $html);
+        static::assertSame(36, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame([$h, $h, $h], [$crawler->filter('.jm-chead')->attr('data-jm-component'), $crawler->filter('.jm-chead')->attr('data-jm-verdict'), $crawler->filter('.jm-chead__version')->attr('title')]);
+        static::assertSame([$h, 'bad'], [$crawler->filter('.jm-ccheck')->attr('data-jm-check'), $crawler->filter('.jm-ccheck')->attr('data-jm-severity')]);
+        static::assertSame([$h, $h, $h], $crawler->filter('.jm-fbox')->each(static fn(Crawler $box): ?string => $box->attr('aria-label')));
+        static::assertSame([[$h, $h, $h], [$h, '', $h]], $crawler->filter('.jm-fbox [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]));
+        static::assertSame([$h, $h, $h], [$crawler->filter('.jm-fbox__title')->eq(0)->attr('title'), $crawler->filter('.jm-fbox__title')->eq(1)->attr('title'), $crawler->filter('.jm-fbox__head > .jm-tag')->attr('title')]);
         static::assertStringNotContainsString(' style=', $html);
     }
 

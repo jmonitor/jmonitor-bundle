@@ -44,7 +44,6 @@ final class CardBuilder
     public const HOST_LOAD = 'Load is measured on the host node';
 
     private const NBSP = Figures::NBSP;
-    private const READING = 'Reading…';
     private const MISSING = '—';
     private const FLEX = 'symfony.flex';
 
@@ -59,30 +58,20 @@ final class CardBuilder
     {
         $snapshot = $instance->snapshot;
         $main = $snapshot?->result($component->value);
-        $reason = $instance->error ?? $snapshot->error ?? ($main?->state === ResultState::Failed ? $main->error ?? 'no reason given' : null);
+        $reason = self::reason($instance, $main);
         $waiting = $reading && $reason === null && ($main === null || $main->state === ResultState::Pending || $main->state === ResultState::Busy);
         [$version, $vitals, $support, $note] = $snapshot === null || $reason !== null ? [null, [], null, null] : $this->figures($component, $snapshot, $reading);
 
-        if ($reason !== null && $snapshot !== null && $component === Component::Apache) {
-            $apache = ApacheReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [$apache->version, $apache->support];
+        if ($reason !== null && $snapshot !== null) {
+            [$version, $support] = $this->version($component, $snapshot);
         }
 
-        if ($reason !== null && $snapshot !== null && $component === Component::Mysql) {
-            $mysql = MysqlReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [MysqlDetail::version($mysql), $mysql->support];
-        }
-
-        if ($reason !== null && $snapshot !== null && $component === Component::Postgresql) {
-            $postgresql = PostgresqlReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [PostgresqlDetail::version($postgresql), $postgresql->support];
-        }
-
+        $age = $this->age($instance, $main);
         $note = implode(' · ', array_filter([
             $note,
-            $instance->server?->address === $instance->id ? null : $instance->server?->address,
+            self::address($instance),
             $instance->siblings > 0 ? ($instance->siblings + 1) . ' connections' : null,
-            $reason === null && $main?->state === ResultState::Stale ? $this->age($main) : null,
+            $age === null ? null : ucfirst($age) . ($main?->error === null ? '' : ', could not be read again'),
         ])) ?: null;
 
         $badge = $support === null ? null : Marks::support($support);
@@ -102,6 +91,72 @@ final class CardBuilder
             $path === null || $instance->id === null ? [] : [ScreenRequest::INSTANCE => $instance->id],
             self::role($component),
         );
+    }
+
+    /**
+     * What the head of a detail says after the version: the address of the server unless the instance is named after
+     * it, the age of an outdated main value, then when it is read again once its renewal failed.
+     *
+     * @return list<string>
+     */
+    public function mentions(Component $component, InstanceState $instance): array
+    {
+        $main = $instance->snapshot?->result($component->value);
+        $age = $this->age($instance, $main);
+        $retry = $age === null || $main?->error === null || $main->expiresAt === null
+            ? null
+            : 'next try ' . Sections::unbroken(Format::in($main->expiresAt, $this->clock->now()->getTimestamp()));
+
+        return array_values(array_filter([self::address($instance), $age, $retry], static fn(?string $mention): bool => $mention !== null));
+    }
+
+    /**
+     * @return array{?string, ?SupportStatus} what a component says of its version without its main value
+     */
+    private function version(Component $component, ComponentSnapshot $snapshot): array
+    {
+        $now = $this->clock->now();
+
+        switch ($component) {
+            case Component::FrankenPhp:
+                return [FrankenPhpReading::of($snapshot)->version, null];
+            case Component::Apache:
+                $apache = ApacheReading::of($snapshot, $now);
+
+                return [$apache->version, $apache->support];
+            case Component::Nginx:
+                $nginx = NginxReading::of($snapshot, $now);
+
+                return [$nginx->version, $nginx->support];
+            case Component::Mysql:
+                $mysql = MysqlReading::of($snapshot, $now);
+
+                return [MysqlDetail::version($mysql), $mysql->support];
+            case Component::Postgresql:
+                $postgresql = PostgresqlReading::of($snapshot, $now);
+
+                return [PostgresqlDetail::version($postgresql), $postgresql->support];
+            default:
+                return [null, null];
+        }
+    }
+
+    private static function reason(InstanceState $instance, ?CollectorResult $main): ?string
+    {
+        return $instance->error ?? $instance->snapshot->error ?? ($main?->state === ResultState::Failed ? $main->error ?? 'no reason given' : null);
+    }
+
+    private static function address(InstanceState $instance): ?string
+    {
+        return $instance->server?->address === $instance->id ? null : $instance->server?->address;
+    }
+
+    /**
+     * Such as "read 2 min ago", for an instance that shows an older main value.
+     */
+    private function age(InstanceState $instance, ?CollectorResult $main): ?string
+    {
+        return self::reason($instance, $main) === null && $main?->state === ResultState::Stale ? Sections::read($main->collectedAt, $this->clock->now()->getTimestamp()) : null;
     }
 
     private static function role(Component $component): string
@@ -340,14 +395,7 @@ final class CardBuilder
         $state = $snapshot->result($name)?->state;
         $waiting = $reading && ($state === null || $state === ResultState::Pending || $state === ResultState::Busy);
 
-        return static fn(?string $value): string => $waiting ? self::READING : $value ?? self::MISSING;
-    }
-
-    private function age(CollectorResult $main): string
-    {
-        $read = $main->collectedAt === null ? 'Read earlier' : 'Read ' . Sections::unbroken(Format::ago($main->collectedAt, $this->clock->now()->getTimestamp()));
-
-        return $main->error === null ? $read : $read . ', could not be read again';
+        return static fn(?string $value): string => $waiting ? Vital::READING : $value ?? self::MISSING;
     }
 
     private static function percent(?float $percent): ?string

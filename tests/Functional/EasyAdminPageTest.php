@@ -471,7 +471,9 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="nginx"]'));
         static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/admin/jmonitor/stack/nginx', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertContains('Connections', $crawler->filter('.jm .jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('Connections', $crawler->filter('.jm .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Nginx'], $crawler->filter('.jm h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(0, $crawler->filter('.jm .jm-heading'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -510,13 +512,14 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'connections' => ['shop' => ['url' => '%env(JMONITOR_TEST_PGSQL_URL)%', 'server_version' => '17']]]);
 
         $client->request('GET', '/admin/jmonitor/stack/postgresql?connection=shop');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm .jm-facts[aria-label="Tables"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm section.jm-fbox[aria-label="Tables"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="postgresql.shop"]'));
-        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $crawler->filter('.jm [data-jm-component="postgresql.shop"] .jm-component__version')->text());
-        static::assertCount(1, $crawler->filter('.jm .jm-facts[aria-label="Tables"]'));
+        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $crawler->filter('.jm [data-jm-component="postgresql.shop"] .jm-chead__version')->text());
+        static::assertSame(['PostgreSQL · shop'], $crawler->filter('.jm h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $crawler->filter('.jm section.jm-fbox[aria-label="Tables"]'));
         static::assertSame('/admin/jmonitor/stack/postgresql', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('shop', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/postgresql"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
@@ -532,13 +535,13 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK + ['redis' => ['connections' => ['cache' => (string) getenv('JMONITOR_TEST_REDIS_URL')]]]]]);
 
         $client->request('GET', '/admin/jmonitor/stack/redis?connection=cache');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm .jm-facts[aria-label="Server"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm section.jm-fbox[aria-label="Server"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="redis.cache"]'));
-        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-component__version')->text());
-        static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], $crawler->filter('.jm .jm-gauges, .jm .jm-facts')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')));
+        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-chead__version')->text());
+        static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], array_values(array_diff($crawler->filter('.jm .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()), ['Keyspace'])));
         static::assertSame('/admin/jmonitor/stack/redis', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('cache', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {

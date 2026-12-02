@@ -105,11 +105,15 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/stack/php');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Worth a look', $crawler->filter('section.jm-checks')->attr('aria-label'));
         static::assertSame('Read again now', $crawler->filter('form[action="/jmonitor/_action/stack/php"] button')->text());
-        static::assertSame('Runs your code.', $crawler->filter('[data-jm-component="php"] .jm-component__role')->text());
-        static::assertSame(['jm-heading__title'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
-        static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide, .jm-ctiles'));
+        static::assertSame(['h1.jm-chead__name PHP'], $crawler->filter('h1')->each(static fn(Crawler $title): string => $title->nodeName() . '.' . $title->attr('class') . ' ' . $title->text()), 'the head of the component is the only title of the page');
+        static::assertSame(\PHP_VERSION, $crawler->filter('[data-jm-component="php"] .jm-chead__version')->text());
+        static::assertSame(['jm-subbar', 'jm-chead'], \array_slice($crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => $child->nodeName() !== 'template')->each(static fn(Crawler $child): string => (string) $child->attr('class')), 0, 2));
+        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-guide, .jm-ctiles, .jm-checks, .jm-screen .jm-state, .jm-screen details'));
+        foreach (['Worth a look', 'Nothing to flag', 'Healthy', 'Runs your code.', 'The PHP runtime of this web server'] as $gone) {
+            static::assertStringNotContainsString($gone, $crawler->filter('.jm-screen')->text(), $gone);
+        }
+        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()), 'the version is only in the head');
         static::assertSame(['', ''], [$crawler->filter('p.jm-node')->attr('hidden'), $crawler->filter('p.jm-node')->attr('data-jm-node-changed')]);
         static::assertCount(1, $crawler->filter('[data-jm-node]'));
     }
@@ -328,11 +332,14 @@ final class StackScreenTest extends WebTestCase
         }
 
         $php = $client->request('GET', '/jmonitor/stack/php');
-        static::assertContains('Runtime', $php->filter('.jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('Runtime', $php->filter('section.jm-fbox > .jm-fbox__head > h2.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['PHP'], $php->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
 
         $symfony = $client->request('GET', '/jmonitor/stack/symfony');
-        static::assertContains('Bundles', $symfony->filter('.jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertGreaterThan(0, $symfony->filter('th[scope="row"]:contains("JmonitorBundle")')->count());
+        static::assertSame(['Symfony'], $symfony->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('Bundles', $symfony->filter('.jm-fboxes__row--names .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('JmonitorBundle', $symfony->filter('section.jm-fbox[aria-label="Bundles"] li.jm-fbox__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertCount(0, $symfony->filter('.jm-screen table'), 'the bundles are a box of names, not a table');
     }
 
     public function testUnknownDetailsAreNotFound(): void
@@ -383,7 +390,8 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $fragment->filter('.jm-screen'));
         static::assertCount(1, $fragment->filter('[data-jm-component="php"]'));
         static::assertSame('/jmonitor/stack/php', $fragment->filter('.jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertContains('Runtime', $fragment->filter('.jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('Runtime', $fragment->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['PHP'], $fragment->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
     }
 
     public function testAnApplicationScreenBuildsNothingOfTheStackButItsPool(): void
@@ -473,7 +481,8 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('/jmonitor/stack', $crawler->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/jmonitor/stack/' . $id, $crawler->filter('.jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertCount(1, $crawler->filter('[data-jm-component="' . $id . '"]'));
-        static::assertContains($section, $crawler->filter('.jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains($section, $crawler->filter('.jm-fbox__title, .jm-panel__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame([$label], $crawler->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
     }
 
     public function testWithoutAWebServerTheNotDetectedLineSaysSoOnce(): void
@@ -518,6 +527,7 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $card);
         static::assertSame(['unknown', 'jm-tile jm-ctile jm-tile--unknown'], [$card->attr('data-jm-verdict'), $card->attr('class')]);
         static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'));
+        static::assertSame('1.26.2', $card->filter('.jm-ctile__version')->text(), 'the version is read apart from the status page');
         $line = $card->filter('.jm-ctile__line');
         static::assertSame(['nginx.failed', 'unknown'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity')]);
         static::assertSame(['jm-tag jm-tag--unknown', 'Unknown'], [$line->filter('.jm-tag')->attr('class'), $line->filter('.jm-tag')->text()]);
@@ -528,9 +538,14 @@ final class StackScreenTest extends WebTestCase
 
         $detail = $client->request('GET', '/jmonitor/stack/nginx', server: self::NGINX);
 
-        static::assertCount(1, $detail->filter('[data-jm-check="nginx.failed"][data-jm-severity="info"]'), 'the detail keeps the Info check, with its whole sentence');
-        static::assertStringStartsWith('The Nginx status page could not be read: ', $detail->filter('[data-jm-check="nginx.failed"] .jm-check__sentence')->text());
-        static::assertStringContainsString('answered HTTP 404: it is not a status page.', $detail->filter('[data-jm-check="nginx.failed"] .jm-check__sentence')->text());
+        $check = $detail->filter('ul.jm-cchecks > li[data-jm-check="nginx.failed"][data-jm-severity="info"]');
+        static::assertCount(1, $check, 'the detail keeps the Info check, with its cause in view');
+        static::assertSame(['jm-tile jm-ccheck', 'Info'], [$check->attr('class'), $check->children('.jm-tag')->text()]);
+        static::assertSame('The Nginx status page could not be read', $check->filter('.jm-ccheck__title')->text());
+        static::assertSame('nginx.failed', $check->filter('code.jm-ccheck__id')->text());
+        static::assertStringContainsString('http://localhost/nginx_status answered HTTP 404: it is not a status page.', $check->filter('p.jm-ccheck__cause')->text());
+        static::assertSame(['Nginx'], $detail->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame('1.26.2', $detail->filter('[data-jm-component="nginx"] .jm-chead__version')->text());
 
         for ($i = 0; $i < 5; ++$i) {
             $client->request('GET', '/jmonitor/_fragment/stack', server: self::NGINX);
@@ -599,16 +614,22 @@ final class StackScreenTest extends WebTestCase
         $database = trim((string) parse_url((string) getenv(self::MYSQL_URL), \PHP_URL_PATH), '/');
 
         $client->request('GET', '/jmonitor/stack/mysql?connection=reports');
-        $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', '.jm-facts[aria-label="Database · ' . $database . '"]');
+        $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', 'section.jm-fbox[aria-label="Database · ' . $database . '"]');
 
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — MySQL', $crawler->filter('title')->text());
         static::assertCount(1, $crawler->filter('[data-jm-component="mysql.reports"]'));
-        static::assertCount(1, $crawler->filter('.jm-facts[aria-label="Database · ' . $database . '"]'));
-        static::assertSame(['Usage', 'Traffic', 'InnoDB', 'Temporary tables and locks', 'Settings', 'Database · ' . $database], $crawler->filter('.jm-gauges, .jm-facts')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')));
-        static::assertCount(1, $crawler->filter('#jm-mysql-slow-queries-title, .jm-state__title:contains("No query of this database"), .jm-notice__title:contains("The slowest queries could not be read")'));
+        static::assertCount(1, $crawler->filter('section.jm-fbox[aria-label="Database · ' . $database . '"]'));
+        static::assertSame(['Usage', 'Traffic', 'InnoDB', 'Temporary tables and locks', 'Settings', 'Database · ' . $database], $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['MySQL · reports'], $crawler->filter('h1.jm-chead__name')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertMatchesRegularExpression('/^(MySQL|MariaDB) \d+\.\d+/', $crawler->filter('.jm-chead__version')->text());
+        static::assertSame(['Connections'], \array_slice($crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')), 0, 1));
+        static::assertMatchesRegularExpression('#^\d+\x{00A0}/\x{00A0}\d+$#u', $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure="Connections"] .jm-fbox__value')->text('', false));
+        static::assertCount(1, $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure="Connections"] svg.jm-fbox__bar'));
+        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-notice, .jm-heading'), 'neither an empty state nor a notice stands for the slowest queries');
 
-        $selector = $crawler->filter('.jm-heading + [data-jm-instances]');
+        $selector = $crawler->filter('.jm-subbar + [data-jm-instances]');
         static::assertSame(['Databases'], $selector->filter('nav')->each(static fn(Crawler $row): string => (string) $row->attr('aria-label')));
         static::assertSame(['/jmonitor/stack/mysql?connection=main', '/jmonitor/stack/mysql?connection=reports'], $selector->filter('a')->each(static fn(Crawler $link): string => (string) $link->attr('href')));
         static::assertSame('reports', $selector->filter('a[aria-current="true"] .jm-instances__name')->text());
@@ -661,10 +682,16 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/stack/mysql?connection=dead');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('bad', $crawler->filter('[data-jm-component="mysql.dead"]')->attr('data-jm-verdict'));
-        static::assertSame('Critical', $crawler->filter('[data-jm-component="mysql.dead"] .jm-component__marks .jm-mark')->first()->text());
-        static::assertStringContainsString('Connection refused', $crawler->filter('[data-jm-component="mysql.dead"] .jm-component__reason')->text());
-        static::assertStringStartsWith('MySQL cannot be reached: ', $crawler->filter('[data-jm-check="mysql.failed"] .jm-check__sentence')->text());
+        $head = $crawler->filter('.jm-screen > div.jm-chead[data-jm-component="mysql.dead"]');
+        static::assertSame(['bad', null, null], [$head->attr('data-jm-verdict'), $head->attr('data-jm-reading'), $head->attr('data-jm-read-at')]);
+        static::assertSame('MySQL · dead', $head->filter('h1.jm-chead__name')->text());
+        static::assertSame(['127.0.0.1:1'], $head->filter('.jm-chead__note')->each(static fn(Crawler $note): string => $note->text()));
+        $check = $crawler->filter('ul.jm-cchecks > li[data-jm-check="mysql.failed"]');
+        static::assertSame(['bad', 'jm-tile jm-ccheck jm-tile--bad', 'Critical'], [$check->attr('data-jm-severity'), $check->attr('class'), $check->children('.jm-tag')->text()]);
+        static::assertSame('MySQL cannot be reached', $check->filter('.jm-ccheck__title')->text());
+        static::assertStringContainsString('Connection refused', $check->filter('p.jm-ccheck__cause')->text(), 'the cause is in view');
+        static::assertCount(1, $crawler->filter('[data-jm-check]'));
+        static::assertCount(0, $crawler->filter('.jm-fbox, .jm-screen table, .jm-notice, .jm-screen .jm-state, .jm-heading'), 'the head and the card of the check, nothing else');
         static::assertFalse($client->getKernel()->getContainer()->initialized('doctrine.dbal.dead_connection'));
     }
 
@@ -784,22 +811,23 @@ final class StackScreenTest extends WebTestCase
             static::markTestSkipped(self::PGSQL_URL . ' is not set.');
         }
         $client = $this->client(['connections' => ['shop' => ['url' => '%env(' . self::PGSQL_URL . ')%', 'server_version' => '17']]]);
-        $slowest = '#jm-postgresql-slow-queries-title, .jm-state__title:contains("No statement of this database"), .jm-state__title:contains("This role cannot see the statements"), .jm-notice__title:contains("The slowest queries could not be read")';
 
         $client->request('GET', '/jmonitor/stack/postgresql?connection=shop');
-        self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm-facts[aria-label="Tables"]');
-        $crawler = self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', $slowest);
+        self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', 'section.jm-fbox[aria-label="Tables"]');
+        $crawler = self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm-screen:not([data-jm-reading])');
 
         static::assertResponseStatusCodeSame(200);
         static::assertSame('JMonitor — PostgreSQL', $crawler->filter('title')->text());
         $card = $crawler->filter('[data-jm-component="postgresql.shop"]');
         static::assertCount(1, $card);
-        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $card->filter('.jm-component__version')->text());
-        static::assertSame(['Connections', 'Cache hit rate', 'Transactions'], array_keys(self::vitals($card)));
+        static::assertSame('PostgreSQL · shop', $card->filter('h1.jm-chead__name')->text());
+        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $card->filter('.jm-chead__version')->text());
         $url = (string) getenv(self::PGSQL_URL);
-        static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432), $card->filter('.jm-component__note')->text());
-        static::assertSame(['Usage', 'Traffic', 'Cache', 'Sessions', 'Tables', 'Settings'], $crawler->filter('.jm-gauges, .jm-facts')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')));
-        static::assertCount(1, $crawler->filter($slowest));
+        static::assertSame([parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432)], $card->filter('.jm-chead__note')->each(static fn(Crawler $note): string => $note->text()));
+        static::assertSame(['Usage', 'Traffic', 'Cache', 'Sessions', 'Tables', 'Settings'], $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Server connections', 'Database connections'], $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-fbox__reading, .jm-heading'));
         static::assertCount(0, $crawler->filter('[data-jm-instances]'));
     }
 
@@ -809,21 +837,22 @@ final class StackScreenTest extends WebTestCase
             static::markTestSkipped(self::REDIS_URL . ' is not set.');
         }
         $client = $this->client(['jmonitor' => ['stack' => ['redis' => ['connections' => ['cache' => '%env(' . self::REDIS_URL . ')%']]]]]);
-        $keyspace = '#jm-redis-keyspace-title, .jm-state__title:contains("No key in this server")';
-
         $client->request('GET', '/jmonitor/stack/redis?connection=cache');
-        $crawler = self::requestUntil($client, '/jmonitor/stack/redis?connection=cache&rest=1', '.jm-facts[aria-label="Server"]');
+        $crawler = self::requestUntil($client, '/jmonitor/stack/redis?connection=cache&rest=1', 'section.jm-fbox[aria-label="Server"]');
 
         static::assertResponseStatusCodeSame(200);
         static::assertSame('JMonitor — Redis', $crawler->filter('title')->text());
         $card = $crawler->filter('[data-jm-component="redis.cache"]');
         static::assertCount(1, $card);
-        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $card->filter('.jm-component__version')->text());
-        static::assertSame(['Memory', 'Hit rate', 'Commands'], array_keys(self::vitals($card)));
+        static::assertSame('Redis · cache', $card->filter('h1.jm-chead__name')->text());
+        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $card->filter('.jm-chead__version')->text());
         $url = (string) getenv(self::REDIS_URL);
-        static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 6379), $card->filter('.jm-component__note')->text());
-        static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], $crawler->filter('.jm-gauges, .jm-facts')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')));
-        static::assertCount(1, $crawler->filter($keyspace));
+        static::assertSame([parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 6379)], $card->filter('.jm-chead__note')->each(static fn(Crawler $note): string => $note->text()));
+        $titles = $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text());
+        static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], array_values(array_diff($titles, ['Keyspace'])), 'the keyspace is a box, only while the server holds a key');
+        static::assertSame(['Memory', 'Clients'], $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertCount(0, $crawler->filter('.jm-screen table, .jm-screen .jm-state, .jm-heading'));
         static::assertCount(0, $crawler->filter('[data-jm-instances]'));
     }
 
@@ -877,21 +906,6 @@ final class StackScreenTest extends WebTestCase
             $admin->rawCommand('ACL', 'DELUSER', $user);
             $admin->close();
         }
-    }
-
-    /**
-     * @return array<string, string> label => value, with ordinary spaces
-     */
-    private static function vitals(Crawler $card): array
-    {
-        $vitals = [];
-
-        foreach ($card->filter('.jm-vital') as $vital) {
-            $vital = new Crawler($vital);
-            $vitals[$vital->filter('.jm-vital__label')->text()] = str_replace("\u{00A0}", ' ', $vital->filter('.jm-vital__value')->text('', false));
-        }
-
-        return $vitals;
     }
 
     /**

@@ -5,23 +5,14 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
-use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
-use Jmonitor\JmonitorBundle\Dashboard\View\Row;
-use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\RedisReading;
-use Jmonitor\JmonitorBundle\Stack\Screen\Marks;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 
 final class RedisDetail implements DetailInterface
@@ -39,11 +30,11 @@ final class RedisDetail implements DetailInterface
 
         $redis = RedisReading::of($snapshot, new \DateTimeImmutable('@' . $now));
 
-        return Sections::of($snapshot, 'redis', Block::GAUGES, $now, $reading, static fn(): array => [
+        return Sections::of($snapshot, 'redis', $now, $reading, static fn(): array => [
             ...self::activity($redis, $snapshot, $findings),
             self::memory($redis),
             self::persistence($redis, $findings, $now),
-            self::keyspace($redis),
+            ...self::keyspace($redis),
             self::server($redis),
         ]);
     }
@@ -59,7 +50,7 @@ final class RedisDetail implements DetailInterface
     /**
      * @param list<Finding> $findings
      *
-     * @return list<Block>
+     * @return list<FigureBox>
      */
     private static function activity(RedisReading $redis, ComponentSnapshot $snapshot, array $findings): array
     {
@@ -68,22 +59,22 @@ final class RedisDetail implements DetailInterface
         $used = $redis->usedMemory === null ? Sections::MISSING : Figures::bytes($redis->usedMemory);
 
         return [
-            Block::gauges(new Gauges('Usage', [
+            FigureBox::ofFigures('Usage', [
                 $redis->maxMemory === null
-                    ? new Gauge('Memory', null, $used, hint: self::NO_LIMIT)
-                    : new Gauge('Memory', $redis->memoryPercent, Sections::percent($redis->memoryPercent), Sections::mark($findings, 'redis.memory'), Sections::share($redis->usedMemory, $redis->maxMemory)),
-                new Gauge('Clients', null, Sections::value(self::count($redis->clients)), hint: $redis->clients === null ? null : 'connected'),
-            ])),
-            Block::facts(new Facts('Traffic', [
-                new Fact('Commands per second', Sections::value(Sections::rate($redis->commandsPerSecond)), hint: Sections::span($redis->commandsPerSecond, $snapshot, 'redis')),
-                new Fact('Hit rate', Sections::value(self::percent($redis->hitRate)), Sections::mark($findings, 'redis.hit_rate'), Sections::span($redis->hitRate, $snapshot, 'redis')),
+                    ? new Figure('Memory', $used, self::NO_LIMIT)
+                    : Sections::percentage('Memory', $redis->memoryPercent, Sections::mark($findings, 'redis.memory'), Sections::share($redis->usedMemory, $redis->maxMemory)),
+                new Figure('Clients', Sections::value(self::count($redis->clients)), $redis->clients === null ? null : 'connected'),
+            ]),
+            FigureBox::ofFigures('Traffic', [
+                new Figure('Commands', Sections::value(Sections::rate($redis->commandsPerSecond)), Sections::span($redis->commandsPerSecond, $snapshot, 'redis')),
+                new Figure('Hit rate', Sections::value(self::percent($redis->hitRate)), Sections::span($redis->hitRate, $snapshot, 'redis'), Sections::mark($findings, 'redis.hit_rate')),
                 self::lately('Evicted keys', $redis->evictedLately, $redis->evictedKeys, $elapsed, $pending, Sections::mark($findings, 'redis.evictions')),
                 self::lately('Refused connections', $redis->rejectedLately, $redis->rejectedConnections, $elapsed, $pending, Sections::mark($findings, 'redis.rejected_connections')),
-            ])),
+            ]),
         ];
     }
 
-    private static function memory(RedisReading $redis): Block
+    private static function memory(RedisReading $redis): FigureBox
     {
         $bytes = static fn(?int $bytes): string => $bytes === null ? Sections::MISSING : Figures::bytes($bytes);
         $limit = match (true) {
@@ -99,64 +90,57 @@ final class RedisDetail implements DetailInterface
             default => null,
         };
 
-        return Block::facts(new Facts('Memory', [
-            new Fact('Used', $bytes($redis->usedMemory)),
-            new Fact('Peak', $bytes($redis->peakMemory), hint: $redis->peakMemory === null ? null : RedisReading::SINCE_START),
-            new Fact('Limit', $limit),
-            new Fact('Policy', Sections::value($redis->policy), hint: $policy),
-        ]));
+        return FigureBox::ofFigures('Memory', [
+            ...($redis->maxMemory === null ? [] : [new Figure('Used', $bytes($redis->usedMemory))]),
+            new Figure('Peak', $bytes($redis->peakMemory), $redis->peakMemory === null ? null : RedisReading::SINCE_START),
+            new Figure('Limit', $limit),
+            new Figure('Policy', Sections::value($redis->policy), $policy),
+        ]);
     }
 
     /**
      * @param list<Finding> $findings
      */
-    private static function persistence(RedisReading $redis, array $findings, int $now): Block
+    private static function persistence(RedisReading $redis, array $findings, int $now): FigureBox
     {
-        $facts = [
-            new Fact('Last RDB snapshot', $redis->rdbInProgress ? self::IN_PROGRESS : Sections::value($redis->rdbStatus), Sections::mark($findings, 'redis.rdb_failed')),
-            new Fact('Last saved', $redis->lastSaveAt === null ? Sections::MISSING : Sections::unbroken(Format::ago($redis->lastSaveAt, $now))),
-            new Fact('Changes not saved', Sections::value(self::count($redis->unsavedChanges))),
-            new Fact('AOF', $redis->aofEnabled ? 'on' : 'off'),
+        $figures = [
+            new Figure('Last RDB snapshot', $redis->rdbInProgress ? self::IN_PROGRESS : Sections::value($redis->rdbStatus), mark: Sections::mark($findings, 'redis.rdb_failed')),
+            new Figure('Last saved', $redis->lastSaveAt === null ? Sections::MISSING : Sections::unbroken(Format::ago($redis->lastSaveAt, $now))),
+            new Figure('Changes not saved', Sections::value(self::count($redis->unsavedChanges))),
+            new Figure('AOF', $redis->aofEnabled ? 'on' : 'off'),
         ];
 
         if ($redis->aofEnabled) {
-            $facts[] = new Fact('Last AOF rewrite', $redis->aofInProgress ? self::IN_PROGRESS : Sections::value($redis->aofStatus), Sections::mark($findings, 'redis.aof_failed'));
+            $figures[] = new Figure('Last AOF rewrite', $redis->aofInProgress ? self::IN_PROGRESS : Sections::value($redis->aofStatus), mark: Sections::mark($findings, 'redis.aof_failed'));
         }
 
-        return Block::facts(new Facts('Persistence', $facts));
+        return FigureBox::ofFigures('Persistence', $figures);
     }
 
-    private static function keyspace(RedisReading $redis): Block
+    /**
+     * @return list<FigureBox>
+     */
+    private static function keyspace(RedisReading $redis): array
     {
         if ($redis->databases === []) {
-            return Block::unavailable(Block::TABLE, BlockState::Empty, 'No key in this server', 'Each database that holds keys shows here, with its count of keys.');
+            return [];
         }
 
-        return Block::table(new Table(
-            'redis-keyspace',
-            'Keyspace',
-            [
-                new Column('name', 'Database', false),
-                new Column('keys', 'Keys'),
-                new Column('expires', 'With an expiry'),
-            ],
-            array_map(static fn(array $database): Row => new Row($database['name'], [
-                'name' => new Cell($database['name']),
-                'keys' => new Cell(Format::number($database['keys'])),
-                'expires' => new Cell($database['expires'] === null ? Sections::MISSING : Format::number($database['expires'])),
-            ]), $redis->databases),
-            noun: 'database',
-        ));
+        return [FigureBox::ofFigures('Keyspace', array_map(static fn(array $database): Figure => new Figure(
+            $database['name'],
+            Format::number($database['keys']),
+            $database['expires'] === null ? null : Format::number($database['expires']) . ' with an expiry',
+            setting: true,
+        ), $redis->databases))];
     }
 
-    private static function server(RedisReading $redis): Block
+    private static function server(RedisReading $redis): FigureBox
     {
-        return Block::facts(new Facts('Server', [
-            new Fact('Version', Sections::value(self::version($redis)), $redis->support === null ? null : Marks::support($redis->support)),
-            new Fact('Mode', Sections::value($redis->mode)),
-            new Fact('Role', Sections::value($redis->role)),
-            new Fact('Uptime', $redis->uptime === null || $redis->uptime < 0 ? Sections::MISSING : Sections::duration($redis->uptime)),
-        ]));
+        return FigureBox::ofFigures('Server', [
+            new Figure('Mode', Sections::value($redis->mode)),
+            new Figure('Role', Sections::value($redis->role)),
+            new Figure('Uptime', $redis->uptime === null || $redis->uptime < 0 ? Sections::MISSING : Sections::duration($redis->uptime)),
+        ]);
     }
 
     /**
@@ -164,13 +148,13 @@ final class RedisDetail implements DetailInterface
      *
      * @param ?string $pending what a rate without second sample says
      */
-    private static function lately(string $label, ?int $lately, ?int $counter, ?int $elapsed, ?string $pending, ?Mark $mark): Fact
+    private static function lately(string $label, ?int $lately, ?int $counter, ?int $elapsed, ?string $pending, ?Mark $mark): Figure
     {
-        return new Fact($label, Sections::value(self::count($lately)), $mark, match (true) {
+        return new Figure($label, Sections::value(self::count($lately)), match (true) {
             $lately !== null && $elapsed !== null => Figures::lastSeconds($elapsed),
             $counter !== null => $pending,
             default => null,
-        });
+        }, $mark);
     }
 
     private static function percent(Rate $rate): ?string

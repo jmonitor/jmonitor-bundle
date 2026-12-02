@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
-use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Fact;
-use Jmonitor\JmonitorBundle\Dashboard\View\Facts;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
-use Jmonitor\JmonitorBundle\Dashboard\View\Gauges;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
@@ -27,25 +24,23 @@ final class FrankenPhpDetail implements DetailInterface
             return [];
         }
 
-        return Sections::of($snapshot, 'frankenphp', Block::GAUGES, $now, $reading, static function () use ($snapshot, $findings): array {
+        return Sections::of($snapshot, 'frankenphp', $now, $reading, static function () use ($snapshot, $findings): array {
             $frankenPhp = FrankenPhpReading::of($snapshot);
-            $blocks = [
-                Block::gauges(new Gauges('Threads', [
-                    new Gauge('Busy', $frankenPhp->threadsPercent, Sections::percent($frankenPhp->threadsPercent), hint: $frankenPhp->threadsNote),
-                ])),
-                Block::facts(new Facts('Server', [
-                    new Fact('Version', Sections::value($frankenPhp->version)),
-                    new Fact('Mode', Sections::value($frankenPhp->mode === null ? null : ucfirst($frankenPhp->mode))),
-                    new Fact('Threads', Sections::value(self::threads($frankenPhp))),
-                    new Fact('Queue', Sections::value($frankenPhp->queue === null ? null : (string) $frankenPhp->queue), Sections::mark($findings, 'frankenphp.queue')),
-                ])),
+            $sections = [
+                FigureBox::ofFigures('Threads', [
+                    Sections::counted('Busy', self::threads($frankenPhp), $frankenPhp->threadsPercent, hint: $frankenPhp->threadsNote),
+                ]),
+                FigureBox::ofFigures('Server', [
+                    new Figure('Mode', Sections::value($frankenPhp->mode === null ? null : ucfirst($frankenPhp->mode))),
+                    new Figure('Queue', Sections::value($frankenPhp->queue === null ? null : (string) $frankenPhp->queue), mark: Sections::mark($findings, 'frankenphp.queue')),
+                ]),
             ];
 
-            if ($frankenPhp->mode === 'worker') {
-                $blocks[] = Block::table(self::workers($frankenPhp->workers));
+            if ($frankenPhp->mode === 'worker' && $frankenPhp->workers !== []) {
+                $sections[] = self::workers($frankenPhp->workers);
             }
 
-            return $blocks;
+            return $sections;
         });
     }
 
@@ -87,6 +82,7 @@ final class FrankenPhpDetail implements DetailInterface
                 'restarts' => new Cell(self::count($worker->restarts)),
             ], ['data-jm-worker' => $worker->name]), $workers),
             noun: 'worker',
+            counted: false,
         );
     }
 

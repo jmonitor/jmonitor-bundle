@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
@@ -25,6 +27,7 @@ final class Sections
 {
     public const MISSING = '—';
     public const NBSP = Figures::NBSP;
+    public const MORE = 'More figures';
 
     /**
      * Null when the instance could not be read at all.
@@ -37,25 +40,59 @@ final class Sections
     }
 
     /**
-     * @param string                  $type     the type of the first block, shown while the collector was never read
-     * @param \Closure(): list<Block> $sections built only when the collector has a value
-     * @param ?string                 $failure  the title of a notice telling a failure in place of the sections; none without it, nor when the server cannot be reached
+     * A box being read while the collector was never read, nothing when it failed, and its boxes and tables with
+     * their age when a collector other than the main one shows an older value of its own.
      *
-     * @return list<Block>
+     * @param \Closure(): list<FigureBox|Notice|Table> $sections built only when the collector has a value
+     *
+     * @return list<FigureBox|Notice|Table>
      */
-    public static function of(ComponentSnapshot $snapshot, string $collector, string $type, int $now, bool $reading, \Closure $sections, ?string $failure = null): array
+    public static function of(ComponentSnapshot $snapshot, string $collector, int $now, bool $reading, \Closure $sections): array
     {
         $result = $snapshot->result($collector);
 
         if ($result === null || $result->state === ResultState::Pending || $result->state === ResultState::Busy) {
-            return $reading ? [Block::unavailable($type, BlockState::Reading)] : [];
+            return $reading ? [FigureBox::beingRead(self::MORE)] : [];
         }
 
         if ($result->state === ResultState::Failed) {
-            return $failure === null || $snapshot->failedWithItsServer($collector) ? [] : [Block::notice(new Notice('warn', $failure, $result->error ?? 'no reason given'))];
+            return [];
         }
 
-        return $result->state === ResultState::Stale && !$snapshot->staleWithItsServer($collector) ? [Block::notice(self::outdated($result, $now)), ...$sections()] : $sections();
+        if ($result->state !== ResultState::Stale || $collector === $snapshot->component->value || $snapshot->staleWithItsServer($collector)) {
+            return $sections();
+        }
+
+        $age = self::age($result, $now);
+
+        return array_map(static fn(FigureBox|Notice|Table $part): FigureBox|Notice|Table => $part instanceof Notice ? $part : $part->withAge($age), $sections());
+    }
+
+    /**
+     * Such as "read 2 min ago".
+     */
+    public static function read(?int $collectedAt, int $now): string
+    {
+        return $collectedAt === null ? 'read earlier' : 'read ' . self::unbroken(Format::ago($collectedAt, $now));
+    }
+
+    /**
+     * A figure that is the share of a limit, shown as its percentage.
+     */
+    public static function percentage(string $label, ?float $percent, ?Mark $mark = null, ?string $hint = null): Figure
+    {
+        return new Figure($label, $percent === null ? self::MISSING : Figures::percent($percent), $hint, $mark, $percent);
+    }
+
+    /**
+     * A figure counted against a limit, shown as "used / limit": its percentage is read on hover, before its hint.
+     */
+    public static function counted(string $label, ?string $fraction, ?float $percent, ?Mark $mark = null, ?string $hint = null): Figure
+    {
+        $share = $fraction === null ? null : $percent;
+        $hints = array_filter([$share === null ? null : Figures::percent($share), $hint], static fn(?string $part): bool => $part !== null);
+
+        return new Figure($label, self::value($fraction), $hints === [] ? null : implode(', ', $hints), $mark, $share);
     }
 
     /**
@@ -85,11 +122,6 @@ final class Sections
     public static function value(?string $value): string
     {
         return $value ?? self::MISSING;
-    }
-
-    public static function percent(?float $percent): string
-    {
-        return $percent === null ? '' : Figures::percent($percent);
     }
 
     public static function share(?int $part, ?int $total): ?string
@@ -150,16 +182,14 @@ final class Sections
         return (string) preg_replace('/(?<=\d) (?=\S)/', self::NBSP, $text);
     }
 
-    private static function outdated(CollectorResult $result, int $now): Notice
+    private static function age(CollectorResult $result, int $now): BoxAge
     {
+        $read = self::read($result->collectedAt, $now);
+
         if ($result->error === null) {
-            return new Notice('info', $result->collectedAt === null ? 'Read earlier' : 'Read ' . self::unbroken(Format::ago($result->collectedAt, $now)));
+            return new BoxAge($read);
         }
 
-        return new Notice(
-            'warn',
-            'Could not be read again: ' . $result->error,
-            $result->expiresAt === null ? '' : 'next try ' . self::unbroken(Format::in($result->expiresAt, $now)),
-        );
+        return new BoxAge($read, 'warn', 'Could not be read again: ' . $result->error . ($result->expiresAt === null ? '' : ' (next try ' . self::unbroken(Format::in($result->expiresAt, $now)) . ')'));
     }
 }

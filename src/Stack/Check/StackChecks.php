@@ -182,10 +182,11 @@ final class StackChecks
                         Component::System, Component::Php, Component::Symfony, Component::Mysql, Component::Postgresql, Component::Redis => 'None of its checks can run without its values. Fix the cause given, then refresh.',
                     },
                 ),
-                'symfony.flex' => $raise(
+                'symfony.flex' => $fail(
                     $name . '.failed',
                     Severity::Info,
-                    sprintf('The Flex recipes could not be checked: %s', $reason),
+                    'The Flex recipes could not be checked',
+                    $reason,
                     'Outdated recipes cannot be told until this check works. It runs composer recipes in the project directory, so composer must be available to the web server.',
                 ),
                 default => $fail(
@@ -194,6 +195,7 @@ final class StackChecks
                     sprintf('%s could not be read', match ($name) {
                         'nginx.config' => 'The Nginx settings',
                         'frankenphp.version' => 'The FrankenPHP version',
+                        'apache.software' => 'The Apache version',
                         'mysql.variables' => 'The MySQL settings',
                         'mysql.sizes' => 'The size of the database',
                         'mysql.slow_queries', 'postgresql.slow_queries' => 'The slowest queries',

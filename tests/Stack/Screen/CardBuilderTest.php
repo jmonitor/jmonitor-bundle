@@ -221,6 +221,19 @@ final class CardBuilderTest extends TestCase
         self::assertSame('Load is measured on the host node · Read 3' . self::NBSP . 'min ago, could not be read again', $this->card($stale(Component::System, $container, 'Timed out'))->note);
     }
 
+    public function testAnInstanceThatCarriesAReasonSaysNoAgeForItsOlderMainValue(): void
+    {
+        $older = new ComponentSnapshot(Component::Mysql, [
+            'mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Connection refused', Snapshots::NOW - 180, expiresAt: Snapshots::NOW + 60),
+        ]);
+        $instance = new InstanceState('main', 'shop', 'Unknown Doctrine connection "main".', $older);
+
+        self::assertSame('Unknown Doctrine connection "main".', $this->cardOf(Component::Mysql, $instance)->reason);
+        self::assertNull($this->cardOf(Component::Mysql, $instance)->note);
+        self::assertSame([], (new CardBuilder(new MockClock('@' . Snapshots::NOW)))->mentions(Component::Mysql, $instance));
+        self::assertSame(['read 3' . self::NBSP . 'min ago', 'next try in 1' . self::NBSP . 'min'], (new CardBuilder(new MockClock('@' . Snapshots::NOW)))->mentions(Component::Mysql, new InstanceState('main', 'shop', null, $older)));
+    }
+
     public function testFlexRecipesTellTheOutdatedOnesFirst(): void
     {
         $contradicting = ['up_to_date' => true, 'outdated_recipes' => ['symfony/twig-bundle']];
@@ -342,38 +355,52 @@ final class CardBuilderTest extends TestCase
         self::assertNull($card->version);
     }
 
+    public function testAnNginxWithoutStatusPageStillShowsItsVersionAndItsSupport(): void
+    {
+        $card = $this->card(Snapshots::of(Component::Nginx, [
+            'nginx.config' => WebServerPayloads::nginxConfig(),
+            'eol.nginx' => WebServerPayloads::cycles(),
+        ], ['nginx' => ResultState::Failed]), 'stack/nginx');
+
+        self::assertSame('1.26.2', $card->version);
+        self::assertSame(Snapshots::FAILURE, $card->reason);
+        self::assertEquals([new Mark('bad', 'End of life')], $card->badges);
+        self::assertSame([], $card->vitals);
+    }
+
     /**
-     * @return iterable<string, array{Component, array<string, array<string, mixed>>}>
+     * @return iterable<string, array{Component, array<string, array<string, mixed>>, ?string}>
      */
     public static function webServers(): iterable
     {
-        yield 'FrankenPHP' => [Component::FrankenPhp, ['frankenphp.version' => ['version' => '1.13.0']]];
-        yield 'Apache' => [Component::Apache, []];
-        yield 'Nginx' => [Component::Nginx, ['nginx.config' => WebServerPayloads::nginxConfig()]];
+        yield 'FrankenPHP' => [Component::FrankenPhp, ['frankenphp.version' => ['version' => '1.13.0']], '1.13.0'];
+        yield 'Apache' => [Component::Apache, [], null];
+        yield 'Nginx' => [Component::Nginx, ['nginx.config' => WebServerPayloads::nginxConfig()], '1.26.2'];
     }
 
     /**
      * @param array<string, array<string, mixed>> $others
      */
     #[DataProvider('webServers')]
-    public function testACardOfAnUnreadableStatusPageGivesItsReason(Component $component, array $others): void
+    public function testACardOfAnUnreadableStatusPageGivesItsReasonAndKeepsTheVersionReadApart(Component $component, array $others, ?string $version): void
     {
         $card = $this->card(Snapshots::of($component, $others, [$component->value => ResultState::Failed]), 'stack/' . $component->value);
 
         self::assertSame(Snapshots::FAILURE, $card->reason);
         self::assertEquals(new Mark('unknown', 'Unknown'), $card->mark);
         self::assertSame([], $card->vitals);
-        self::assertNull($card->version);
+        self::assertSame($version, $card->version);
         self::assertFalse($card->reading);
         self::assertSame('stack/' . $component->value, $card->path);
     }
 
     #[DataProvider('webServers')]
-    public function testAWebServerCardSaysReadingUntilItsStatusPageWasRead(Component $component, array $others): void
+    public function testAWebServerCardSaysReadingUntilItsStatusPageWasRead(Component $component, array $others, ?string $version): void
     {
         $card = $this->card(Snapshots::of($component, $others, [$component->value => ResultState::Pending]));
 
         self::assertTrue($card->reading);
+        self::assertSame($version, $card->version);
         self::assertSame(['Reading…', 'Reading…'], array_values(self::vitals($card)));
         self::assertSame([null, null], array_map(static fn(Vital $vital): ?string => $vital->hint, $card->vitals));
     }

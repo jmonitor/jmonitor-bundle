@@ -12,10 +12,10 @@ final class Block
     public const SUBNAV = 'subnav';
     public const NOTICE = 'notice';
     public const CHECKS = 'checks';
-    public const COMPONENTS = 'components';
     public const COMPONENT_TILES = 'component_tiles';
-    public const GAUGES = 'gauges';
-    public const FACTS = 'facts';
+    public const COMPONENT_HEAD = 'component_head';
+    public const COMPONENT_CHECKS = 'component_checks';
+    public const FIGURE_BOXES = 'figure_boxes';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
     public const LEAD = 'lead';
@@ -67,24 +67,28 @@ final class Block
         return new self(self::CHECKS, BlockState::Ready, $checks);
     }
 
-    public static function components(ComponentCards $components): self
-    {
-        return new self(self::COMPONENTS, BlockState::Ready, $components);
-    }
-
     public static function componentTiles(ComponentTiles $tiles): self
     {
         return new self(self::COMPONENT_TILES, BlockState::Ready, $tiles);
     }
 
-    public static function gauges(Gauges $gauges): self
+    public static function componentHead(ComponentHead $head): self
     {
-        return new self(self::GAUGES, BlockState::Ready, $gauges);
+        return new self(self::COMPONENT_HEAD, BlockState::Ready, $head);
     }
 
-    public static function facts(Facts $facts): self
+    /** @param list<ComponentCheck> $checks */
+    public static function componentChecks(array $checks): self
     {
-        return new self(self::FACTS, BlockState::Ready, $facts);
+        return new self(self::COMPONENT_CHECKS, BlockState::Ready, $checks);
+    }
+
+    /** @param list<FigureBox> $boxes */
+    public static function figureBoxes(array $boxes): self
+    {
+        $reading = array_filter($boxes, static fn(FigureBox $box): bool => $box->reading) !== [];
+
+        return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: $reading);
     }
 
     public static function instances(InstanceNav $nav): self

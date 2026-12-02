@@ -1,0 +1,53 @@
+{% autoescape 'html' %}
+{% set boxes = block.content|filter(box => not box.empty) %}
+{% set rows = [boxes|filter(box => box.names is empty), boxes|filter(box => box.names is not empty)]|filter(row => row is not empty) %}
+{% if rows is not empty %}
+<div class="jm-fboxes"{% if block.reading %} data-jm-reading{% endif %}>
+{% for row in rows %}
+    <div class="jm-fboxes__row{{ (row|first).names is not empty ? ' jm-fboxes__row--names' }}">
+{% for box in row %}
+{% if box.reading %}
+        <section class="jm-tile jm-fbox" aria-label="{{ box.title }}">
+            <p class="jm-fbox__reading">Reading…</p>
+        </section>
+{% else %}
+        <section class="jm-tile jm-fbox{{ box.names is not empty ? ' jm-fbox--names' }}{{ box.tone is not null ? ' jm-tile--' ~ box.tone }}" aria-label="{{ box.title }}">
+            <div class="jm-fbox__head">
+                <h2 class="jm-fbox__title"{% if box.hint is not null %} title="{{ box.hint }}"{% endif %}>{{ box.title }}</h2>
+{% if box.age is not null %}
+                <span class="jm-tag{{ box.age.tone is not null ? ' jm-tag--' ~ box.age.tone }}"{% if box.age.reason is not null %} title="{{ box.age.reason }}"{% endif %}>{{ box.age.text }}</span>{% if box.age.reason is not null %} <span class="jm-visually-hidden">{{ box.age.reason }}</span>{% endif %}
+
+{% endif %}
+            </div>
+{% if box.figures is not empty %}
+            <dl class="jm-fbox__figures">
+{% for figure in box.figures %}
+                <div class="jm-fbox__figure{{ figure.muted ? ' jm-fbox__figure--zero' }}{{ figure.share is not null ? ' jm-fbox__figure--share' }}{{ figure.tone is not null ? ' jm-fbox__figure--' ~ figure.tone }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                    <dt class="jm-fbox__label{{ figure.setting ? ' jm-fbox__label--setting' }}">{{ figure.label }}</dt>
+                    <dd class="jm-fbox__data">
+                        <span class="jm-fbox__line"><span class="jm-fbox__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</span>{% if figure.mark is not null %} <span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}</span>
+{% if figure.share is not null %}
+                        <svg class="jm-fbox__bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                            <rect class="jm-fbox__track" width="100" height="4"/>
+                            <rect class="jm-fbox__fill" width="{{ max(0, min(100, figure.share))|round(1) }}" height="4"/>
+                        </svg>
+{% endif %}
+                    </dd>
+                </div>
+{% endfor %}
+            </dl>
+{% else %}
+            <ul class="jm-fbox__names">
+{% for name in box.names %}
+                <li class="jm-fbox__name">{{ name }}</li>
+{% endfor %}
+            </ul>
+{% endif %}
+        </section>
+{% endif %}
+{% endfor %}
+    </div>
+{% endfor %}
+</div>
+{% endif %}
+{% endautoescape %}
