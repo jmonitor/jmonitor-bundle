@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -105,16 +106,19 @@ final class CardBuilder
 
     /**
      * What the head of a detail says after the version: the address of the server unless the instance is named after
-     * it, then the age of an outdated main value.
+     * it, the age of an outdated main value, then when it is read again once its renewal failed.
      *
      * @return list<string>
      */
     public function mentions(Component $component, InstanceState $instance): array
     {
-        return array_values(array_filter(
-            [self::address($instance), $this->age($instance, $instance->snapshot?->result($component->value))],
-            static fn(?string $mention): bool => $mention !== null,
-        ));
+        $main = $instance->snapshot?->result($component->value);
+        $age = $this->age($instance, $main);
+        $retry = $age === null || $main?->error === null || $main->expiresAt === null
+            ? null
+            : 'next try ' . Sections::unbroken(Format::in($main->expiresAt, $this->clock->now()->getTimestamp()));
+
+        return array_values(array_filter([self::address($instance), $age, $retry], static fn(?string $mention): bool => $mention !== null));
     }
 
     private static function reason(InstanceState $instance, ?CollectorResult $main): ?string

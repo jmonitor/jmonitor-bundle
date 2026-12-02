@@ -187,6 +187,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'The application reaches this server through the same connection: when it cannot be reached from here, the application cannot use it either. Fix the cause given, then refresh.', substr(str_repeat('SQLSTATE[HY000][2002]php_network_getaddresses:getaddrinfo-failed/', 5), 0, 300), 'read 2 min ago'),
                 new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Once full, OPcache caches no new script, and PHP compiles those on every request. Raise opcache.memory_consumption before it fills up.'),
+                new ComponentCheck('php.opcache_hit_rate', 'Warning', 'warn', 'OPcache hit rate is 84.6 % since server start', 'Every miss compiles a script again. The cache may be too small for the application (opcache.memory_consumption, opcache.max_accelerated_files), or reset too often.'),
                 new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', 'A lookup that finds no key leaves the application to compute or fetch the value again. A low rate is usual when the application checks for a key before writing it, or right after a restart. Otherwise, the keys may expire too soon, or be evicted for lack of memory.'),
             ]),
             Block::figureBoxes([
@@ -320,6 +321,12 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Row('food', ['query' => new Cell('SELECT f.id, f.name FROM food f WHERE f.id = ?', kind: 'sql'), 'calls' => new Cell('14'), 'problems' => Cell::tags([new Tag('Routes', 'warn', table: 'gallery-routes'), new Tag('Missing table', 'warn', table: 'gallery-missing')])]),
                 new Row('consumption', ['query' => new Cell('SELECT c.id FROM consumption c WHERE c.user_id = ?', kind: 'sql'), 'calls' => new Cell('3'), 'problems' => Cell::tags([new Tag('3 failed', 'bad', 'gallery-composed', 'failing')])]),
             ], 2, 'query', 'queries', counted: false)),
+            Block::table(new Table('gallery-aged', 'Slowest queries, read a while ago', [
+                new Column('query', 'Query', false),
+                new Column('average', 'Average'),
+            ], [
+                new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
+            ], noun: 'query', pluralNoun: 'queries', counted: false, hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
             Block::guide(new Guide([
                 new GuideItem('Total time', 'adds up the time of every request of the route: a route called often can weigh more than a slow one.'),
                 new GuideItem('Time split', 'shows where an average request spends its time: your PHP code, SQL queries, outgoing HTTP calls.', ['See the gallery' => 'gallery', 'See a missing screen' => 'missing']),

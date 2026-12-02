@@ -56,18 +56,18 @@ final class FigureBox
     }
 
     /**
-     * The tone of its frame: the one of its first figure marked critical or warning.
+     * The tone of its frame: the worst one among its figures marked critical or warning.
      *
      * @return 'bad'|'warn'|null
      */
     public function tone(): ?string
     {
-        foreach ($this->figures as $figure) {
-            if ($figure->tone() !== null) {
-                return $figure->tone();
-            }
-        }
+        $tones = array_map(static fn(Figure $figure): ?string => $figure->tone(), $this->figures);
 
-        return null;
+        return match (true) {
+            \in_array('bad', $tones, true) => 'bad',
+            \in_array('warn', $tones, true) => 'warn',
+            default => null,
+        };
     }
 }

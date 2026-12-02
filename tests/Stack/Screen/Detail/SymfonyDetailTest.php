@@ -75,8 +75,8 @@ final class SymfonyDetailTest extends TestCase
 
         self::assertSame(['Application', 'Bundles'], self::titles($blocks), 'neither box nor notice');
         self::assertSame(
-            [['symfony.flex.failed', 'Info', 'The Flex recipes could not be checked: ' . Snapshots::FAILURE]],
-            array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline], $findings),
+            [['symfony.flex.failed', 'Info', 'The Flex recipes could not be checked', Snapshots::FAILURE]],
+            array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], $findings),
         );
     }
 

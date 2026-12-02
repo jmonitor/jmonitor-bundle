@@ -1204,6 +1204,7 @@ body.jm .jm-header {
 .jm .jm-ccheck__text {
     color: var(--jm-muted);
     font-size: 13px;
+    overflow-wrap: anywhere;
 }
 
 .jm-fboxes {
@@ -1398,6 +1399,13 @@ body.jm .jm-header {
     color: var(--jm-muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
+}
+
+.jm-panel__age {
+    flex: none;
+    margin-right: auto;
+    padding: 0 7px;
+    font-size: 11px;
 }
 
 .jm-panel__footer {

@@ -3180,7 +3180,7 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString(' style=', $html);
     }
 
-    public function testAFigureCarriesTheWordOfItsMarkAndTheFirstCriticalOrWarningOneFramesItsBox(): void
+    public function testAFigureCarriesTheWordOfItsMarkAndTheWorstCriticalOrWarningOneFramesItsBox(): void
     {
         $critical = new Mark('bad', 'Critical');
         $warning = new Mark('warn', 'Warning');
@@ -3195,9 +3195,9 @@ final class TemplatesTest extends TestCase
         $figure = static fn(int $box, int $rank): Crawler => $boxes->eq($box)->filter('[data-jm-figure]')->eq($rank);
 
         static::assertSame(
-            ['jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox'],
+            ['jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox'],
             $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')),
-            'an Info mark frames nothing',
+            'a warning that comes first does not hide a critical one, and an Info mark frames nothing',
         );
         static::assertSame(
             [['jm-fbox__figure', 'jm-fbox__figure jm-fbox__figure--warn', 'jm-fbox__figure jm-fbox__figure--bad'], ['jm-fbox__figure jm-fbox__figure--bad', 'jm-fbox__figure jm-fbox__figure--warn'], ['jm-fbox__figure', 'jm-fbox__figure'], ['jm-fbox__figure']],
@@ -3433,6 +3433,39 @@ final class TemplatesTest extends TestCase
         static::assertSame(['div.jm-panel__header', 'div.jm-table-wrap'], $hinted->filter('section.jm-panel')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
         static::assertStringContainsString('<h2 class="jm-panel__title" id="jm-slow-title">Slowest queries</h2>', $render($table(null, false)), 'a table without a hint is rendered as before');
         static::assertSame('1 query', (new Crawler($render($table(null, true))))->filter('.jm-panel__meta')->text());
+    }
+
+    public function testATableOfOlderValuesSaysItsAgeBesideItsTitleAndItsReasonOnHoverAndToAScreenReader(): void
+    {
+        $rows = [new Row('k1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
+        $table = new Table('slow', 'Slowest queries', [new Column('query', 'Query', false)], $rows, noun: 'query', pluralNoun: 'queries', counted: false, hint: 'the slowest on average');
+        $render = fn(Table $shown): string => $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([], [$shown])), 'block' => Block::table($shown)]);
+        $header = fn(Table $shown): array => (new Crawler($render($shown)))->filter('section.jm-panel > .jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+        $reason = 'Could not be read again: Access denied. (next try in 30 s)';
+
+        static::assertSame(['h2.jm-panel__title Slowest queries'], $header($table));
+        static::assertSame(['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age read 2 min ago'], $header($table->withAge(new BoxAge('read 2 min ago'))));
+        static::assertSame(
+            ['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age jm-tag--warn read 12 min ago', 'span.jm-visually-hidden ' . $reason],
+            $header($table->withAge(new BoxAge('read 12 min ago', 'warn', $reason))),
+        );
+
+        $aged = new Crawler($render($table->withAge(new BoxAge('read 12 min ago', 'warn', self::HOSTILE))));
+        static::assertSame([self::HOSTILE, 'the slowest on average'], [$aged->filter('.jm-panel__age')->attr('title'), $aged->filter('h2')->attr('title')]);
+        static::assertSame('jm-slow-title', $aged->filter('section.jm-panel')->attr('aria-labelledby'), 'the age is not part of the name of the table');
+        static::assertStringNotContainsString('<b>', $render($table->withAge(new BoxAge(self::HOSTILE, 'warn', self::HOSTILE))));
+        static::assertNull((new Crawler($render($table->withAge(new BoxAge('read 2 min ago')))))->filter('.jm-panel__age')->attr('title'));
+
+        $plain = static fn(?BoxAge $age): Table => new Table('routes', 'Routes', [new Column('query', 'Query', false)], $rows, 2, 'route', note: 'in the last hour', partsLegend: true, footnote: 'A note.', age: $age);
+        static::assertStringNotContainsString('jm-panel__age', $render($plain(null)), 'a table without an age writes nothing of it');
+        static::assertSame(
+            ['h2.jm-panel__title', 'span.jm-tag jm-panel__age', 'p.jm-panel__meta', 'div.jm-legend'],
+            (new Crawler($render($plain(new BoxAge('read 2 min ago')))))->filter('.jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
+            'the age follows the title, before the count and the legend',
+        );
+
+        $section = new Section('commands', 'Commands', 'Summary.', [Block::table($table->withAge(new BoxAge('read 2 min ago')))], 'count', 'desc', ['count' => 'desc']);
+        static::assertCount(0, (new Crawler($this->composed(Block::section($section))))->filter('.jm-panel__age'), 'in a section, whose title is not the one of the table, the age is not written');
     }
 
     public function testSixteenFiguresALongNameOfSettingAndALongValueKeepOneElementEach(): void

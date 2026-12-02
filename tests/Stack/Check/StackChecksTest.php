@@ -1450,6 +1450,9 @@ final class StackChecksTest extends TestCase
         yield 'the status page of a web server that could not be read again' => [$stale(Component::Nginx, WebServerPayloads::nginxStatus(), 'Nothing answers: 127.0.0.1:80.', FailureKind::Unreachable), 'nginx.failed', Severity::Info, 'The Nginx status page could not be read again', 'Nothing answers: 127.0.0.1:80.'];
         yield 'an instance that is not available' => [Snapshots::state(['mysql' => [new InstanceState('e', null, $unavailable, null)]]), 'mysql.failed', Severity::Warning, 'MySQL is not available', $unavailable];
         yield 'a secondary collector that fails' => [Snapshots::stack(Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus()], ['nginx.config' => ResultState::Failed])), 'nginx.config.failed', Severity::Info, 'The Nginx settings could not be read', Snapshots::FAILURE];
+        yield 'the version of Apache' => [Snapshots::stack(Snapshots::of(Component::Apache, ['apache' => WebServerPayloads::apache()], ['apache.software' => ResultState::Failed])), 'apache.software.failed', Severity::Info, 'The Apache version could not be read', Snapshots::FAILURE];
+        yield 'the version of FrankenPHP' => [Snapshots::stack(Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpClassic()], ['frankenphp.version' => ResultState::Failed])), 'frankenphp.version.failed', Severity::Info, 'The FrankenPHP version could not be read', Snapshots::FAILURE];
+        yield 'the recipes of Flex' => [Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed])), 'symfony.flex.failed', Severity::Info, 'The Flex recipes could not be checked', Snapshots::FAILURE];
     }
 
     #[DataProvider('failures')]
@@ -1464,7 +1467,7 @@ final class StackChecksTest extends TestCase
         self::assertStringNotContainsString(':', $finding->headline);
     }
 
-    public function testAFindingThatIsNotOneOfTheFourFailuresKeepsItsSentenceAsItsHeadline(): void
+    public function testAFindingThatIsNotAFailureKeepsItsSentenceAsItsHeadline(): void
     {
         $health = self::checks()->health(Snapshots::stack(
             Snapshots::of(Component::System, ['system' => self::memory(960)]),
@@ -1472,15 +1475,17 @@ final class StackChecksTest extends TestCase
             new ComponentSnapshot(Component::Mysql, ['mysql' => new CollectorResult('mysql', ['Threads_connected' => '85'] + DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 120, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable)]),
         ));
 
-        foreach (['system.memory', 'symfony.flex.failed'] as $id) {
-            $finding = self::find($health, $id);
+        $memory = self::find($health, 'system.memory');
 
-            self::assertNotNull($finding, $id);
-            self::assertSame($finding->sentence, $finding->headline, $id);
-            self::assertNull($finding->cause, $id);
-        }
+        self::assertNotNull($memory);
+        self::assertSame($memory->sentence, $memory->headline);
+        self::assertNull($memory->cause);
 
-        self::assertSame('The Flex recipes could not be checked: ' . Snapshots::FAILURE, self::find($health, 'symfony.flex.failed')?->sentence);
+        $flex = self::find($health, 'symfony.flex.failed');
+
+        self::assertSame('The Flex recipes could not be checked: ' . Snapshots::FAILURE, $flex?->sentence, 'the sentence of the recipes reads as it always did');
+        self::assertSame(['The Flex recipes could not be checked', Snapshots::FAILURE, Severity::Info], [$flex->headline, $flex->cause, $flex->severity]);
+        self::assertSame('Outdated recipes cannot be told until this check works. It runs composer recipes in the project directory, so composer must be available to the web server.', $flex->explanation);
         self::assertSame(['MySQL cannot be reached', 'Nothing answers.'], [self::find($health, 'mysql.failed')?->headline, self::find($health, 'mysql.failed')?->cause]);
     }
 

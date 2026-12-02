@@ -40,8 +40,8 @@ final class Sections
     }
 
     /**
-     * A box being read while the collector was never read, nothing when it failed, and its boxes with their age when
-     * a collector other than the main one shows an older value of its own.
+     * A box being read while the collector was never read, nothing when it failed, and its boxes and tables with
+     * their age when a collector other than the main one shows an older value of its own.
      *
      * @param \Closure(): list<FigureBox|Notice|Table> $sections built only when the collector has a value
      *
@@ -65,7 +65,7 @@ final class Sections
 
         $age = self::age($result, $now);
 
-        return array_map(static fn(FigureBox|Notice|Table $part): FigureBox|Notice|Table => $part instanceof FigureBox ? $part->withAge($age) : $part, $sections());
+        return array_map(static fn(FigureBox|Notice|Table $part): FigureBox|Notice|Table => $part instanceof Notice ? $part : $part->withAge($age), $sections());
     }
 
     /**

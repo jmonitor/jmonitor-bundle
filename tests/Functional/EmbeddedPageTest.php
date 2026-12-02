@@ -582,12 +582,17 @@ final class EmbeddedPageTest extends WebTestCase
 
         $cards = $crawler->filter('.jm-screen > ul.jm-cchecks[aria-label="Checks"] > li.jm-ccheck');
         static::assertSame(
-            [['mysql.failed', 'bad', 'Critical'], ['php.opcache_memory', 'warn', 'Warning'], ['redis.hit_rate', 'info', 'Info']],
+            [['mysql.failed', 'bad', 'Critical'], ['php.opcache_memory', 'warn', 'Warning'], ['php.opcache_hit_rate', 'warn', 'Warning'], ['redis.hit_rate', 'info', 'Info']],
             $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity'), $card->children('.jm-tag')->text()]),
         );
         static::assertSame(300, \strlen($cards->eq(0)->filter('.jm-ccheck__cause')->text()));
         static::assertSame('read 2 min ago', $cards->eq(0)->filter('.jm-ccheck__age')->text());
         static::assertCount(0, $cards->eq(1)->filter('.jm-ccheck__cause, .jm-ccheck__age'));
+        static::assertStringContainsString('(opcache.memory_consumption, opcache.max_accelerated_files)', $cards->eq(2)->filter('.jm-ccheck__text')->text());
+        $aged = $crawler->filter('#jm-gallery-aged-wrap > .jm-panel__header');
+        static::assertSame(['h2.jm-panel__title', 'span.jm-tag jm-panel__age jm-tag--warn', 'span.jm-visually-hidden'], $aged->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['read 12 min ago', 'Could not be read again: Access denied. (next try in 30 s)'], [$aged->filter('.jm-panel__age')->text(), $aged->filter('.jm-panel__age')->attr('title')]);
+        static::assertCount(1, $crawler->filter('.jm-panel__age'));
 
         $row = $crawler->filter('.jm-screen > div.jm-fboxes');
         $boxes = $row->filter('section.jm-fbox');

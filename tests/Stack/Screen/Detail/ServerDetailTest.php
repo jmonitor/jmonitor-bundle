@@ -77,7 +77,7 @@ final class ServerDetailTest extends TestCase
             ['box', 'Usage', ['Load' => self::nb('130 %') . ' [Warning]', 'Memory' => self::nb('87.5 %') . ' [Warning]', 'Disk' => self::nb('97 %') . ' [Critical]']],
             self::describe($blocks)[0],
         );
-        self::assertSame('warn', $blocks[0]->tone(), 'the first figure marked critical or warning frames the box');
+        self::assertSame('bad', $blocks[0]->tone(), 'the worst mark frames the box: the critical disk, not the warnings before it');
         self::assertSame(130.0, self::shares($blocks)['Usage / Load'], 'the bar is bounded where it is drawn, not here');
 
         $blocks = (new ServerDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);

@@ -278,6 +278,29 @@ final class MysqlDetailTest extends TestCase
         self::assertSame('since the server started', self::hints($dead)['InnoDB / Buffer pool hit rate'], 'a rate since the start is still read');
     }
 
+    public function testAnOutdatedTableSaysItsAgeLikeABoxUnlessItIsAsOldAsItsServer(): void
+    {
+        $outdated = self::snapshot(states: ['mysql.slow_queries' => ResultState::Stale]);
+        $table = (new MysqlDetail())->sections(self::connection($outdated), [], Snapshots::NOW)[6];
+
+        self::assertInstanceOf(Table::class, $table);
+        self::assertNotNull($table->age);
+        self::assertSame(['read ' . self::nb('1 h') . ' ago', null, null], [$table->age->text, $table->age->tone, $table->age->reason]);
+        self::assertSame(['the slowest on average since the server started', false], [$table->hint, $table->counted], 'the rest of the table is kept');
+
+        $fresh = (new MysqlDetail())->sections(self::connection(self::snapshot()), [], Snapshots::NOW)[6];
+
+        self::assertInstanceOf(Table::class, $fresh);
+        self::assertNull($fresh->age);
+
+        $stale = static fn(string $name, array $data): CollectorResult => new CollectorResult($name, $data, ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable);
+        $dead = self::snapshot(results: [$stale('mysql', DatabasePayloads::mysqlStatus()), $stale('mysql.slow_queries', DatabasePayloads::mysqlSlowQueries())]);
+        $withItsServer = (new MysqlDetail())->sections(self::connection($dead), [], Snapshots::NOW)[6];
+
+        self::assertInstanceOf(Table::class, $withItsServer);
+        self::assertNull($withItsServer->age, 'the head of the page says the age of the server once');
+    }
+
     public function testAStaleSettingThatFailedOtherwiseSaysItsAgeAndItsReasonOnItsBox(): void
     {
         $other = new CollectorResult('mysql.variables', DatabasePayloads::mysqlVariables(), ResultState::Stale, 'Access denied.', Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Other);

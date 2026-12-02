@@ -10,7 +10,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
@@ -20,6 +22,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
@@ -253,7 +256,22 @@ final class BlockTest extends TestCase
         static::assertSame('the slowest on average', (new Table('queries', 'Slowest queries', [], [], counted: false, hint: 'the slowest on average'))->hint);
     }
 
-    public function testABoxIsFramedByTheToneOfItsFirstFigureMarkedCriticalOrWarning(): void
+    public function testATableTakesAnAgeWithoutLosingWhatItHolds(): void
+    {
+        $columns = [new Column('query', 'Query', false)];
+        $rows = [new Row('q1', ['query' => new Cell('SELECT 1', kind: 'sql')])];
+        $table = new Table('queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint');
+        $age = new BoxAge('read 2 min ago', 'warn', 'It did not answer.');
+        $aged = $table->withAge($age);
+        $parts = static fn(Table $shown): array => [$shown->id, $shown->title, $shown->columns, $shown->rows, $shown->remaining, $shown->noun, $shown->nounFor(2), $shown->note, $shown->partsLegend, $shown->footnote, $shown->titled, $shown->counted, $shown->hint];
+
+        static::assertNull($table->age);
+        static::assertSame($age, $aged->age);
+        static::assertSame($parts($table), $parts($aged));
+        static::assertSame(['queries', 'Slowest queries', $columns, $rows, 3, 'query', 'queries', 'a note', true, 'a footnote', false, false, 'a hint'], $parts($aged));
+    }
+
+    public function testABoxIsFramedByTheWorstToneOfItsFiguresMarkedCriticalOrWarning(): void
     {
         $plain = new Figure('Clients', '12');
         $info = new Figure('Hit rate', '61.2 %', mark: new Mark('info', 'Info'));
@@ -261,11 +279,17 @@ final class BlockTest extends TestCase
         $critical = new Figure('Connections', '151 / 151', mark: new Mark('bad', 'Critical'));
         $tone = static fn(Figure ...$figures): ?string => FigureBox::ofFigures('Usage', array_values($figures))->tone();
 
+        $healthy = new Figure('Verdict', 'fine', mark: new Mark('ok', 'Healthy'));
+        $unknown = new Figure('Verdict', 'not read', mark: new Mark('unknown', 'Unknown'));
+
         static::assertSame([null, null, 'warn', 'bad'], [$plain->tone(), $info->tone(), $warning->tone(), $critical->tone()]);
+        static::assertSame([null, null], [$healthy->tone(), $unknown->tone()], 'only a critical or a warning mark gives a tone');
         static::assertNull($tone($plain));
         static::assertNull($tone($plain, $info), 'an Info mark frames nothing');
-        static::assertSame('warn', $tone($plain, $info, $warning, $critical), 'the first one decides');
+        static::assertNull($tone($healthy, $unknown, $info), 'neither does any other mark');
+        static::assertSame('bad', $tone($plain, $info, $warning, $critical), 'a warning that comes first does not hide a critical one');
         static::assertSame('bad', $tone($critical, $warning));
+        static::assertSame('warn', $tone($info, $warning, $plain, $warning));
         static::assertNull(FigureBox::ofNames('Bundles', ['TwigBundle'])->tone());
         static::assertNull(FigureBox::beingRead('More figures')->tone());
     }

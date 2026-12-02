@@ -168,7 +168,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([null, null], array_map(static fn(ComponentCheck $check): ?string => $check->age, self::checks($fresh)));
     }
 
-    public function testTheHeadSaysTheAddressOfTheServerUnlessItIsItsNameThenTheAgeOfAnOlderMainValue(): void
+    public function testTheHeadSaysTheAddressOfTheServerUnlessItIsItsNameThenTheAgeOfAnOlderMainValueAndItsNextTry(): void
     {
         $head = function (Component $component, InstanceState $instance): ComponentHead {
             $blocks = $this->screen(new FakeStackReader(Snapshots::state([$component->value => [$instance]])), $component)->blocks(new ScreenRequest(Snapshots::NOW));
@@ -183,6 +183,8 @@ final class ComponentScreenTest extends TestCase
         $older = $mysql(['mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, collectedAt: Snapshots::NOW - 125, expiresAt: Snapshots::NOW - 65)]);
         $unreachable = $mysql(['mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Connection refused', Snapshots::NOW - 125, expiresAt: Snapshots::NOW + 60, failure: FailureKind::Unreachable)]);
         $undated = $mysql(['mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale)]);
+        $later = $mysql(['mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Connection refused', Snapshots::NOW - 125, expiresAt: Snapshots::NOW + 480, failure: FailureKind::Unreachable)]);
+        $unscheduled = $mysql(['mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Connection refused', Snapshots::NOW - 125)]);
         $server = new Server('db.internal:3306', 'db.internal:3306');
 
         self::assertEquals(
@@ -191,7 +193,9 @@ final class ComponentScreenTest extends TestCase
             'neither the count of its connections nor a word for a healthy verdict',
         );
         self::assertSame(['db.internal:3306', "read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->notes);
-        self::assertSame(['db.internal:3306', "read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->notes, 'whether it could be read again or not: its check says the rest');
+        self::assertSame(['db.internal:3306', "read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->notes, 'a renewal that failed says when it is tried again: its check says why');
+        self::assertSame(["read 2\u{00A0}min ago", "next try in 8\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $later))->notes);
+        self::assertSame(["read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unscheduled))->notes, 'nothing to say of a try that has no date');
         self::assertSame(['bad', Snapshots::NOW - 125], [$head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->verdict, $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->readAt]);
         self::assertSame(['read earlier'], $head(Component::Mysql, new InstanceState('main', 'shop', null, $undated))->notes);
         self::assertSame([], $head(Component::Mysql, new InstanceState('main', 'shop', null, $read))->notes);
@@ -368,6 +372,51 @@ final class ComponentScreenTest extends TestCase
         self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', notes: ['db1:3306'], reading: true), $blocks[1]->content);
     }
 
+    public function testWhileTheHeadSaysReadingNeitherABoxNorATableIsRenderedEvenForWhatWasRead(): void
+    {
+        $partly = Snapshots::of(
+            Component::Mysql,
+            ['mysql.variables' => DatabasePayloads::mysqlVariables(), 'mysql.sizes' => DatabasePayloads::mysqlSizes(), 'mysql.slow_queries' => DatabasePayloads::mysqlSlowQueries()],
+            ['mysql' => ResultState::Pending],
+        );
+        $state = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $partly)]]);
+        $detail = (new MysqlDetail())->sections(new InstanceState('main', 'shop', null, $partly), [], Snapshots::NOW);
+
+        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table $section): bool => $section instanceof Table)), 'the detail has a table and boxes to give');
+        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table $section): bool => $section instanceof FigureBox && !$section->reading)));
+
+        $blocks = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD], self::types($blocks));
+        self::assertTrue(self::head($blocks)->reading);
+
+        $noticed = Snapshots::of(Component::Postgresql, ['postgresql.slow_queries' => ['queries' => [], 'hidden' => 3]], ['postgresql' => ResultState::Pending]);
+        $blocks = $this->screen(new FakeStackReader(Snapshots::state(['postgresql' => [new InstanceState('main', 'shop', null, $noticed)]])), Component::Postgresql)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::NOTICE], self::types($blocks), 'a notice of the detail still says what a role cannot see');
+    }
+
+    public function testATableOfOlderValuesSaysItsAgeBesideItsTitleLikeABox(): void
+    {
+        $fresh = static fn(string $name, array $data): CollectorResult => new CollectorResult($name, $data, ResultState::Fresh, collectedAt: Snapshots::NOW, expiresAt: Snapshots::NOW + 60);
+        $snapshot = new ComponentSnapshot(Component::Mysql, [
+            'mysql' => $fresh('mysql', DatabasePayloads::mysqlStatus()),
+            'mysql.variables' => $fresh('mysql.variables', DatabasePayloads::mysqlVariables()),
+            'mysql.sizes' => $fresh('mysql.sizes', DatabasePayloads::mysqlSizes()),
+            'mysql.slow_queries' => new CollectorResult('mysql.slow_queries', DatabasePayloads::mysqlSlowQueries(), ResultState::Stale, 'Access denied.', Snapshots::NOW - 125, expiresAt: Snapshots::NOW + 480),
+        ]);
+
+        $blocks = $this->screen(new FakeStackReader(Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $snapshot)]])), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
+        $table = $blocks[\count($blocks) - 1]->content;
+
+        self::assertInstanceOf(Table::class, $table);
+        self::assertSame('Slowest queries', $table->title);
+        self::assertNotNull($table->age);
+        self::assertSame(["read 2\u{00A0}min ago", 'warn', "Could not be read again: Access denied. (next try in 8\u{00A0}min)"], [$table->age->text, $table->age->tone, $table->age->reason]);
+        self::assertSame([], self::head($blocks)->notes, 'the main value is fresh: the head says no age');
+        self::assertSame([null, null, null, null, null, null], array_map(static fn(FigureBox $box): ?string => $box->age?->text, self::boxes($blocks)));
+    }
+
     public function testAServerThatCannotBeReachedShowsItsHeadAndTheCardOfItsCheck(): void
     {
         $refused = 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused';
@@ -399,7 +448,7 @@ final class ComponentScreenTest extends TestCase
 
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::FIGURE_BOXES], self::types($blocks));
         self::assertEquals(
-            new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ['db.internal:3306', "read 2\u{00A0}min ago"], readAt: Snapshots::NOW - 125),
+            new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ['db.internal:3306', "read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125),
             $blocks[1]->content,
         );
         self::assertSame(

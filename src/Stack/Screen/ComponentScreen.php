@@ -183,7 +183,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
     /**
      * The notices first, then every box in one row, then the tables. A single box says what is still being read, the
-     * last one, unless the head already says so.
+     * last one; while the head says so itself, neither box nor table is rendered.
      *
      * @param list<FigureBox|Notice|Table> $sections
      *
@@ -206,7 +206,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             }
         }
 
-        if ($awaited && !$card->reading) {
+        if ($card->reading) {
+            return $notices;
+        }
+
+        if ($awaited) {
             $boxes[] = FigureBox::beingRead(Sections::MORE);
         }
 

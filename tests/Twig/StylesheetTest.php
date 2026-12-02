@@ -1403,7 +1403,23 @@ final class StylesheetTest extends TestCase
         static::assertContains(['font-family', 'var(--jm-font-mono)'], self::declarationsOf('.jm code', null));
         static::assertSame([['min-width', '0'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ccheck__age', null));
         static::assertSame([['font-family', 'var(--jm-font-mono)'], ['font-size', '12.5px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm .jm-ccheck__cause', null));
-        static::assertSame([['color', 'var(--jm-muted)'], ['font-size', '13px']], self::declarationsOf('.jm .jm-ccheck__text', null));
+        static::assertSame([['color', 'var(--jm-muted)'], ['font-size', '13px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm .jm-ccheck__text', null));
+
+        foreach (['.jm .jm-ccheck__id', '.jm-ccheck__age', '.jm .jm-ccheck__cause', '.jm .jm-ccheck__text', '.jm-ccheck__title'] as $selector) {
+            static::assertContains(['overflow-wrap', 'anywhere'], self::declarationsOf($selector, null), $selector . ' holds text of a check that may have no space where the card ends');
+        }
+        static::assertContains(['min-width', '0'], self::declarationsOf('.jm-ccheck__body', null), 'the column of the texts gives way before the card grows');
+    }
+
+    public function testTheAgeOfATableSitsBesideItsTitleInTheSizeOfTheAgeOfABox(): void
+    {
+        static::assertSame([['flex', 'none'], ['margin-right', 'auto'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm-panel__age', null));
+        static::assertContains(['justify-content', 'space-between'], self::declarationsOf('.jm-panel__header', null), 'without its margin, the age would be pushed away from the title');
+        static::assertSame(
+            array_slice(self::declarationsOf('.jm-fbox .jm-tag', null), 1),
+            array_slice(self::declarationsOf('.jm-panel__age', null), 2),
+        );
+        static::assertStringContainsString('class="jm-tag jm-panel__age{{', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/table.html.twig'));
     }
 
     public function testTheBoxesWrapEachAtTheWidthOfItsContentAndGiveWayBeforeThePageGrows(): void

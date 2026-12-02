@@ -9,6 +9,10 @@
     <div class="jm-panel__header">
 {% if not section %}
         <h2 class="jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
+{% if table.age is not null %}
+        <span class="jm-tag jm-panel__age{{ table.age.tone is not null ? ' jm-tag--' ~ table.age.tone }}"{% if table.age.reason is not null %} title="{{ table.age.reason }}"{% endif %}>{{ table.age.text }}</span>{% if table.age.reason is not null %} <span class="jm-visually-hidden">{{ table.age.reason }}</span>{% endif %}
+
+{% endif %}
 {% endif %}
 {% if table.counted %}
         <p class="jm-panel__meta">{{ shown|jmonitor_number }} {{ table.nounFor(shown) }}{% if table.note is not null %}, {{ table.note }}{% endif %}</p>
