@@ -767,7 +767,7 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `symfony.flex.failed` | `composer recipes` could not run (`Info`) |
 | `nginx.config.failed` | `nginx -V` or `nginx -T` ran longer than its time limit (`Info`) |
 | `frankenphp.version.failed` | `frankenphp version` could not run (`Info`) |
-| `apache.software.failed` | the version Apache gives PHP could not be read (`Info`) |
+| `apache.software.failed` | the request that read the version Apache gives PHP was stopped before its end (`Info`); a version that Apache hides raises nothing |
 | `mysql.variables.failed`, `mysql.sizes.failed`, `mysql.slow_queries.failed` | the settings of the server, the size of the database or its slowest queries could not be read (`Info`) |
 | `postgresql.settings.failed`, `postgresql.database.failed`, `postgresql.slow_queries.failed` | the settings of the server, the tables of the database or its slowest statements could not be read (`Info`) |
 

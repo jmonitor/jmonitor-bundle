@@ -1413,11 +1413,12 @@ final class StylesheetTest extends TestCase
 
     public function testTheAgeOfATableSitsBesideItsTitleInTheSizeOfTheAgeOfABox(): void
     {
-        static::assertSame([['flex', 'none'], ['margin-right', 'auto'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm-panel__age', null));
+        static::assertSame([['flex', 'none'], ['margin-right', 'auto'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm .jm-panel__age', null));
+        static::assertSame([], self::declarationsOf('.jm-panel__age', null), 'a rule of the tag it also is must not win over its own');
         static::assertContains(['justify-content', 'space-between'], self::declarationsOf('.jm-panel__header', null), 'without its margin, the age would be pushed away from the title');
         static::assertSame(
             array_slice(self::declarationsOf('.jm-fbox .jm-tag', null), 1),
-            array_slice(self::declarationsOf('.jm-panel__age', null), 2),
+            array_slice(self::declarationsOf('.jm .jm-panel__age', null), 2),
         );
         static::assertStringContainsString('class="jm-tag jm-panel__age{{', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/table.html.twig'));
     }
