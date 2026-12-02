@@ -36,6 +36,7 @@ use Jmonitor\JmonitorBundle\Stack\Screen\Detail\PostgresqlDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\RedisDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\SymfonyDetail;
+use Jmonitor\JmonitorBundle\Stack\Screen\StackScreenParts;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
@@ -370,6 +371,25 @@ final class ComponentScreenTest extends TestCase
 
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD], self::types($blocks));
         self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', notes: ['db1:3306'], reading: true), $blocks[1]->content);
+        self::assertTrue($blocks[1]->reading);
+    }
+
+    public function testAHeadThatSaysReadingAlwaysAsksForTheRestOfThePage(): void
+    {
+        $state = self::stack(Snapshots::of(Component::Symfony, ['symfony.flex' => ['up_to_date' => true, 'outdated_recipes' => []]]));
+
+        self::assertFalse(StackScreenParts::followUp($state), 'nothing of the snapshot is being read');
+
+        $blocks = $this->screen(new FakeStackReader($state), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD], self::types($blocks));
+        self::assertTrue(self::head($blocks)->reading);
+        self::assertTrue($blocks[1]->reading);
+
+        $read = self::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]));
+        $blocks = $this->screen(new FakeStackReader($read), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame([false, false], [self::head($blocks)->reading, $blocks[1]->reading]);
     }
 
     public function testWhileTheHeadSaysReadingNeitherABoxNorATableIsRenderedEvenForWhatWasRead(): void
@@ -496,6 +516,16 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen(new FakeStackReader($broken), Component::Mysql, ['mysql.failed'])->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertEquals(new Notice('warn', 'MySQL could not be read', 'Unknown Doctrine connection "broken".'), $blocks[2]->content);
+
+        $twice = new ComponentSnapshot(Component::Nginx, [
+            'nginx' => new CollectorResult('nginx', [], ResultState::Failed, Snapshots::FAILURE, expiresAt: Snapshots::NOW + 60),
+            'nginx.config' => new CollectorResult('nginx.config', [], ResultState::Failed, 'sh: nginx: not found', expiresAt: Snapshots::NOW + 60),
+        ]);
+        $blocks = $this->screen(new FakeStackReader(self::stack($twice)), Component::Nginx, ['nginx.failed'])->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE], self::types($blocks));
+        self::assertSame([['nginx.config.failed', 'sh: nginx: not found']], array_map(static fn(ComponentCheck $check): array => [$check->id, $check->cause], $blocks[2]->content));
+        self::assertEquals(new Notice('warn', 'Nginx could not be read', Snapshots::FAILURE), $blocks[3]->content, 'the cause of another check does not stand for the one of the failure');
 
         $quiet = self::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]));
 

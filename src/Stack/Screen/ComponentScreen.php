@@ -153,7 +153,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $card->reading,
             $card->readAt,
         ));
-        $blocks[] = StackScreenParts::followUp($state) ? $head->withReading() : $head;
+        $blocks[] = $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head;
 
         if ($findings !== []) {
             $blocks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));

@@ -62,19 +62,8 @@ final class CardBuilder
         $waiting = $reading && $reason === null && ($main === null || $main->state === ResultState::Pending || $main->state === ResultState::Busy);
         [$version, $vitals, $support, $note] = $snapshot === null || $reason !== null ? [null, [], null, null] : $this->figures($component, $snapshot, $reading);
 
-        if ($reason !== null && $snapshot !== null && $component === Component::Apache) {
-            $apache = ApacheReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [$apache->version, $apache->support];
-        }
-
-        if ($reason !== null && $snapshot !== null && $component === Component::Mysql) {
-            $mysql = MysqlReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [MysqlDetail::version($mysql), $mysql->support];
-        }
-
-        if ($reason !== null && $snapshot !== null && $component === Component::Postgresql) {
-            $postgresql = PostgresqlReading::of($snapshot, $this->clock->now());
-            [$version, $support] = [PostgresqlDetail::version($postgresql), $postgresql->support];
+        if ($reason !== null && $snapshot !== null) {
+            [$version, $support] = $this->version($component, $snapshot);
         }
 
         $age = $this->age($instance, $main);
@@ -119,6 +108,37 @@ final class CardBuilder
             : 'next try ' . Sections::unbroken(Format::in($main->expiresAt, $this->clock->now()->getTimestamp()));
 
         return array_values(array_filter([self::address($instance), $age, $retry], static fn(?string $mention): bool => $mention !== null));
+    }
+
+    /**
+     * @return array{?string, ?SupportStatus} what a component says of its version without its main value
+     */
+    private function version(Component $component, ComponentSnapshot $snapshot): array
+    {
+        $now = $this->clock->now();
+
+        switch ($component) {
+            case Component::FrankenPhp:
+                return [FrankenPhpReading::of($snapshot)->version, null];
+            case Component::Apache:
+                $apache = ApacheReading::of($snapshot, $now);
+
+                return [$apache->version, $apache->support];
+            case Component::Nginx:
+                $nginx = NginxReading::of($snapshot, $now);
+
+                return [$nginx->version, $nginx->support];
+            case Component::Mysql:
+                $mysql = MysqlReading::of($snapshot, $now);
+
+                return [MysqlDetail::version($mysql), $mysql->support];
+            case Component::Postgresql:
+                $postgresql = PostgresqlReading::of($snapshot, $now);
+
+                return [PostgresqlDetail::version($postgresql), $postgresql->support];
+            default:
+                return [null, null];
+        }
     }
 
     private static function reason(InstanceState $instance, ?CollectorResult $main): ?string

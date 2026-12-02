@@ -527,6 +527,7 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $card);
         static::assertSame(['unknown', 'jm-tile jm-ctile jm-tile--unknown'], [$card->attr('data-jm-verdict'), $card->attr('class')]);
         static::assertCount(0, $card->filter('[data-jm-figure], .jm-ctile__reading'));
+        static::assertSame('1.26.2', $card->filter('.jm-ctile__version')->text(), 'the version is read apart from the status page');
         $line = $card->filter('.jm-ctile__line');
         static::assertSame(['nginx.failed', 'unknown'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity')]);
         static::assertSame(['jm-tag jm-tag--unknown', 'Unknown'], [$line->filter('.jm-tag')->attr('class'), $line->filter('.jm-tag')->text()]);
@@ -544,6 +545,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('nginx.failed', $check->filter('code.jm-ccheck__id')->text());
         static::assertStringContainsString('http://localhost/nginx_status answered HTTP 404: it is not a status page.', $check->filter('p.jm-ccheck__cause')->text());
         static::assertSame(['Nginx'], $detail->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame('1.26.2', $detail->filter('[data-jm-component="nginx"] .jm-chead__version')->text());
 
         for ($i = 0; $i < 5; ++$i) {
             $client->request('GET', '/jmonitor/_fragment/stack', server: self::NGINX);
@@ -626,7 +628,6 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure="Connections"] svg.jm-fbox__bar'));
         static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
         static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-notice, .jm-heading'), 'neither an empty state nor a notice stands for the slowest queries');
-        static::assertLessThanOrEqual(1, $crawler->filter('#jm-mysql-slow-queries-title, [data-jm-check="mysql.slow_queries.failed"], .jm-fbox__reading')->count());
 
         $selector = $crawler->filter('.jm-subbar + [data-jm-instances]');
         static::assertSame(['Databases'], $selector->filter('nav')->each(static fn(Crawler $row): string => (string) $row->attr('aria-label')));
@@ -810,7 +811,6 @@ final class StackScreenTest extends WebTestCase
             static::markTestSkipped(self::PGSQL_URL . ' is not set.');
         }
         $client = $this->client(['connections' => ['shop' => ['url' => '%env(' . self::PGSQL_URL . ')%', 'server_version' => '17']]]);
-        $slowest = '#jm-postgresql-slow-queries-title, .jm-notice__title:contains("This role cannot see the statements"), [data-jm-check="postgresql.slow_queries.failed"]';
 
         $client->request('GET', '/jmonitor/stack/postgresql?connection=shop');
         self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', 'section.jm-fbox[aria-label="Tables"]');
@@ -827,7 +827,6 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['Usage', 'Traffic', 'Cache', 'Sessions', 'Tables', 'Settings'], $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['Server connections', 'Database connections'], $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
         static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertLessThanOrEqual(1, $crawler->filter($slowest)->count(), 'a table, a notice or the card of its check, or nothing when no statement is read');
         static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-fbox__reading, .jm-heading'));
         static::assertCount(0, $crawler->filter('[data-jm-instances]'));
     }

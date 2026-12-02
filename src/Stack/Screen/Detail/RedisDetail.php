@@ -91,7 +91,7 @@ final class RedisDetail implements DetailInterface
         };
 
         return FigureBox::ofFigures('Memory', [
-            new Figure('Used', $bytes($redis->usedMemory)),
+            ...($redis->maxMemory === null ? [] : [new Figure('Used', $bytes($redis->usedMemory))]),
             new Figure('Peak', $bytes($redis->peakMemory), $redis->peakMemory === null ? null : RedisReading::SINCE_START),
             new Figure('Limit', $limit),
             new Figure('Policy', Sections::value($redis->policy), $policy),

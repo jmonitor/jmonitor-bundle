@@ -154,6 +154,7 @@ final class RedisDetailTest extends TestCase
         self::assertSame([], self::shares($blocks), 'nothing to draw');
         self::assertSame(self::nb('1.4 GB'), self::describe($blocks)[0][2]['Memory']);
         self::assertSame('no limit', self::hints($blocks)['Usage / Memory']);
+        self::assertSame(['Peak', 'Limit', 'Policy'], array_keys(self::describe($blocks)[2][2]), 'the size is not said twice');
         self::assertSame('no limit', self::describe($blocks)[2][2]['Limit']);
         self::assertNull(self::hints($blocks)['Memory / Policy'], 'a policy only acts at a limit');
     }
