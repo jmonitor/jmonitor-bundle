@@ -758,7 +758,7 @@ hit /admin/jmonitor/background 200 "$ADMIN"
 expect_page /admin/jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen inside EasyAdmin did not list 1 sent Ping message' "$ADMIN"
 [ "$(tile_value "$(part_tile "$page" messages Sent)")" = 1 ] || fail "the Sent tile of the Messages part inside EasyAdmin does not count 1 sent message"
 [ "$(tile_value "$(part_tile "$page" commands Runs)")" = 1 ] || fail "the Runs tile of the Commands part inside EasyAdmin does not count 1 run"
-for path in /jmonitor/messages /jmonitor/cache /admin/jmonitor/messages; do
+for path in /jmonitor/messages /jmonitor/cache-http /admin/jmonitor/messages; do
     hit "$path" 404 "$ADMIN"
 done
 

@@ -452,7 +452,7 @@ status="$(printf '%s\n' "$admin" | tail -n 1)"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/background")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/background answered $status instead of 200"
-for path in /jmonitor/messages /jmonitor/cache /admin/jmonitor/messages; do
+for path in /jmonitor/messages /jmonitor/cache-http /admin/jmonitor/messages; do
     status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE$path")"
     [ "$status" = 404 ] || fail "GET $path answered $status instead of 404"
 done
