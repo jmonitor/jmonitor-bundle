@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.
 - Stack screen: the detail of a component shows its name, its version and its address, one card per check with its explanation, then its figures and its tables.
-- `/jmonitor` header: the tabs sit in the header, apart from the content, every screen opens on its name, and inside EasyAdmin the page takes its header, its tabs and the shape of its badges.
+- `/jmonitor` header: the tabs are set apart from the content, every screen opens on its name, and inside EasyAdmin the page uses the EasyAdmin header and badges.
 
 ### Changed
 - Requires PHP 8.2.
