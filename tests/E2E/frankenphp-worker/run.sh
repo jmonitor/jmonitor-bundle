@@ -191,6 +191,10 @@ release_calls() {
     $COMPOSE exec -T app sh -c 'cat /tmp/jmonitor-bundle-tests/*/release-calls 2>/dev/null' | grep -c . || true
 }
 
+released_packages() {
+    $COMPOSE exec -T app php -r 'require "/app/vendor/autoload.php"; $n = 0; foreach (["jmonitor/jmonitor-bundle", "jmonitor/collector"] as $p) { $v = Composer\InstalledVersions::isInstalled($p) ? Composer\InstalledVersions::getPrettyVersion($p) : null; $n += $v !== null && preg_match("/^v?\d+\.\d+\.\d+$/", $v) === 1 ? 1 : 0; } echo $n;' || fail "the installed versions could not be read"
+}
+
 expect_overview() {
     status="$(status_of "$1")"
     printf '%s\n' "$status" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $status"
@@ -245,8 +249,10 @@ done
 [ -n "$($COMPOSE exec -T redis redis-cli --scan --pattern '*jmonitor.stack.result.*')" ] || fail "the Overview kept no value of the stack in the cache of the application"
 started="$(slow_entries)"
 [ -z "$started" ] || fail "ten displays of the Overview read the version of FrankenPHP, a process of the stack: $started"
+released="$(released_packages)"
+[ "$released" -ge 1 ] || fail "no installed package of JMonitor is a released version: the count of the releases looks at nothing"
 calls="$(release_calls)"
-[ "$calls" = 1 ] || fail "five refreshes of the Overview asked the source of the releases $calls times instead of once: the count of the pages looks at nothing"
+[ "$calls" = "$released" ] || fail "five refreshes of the Overview asked the source of the releases $calls times instead of once for each of the $released released packages: the count of the pages looks at nothing"
 
 cards_of() {
     printf '%s\n' "$1" | grep -o 'data-jm-component="[^"]*"' | sed 's/.*="\([a-z]*\).*/\1/' | sort | tr '\n' ' '

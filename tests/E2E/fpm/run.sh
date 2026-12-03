@@ -97,6 +97,10 @@ release_calls() {
     $COMPOSE exec -T php sh -c 'cat /tmp/jmonitor-bundle-tests/*/release-calls 2>/dev/null' | grep -c . || true
 }
 
+released_packages() {
+    $COMPOSE exec -T php php -r 'require "/app/vendor/autoload.php"; $n = 0; foreach (["jmonitor/jmonitor-bundle", "jmonitor/collector"] as $p) { $v = Composer\InstalledVersions::isInstalled($p) ? Composer\InstalledVersions::getPrettyVersion($p) : null; $n += $v !== null && preg_match("/^v?\d+\.\d+\.\d+$/", $v) === 1 ? 1 : 0; } echo $n;' || fail "the installed versions could not be read"
+}
+
 expect_overview() {
     status="$(status_of "$1")"
     printf '%s\n' "$status" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $status"
@@ -174,9 +178,11 @@ status="$(printf '%s\n' "$admin" | tail -n 1)"
 expect_overview "$admin" /admin/jmonitor
 calls="$(release_calls)"
 [ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
+released="$(released_packages)"
+[ "$released" -ge 1 ] || fail "no installed package of JMonitor is a released version: the count of the releases looks at nothing"
 curl -sf -o /dev/null "$BASE/jmonitor/_fragment" || fail "GET /jmonitor/_fragment did not return 2xx"
 calls="$(release_calls)"
-[ "$calls" = 1 ] || fail "a refresh of the Overview asked the source of the releases $calls times instead of once: the count of the pages looks at nothing"
+[ "$calls" = "$released" ] || fail "a refresh of the Overview asked the source of the releases $calls times instead of once for each of the $released released packages: the count of the pages looks at nothing"
 
 for _ in 1 2 3; do
     curl -sf -o /dev/null "$BASE/n-plus-one" || fail "GET /n-plus-one did not return 2xx"

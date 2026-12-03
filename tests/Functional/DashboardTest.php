@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\Ping;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\PurgeTask;
+use Composer\InstalledVersions;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -453,22 +454,31 @@ final class DashboardTest extends WebTestCase
         \assert($clearer instanceof Psr6CacheClearer);
         $clearer->clearPool('jmonitor.release.cache');
         $versions = static fn(Crawler $crawler): array => $crawler->filter('section[aria-labelledby="jm-card-versions"] .jm-card__setting')->each(static fn(Crawler $setting): string => $setting->text());
+        $installed = [];
+        foreach (['jmonitor/jmonitor-bundle', 'jmonitor/collector'] as $package) {
+            $installed[$package] = InstalledVersions::isInstalled($package) ? InstalledVersions::getPrettyVersion($package) ?? 'unknown' : 'unknown';
+        }
+        $released = array_keys(array_filter($installed, static fn(string $version): bool => preg_match('/^v?\d+\.\d+\.\d+$/', $version) === 1));
 
         $page = $client->request('GET', '/jmonitor/');
 
         static::assertSame([], FakeReleaseSource::journal($journal));
-        static::assertSame(['jmonitor/jmonitor-bundle 3.x-dev', 'jmonitor/collector v2.6.0'], $versions($page));
+        static::assertSame(array_map(static fn(string $package, string $version): string => $package . ' ' . $version, array_keys($installed), $installed), $versions($page), 'without a tag before a refresh');
 
         $client->request('GET', '/jmonitor/_fragment');
         $refresh = $client->request('GET', '/jmonitor/_fragment');
 
-        static::assertSame(['jmonitor/collector'], FakeReleaseSource::journal($journal), 'a development version is not compared, the release is kept');
-        static::assertSame(['jmonitor/jmonitor-bundle 3.x-dev', 'jmonitor/collector v2.6.0 9.9.9 available'], $versions($refresh));
+        static::assertContains('jmonitor/collector', $released, 'the collector is a released dependency: without one, the refresh has nothing to ask');
+        static::assertSame($released, FakeReleaseSource::journal($journal), 'only a released version is compared, and its release is kept');
+        static::assertSame(
+            array_map(static fn(string $package, string $version): string => $package . ' ' . $version . (\in_array($package, $released, true) ? ' 9.9.9 available' : ''), array_keys($installed), $installed),
+            $versions($refresh),
+        );
 
         $page = $client->request('GET', '/jmonitor/');
 
-        static::assertSame('https://github.com/jmonitor/collector/releases/tag/v9.9.9', $page->filter('a.jm-card__mark')->attr('href'));
-        static::assertCount(1, FakeReleaseSource::journal($journal));
+        static::assertContains('https://github.com/jmonitor/collector/releases/tag/v9.9.9', $page->filter('a.jm-card__mark')->each(static fn(Crawler $mark): string => (string) $mark->attr('href')));
+        static::assertSame($released, FakeReleaseSource::journal($journal), 'a page shows what the refresh put in the cache');
     }
 
     public function testTheBackgroundRowAddsUpMessagesTasksAndCommands(): void

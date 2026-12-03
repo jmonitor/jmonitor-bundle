@@ -281,7 +281,7 @@ final class TestKernel extends Kernel
                     return;
                 }
                 $container->register(FakeReleaseSource::class, FakeReleaseSource::class)
-                    ->setArguments([['jmonitor/collector' => '9.9.9'], $this->journal])
+                    ->setArguments([['jmonitor/jmonitor-bundle' => '9.9.9', 'jmonitor/collector' => '9.9.9'], $this->journal])
                     ->setPublic(true);
                 $container->getDefinition(Releases::class)->setArgument(1, new Reference(FakeReleaseSource::class));
                 $container->removeDefinition(ReleaseSourceInterface::class);
