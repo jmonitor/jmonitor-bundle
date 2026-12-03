@@ -9,6 +9,8 @@
     --jm-border-subtle: rgba(165, 182, 255, .07);
     --jm-card-bg: rgba(165, 182, 255, .03);
     --jm-card-head-bg: rgba(165, 182, 255, .05);
+    --jm-card-dot-warn: var(--jm-warn);
+    --jm-card-dot-bad: var(--jm-bad-strong);
     --jm-text: rgba(255, 255, 255, .86);
     --jm-text-strong: #fff;
     --jm-muted: #8b9dbd;
@@ -2149,11 +2151,11 @@ body.jm .jm-table-wrap {
 }
 
 .jm-card__dot--warn {
-    background: var(--jm-warn);
+    background: var(--jm-card-dot-warn);
 }
 
 .jm-card__dot--bad {
-    background: var(--jm-bad-strong);
+    background: var(--jm-card-dot-bad);
 }
 
 .jm-card__dot--unknown {

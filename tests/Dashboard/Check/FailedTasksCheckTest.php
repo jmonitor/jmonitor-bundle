@@ -19,7 +19,6 @@ final class FailedTasksCheckTest extends TestCase
         static::assertSame('tasks.failed', $check->id());
         static::assertSame(Severity::Critical, $check->severity());
         static::assertSame('background', $check->screen());
-        static::assertSame('Background', $check->screenLabel());
         static::assertSame([Metric::TASK_FAILED], $check->metrics());
         static::assertNotInstanceOf(KeyedCheckInterface::class, $check);
     }

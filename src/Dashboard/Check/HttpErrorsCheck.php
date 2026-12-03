@@ -27,11 +27,6 @@ final class HttpErrorsCheck implements CheckInterface
         return 'cache-http';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Cache & HTTP';
-    }
-
     public function metrics(): array
     {
         return [self::CLIENT_ERRORS, self::SERVER_ERRORS];

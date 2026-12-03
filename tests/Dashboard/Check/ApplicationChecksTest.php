@@ -115,11 +115,6 @@ final class ApplicationChecksTest extends TestCase
                 return 'cache-http';
             }
 
-            public function screenLabel(): string
-            {
-                return 'Cache & HTTP';
-            }
-
             public function metrics(): array
             {
                 return [Metric::CACHE_MISS];

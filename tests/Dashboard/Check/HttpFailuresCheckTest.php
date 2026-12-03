@@ -19,7 +19,6 @@ final class HttpFailuresCheckTest extends TestCase
         static::assertSame('http.failures', $check->id());
         static::assertSame(Severity::Critical, $check->severity());
         static::assertSame('cache-http', $check->screen());
-        static::assertSame('Cache & HTTP', $check->screenLabel());
         static::assertSame([Metric::HTTP_FAILED], $check->metrics());
         static::assertNotInstanceOf(KeyedCheckInterface::class, $check);
     }

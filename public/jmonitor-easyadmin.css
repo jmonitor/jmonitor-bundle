@@ -144,6 +144,8 @@
 .jm.jm--easyadmin[data-jm-theme] {
     --jm-card-bg: var(--content-bg);
     --jm-card-head-bg: var(--form-fieldset-frame-bg);
+    --jm-card-dot-warn: var(--badge-warning-tone);
+    --jm-card-dot-bad: var(--badge-danger-tone);
 }
 
 .jm--easyadmin .jm-server,
@@ -173,14 +175,6 @@
 
 .jm--easyadmin .jm-card__body {
     padding: var(--ea-sp-6) var(--ea-sp-8);
-}
-
-.jm--easyadmin .jm-card__dot--warn {
-    background: var(--badge-warning-tone);
-}
-
-.jm--easyadmin .jm-card__dot--bad {
-    background: var(--badge-danger-tone);
 }
 
 .jm--easyadmin .jm-card__mark {

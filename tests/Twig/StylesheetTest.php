@@ -1364,15 +1364,45 @@ final class StylesheetTest extends TestCase
 
     public function testEachToneOfARowHasTheColourOfItsDotAndOfItsMessage(): void
     {
-        foreach (['ok' => 'var(--jm-ok)', 'warn' => 'var(--jm-warn)', 'bad' => 'var(--jm-bad-strong)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
+        foreach (['ok' => 'var(--jm-ok)', 'warn' => 'var(--jm-card-dot-warn)', 'bad' => 'var(--jm-card-dot-bad)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
             static::assertSame([['background', $colour]], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
         }
+        static::assertSame('var(--jm-warn)', self::theme(self::DARK)['--jm-card-dot-warn'] ?? null);
+        static::assertSame('var(--jm-bad-strong)', self::theme(self::DARK)['--jm-card-dot-bad'] ?? null);
         foreach (['warn' => 'var(--jm-warn)', 'bad' => 'var(--jm-bad-strong)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
             static::assertSame([['color', $colour]], self::declarationsOf('.jm-card__message--' . $tone, null), $tone);
         }
         static::assertSame([], self::declarationsOf('.jm-card__message--ok', null));
         static::assertContains(['background', 'CanvasText'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
         static::assertContains(['forced-color-adjust', 'none'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
+    }
+
+    public function testForcedColorsDrawEveryDotInTheColourOfTheTextAlsoUnderEasyAdmin(): void
+    {
+        $forced = '@media (forced-colors: active)';
+        $rules = self::rules();
+        $last = null;
+        foreach ($rules as $index => $rule) {
+            if ($rule['at'] === $forced && \in_array('.jm-card__dot', $rule['selectors'], true)) {
+                $last = $index;
+            }
+        }
+
+        static::assertNotNull($last);
+        static::assertSame([['forced-color-adjust', 'none'], ['background', 'CanvasText']], $rules[$last]['declarations']);
+        foreach ($rules as $index => $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-card__dot') && $index !== $last) {
+                    static::assertMatchesRegularExpression('/^\.jm-card__dot(?:--[a-z]+)?$/', $selector, 'no rule outweighs the one of the forced colours');
+                    static::assertLessThan($last, $index, $selector . ' comes before the forced colours');
+                }
+            }
+        }
+        foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                static::assertStringNotContainsString('jm-card__dot', $selector, 'the sheet of EasyAdmin, read after, would win over the forced colours: it gives its tones through the tokens');
+            }
+        }
     }
 
     public function testTheWordsOfACardAreReadableAndItsDotsStandOutInBothThemes(): void
@@ -1451,8 +1481,8 @@ final class StylesheetTest extends TestCase
         static::assertSame([['gap', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns__col'));
         static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns'));
         static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-server'));
-        static::assertSame([['background', 'var(--badge-warning-tone)']], $easyAdmin('.jm--easyadmin .jm-card__dot--warn'));
-        static::assertSame([['background', 'var(--badge-danger-tone)']], $easyAdmin('.jm--easyadmin .jm-card__dot--bad'));
+        static::assertContains(['--jm-card-dot-warn', 'var(--badge-warning-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-card-dot-bad', 'var(--badge-danger-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertSame([['border-radius', 'var(--badge-border-radius)']], $easyAdmin('.jm--easyadmin .jm-card__mark'));
         static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
         static::assertSame([['border-color', 'color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-tag.jm-tag--ok'));

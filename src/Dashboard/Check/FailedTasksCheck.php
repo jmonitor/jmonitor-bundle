@@ -24,11 +24,6 @@ final class FailedTasksCheck implements CheckInterface
         return 'background';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Background';
-    }
-
     public function metrics(): array
     {
         return [Metric::TASK_FAILED];

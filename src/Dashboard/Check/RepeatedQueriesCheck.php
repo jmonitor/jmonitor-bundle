@@ -27,11 +27,6 @@ final class RepeatedQueriesCheck implements CheckInterface
         return 'queries';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Queries';
-    }
-
     public function metrics(): array
     {
         return [Metric::NPLUS1_CALLS];

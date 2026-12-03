@@ -22,7 +22,6 @@ final class CacheHitRateCheckTest extends TestCase
         static::assertSame('cache.low_hit_rate', $check->id());
         static::assertSame(Severity::Warning, $check->severity());
         static::assertSame('cache-http', $check->screen());
-        static::assertSame('Cache & HTTP', $check->screenLabel());
         static::assertSame([Metric::CACHE_HIT, Metric::CACHE_MISS], $check->metrics());
         static::assertSame(20, CacheHitRateCheck::MIN_READS);
         static::assertSame(0.5, CacheHitRateCheck::LOW_RATE);
