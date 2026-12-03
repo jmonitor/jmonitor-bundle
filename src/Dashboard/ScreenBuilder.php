@@ -43,7 +43,7 @@ final class ScreenBuilder
         }
 
         if ($screen instanceof OverviewScreen) {
-            return $this->overviewPage($screen, Period::fromLabel($period ?? '') ?? Period::OneHour, $storageFailed, $now);
+            return $this->overviewPage($screen, Period::fromLabel($period ?? '') ?? Period::OneHour, $storageFailed, $now, $fragment);
         }
 
         $blocks = [];
@@ -130,7 +130,7 @@ final class ScreenBuilder
         return [[Block::unavailable(Block::TABLE, BlockState::Empty, $view->emptyState['title'], $view->emptyState['text'])], $view->raised];
     }
 
-    private function overviewPage(OverviewScreen $screen, Period $period, bool $storageFailed, int $now): Page
+    private function overviewPage(OverviewScreen $screen, Period $period, bool $storageFailed, int $now, bool $fragment): Page
     {
         $read = null;
         $cause = null;
@@ -160,15 +160,20 @@ final class ScreenBuilder
         }
 
         try {
-            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $period));
+            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $period, $fragment, $this->reader !== null));
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not display the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
             $blocks = [Block::status(new Status($screen->label())), Block::unavailable(Block::TABLE, BlockState::Error)];
         }
 
         if ($cause !== null) {
-            $titled = ($blocks[0] ?? null)?->type === Block::STATUS ? 1 : 0;
-            array_splice($blocks, $titled, 0, [Block::unavailable(Block::TABLE, $cause)]);
+            $heading = 0;
+
+            while (\in_array(($blocks[$heading] ?? null)?->type, [Block::STATUS, Block::SERVER], true)) {
+                ++$heading;
+            }
+
+            array_splice($blocks, $heading, 0, [Block::unavailable(Block::TABLE, $cause)]);
         }
 
         return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised);
@@ -323,21 +328,17 @@ final class ScreenBuilder
             $blocks[] = Block::status($view->status);
         }
 
-        if ($view->alerts !== null) {
-            $blocks[] = Block::alerts($view->alerts);
+        if ($view->server !== null) {
+            $blocks[] = Block::server($view->server);
         }
 
-        if ($view->map !== null) {
-            $blocks[] = Block::map($view->map);
+        if ($view->cards !== null) {
+            $blocks[] = Block::cards($view->cards);
         } elseif ($view->tiles !== []) {
             $blocks[] = Block::tiles($view->tiles);
         }
 
         array_push($blocks, ...array_map(Block::table(...), $view->tables));
-
-        if ($view->places !== null) {
-            $blocks[] = Block::places($view->places);
-        }
 
         return $blocks;
     }

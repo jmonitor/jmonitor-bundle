@@ -144,16 +144,18 @@ final class StackScreenTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['recording' => ['flush_interval' => 1]]]);
 
         $client->request('GET', '/hello/world');
-        $crawler = self::requestUntil($client, '/jmonitor/overview', 'a.jm-box[href^="/jmonitor/requests"] .jm-box__value:contains("1")');
+        $crawler = self::requestUntil($client, '/jmonitor/overview', 'a#jm-screen-requests .jm-card__value:contains("1")');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Runs on now', $crawler->filter('.jm-runs__title')->text());
-        $lines = $crawler->filter('.jm-runs__item a.jm-runs__line');
-        $names = $lines->each(static fn(Crawler $line): string => $line->filter('.jm-runs__name')->text());
-        $paths = array_combine($names, $lines->each(static fn(Crawler $line): string => (string) $line->attr('href')));
+        $card = $crawler->filter('section.jm-card[aria-labelledby="jm-card-components"]');
+        static::assertSame('Components read now', $card->filter('.jm-card__head')->text());
+        $rows = $card->filter('a.jm-card__row');
+        $names = $rows->each(static fn(Crawler $row): string => $row->filter('.jm-card__name')->text());
+        $paths = array_combine($names, $rows->each(static fn(Crawler $row): string => (string) $row->attr('href')));
         static::assertSame('/jmonitor/stack/php', $paths['PHP'] ?? null);
         static::assertSame('/jmonitor/stack/symfony', $paths['Symfony'] ?? null);
-        static::assertSame('1', $crawler->filter('a.jm-box[href^="/jmonitor/requests"] .jm-box__value')->text());
+        static::assertSame('jm-component-php', $card->filter('a.jm-card__row[href="/jmonitor/stack/php"]')->attr('id'));
+        static::assertSame('1', $crawler->filter('a#jm-screen-requests .jm-card__value')->text());
         static::assertSame('Overview', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
     }
 
@@ -166,7 +168,8 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame(['No storage configured'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame('/jmonitor/stack/php', $crawler->filter('a.jm-runs__line[href="/jmonitor/stack/php"]')->attr('href'));
+        static::assertSame('jm-component-php', $crawler->filter('a.jm-card__row[href="/jmonitor/stack/php"]')->attr('id'));
+        static::assertCount(0, $crawler->filter('#jm-card-application'), 'the application cannot be read');
     }
 
     public function testAnApplicationWithoutMysqlHasNoMysqlCardAndSaysWhy(): void
@@ -217,7 +220,7 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame(['Recording is off'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertGreaterThan(0, $crawler->filter('.jm-runs__item')->count());
+        static::assertGreaterThan(0, $crawler->filter('#jm-card-components ~ * .jm-card__row, section[aria-labelledby="jm-card-components"] .jm-card__row')->count());
     }
 
     public function testATestThatLeavesTheStackOutReadsNothingOutsideTheWebServer(): void

@@ -23,7 +23,9 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\Card;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
@@ -55,7 +57,7 @@ final class ReadCostTest extends KernelTestCase
     ];
 
     /** SQL statements the Overview reads, whatever the checks raised */
-    private const OVERVIEW_BUDGET = 4;
+    private const OVERVIEW_BUDGET = 1;
 
     /** @var array<string, int> section id => SQL statements read to display it once */
     private const SECTION_BUDGET = [
@@ -449,7 +451,7 @@ final class ReadCostTest extends KernelTestCase
         static::assertCount(1, array_filter($recorder->statements, static fn(array $statement): bool => str_contains($statement['sql'], Metric::REQUEST_DURATION) || \in_array(Metric::REQUEST_DURATION, $statement['params'], true)));
     }
 
-    public function testTheOverviewWithoutCheckReadsFourStatements(): void
+    public function testTheOverviewWithoutCheckReadsOneStatement(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         $startedAt = (float) (self::NOW - 30);
@@ -472,7 +474,7 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
         static::assertFalse($read->isEmpty());
-        static::assertNull(self::overview()->view($read, null, Period::OneHour)->alerts);
+        static::assertSame([], array_merge(...array_map(static fn(CardRow $row): array => $row->messages, self::application(self::overview()->view($read, null, Period::OneHour))->rows)));
         static::assertSame(1, $read->count(Metric::REQUEST_DURATION));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
@@ -495,13 +497,10 @@ final class ReadCostTest extends KernelTestCase
         $recorder->statements = [];
 
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
-        $alerts = self::overview()->view($read, null, Period::OneHour)->alerts;
+        $rows = self::application(self::overview()->view($read, null, Period::OneHour))->rows;
 
-        static::assertSame(
-            ['requests.server_errors', 'messages.failed', 'tasks.failed', 'commands.failed', 'http.failures', 'requests.slow', 'queries.slow', 'queries.repeated', 'cache.low_hit_rate', 'http.errors'],
-            array_map(static fn(Alert $alert): string => $alert->id, $alerts->alerts ?? []),
-        );
-        static::assertSame('1 server error', $alerts?->alerts[0]->title);
+        static::assertSame(10, array_sum(array_map(static fn(CardRow $row): int => \count($row->messages), $rows)));
+        static::assertSame(['1 server error', '1 slow request'], array_map(static fn(CardMessage $message): string => $message->text, $rows[0]->messages));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 
@@ -540,6 +539,17 @@ final class ReadCostTest extends KernelTestCase
             static::assertStringContainsString('data-jm-component="php"', $html, $display);
             static::assertSame([], array_column($recorder->statements, 'sql'), $display);
         }
+    }
+
+    private static function application(ScreenView $view): Card
+    {
+        foreach ($view->cards->main ?? [] as $card) {
+            if ($card->id === 'application') {
+                return $card;
+            }
+        }
+
+        static::fail('No application card.');
     }
 
     private static function overview(): OverviewScreen

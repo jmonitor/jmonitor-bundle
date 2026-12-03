@@ -26,11 +26,6 @@ final class ServerErrorsCheck implements CheckInterface
         return 'requests';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Requests';
-    }
-
     public function metrics(): array
     {
         return [self::METRIC];

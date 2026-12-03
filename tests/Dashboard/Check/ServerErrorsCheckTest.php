@@ -20,7 +20,6 @@ final class ServerErrorsCheckTest extends TestCase
         static::assertSame('requests.server_errors', $check->id());
         static::assertSame(Severity::Critical, $check->severity());
         static::assertSame('requests', $check->screen());
-        static::assertSame('Requests', $check->screenLabel());
         static::assertSame([self::METRIC], $check->metrics());
     }
 }

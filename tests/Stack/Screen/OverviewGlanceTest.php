@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
 use Jmonitor\JmonitorBundle\Stack\Component;
@@ -48,7 +49,7 @@ final class OverviewGlanceTest extends TestCase
         $this->pool = new CountingCachePool();
     }
 
-    public function testItGivesOneLinkedCardPerInstanceRead(): void
+    public function testItGivesOneLinkedRowPerInstanceReadNamedByItsComponentWithItsInstanceApart(): void
     {
         $state = Snapshots::state([
             'php' => [new InstanceState(null, null, null, Snapshots::of(Component::Php, ['php' => Snapshots::php()]))],
@@ -61,27 +62,88 @@ final class OverviewGlanceTest extends TestCase
 
         $glance = $this->glance(new FakeStackReader($state))->glance();
 
-        self::assertSame(['php', 'postgresql.main', 'postgresql.reports'], array_map(static fn(ComponentCard $card): string => $card->id, $glance->cards));
-        self::assertSame(['stack/php', 'stack/postgresql', 'stack/postgresql'], array_map(static fn(ComponentCard $card): ?string => $card->path, $glance->cards));
-        self::assertSame([[], ['connection' => 'main'], ['connection' => 'reports']], array_map(static fn(ComponentCard $card): array => $card->query, $glance->cards));
+        self::assertSame(
+            [
+                ['component-php', 'PHP', null, 'stack/php', []],
+                ['component-postgresql.main', 'PostgreSQL', 'main', 'stack/postgresql', ['connection' => 'main']],
+                ['component-postgresql.reports', 'PostgreSQL', 'reports', 'stack/postgresql', ['connection' => 'reports']],
+            ],
+            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->detail, $row->path, $row->query], $glance->rows),
+        );
+        self::assertSame(['8.4.23', '17.2', '17.2'], array_map(static fn(CardRow $row): ?string => $row->value, $glance->rows), 'the version of the card, without the name of the row');
         self::assertSame('1 more connection', $glance->more);
         self::assertNull($glance->notice);
     }
 
-    public function testItsAlertsAreTheCriticalAndWarningPointsMostSevereFirst(): void
+    public function testTheVersionOfARowLosesTheNameOfItsComponentButAnotherProductKeepsItsOwn(): void
+    {
+        $variables = DatabasePayloads::mysqlVariables();
+        $mariadb = ['version' => '11.4.2-MariaDB', 'version_comment' => 'mariadb.org binary distribution'] + $variables;
+        $state = Snapshots::state(['mysql' => [
+            new InstanceState('main', 'app', null, Snapshots::of(Component::Mysql, ['mysql' => DatabasePayloads::mysqlStatus(), 'mysql.variables' => $variables]), new Server('db1:3306', 'db1:3306')),
+            new InstanceState('legacy', 'app', null, Snapshots::of(Component::Mysql, ['mysql' => DatabasePayloads::mysqlStatus(), 'mysql.variables' => $mariadb]), new Server('db2:3306', 'db2:3306')),
+        ]]);
+
+        $glance = $this->glance(new FakeStackReader($state))->glance();
+
+        self::assertSame(['8.4.0', 'MariaDB 11.4.2'], array_map(static fn(CardRow $row): ?string => $row->value, $glance->rows));
+    }
+
+    public function testUnderItsNameEachCriticalAndWarningPointOfTheInstanceInItsToneAndTheDotTellsTheVerdict(): void
     {
         $glance = $this->glance(new FakeStackReader(self::troubled()))->glance();
 
         self::assertSame(
             [
-                ['symfony.debug_in_prod', 'bad', 'Critical', 'Debug mode is on in the prod environment', 'Symfony', 'stack/symfony', []],
-                ['system.disk', 'warn', 'Warning', 'Disk is 90' . Figures::NBSP . '% full', 'Server', 'stack/system', []],
+                ['Server', 'warn', [['Disk is 90' . Figures::NBSP . '% full', 'warn']]],
+                ['PHP', 'ok', []],
+                ['Symfony', 'bad', [['Debug mode is on in the prod environment', 'bad']]],
             ],
-            array_map(static fn(Alert $alert): array => [$alert->id, $alert->mark->tone, $alert->mark->label, $alert->title, $alert->where, $alert->path, $alert->query], $glance->alerts),
+            array_map(static fn(CardRow $row): array => [$row->name, $row->tone, self::messages($row)], $glance->rows),
+            'the Info point of PHP-FPM writes nothing',
         );
     }
 
-    public function testTheAlertOfAFailureSaysItsHeadlineAndTheCardKeepsItsReason(): void
+    public function testAnInstanceWithACriticalAndAWarningPointWritesBothInTheOrderOfTheHealthUnderARedDot(): void
+    {
+        $system = Snapshots::system();
+        $system['ram']['available'] = 200_000_000;
+        $system['disk']['free'] = 10_000_000_000;
+        $state = Snapshots::stack(Snapshots::of(Component::System, ['system' => $system]));
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+
+        $row = $this->glance(new FakeStackReader($state))->glance()->rows[0];
+
+        self::assertSame(
+            [['system.memory', 'bad'], ['system.disk', 'warn']],
+            array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity === Severity::Critical ? 'bad' : 'warn'], $health->of(Component::System)),
+        );
+        self::assertSame(
+            array_map(static fn(Finding $finding): array => [$finding->headline, $finding->severity === Severity::Critical ? 'bad' : 'warn'], $health->of(Component::System)),
+            self::messages($row),
+        );
+        self::assertSame('bad', $row->tone);
+    }
+
+    public function testTheDotOfARowTakesTheToneOfItsWorstPointRatherThanAnUnknownVerdict(): void
+    {
+        $state = Snapshots::state(['redis' => [new InstanceState('ghost', null, 'Unknown Redis DSN "ghost".', null)]]);
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+
+        $row = $this->glance(new FakeStackReader($state))->glance()->rows[0];
+
+        self::assertSame('Unknown', $health->verdict(Component::Redis, 'ghost')->label());
+        self::assertSame(['warn', [['Redis is not available', 'warn']]], [$row->tone, self::messages($row)]);
+
+        $failed = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, new ComponentSnapshot(Component::Mysql, [
+            'mysql' => new CollectorResult('mysql', [], ResultState::Failed, 'SQLSTATE[HY000] [2002]: Connection refused', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+        ]), new Server('db1:3306', 'db1:3306'))]]);
+        $ignored = $this->glance(new FakeStackReader($failed), ['mysql.failed'])->glance()->rows[0];
+
+        self::assertSame(['unknown', [['SQLSTATE[HY000] [2002]: Connection refused', 'unknown']]], [$ignored->tone, self::messages($ignored)], 'without a point, the dot is the verdict');
+    }
+
+    public function testAFailureToldByAPointWritesItsHeadlineNotItsCauseAndTheRowKeepsItsVersion(): void
     {
         $php = Snapshots::php();
         unset($php['fpm']);
@@ -98,69 +160,91 @@ final class OverviewGlanceTest extends TestCase
 
         self::assertSame(
             [
-                ['mysql.failed', 'bad', 'MySQL cannot be reached', 'MySQL', 'stack/mysql', ['connection' => 'main']],
-                ['php.failed', 'warn', 'PHP could not be read again', 'PHP', 'stack/php', []],
+                ['component-php', 'warn', [['PHP could not be read again', 'warn']]],
+                ['component-mysql.main', 'bad', [['MySQL cannot be reached', 'bad']]],
             ],
-            array_map(static fn(Alert $alert): array => [$alert->id, $alert->mark->tone, $alert->title, $alert->where, $alert->path, $alert->query], $glance->alerts),
-        );
-        self::assertSame(
-            ['php' => null, 'mysql.main' => 'SQLSTATE[HY000] [2002]: Connection refused'],
-            array_combine(array_map(static fn(ComponentCard $card): string => $card->id, $glance->cards), array_map(static fn(ComponentCard $card): ?string => $card->reason, $glance->cards)),
-            'the line of Runs on still gives the reason',
+            array_map(static fn(CardRow $row): array => [$row->id, $row->tone, self::messages($row)], $glance->rows),
         );
     }
 
-    public function testAnInstanceInErrorBeyondThoseReadIsStillCountedAsOneMoreAndGivesItsAlert(): void
+    public function testWithoutAPointAnInstanceThatCouldNotBeReadSaysWhyInGrey(): void
+    {
+        $state = Snapshots::state([
+            'mysql' => [new InstanceState('main', 'shop', null, new ComponentSnapshot(Component::Mysql, [
+                'mysql' => new CollectorResult('mysql', [], ResultState::Failed, 'SQLSTATE[HY000] [2002]: Connection refused', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+            ]), new Server('db1:3306', 'db1:3306'))],
+        ]);
+
+        $row = $this->glance(new FakeStackReader($state), ['mysql.failed'])->glance()->rows[0];
+
+        self::assertSame([['SQLSTATE[HY000] [2002]: Connection refused', 'unknown']], self::messages($row));
+    }
+
+    public function testAnInstanceNeverReadSaysReadingInGrey(): void
+    {
+        $state = Snapshots::stack(Snapshots::of(Component::Php, [], ['php' => ResultState::Pending]));
+
+        $row = $this->glance(new FakeStackReader($state))->glance()->rows[0];
+
+        self::assertSame(['unknown', [['Reading…', 'unknown']]], [$row->tone, self::messages($row)]);
+    }
+
+    public function testEveryCriticalAndWarningPointIsUnderTheRowOfItsInstance(): void
+    {
+        $status = DatabasePayloads::mysqlStatus();
+        $status['Threads_connected'] = '99';
+        $mysql = Snapshots::of(Component::Mysql, ['mysql' => $status, 'mysql.variables' => DatabasePayloads::mysqlVariables()]);
+        $system = Snapshots::system();
+        $system['disk']['free'] = 10_000_000_000;
+        $state = Snapshots::state([
+            'system' => [new InstanceState(null, null, null, Snapshots::of(Component::System, ['system' => $system]))],
+            'php' => [new InstanceState(null, null, null, Snapshots::of(Component::Php, ['php' => Snapshots::php()]))],
+            'symfony' => [new InstanceState(null, null, null, Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()]))],
+            'mysql' => [new InstanceState('default', 'app', null, $mysql, new Server('db1:3306', 'db1:3306')), new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null)],
+        ]);
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+        $points = array_values(array_filter($health->findings, static fn(Finding $finding): bool => $finding->severity !== Severity::Info));
+
+        $rows = $this->glance(new FakeStackReader($state))->glance()->rows;
+        $written = [];
+        foreach ($rows as $row) {
+            foreach ($row->messages as $message) {
+                $written[] = [$row->id, $message->text];
+            }
+        }
+
+        $expected = array_map(static fn(Finding $finding): array => ['component-' . $finding->component->value . ($finding->instance === null ? '' : '.' . $finding->instance), $finding->headline], $points);
+        sort($expected);
+        sort($written);
+
+        self::assertGreaterThanOrEqual(4, \count($points));
+        self::assertSame($expected, $written, 'each point under its instance, and no other line');
+    }
+
+    public function testAnInstanceInErrorBeyondThoseReadHasItsRowWithItsPointAndIsNotOneMore(): void
     {
         $read = array_map(static fn(int $i): InstanceState => self::postgresql('c' . $i, true), range(1, 8));
         $state = Snapshots::state(['postgresql' => [...$read, new InstanceState('ghost', null, 'Unknown Doctrine connection "ghost".', null), self::postgresql('spare', false)]]);
 
         $glance = $this->glance(new FakeStackReader($state))->glance();
 
-        self::assertCount(8, $glance->cards);
-        self::assertSame('2 more connections', $glance->more);
-        self::assertSame(
-            [['postgresql.failed', 'PostgreSQL is not available', ['connection' => 'ghost']]],
-            array_values(array_map(static fn(Alert $alert): array => [$alert->id, $alert->title, $alert->query], array_filter($glance->alerts, static fn(Alert $alert): bool => $alert->id === 'postgresql.failed'))),
-        );
+        self::assertCount(9, $glance->rows);
+        self::assertSame('1 more connection', $glance->more);
+        $ghost = $glance->rows[8];
+        self::assertSame(['component-postgresql.ghost', 'ghost', null, 'stack/postgresql', ['connection' => 'ghost']], [$ghost->id, $ghost->detail, $ghost->value, $ghost->path, $ghost->query]);
+        self::assertSame([['PostgreSQL is not available', 'warn']], self::messages($ghost));
     }
 
-    public function testAnInfoPointGivesNoAlert(): void
-    {
-        $state = Snapshots::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]));
-        $health = (new StackChecks([], false, $this->clock))->health($state);
-
-        $glance = $this->glance(new FakeStackReader($state))->glance();
-
-        self::assertSame(['php.fpm_max_children'], array_map(static fn(Finding $finding): string => $finding->id, $health->findings));
-        self::assertSame([], $glance->alerts);
-    }
-
-    public function testAnAlertOfANamedInstanceLinksToIt(): void
-    {
-        $status = DatabasePayloads::mysqlStatus();
-        $status['Threads_connected'] = '99';
-        $snapshot = Snapshots::of(Component::Mysql, ['mysql' => $status, 'mysql.variables' => DatabasePayloads::mysqlVariables()]);
-        $state = Snapshots::state(['mysql' => [new InstanceState('default', 'app', null, $snapshot, new Server('db1:3306', 'db1:3306'))]]);
-
-        $alerts = $this->glance(new FakeStackReader($state))->glance()->alerts;
-
-        self::assertSame(
-            [['mysql.connections', 'MySQL', 'stack/mysql', ['connection' => 'default']]],
-            array_map(static fn(Alert $alert): array => [$alert->id, $alert->where, $alert->path, $alert->query], $alerts),
-        );
-    }
-
-    public function testAnEngineFailureGivesANoticeAndNothingElse(): void
+    public function testAnEngineFailureGivesANoticeAndTheWebServerAlone(): void
     {
         $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, [], [], 'Cannot reach redis://cache:6379: Connection refused');
 
         $glance = $this->glance(new FakeStackReader($state))->glance();
 
-        self::assertEquals(new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Cannot reach redis://cache:6379: Connection refused')), $glance);
+        self::assertEquals(new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Cannot reach redis://cache:6379: Connection refused'), node: 'web-1'), $glance);
     }
 
-    public function testACacheOutOfOrderKeepsTheCardsReadInProcess(): void
+    public function testACacheOutOfOrderKeepsTheRowsReadInProcessWithoutSayingReading(): void
     {
         $state = new StackState('web-1', Snapshots::NOW, CacheState::OutOfOrder, Snapshots::stack(
             Snapshots::of(Component::Php, ['php' => Snapshots::php()], ['eol.php' => ResultState::Pending]),
@@ -170,17 +254,17 @@ final class OverviewGlanceTest extends TestCase
         $glance = $this->glance(new FakeStackReader($state))->glance();
 
         self::assertEquals(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.'), $glance->notice);
-        self::assertSame(['php', 'symfony'], array_map(static fn(ComponentCard $card): string => $card->id, $glance->cards));
-        self::assertSame([false, false], array_map(static fn(ComponentCard $card): bool => $card->reading, $glance->cards));
-        self::assertSame('—', $glance->cards[1]->vitals[2]->value);
+        self::assertSame(['component-php', 'component-symfony'], array_map(static fn(CardRow $row): string => $row->id, $glance->rows));
+        self::assertSame([[], []], array_map(self::messages(...), $glance->rows));
+        self::assertSame('web-1', $glance->node);
         self::assertNull($this->summary()->last(), 'a cache out of order keeps no summary');
     }
 
-    public function testNoComponentGivesNeitherCardNorNotice(): void
+    public function testNoComponentGivesNeitherRowNorNotice(): void
     {
         $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, [], ['php' => 'turned off']);
 
-        self::assertEquals(new StackGlance(), $this->glance(new FakeStackReader($state))->glance());
+        self::assertEquals(new StackGlance(node: 'web-1'), $this->glance(new FakeStackReader($state))->glance());
     }
 
     public function testItRemembersTheSummaryAtEveryRead(): void
@@ -282,12 +366,23 @@ final class OverviewGlanceTest extends TestCase
         return new StackSummary(new ServiceLocator(['cache' => fn(): CountingCachePool => $this->pool]), new WebNode('web-1'), $this->clock);
     }
 
-    private function glance(StackReaderInterface $reader): OverviewGlance
+    /**
+     * @return list<array{string, string}>
+     */
+    private static function messages(CardRow $row): array
+    {
+        return array_map(static fn(CardMessage $message): array => [$message->text, $message->tone], $row->messages);
+    }
+
+    /**
+     * @param list<string> $ignored
+     */
+    private function glance(StackReaderInterface $reader, array $ignored = []): OverviewGlance
     {
         $summary = $this->summary();
         $services = [
             StackReaderInterface::class => static fn(): StackReaderInterface => $reader,
-            StackChecks::class => fn(): StackChecks => new StackChecks([], false, $this->clock),
+            StackChecks::class => fn(): StackChecks => new StackChecks($ignored, false, $this->clock),
             StackSummary::class => static fn(): StackSummary => $summary,
         ];
 

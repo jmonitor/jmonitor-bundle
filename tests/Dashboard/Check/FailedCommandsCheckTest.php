@@ -19,7 +19,6 @@ final class FailedCommandsCheckTest extends TestCase
         static::assertSame('commands.failed', $check->id());
         static::assertSame(Severity::Critical, $check->severity());
         static::assertSame('background', $check->screen());
-        static::assertSame('Background', $check->screenLabel());
         static::assertSame([Metric::COMMAND_FAILED], $check->metrics());
         static::assertNotInstanceOf(KeyedCheckInterface::class, $check);
     }

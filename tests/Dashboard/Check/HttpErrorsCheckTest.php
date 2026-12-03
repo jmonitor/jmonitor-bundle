@@ -22,7 +22,6 @@ final class HttpErrorsCheckTest extends TestCase
         static::assertSame('http.errors', $check->id());
         static::assertSame(Severity::Warning, $check->severity());
         static::assertSame('cache-http', $check->screen());
-        static::assertSame('Cache & HTTP', $check->screenLabel());
         static::assertSame([self::CLIENT, self::SERVER], $check->metrics());
         static::assertNotInstanceOf(KeyedCheckInterface::class, $check);
     }

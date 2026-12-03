@@ -23,7 +23,12 @@ use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Release\GithubReleaseSource;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
+use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
+use Jmonitor\JmonitorBundle\Dashboard\Release\ReleaseSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
@@ -157,20 +162,63 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([
             service(ApplicationChecks::class),
             [
-                service(MessagesSection::class),
-                service(TasksSection::class),
-                service(CommandsSection::class),
-                service(CacheSection::class),
-                service(HttpSection::class)->ignoreOnInvalid(),
-            ],
-            [
+                service(RequestsScreen::class),
                 service(QueriesScreen::class),
+                service('jmonitor.screen.cache_http'),
                 service(ExceptionsScreen::class),
                 service(UsersScreen::class)->ignoreOnInvalid(),
+                service('jmonitor.screen.background'),
             ],
+            service(PackageVersions::class),
+            service(OverviewSettings::class),
             service(StackGlanceInterface::class)->nullOnInvalid(),
         ])
         ->tag('jmonitor.screen', ['priority' => 110]);
+
+    $services->set(OverviewSettings::class)
+        ->args([
+            param('jmonitor.recording.enabled'),
+            param('jmonitor.recording.flush_interval'),
+            param('jmonitor.storage.retention'),
+            param('jmonitor.storage.connection'),
+            param('jmonitor.recording.slow_threshold'),
+            param('jmonitor.recording.sql.slow_threshold'),
+            param('jmonitor.recording.sql.n_plus_one_threshold'),
+            param('jmonitor.dashboard.permission'),
+            param('jmonitor.easyadmin.permission'),
+            param('jmonitor.stack.ignore_checks'),
+            service('request_stack')->nullOnInvalid(),
+        ]);
+
+    if (isset($builder->getParameter('kernel.bundles')['FrameworkBundle'])) {
+        $services->set('jmonitor.release.cache')
+            ->parent('cache.app')
+            ->private()
+            ->tag('cache.pool');
+
+        $services->set(ReleaseSourceInterface::class, GithubReleaseSource::class);
+
+        $releases = $services->set(Releases::class)
+            ->args([
+                service('jmonitor.release.cache'),
+                service(ReleaseSourceInterface::class),
+                \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            ]);
+
+        if ($customLogger === null) {
+            $releases->tag('monolog.logger', ['channel' => 'jmonitor']);
+        }
+    }
+
+    $versions = $services->set(PackageVersions::class)
+        ->args([
+            service(Releases::class)->nullOnInvalid(),
+            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+        ]);
+
+    if ($customLogger === null) {
+        $versions->tag('monolog.logger', ['channel' => 'jmonitor']);
+    }
 
     $services->set(QueriesScreen::class)
         ->args([

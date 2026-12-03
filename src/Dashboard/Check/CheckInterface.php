@@ -15,8 +15,6 @@ interface CheckInterface
     /** the id of the screen that details it, whose tab carries its badge */
     public function screen(): string;
 
-    public function screenLabel(): string;
-
     /** @return non-empty-list<string> raised when one of these metric types counts an entry in the period */
     public function metrics(): array;
 

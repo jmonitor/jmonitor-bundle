@@ -31,7 +31,6 @@ final class RepeatedQueriesCheckTest extends TestCase
         static::assertSame('queries.repeated', $check->id());
         static::assertSame(Severity::Warning, $check->severity());
         static::assertSame('queries', $check->screen());
-        static::assertSame('Queries', $check->screenLabel());
         static::assertSame([Metric::NPLUS1_CALLS], $check->metrics());
     }
 

@@ -18,7 +18,6 @@ final class SlowRequestsCheckTest extends TestCase
         static::assertSame('requests.slow', $check->id());
         static::assertSame(Severity::Warning, $check->severity());
         static::assertSame('requests', $check->screen());
-        static::assertSame('Requests', $check->screenLabel());
         static::assertSame([Metric::REQUEST_SLOW], $check->metrics());
     }
 }

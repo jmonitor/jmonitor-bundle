@@ -19,7 +19,6 @@ final class FailedMessagesCheckTest extends TestCase
         static::assertSame('messages.failed', $check->id());
         static::assertSame(Severity::Critical, $check->severity());
         static::assertSame('background', $check->screen());
-        static::assertSame('Background', $check->screenLabel());
         static::assertSame([Metric::MESSAGE_FAILED], $check->metrics());
         static::assertNotInstanceOf(KeyedCheckInterface::class, $check);
     }

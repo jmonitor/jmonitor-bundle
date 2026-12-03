@@ -728,11 +728,6 @@ final class QueriesScreenTest extends TestCase
                 return $this->check->screen();
             }
 
-            public function screenLabel(): string
-            {
-                return $this->check->screenLabel();
-            }
-
             public function metrics(): array
             {
                 return $this->check->metrics();

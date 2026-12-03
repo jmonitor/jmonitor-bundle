@@ -593,41 +593,28 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(0, $crawler->filter('.jm-section, .jm-section__empty, .jm-state, .jm-heading, .jm-tiles--compact, [data-jm-reading]'));
     }
 
-    public function testTheGalleryShowsTheMapAndThePlaces(): void
+    public function testTheGalleryShowsTheWebServerThatAnsweredAndCardsInTwoColumns(): void
     {
         $client = static::createClient(['gallery' => true]);
 
         $crawler = $client->request('GET', '/back-office/monitoring/gallery');
 
         static::assertResponseIsSuccessful();
-        $maps = $crawler->filter('.jm-screen > section.jm-map');
-        static::assertCount(5, $maps);
-        static::assertSame(['What comes in', 'Your application', 'What it calls'], $maps->eq(0)->filter('.jm-map__title')->each(static fn(Crawler $h2): string => $h2->text()));
-        static::assertCount(2, $maps->eq(0)->filter('svg.jm-map__arrow[aria-hidden="true"]'));
-        static::assertSame(
-            ['/back-office/monitoring/gallery?menu=3#jm-full', '/back-office/monitoring/gallery?menu=3#jm-quiet', '/back-office/monitoring/gallery?menu=3'],
-            $maps->eq(0)->filter('.jm-map__column--incoming a.jm-box')->each(static fn(Crawler $a): string => (string) $a->attr('href')),
-        );
-        static::assertSame('Commands 12', $maps->eq(0)->filter('.jm-map__column--incoming div.jm-box')->text());
-        static::assertSame(['Scheduled tasks', 'Cache'], $maps->eq(0)->filter('.jm-box--zero .jm-box__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['Requests', 'Messages', 'Other sites and APIs'], $maps->eq(0)->filter('.jm-box--bad')->each(static fn(Crawler $box): string => $box->filter('.jm-box__label')->text()));
-        static::assertCount(1, $maps->eq(0)->filter('.jm-box--warn'));
-        static::assertCount(1, $maps->eq(0)->filter('.jm-box svg.jm-sparkline'));
-        static::assertCount(0, $maps->filter('.jm-split, .jm-legend, .jm-map__text'));
-        static::assertSame(['ok', 'warn', 'bad', 'unknown'], $maps->eq(0)->filter('.jm-runs__line .jm-mark')->each(static fn(Crawler $mark): string => substr((string) $mark->attr('class'), \strlen('jm-mark jm-mark--'))));
-        static::assertSame('8.2.29', $maps->eq(0)->filter('.jm-runs__version')->eq(1)->text());
-        static::assertCount(9, $maps->eq(1)->filter('.jm-box--zero'));
-        static::assertCount(0, $maps->eq(1)->filter('.jm-runs, .jm-tag, svg.jm-sparkline'));
-        static::assertCount(0, $maps->eq(2)->filter('.jm-map__title'));
-        static::assertCount(2, $maps->eq(2)->filter('a.jm-runs__line'));
-        static::assertSame('Warning The live stack needs a working cache', $maps->eq(3)->filter('.jm-runs .jm-notice__title')->text());
-        static::assertCount(1, $maps->eq(3)->filter('.jm-runs > .jm-notice + .jm-runs__list > .jm-runs__item'));
-        static::assertSame('Error The stack could not be read', $maps->eq(4)->filter('.jm-runs .jm-notice__title')->text());
-        static::assertCount(0, $maps->eq(4)->filter('.jm-runs__list, .jm-runs__empty'));
-        $places = $crawler->filter('.jm-screen > section.jm-places');
-        static::assertSame(['Overview', 'Application', 'Stack'], $places->filter('a.jm-place__label')->each(static fn(Crawler $a): string => $a->text()));
-        static::assertStringStartsWith('/back-office/monitoring', (string) $places->filter('a.jm-place__label')->attr('href'));
-        static::assertDoesNotMatchRegularExpression('/<[^>]+\sstyle=/', (string) $client->getResponse()->getContent());
+        static::assertSame('Web server that answered 2b5cc2234b69', $crawler->filter('.jm-screen > .jm-server > .jm-server__tag')->text());
+        $columns = $crawler->filter('.jm-screen > .jm-columns > .jm-columns__grid > .jm-columns__col');
+        static::assertSame([['Components', 'Application'], ['Versions', 'Configuration']], $columns->each(static fn(Crawler $column): array => $column->filter('section.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text())));
+        $rows = $columns->eq(0)->filter('.jm-card__row');
+        static::assertSame(['ok', 'warn', 'bad', 'unknown'], array_values(array_unique($rows->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
+        static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
+        static::assertSame(['/back-office/monitoring/gallery?menu=3&period=1h#jm-cache', '/back-office/monitoring/gallery?menu=3&period=1h#jm-http'], [$rows->eq(8)->attr('href'), $rows->eq(9)->attr('href')]);
+        static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
+        static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
+        static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));
+        static::assertSame(200, mb_strlen($rows->eq(3)->filter('.jm-card__message')->text()) - mb_strlen('Critical '));
+        static::assertSame(['warn', '2 more connections'], [$columns->eq(0)->filter('.jm-card__body > .jm-notice')->attr('data-jm-notice'), $columns->eq(0)->filter('.jm-card__more')->text()]);
+        static::assertCount(8, $columns->eq(1)->filter('.jm-card--settings .jm-card__setting'));
+        static::assertSame(['span', 'a'], $columns->eq(1)->filter('.jm-card--versions .jm-card__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
+        static::assertCount(1, $crawler->filter('h1'));
     }
 
     public function testTheGalleryShowsTheSelectorOfAConnection(): void
@@ -705,7 +692,9 @@ final class EmbeddedPageTest extends WebTestCase
         $current = $crawler->filter('.jm-nav__item[aria-current="page"]');
         static::assertSame('Overview', $current->text());
         static::assertSame($state === null ? [] : [$state], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(1, $crawler->filter('.jm-places'));
+        static::assertSame(['Versions', 'Configuration'], \array_slice($crawler->filter('.jm-columns .jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()), -2));
+        static::assertSame($state === null ? 1 : 0, $crawler->filter('#jm-card-application')->count());
+        static::assertStringNotContainsString('.permission"', (string) $client->getResponse()->getContent(), 'another back office checks its own permission');
         $href = (string) $current->attr('href');
         static::assertStringStartsWith('/back-office/monitoring', $href);
         static::assertStringNotContainsString('overview', $href);

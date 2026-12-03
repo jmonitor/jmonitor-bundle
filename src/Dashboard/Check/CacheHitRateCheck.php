@@ -29,11 +29,6 @@ final class CacheHitRateCheck implements KeyedCheckInterface
         return 'cache-http';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Cache & HTTP';
-    }
-
     public function metrics(): array
     {
         return [Metric::CACHE_HIT, Metric::CACHE_MISS];

@@ -24,11 +24,6 @@ final class FailedCommandsCheck implements CheckInterface
         return 'background';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Background';
-    }
-
     public function metrics(): array
     {
         return [Metric::COMMAND_FAILED];

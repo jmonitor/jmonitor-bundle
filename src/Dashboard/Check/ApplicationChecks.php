@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class ApplicationChecks
@@ -80,43 +79,29 @@ final class ApplicationChecks
     }
 
     /**
-     * @param list<string> $ids the checks wanted
+     * @param ?list<string> $ids the checks wanted among those of the screen, all of them when null
      *
-     * @return list<Alert> one per raised check, the critical ones first, then in the order of $ids
+     * @return list<CardMessage> the headline of each check of the screen that is raised, the critical ones first
      */
-    public function alerts(RaisedChecks $raised, array $ids, Period $period): array
+    public function messages(RaisedChecks $raised, string $screen, ?array $ids = null): array
     {
         $critical = [];
         $others = [];
 
-        foreach (array_values(array_unique($ids)) as $id) {
-            $check = $this->checks[$id] ?? null;
-
-            if ($check === null || !$raised->has($id)) {
+        foreach ($this->checks as $id => $check) {
+            if ($check->screen() !== $screen || !$raised->has($id) || ($ids !== null && !\in_array($id, $ids, true))) {
                 continue;
             }
 
-            $alert = new Alert(
-                $id,
-                self::mark($check->severity()),
-                $check->headline($raised->totals($id)),
-                $check->screenLabel(),
-                $check->screen(),
-                ['period' => $period->label()],
-            );
+            $message = new CardMessage($check->headline($raised->totals($id)), $check->severity()->tone());
 
             if ($check->severity() === Severity::Critical) {
-                $critical[] = $alert;
+                $critical[] = $message;
             } else {
-                $others[] = $alert;
+                $others[] = $message;
             }
         }
 
         return [...$critical, ...$others];
-    }
-
-    private static function mark(Severity $severity): Mark
-    {
-        return new Mark($severity->tone(), $severity->label());
     }
 }

@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
 - Background screen: where the average message and command go, between your PHP code, SQL and outgoing HTTP calls.
 - Exceptions screen: key figures, then one table, with under each class where it was thrown.
-- `/jmonitor` opens on an Overview that fits on one screen: a status pill, a card per thing worth a look, then a map of your application, from what comes in to what it calls.
+- `/jmonitor` opens on an Overview of four cards: the components, the application, the versions with the latest release, and the settings; what needs a look is written under its row.
 - Navigation: a badge on Application when something is worth a look.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
@@ -59,7 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stack screen: a component that cannot be read says why on its card, with the technical reason on hover.
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.
-- Overview: the card of a server that cannot be reached says so without the technical error.
 - Stack screen: the detail of a component shows its name, its version and its address, one card per check with its explanation, then its figures and its tables.
 
 ### Changed

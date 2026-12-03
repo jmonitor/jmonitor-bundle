@@ -24,11 +24,6 @@ final class HttpFailuresCheck implements CheckInterface
         return 'cache-http';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Cache & HTTP';
-    }
-
     public function metrics(): array
     {
         return [Metric::HTTP_FAILED];

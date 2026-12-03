@@ -24,11 +24,6 @@ final class SlowQueriesCheck implements CheckInterface
         return 'queries';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Queries';
-    }
-
     public function metrics(): array
     {
         return [Metric::QUERY_SLOW];

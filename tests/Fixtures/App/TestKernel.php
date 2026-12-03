@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Fixtures\App;
 
+use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
+use Jmonitor\JmonitorBundle\Dashboard\Release\ReleaseSourceInterface;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
@@ -263,6 +266,25 @@ final class TestKernel extends Kernel
                 if ($container->hasDefinition('messenger.transport.in_memory.factory')) {
                     $container->getDefinition('messenger.transport.in_memory.factory')->clearTag('kernel.reset');
                 }
+            }
+        });
+
+        // No test reaches GitHub: the releases are read from a source that counts its calls in a file.
+        $container->addCompilerPass(new class ($this->varDir . '/release-calls') implements CompilerPassInterface {
+            public function __construct(
+                private readonly string $journal,
+            ) {}
+
+            public function process(ContainerBuilder $container): void
+            {
+                if (!$container->hasDefinition(Releases::class)) {
+                    return;
+                }
+                $container->register(FakeReleaseSource::class, FakeReleaseSource::class)
+                    ->setArguments([['jmonitor/jmonitor-bundle' => '9.9.9', 'jmonitor/collector' => '9.9.9'], $this->journal])
+                    ->setPublic(true);
+                $container->getDefinition(Releases::class)->setArgument(1, new Reference(FakeReleaseSource::class));
+                $container->removeDefinition(ReleaseSourceInterface::class);
             }
         });
 

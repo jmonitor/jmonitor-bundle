@@ -24,11 +24,6 @@ final class SlowRequestsCheck implements CheckInterface
         return 'requests';
     }
 
-    public function screenLabel(): string
-    {
-        return 'Requests';
-    }
-
     public function metrics(): array
     {
         return [Metric::REQUEST_SLOW];

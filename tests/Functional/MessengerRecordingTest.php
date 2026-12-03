@@ -164,17 +164,11 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $crawler = self::requestUntil($client, '/jmonitor/overview', '[data-jm-slot="nav-application"] .jm-nav__badge[title="1 critical in the last hour"]');
 
-        $alert = $crawler->filter('section.jm-alerts .jm-alert[data-jm-check="messages.failed"]');
-        static::assertCount(1, $alert);
-        static::assertSame('bad', $alert->attr('data-jm-severity'));
-        static::assertSame('1 message failed', $alert->filter('.jm-alert__title')->text());
-        static::assertSame('a', $alert->nodeName());
-        static::assertSame('/jmonitor/background?period=1h', $alert->attr('href'));
-
-        $box = $crawler->filter('.jm-map a.jm-box[href="/jmonitor/background?period=1h#jm-messages"]');
-        static::assertCount(1, $box);
-        static::assertStringContainsString('jm-box--bad', (string) $box->attr('class'));
-        static::assertSame(['1 failed'], $box->filter('.jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
+        $row = $crawler->filter('a#jm-screen-background');
+        static::assertCount(1, $row);
+        static::assertSame('/jmonitor/background?period=1h', $row->attr('href'));
+        static::assertCount(1, $row->filter('.jm-card__dot--bad'));
+        static::assertSame(['1 message failed'], $row->filter('.jm-card__message--bad')->each(static fn(Crawler $message): string => $message->filter('.jm-visually-hidden')->count() === 1 ? substr($message->text(), \strlen('Critical ')) : $message->text()));
     }
 
     public function testAMessageSentWhileHandlingAnotherIsCounted(): void
