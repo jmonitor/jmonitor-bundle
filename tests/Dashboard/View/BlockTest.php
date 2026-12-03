@@ -25,7 +25,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
@@ -46,13 +45,13 @@ final class BlockTest extends TestCase
 
     public function testTilesAreReadyWithTheirContentAndNameTheirTemplate(): void
     {
-        $tiles = [new Tile('Requests', '1,284', series: [1, 3, 2], namesPage: true), new Tile('Server errors', '3', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems')];
+        $tiles = [new Tile('Requests', '1,284', series: [1, 3, 2]), new Tile('Server errors', '3', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems')];
         $block = Block::tiles($tiles);
 
         static::assertSame([Block::TILES, BlockState::Ready, $tiles, false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertSame('tiles', Block::TILES);
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/tiles.html.twig');
-        static::assertSame(['', null, [], null, false], [(new Tile('Average', '7 ms'))->definition, (new Tile('Average', '7 ms'))->tag, (new Tile('Average', '7 ms'))->series, (new Tile('Average', '7 ms'))->sort, (new Tile('Average', '7 ms'))->namesPage]);
+        static::assertSame(['', null, [], null, null], [(new Tile('Average', '7 ms'))->definition, (new Tile('Average', '7 ms'))->tag, (new Tile('Average', '7 ms'))->series, (new Tile('Average', '7 ms'))->sort, (new Tile('Average', '7 ms'))->table]);
     }
 
     public function testATagLeadsToNoScreenUnlessItNamesOne(): void
@@ -312,22 +311,13 @@ final class BlockTest extends TestCase
         static::assertFalse(Block::section(new Section('messages', 'Messages', [], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))]))->reading);
     }
 
-    public function testAStatusIsReadyWithItsTitleAndNamesItsTemplate(): void
+    public function testNoBlockIsLeftForTheMapThePlacesTheAlertsOrTheStatus(): void
     {
-        $status = new Status('Overview');
-        $block = Block::status($status);
-
-        static::assertSame([Block::STATUS, BlockState::Ready, $status, false], [$block->type, $block->state, $block->content, $block->reading]);
-        static::assertSame(['status', 'Overview'], [Block::STATUS, $status->title]);
-        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/status.html.twig');
-    }
-
-    public function testNoBlockIsLeftForTheMapThePlacesOrTheAlerts(): void
-    {
-        foreach (['MAP', 'PLACES', 'ALERTS'] as $constant) {
+        foreach (['MAP', 'PLACES', 'ALERTS', 'STATUS'] as $constant) {
             static::assertFalse(\defined(Block::class . '::' . $constant), $constant);
         }
-        foreach (['map', 'places', 'alerts'] as $type) {
+        static::assertFalse(class_exists('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Status'), 'the name of a screen is its title');
+        foreach (['map', 'places', 'alerts', 'status'] as $type) {
             static::assertFileDoesNotExist(__DIR__ . '/../../../templates/dashboard/block/' . $type . '.html.twig');
         }
         static::assertFileDoesNotExist(__DIR__ . '/../../../templates/dashboard/_box.html.twig');

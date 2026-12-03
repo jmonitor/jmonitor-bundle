@@ -294,16 +294,17 @@ final class StylesheetTest extends TestCase
         static::assertContains(['margin-block', '0'], self::declarationsOf('.jm-toolbar > *', null));
     }
 
-    public function testATabIsACardAndTheCurrentOneTakesThePrimaryTone(): void
+    public function testAScreenOfTheSpaceIsALightPillAndTheCurrentOneIsFramedOnTheStrongSurface(): void
     {
         $tab = array_column(self::declarationsOf('.jm-subnav__item', null), 1, 0);
 
-        static::assertSame(['display' => 'inline-flex', 'align-items' => 'center', 'gap' => '8px', 'min-height' => '40px', 'padding' => '8px 14px', 'border' => '1px solid var(--jm-border-subtle)', 'border-radius' => '10px', 'background' => 'var(--jm-surface-hover)', 'color' => 'var(--jm-muted)', 'font-size' => '13px', 'font-weight' => '600', 'text-decoration' => 'none', 'white-space' => 'nowrap'], $tab);
-        static::assertSame([['border-color', 'var(--jm-segment-active-border)'], ['background', 'var(--jm-segment-active-bg)'], ['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm-subnav__item[aria-current="page"]', null));
-        static::assertSame([['border-radius', '10px']], self::declarationsOf('.jm-subnav__item:focus-visible', null));
+        static::assertSame(['display' => 'inline-flex', 'align-items' => 'center', 'gap' => '8px', 'padding' => '5px 10px', 'border' => '1px solid transparent', 'border-radius' => '6px', 'color' => 'var(--jm-muted)', 'font-size' => '13px', 'font-weight' => '500', 'text-decoration' => 'none', 'white-space' => 'nowrap'], $tab);
+        static::assertSame([['background', 'var(--jm-surface-hover)'], ['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm-subnav__item:hover', null));
+        static::assertSame([['border-color', 'var(--jm-border)'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm-subnav__item[aria-current="page"]', null));
+        static::assertSame([['border-radius', '6px']], self::declarationsOf('.jm-subnav__item:focus-visible', null));
         static::assertSame([['color', 'var(--jm-faint)']], self::declarationsOf('.jm-subnav__item .jm-icon', null));
-        static::assertSame([['color', 'var(--jm-primary-light)']], self::declarationsOf('.jm-subnav__item[aria-current="page"] .jm-icon', null));
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm-subnav', null));
+        static::assertSame([['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm-subnav__item[aria-current="page"] .jm-icon', null));
+        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '2px'], ['min-width', '0']], self::declarationsOf('.jm-subnav', null));
     }
 
     public function testAnIconKeepsItsSizeInItsCard(): void
@@ -336,15 +337,17 @@ final class StylesheetTest extends TestCase
         static::assertSame([['display', 'none']], self::declarationsOf('.jm-subnav::-webkit-scrollbar', '@media (max-width: 720px)'));
     }
 
-    public function testTheTabsThatOpenAScreenSitUnderTheHeader(): void
+    public function testTheScreensOfTheSpaceAreASecondRowOfTheHeaderThatTakesNoRoomWhenEmpty(): void
     {
-        foreach ([[null, 28], ['@media (max-width: 720px)', 20]] as [$at, $padding]) {
+        static::assertSame([['max-width', 'var(--jm-max-width)'], ['margin', '-2px auto 0'], ['padding', '0 var(--jm-gutter) 10px']], self::declarationsOf('.jm-header__screens', null));
+        static::assertSame([['display', 'none']], self::declarationsOf('.jm-header__screens:empty', null));
+        static::assertSame([['border-bottom', '1px solid var(--jm-border)']], self::declarationsOf('.jm-header', null), 'one line under the header, below both rows');
+        foreach ([[null, '28px'], ['@media (max-width: 720px)', '20px']] as [$at, $padding]) {
             $main = array_column(self::declarationsOf('.jm-main', $at), 1, 0);
-            $top = $main['padding-top'] ?? explode(' ', $main['padding'] ?? '')[0];
 
-            static::assertSame($padding . 'px', $top, (string) $at);
-            static::assertContains(['margin-top', '-' . ($padding - 12) . 'px'], self::declarationsOf('.jm-screen > .jm-subbar:first-child', $at), (string) $at);
+            static::assertSame($padding, $main['padding-top'] ?? explode(' ', $main['padding'] ?? '')[0], (string) $at);
         }
+        static::assertStringContainsString('<div class="jm-header__screens" data-jm-slot="subnav">{% if page.tabs %}{{ include(', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/page.html.twig'), 'nothing but the cards in the slot, so that it is empty without them');
     }
 
     public function testForcedColorsOutlineOnlyTheCurrentTab(): void
@@ -581,10 +584,9 @@ final class StylesheetTest extends TestCase
         foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
             static::assertDoesNotMatchRegularExpression('/@container jm-(?:alerts|runs|map)\b/', (string) $rule['at']);
             foreach ($rule['selectors'] as $selector) {
-                static::assertDoesNotMatchRegularExpression('/\.jm-(?:status__(?:pill|dot)|alerts?|map|box|runs|places?)(?![a-z0-9])/', $selector);
+                static::assertDoesNotMatchRegularExpression('/\.jm-(?:status(?:__(?:pill|dot))?|subbar|alerts?|map|box|runs|places?)(?![a-z0-9_-])/', $selector);
             }
         }
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'center'], ['gap', '8px 14px'], ['margin-bottom', '20px']], self::declarationsOf('.jm-status', null));
     }
 
     public function testTheParserReadsContainerRules(): void
@@ -987,7 +989,7 @@ final class StylesheetTest extends TestCase
 
         $all = self::selectorsIn(self::rules(), null);
         static::assertGreaterThan(array_search('.jm-node', $all, true), array_search('.jm-node[hidden]', $all, true));
-        static::assertStringContainsString('<p class="jm-node" data-jm-node="{{ subnav.node }}" data-jm-node-changed hidden>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/subnav.html.twig'));
+        static::assertStringContainsString('<p class="jm-node" data-jm-node="{{ page.tabs.node }}" data-jm-node-changed hidden>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/_screen.html.twig'));
     }
 
     public function testTheUnknownToneHasItsOwnFrameAndAWordReadableOnItsTagInBothThemes(): void
@@ -1095,9 +1097,10 @@ final class StylesheetTest extends TestCase
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '16px'], ['margin-bottom', '16px']], self::declarationsOf('.jm-chead', null));
         static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '2px 12px']], self::declarationsOf('.jm-chead__line', null));
         static::assertSame(
-            [['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-size', '18px'], ['font-weight', '600'], ['overflow-wrap', 'anywhere']],
+            [['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-size', '22px'], ['font-weight', '700'], ['letter-spacing', '-.01em'], ['overflow-wrap', 'anywhere']],
             self::declarationsOf('.jm .jm-chead__name', null),
         );
+        static::assertSame(array_column(self::declarationsOf('.jm-heading__title', null), 1, 0), array_intersect_key(array_column(self::declarationsOf('.jm .jm-chead__name', null), 1, 0), ['color' => 1, 'font-size' => 1, 'font-weight' => 1, 'letter-spacing' => 1]), 'the name of a component titles its page like the name of a screen');
         static::assertSame([], self::declarationsOf('.jm-chead__name', null), 'it sits on a heading: its rules go through .jm');
         static::assertSame([['min-width', '0'], ['color', 'var(--jm-muted)'], ['overflow-wrap', 'anywhere'], ['font-size', '14px']], self::declarationsOf('.jm-chead__version', null));
         static::assertSame([['min-width', '0'], ['color', 'var(--jm-muted)'], ['overflow-wrap', 'anywhere'], ['font-size', '13px']], self::declarationsOf('.jm-chead__note', null));
@@ -1445,7 +1448,7 @@ final class StylesheetTest extends TestCase
     {
         static::assertSame([['display', 'flex'], ['margin-bottom', '20px']], self::declarationsOf('.jm-server', null));
         static::assertSame(
-            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '4px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
+            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
             self::declarationsOf('.jm-server__tag', null),
         );
         static::assertSame([['width', '13px'], ['height', '13px']], self::declarationsOf('.jm-server__tag .jm-icon', null));
@@ -1491,6 +1494,9 @@ final class StylesheetTest extends TestCase
             static::assertSame($shape, \array_slice(self::declarationsOf($badge, null), 0, \count($shape)), $badge);
         }
         static::assertSame(20.0, self::badgeHeight());
+
+        $server = array_column(self::declarationsOf('.jm-server__tag', null), 1, 0);
+        static::assertSame(['1px 6px', '1px solid var(--jm-border)', '6px', '12px', '16px'], [$server['padding'], $server['border'], $server['border-radius'], $server['font-size'], $server['line-height']], 'the tag of the web server has the shape of a badge');
 
         static::assertSame([['flex', 'none'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)']], \array_slice(self::declarationsOf('.jm-mark', null), \count($shape)));
         static::assertSame([['position', 'relative'], ['min-width', '20px'], ['font-variant-numeric', 'tabular-nums']], \array_slice(self::declarationsOf('.jm-nav__badge', null), \count($shape)));
@@ -1583,6 +1589,56 @@ final class StylesheetTest extends TestCase
 
             static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme['--jm-warn'] ?? ''), $tint), implode(', ', $selectors));
         }
+    }
+
+    public function testUnderEasyAdminTheSpacesAreBorderedTabsAndTheScreensPillsInItsTokens(): void
+    {
+        $easyAdmin = static function (string $selector): array {
+            $declarations = [];
+            foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+                if (\in_array($selector, $rule['selectors'], true)) {
+                    array_push($declarations, ...$rule['declarations']);
+                }
+            }
+
+            return array_column($declarations, 1, 0);
+        };
+
+        static::assertSame('var(--border-width) solid var(--border-color)', $easyAdmin('.jm--easyadmin .jm-nav')['border-bottom']);
+        static::assertSame('wrap', $easyAdmin('.jm--easyadmin .jm-nav')['flex-wrap'], 'the tabs wrap rather than scroll');
+        $tab = $easyAdmin('.jm--easyadmin .jm-nav__item');
+        static::assertSame(['calc(-1 * var(--border-width))', 'var(--border-width) solid transparent', 'var(--border-radius-lg) var(--border-radius-lg) 0 0', 'var(--text-muted)'], [$tab['margin-bottom'], $tab['border'], $tab['border-radius'], $tab['color']]);
+        static::assertSame(['border-color' => 'var(--border-color) var(--border-color) var(--content-bg)', 'background' => 'var(--content-bg)', 'color' => 'var(--text-color)', 'font-weight' => 'var(--font-weight-medium)'], $easyAdmin('.jm--easyadmin .jm-nav__item[aria-current="page"]'), 'the open tab opens on the page');
+        static::assertSame(['border-color' => 'var(--table-cell-border-color) var(--table-cell-border-color) var(--border-color)', 'color' => 'var(--text-color)'], $easyAdmin('.jm--easyadmin .jm-nav__item:hover'));
+        static::assertSame(['margin-bottom' => 'var(--ea-sp-12)', 'border-bottom' => '0'], $easyAdmin('.jm--easyadmin .jm-header'));
+
+        static::assertSame('wrap', $easyAdmin('.jm--easyadmin .jm-subnav')['flex-wrap'], 'the pills wrap rather than scroll');
+        $pill = $easyAdmin('.jm--easyadmin .jm-subnav__item');
+        static::assertSame(['var(--border-radius-lg)', 'var(--text-muted)', 'var(--font-size-sm)'], [$pill['border-radius'], $pill['color'], $pill['font-size']]);
+        static::assertSame(['border-color' => 'var(--border-color)', 'background' => 'var(--sidebar-menu-active-item-bg)', 'color' => 'var(--sidebar-menu-active-item-color)'], $easyAdmin('.jm--easyadmin .jm-subnav__item[aria-current="page"]'));
+        static::assertSame(['background' => 'var(--form-tabs-item-hover-bg)', 'color' => 'var(--text-color)'], $easyAdmin('.jm--easyadmin .jm-subnav__item:hover'));
+        static::assertSame('var(--ea-sp-8) 0 0', $easyAdmin('.jm--easyadmin .jm-header__screens')['padding']);
+        static::assertSame(['padding' => '0'], $easyAdmin('.jm--easyadmin .jm-main'));
+    }
+
+    public function testUnderEasyAdminTheActionsOfTheHeaderHaveTheHeightOfItsControls(): void
+    {
+        $easyAdmin = static function (string $selector): array {
+            $declarations = [];
+            foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+                if (\in_array($selector, $rule['selectors'], true)) {
+                    array_push($declarations, ...$rule['declarations']);
+                }
+            }
+
+            return array_column($declarations, 1, 0);
+        };
+
+        static::assertSame('var(--ea-control-height)', $easyAdmin('.jm--easyadmin .jm-toolbar')['min-height']);
+        static::assertSame(['border-box', 'var(--ea-control-height)'], [$easyAdmin('.jm--easyadmin .jm-segmented')['box-sizing'], $easyAdmin('.jm--easyadmin .jm-segmented')['height']]);
+        static::assertSame('var(--ea-control-height)', $easyAdmin('.jm--easyadmin .jm-button')['height']);
+        static::assertArrayNotHasKey('min-height', $easyAdmin('.jm--easyadmin .jm-button'));
+        static::assertContains(['min-height', '32px'], self::declarationsOf('.jm-live', null), 'Live already has the height of a control of EasyAdmin');
     }
 
     private static function badgeHeight(): float

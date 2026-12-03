@@ -199,7 +199,7 @@ final class PageRendererTest extends TestCase
         $content = $this->renderer([new StubScreen(), new StubScreen('other')])->page(Request::create('/'), '', new FakeHostUrls());
 
         static::assertSame('JMonitor — Stub', $content->title);
-        static::assertSame('Stub', (new Crawler($content->html))->filter('.jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('Stub', (new Crawler($content->html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item[aria-current="page"]')->text());
     }
 
     public function testTheEmptyPathIsTheDefaultScreenWhateverTheStorage(): void
@@ -308,7 +308,8 @@ final class PageRendererTest extends TestCase
         $html = $this->renderer([$screen])->page(Request::create('/', parameters: ['period' => '6h']), 'stub', new FakeHostUrls())->html;
 
         static::assertStringNotContainsString('jm-period', $html);
-        static::assertStringContainsString('<p class="jm-heading__text">Stub heading.</p>', $html);
+        static::assertStringContainsString('<h1 class="jm-heading__title">Stub</h1>', $html);
+        static::assertStringNotContainsString('jm-heading__text', $html, 'a screen that shows its tiles needs no sentence');
         static::assertSame('/host/page/?menu=3', (new Crawler($html))->filter('.jm-nav__item')->attr('href'));
     }
 
@@ -512,9 +513,9 @@ final class PageRendererTest extends TestCase
 
         static::assertSame('JMonitor — Child', $content->title);
         static::assertSame('Child', $crawler->filter('h1')->text());
-        static::assertSame('Child heading.', $crawler->filter('.jm-heading__text')->text());
-        static::assertSame(['Stub', 'Other'], $crawler->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()));
-        static::assertSame('Stub', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
+        static::assertCount(0, $crawler->filter('.jm-heading__text'));
+        static::assertSame(['Stub', 'Other'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('Stub', $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item[aria-current="page"]')->text());
         static::assertSame('12', $crawler->filter('.jm-tile__value')->text());
         static::assertSame('/host/fragment/stub/child?menu=3', $crawler->filter('[data-jm-fragment-url]')->attr('data-jm-fragment-url'));
         static::assertSame('/host/action/stub/child?menu=3', $crawler->filter('.jm-toolbar form')->attr('action'));
@@ -805,7 +806,7 @@ final class PageRendererTest extends TestCase
             'page' => $renderer->page(Request::create('/'), 'plain', new FakeHostUrls())->html,
             'fragment' => (string) $renderer->fragment(Request::create('/'), 'plain', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
-            $tabs = (new Crawler($html))->filter('.jm-subnav__item');
+            $tabs = (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
             static::assertSame(['Plain', 'Watched'], $tabs->each(static fn(Crawler $item): string => $item->text()), $kind);
             static::assertCount(0, $tabs->filter('.jm-nav__badge'), $kind);
@@ -901,7 +902,7 @@ final class PageRendererTest extends TestCase
             'page' => $renderer->page($request, 'queries', new FakeHostUrls())->html,
             'fragment' => (string) $renderer->fragment($request, 'queries', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
-            $tabs = (new Crawler($html))->filter('.jm-screen nav.jm-subnav');
+            $tabs = (new Crawler($html))->filter('.jm-screen > template[data-jm-slot-content="subnav"] > nav.jm-subnav');
 
             static::assertCount(1, $tabs, $kind);
             static::assertSame('Application', $tabs->attr('aria-label'), $kind);
@@ -918,7 +919,7 @@ final class PageRendererTest extends TestCase
 
         $html = $renderer->page(Request::create('/'), 'requests', new FakeHostUrls())->html;
 
-        static::assertSame(['/host/page/requests?menu=3&period=1h', '/host/page/queries?menu=3&period=1h'], (new Crawler($html))->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => (string) $item->attr('href')));
+        static::assertSame(['/host/page/requests?menu=3&period=1h', '/host/page/queries?menu=3&period=1h'], (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => (string) $item->attr('href')));
     }
 
     public function testASpaceWithOneScreenHasNoTabs(): void
@@ -931,28 +932,53 @@ final class PageRendererTest extends TestCase
         }
     }
 
-    public function testTheTabsComeBeforeTheTitleAndTheTitleIsInTheFragment(): void
+    public function testTheTabsAreInTheHeaderOfThePageAndTheFragmentWhileTheTitleOpensTheScreen(): void
     {
         $renderer = $this->renderer([$this->screenWithATable(), new StubScreen('queries')]);
+        $page = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls())->html;
+        $fragment = (string) $renderer->fragment(Request::create('/'), 'stub', new FakeHostUrls())->getContent();
 
-        foreach ([
-            'page' => $renderer->page(Request::create('/'), 'stub', new FakeHostUrls())->html,
-            'fragment' => (string) $renderer->fragment(Request::create('/'), 'stub', new FakeHostUrls())->getContent(),
-        ] as $kind => $html) {
+        foreach (['page' => $page, 'fragment' => $fragment] as $kind => $html) {
             $crawler = new Crawler($html);
 
-            static::assertCount(1, $crawler->filter('.jm-heading'), $kind);
-            static::assertSame('Stub', $crawler->filter('.jm-screen > .jm-heading h1')->text(), $kind);
-            static::assertSame('Stub heading, last hour.', $crawler->filter('.jm-screen > .jm-heading .jm-heading__text')->text(), $kind);
-            $subnav = strpos($html, 'class="jm-subnav"');
-            $heading = strpos($html, 'class="jm-heading"');
-            $tiles = strpos($html, 'jm-tile__value');
-            static::assertIsInt($subnav, $kind);
-            static::assertIsInt($heading, $kind);
-            static::assertIsInt($tiles, $kind);
-            static::assertLessThan($heading, $subnav, $kind);
-            static::assertLessThan($tiles, $heading, $kind);
+            static::assertSame('Stub', $crawler->filter('.jm-screen > .jm-heading:first-child > h1')->text(), $kind);
+            static::assertCount(0, $crawler->filter('.jm-screen > nav, .jm-screen > :not(template) nav.jm-subnav'), $kind);
+            static::assertSame(['Stub', 'Queries'], $crawler->filter('.jm-screen > template[data-jm-slot-content="subnav"] > nav.jm-subnav > a')->each(static fn(Crawler $tab): string => $tab->text()), $kind);
         }
+
+        $header = (new Crawler($page))->filter('.jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav[aria-label="Application"] > a');
+        static::assertSame(['Stub', 'Queries'], $header->each(static fn(Crawler $tab): string => $tab->text()));
+        static::assertSame(['jm-tab-stub', 'jm-tab-queries'], $header->each(static fn(Crawler $tab): ?string => $tab->attr('id')));
+        static::assertSame((new Crawler($page))->filter('.jm-screen > template[data-jm-slot-content="subnav"]')->html(), (new Crawler($page))->filter('[data-jm-slot="subnav"]')->html(), 'the page renders the row of the screens once in its header, as a refresh fills it');
+        static::assertStringNotContainsString('data-jm-slot="subnav"', $fragment);
+        static::assertLessThan((int) strpos($page, '<h1'), (int) strpos($page, 'class="jm-subnav"'));
+    }
+
+    public function testAHostThatShowsTheActionsInItsOwnHeaderGetsThemApartAndNamesTheScreenForAScreenReaderOnly(): void
+    {
+        $renderer = $this->renderer([new StubParentScreen('stub', blocks: [Block::tiles([new Tile('Hits', '12')])], actions: ['ping' => 'Ping']), new StubBlockScreen('other')]);
+
+        $content = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls(), hostHeader: true);
+        $page = new Crawler($content->html);
+        $actions = new Crawler($content->actions);
+
+        static::assertCount(0, $page->filter('.jm-toolbar, [data-jm-live-toggle], form'));
+        static::assertSame(['jm-toolbar'], $actions->filter('body > *')->each(static fn(Crawler $element): string => (string) $element->attr('class')));
+        static::assertSame('/host/action/stub?menu=3', $actions->filter('.jm-toolbar form')->attr('action'));
+        static::assertSame('Read right now, no period', $actions->filter('.jm-toolbar__note')->text());
+        static::assertCount(1, $actions->filter('[data-jm-live-toggle][hidden]'));
+        static::assertCount(0, $page->filter('h1'));
+        static::assertSame(['Stub'], $page->filter('.jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Stub', 'Other'], $page->filter('.jm-header > [data-jm-slot="subnav"] .jm-subnav__item')->each(static fn(Crawler $tab): string => $tab->filter('span')->text()));
+
+        $fragment = new Crawler((string) $renderer->fragment(Request::create('/'), 'stub', new FakeHostUrls(), true)->getContent());
+        static::assertCount(0, $fragment->filter('h1'));
+        static::assertSame(['Stub'], $fragment->filter('.jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()), 'a refresh keeps the title of the host');
+
+        $own = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls());
+        static::assertSame('', $own->actions, 'another host keeps the actions in the header of the page');
+        static::assertCount(1, (new Crawler($own->html))->filter('.jm-header > .jm-header__inner > .jm-toolbar form'));
+        static::assertSame(['Stub'], (new Crawler($own->html))->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $title): string => $title->text()));
     }
 
     public function testASubScreenKeepsTheTabsOfItsParentAboveItsTitle(): void
@@ -966,10 +992,10 @@ final class PageRendererTest extends TestCase
         ] as $kind => $html) {
             $crawler = new Crawler($html);
 
-            static::assertSame(['Stub', 'Other'], $crawler->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
-            static::assertSame('Stub', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text(), $kind);
+            static::assertSame(['Stub', 'Other'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
+            static::assertSame('Stub', $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item[aria-current="page"]')->text(), $kind);
             static::assertSame('Child', $crawler->filter('h1')->text(), $kind);
-            static::assertLessThan((int) strpos($html, '<h1'), (int) strpos($html, 'class="jm-subnav"'), $kind);
+            static::assertSame('Child', $crawler->filter('.jm-screen > .jm-heading:first-child > h1')->text(), $kind);
         }
 
         $detail = new StubBlockScreen('php', blocks: [
@@ -984,10 +1010,10 @@ final class PageRendererTest extends TestCase
         ] as $kind => $html) {
             $crawler = new Crawler($html);
 
-            static::assertCount(1, $crawler->filter('nav.jm-subnav'), $kind);
-            static::assertSame(['All components', 'PHP'], $crawler->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
-            static::assertSame('PHP', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text(), $kind);
-            static::assertLessThan((int) strpos($html, '<h1'), (int) strpos($html, 'class="jm-subnav"'), $kind);
+            static::assertCount(1, $crawler->filter('.jm-screen nav.jm-subnav'), $kind);
+            static::assertSame(['All components', 'PHP'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
+            static::assertSame('PHP', $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item[aria-current="page"]')->text(), $kind);
+            static::assertSame('Php', $crawler->filter('.jm-screen > .jm-heading:first-child > h1')->text(), $kind);
             static::assertLessThan((int) strpos($html, 'jm-tile__value'), (int) strpos($html, '<h1'), $kind);
         }
     }
@@ -1006,7 +1032,7 @@ final class PageRendererTest extends TestCase
         $fragment = (string) $renderer->fragment(Request::create('/'), 'requests', new FakeHostUrls())->getContent();
 
         static::assertStringContainsString('<template data-jm-slot-content="nav-stack"><span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings at the last read">2<span class="jm-visually-hidden"> warnings at the last read</span></span></span></template>', $fragment);
-        static::assertSame(2, substr_count($fragment, 'data-jm-slot-content'));
+        static::assertSame(3, substr_count($fragment, 'data-jm-slot-content'));
         static::assertStringNotContainsString('nav-watched', $fragment);
 
         $quiet = $this->renderer([new StubBlockScreen('requests'), new StubBadgeScreen('quiet', space: Space::Stack)]);
@@ -1024,13 +1050,13 @@ final class PageRendererTest extends TestCase
             'page' => $renderer->page(Request::create('/'), 'plain', new FakeHostUrls())->html,
             'fragment' => (string) $renderer->fragment(Request::create('/'), 'plain', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
-            $tabs = (new Crawler($html))->filter('.jm-subnav__item');
+            $tabs = (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
             static::assertSame('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings at the last read">2<span class="jm-visually-hidden"> warnings at the last read</span></span></span>', $tabs->eq(0)->filter('.jm-nav__badges')->outerHtml(), $kind);
             static::assertCount(0, $tabs->eq(1)->filter('.jm-nav__badge'), $kind);
             static::assertCount(0, $tabs->eq(2)->filter('.jm-nav__badge'), $kind);
             static::assertCount(0, $tabs->filter('svg'), $kind);
-            static::assertSame(['nav-application'], self::slotsOf($html), $kind);
+            static::assertSame(['nav-application', 'subnav'], self::slotsOf($html), $kind);
         }
     }
 
@@ -1044,12 +1070,12 @@ final class PageRendererTest extends TestCase
             'page' => $renderer->page($request, 'exceptions', new FakeHostUrls())->html,
             'fragment' => (string) $renderer->fragment($request, 'exceptions', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
-            $tabs = (new Crawler($html))->filter('.jm-subnav__item');
+            $tabs = (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
             static::assertSame('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last 6 hours">1<span class="jm-visually-hidden"> critical in the last 6 hours</span></span></span>', $tabs->eq(0)->filter('.jm-nav__badges')->outerHtml(), $kind);
             static::assertSame('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="1 warning in the last 6 hours">1<span class="jm-visually-hidden"> warning in the last 6 hours</span></span></span>', $tabs->eq(1)->filter('.jm-nav__badges')->outerHtml(), $kind);
             static::assertCount(0, $tabs->eq(2)->filter('.jm-nav__badge'), $kind);
-            static::assertSame(['nav-application'], self::slotsOf($html), $kind);
+            static::assertSame(['nav-application', 'subnav'], self::slotsOf($html), $kind);
         }
 
         static::assertSame([Period::SixHours, Period::SixHours], array_column($reader->totalRequests, 0));
@@ -1060,7 +1086,7 @@ final class PageRendererTest extends TestCase
         $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(2, 0.0, 0.0), Metric::QUERY_SLOW => new MetricValue(1, 0.0, 0.0)]);
         $renderer = $this->renderer([new StubBadgeScreen('requests', NavBadge::of(0, 7, 'at the last read')), self::tableScreen('queries')], reader: $reader, checks: self::checks());
 
-        $tabs = (new Crawler($renderer->page(Request::create('/'), 'queries', new FakeHostUrls())->html))->filter('.jm-subnav__item');
+        $tabs = (new Crawler($renderer->page(Request::create('/'), 'queries', new FakeHostUrls())->html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
         static::assertSame(['7 warnings at the last read', '1 warning in the last hour'], $tabs->filter('.jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')));
     }
@@ -1090,7 +1116,7 @@ final class PageRendererTest extends TestCase
 
         foreach (['requests', 'queries', 'background'] as $path) {
             $crawler = new Crawler($renderer->page(Request::create('/'), $path, new FakeHostUrls())->html);
-            $tabs = $crawler->filter('nav.jm-subnav .jm-subnav__item');
+            $tabs = $crawler->filter('template[data-jm-slot-content="subnav"] nav.jm-subnav .jm-subnav__item');
 
             static::assertCount(1, $crawler->filter('.jm-nav__item'), $path);
             static::assertSame('<span data-jm-slot="nav-application"><span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="2 critical in the last hour">2<span class="jm-visually-hidden"> critical in the last hour</span></span></span></span>', $crawler->filter('.jm-nav__item')->eq(0)->filter('[data-jm-slot]')->outerHtml(), $path);
@@ -1207,7 +1233,8 @@ final class PageRendererTest extends TestCase
 
         $fragment = (string) $renderer->fragment(Request::create('/'), 'requests', new FakeHostUrls())->getContent();
 
-        static::assertSame(2, substr_count($fragment, 'data-jm-slot-content'));
+        static::assertSame(3, substr_count($fragment, 'data-jm-slot-content'));
+        static::assertCount(3, (new Crawler($fragment))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item'));
         static::assertStringContainsString('<template data-jm-slot-content="nav-application"><span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last hour">1<span class="jm-visually-hidden"> critical in the last hour</span></span> <span class="jm-nav__badge jm-nav__badge--warn" title="1 warning in the last hour">1<span class="jm-visually-hidden"> warning in the last hour</span></span></span></template>', $fragment);
         static::assertStringContainsString('<template data-jm-slot-content="nav-stack"><span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings at the last read">2<span class="jm-visually-hidden"> warnings at the last read</span></span></span></template>', $fragment);
         static::assertStringNotContainsString('jm-nav__item', $fragment);
@@ -1252,7 +1279,7 @@ final class PageRendererTest extends TestCase
             ] as $kind => $render) {
                 $reader->totalRequests = [];
                 $html = new Crawler($render());
-                $tabs = $html->filter('.jm-subnav__item');
+                $tabs = $html->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
                 static::assertCount(0, $html->filter('[data-jm-check]'), $path . ' ' . $kind);
                 static::assertSame($words, $html->filter('.jm-tiles .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()), $path . ' ' . $kind);
@@ -1279,7 +1306,7 @@ final class PageRendererTest extends TestCase
             $page = new Crawler($renderer->page(Request::create('/'), $path, new FakeHostUrls())->html);
 
             static::assertCount(1, $reader->totalRequests, $path);
-            static::assertSame('1 critical in the last hour', $page->filter('.jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'), $path);
+            static::assertSame('1 critical in the last hour', $page->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'), $path);
 
             $reader->totalRequests = [];
             $renderer->fragment(Request::create('/'), $path, new FakeHostUrls());
@@ -1303,7 +1330,7 @@ final class PageRendererTest extends TestCase
                 'fragment' => (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(),
             ] as $kind => $html) {
                 static::assertStringContainsString('data-jm-state="storage_error"', $html, $path . ' ' . $kind);
-                static::assertCount(3, (new Crawler($html))->filter('.jm-subnav__item'), $path . ' ' . $kind);
+                static::assertCount(3, (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item'), $path . ' ' . $kind);
                 static::assertCount(0, (new Crawler($html))->filter('.jm-nav__badge'), $path . ' ' . $kind);
             }
         }
@@ -1394,7 +1421,7 @@ final class PageRendererTest extends TestCase
         ] as $kind => $html) {
             $crawler = new Crawler($html);
 
-            static::assertSame(['Requests', 'Queries', 'Exceptions'], $crawler->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
+            static::assertSame(['Requests', 'Queries', 'Exceptions'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
             static::assertCount(0, $crawler->filter('.jm-nav__badge'), $kind);
             static::assertCount(1, $crawler->filter('table'), $kind);
         }
@@ -1415,7 +1442,7 @@ final class PageRendererTest extends TestCase
         ] as $kind => $html) {
             static::assertSame(
                 ['1 critical in the last 24 hours', '1 warning in the last 24 hours'],
-                (new Crawler($html))->filter('.jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')),
+                (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')),
                 $kind,
             );
         }
@@ -1447,7 +1474,7 @@ final class PageRendererTest extends TestCase
                 'page' => $renderer->page(Request::create('/'), $path, new FakeHostUrls())->html,
                 'fragment' => (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(),
             ] as $kind => $html) {
-                $tabs = (new Crawler($html))->filter('.jm-subnav__item');
+                $tabs = (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
                 static::assertCount(4, $tabs, $path . ' ' . $kind);
                 static::assertCount(0, $tabs->eq(0)->filter('.jm-nav__badge'), $path . ' ' . $kind);
@@ -1479,7 +1506,7 @@ final class PageRendererTest extends TestCase
             static::assertCount(1, $reader->totalRequests, $kind);
             static::assertCount(1, $cache->raised, $kind);
             static::assertTrue($cache->raised[0]->has('requests.server_errors'), $kind);
-            static::assertSame(['1 critical in the last hour'], $crawler->filter('.jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $kind);
+            static::assertSame(['1 critical in the last hour'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $kind);
         }
     }
 
@@ -1503,7 +1530,7 @@ final class PageRendererTest extends TestCase
 
                 static::assertStringContainsString('data-jm-state="' . $state . '"', $html, $state . ' ' . $path);
                 static::assertCount(1, $reader->totalRequests, $state . ' ' . $path);
-                static::assertSame(['1 critical in the last hour'], (new Crawler($html))->filter('.jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $state . ' ' . $path);
+                static::assertSame(['1 critical in the last hour'], (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $state . ' ' . $path);
             }
         }
     }
@@ -1521,7 +1548,7 @@ final class PageRendererTest extends TestCase
 
             static::assertStringContainsString('data-jm-state="' . $state . '"', $html, $state);
             static::assertCount(1, $reader->totalRequests, $state);
-            static::assertSame(['1 critical in the last hour'], (new Crawler($html))->filter('.jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $state);
+            static::assertSame(['1 critical in the last hour'], (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $state);
         }
     }
 

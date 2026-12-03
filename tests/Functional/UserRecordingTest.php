@@ -89,7 +89,7 @@ final class UserRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Users', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('Users', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
         $rows = self::userRows($crawler);
         static::assertSame(['admin', 'user'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
         static::assertSame(['3', '1'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-requests')));
@@ -113,12 +113,12 @@ final class UserRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertSame(
-            ['jm-subbar', 'jm-tiles', 'jm-panel'],
+            ['jm-heading', 'jm-tiles', 'jm-panel'],
             $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
         );
         static::assertSame(['Users'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-tile__label', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__header, .jm-panel__footnote, svg.jm-sparkline'));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__header, .jm-panel__footnote, svg.jm-sparkline'));
 
         static::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
         $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
@@ -140,8 +140,8 @@ final class UserRecordingTest extends WebTestCase
         static::assertMatchesRegularExpression('/^jm-users-[0-9a-f]{32}-tag-exceptions$/', (string) $tag->attr('id'));
         static::assertCount(0, $table->filter('tr[data-jm-user="admin"] .jm-tag'));
 
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'));
-        static::assertCount(0, $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge'));
+        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item')->eq(0)->filter('.jm-nav__badge')->attr('title'));
+        static::assertCount(0, $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge'));
 
         $sorted = $client->request('GET', $tiles->eq(2)->attr('href') ?? '');
         static::assertSame(['user', 'admin'], self::userRows($sorted)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
@@ -207,7 +207,7 @@ final class UserRecordingTest extends WebTestCase
         static::assertSame(['Users 0', 'Requests 0', 'Server errors 0', 'Slow requests 0'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
         static::assertSame(['div', 'div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame('Requests of signed-in users.', $tiles->eq(1)->attr('title'));
-        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-heading, .jm-tag'));
+        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-heading__text, .jm-tag'));
         static::assertStringNotContainsString('No signed-in activity yet', (string) $client->getResponse()->getContent());
     }
 
@@ -275,7 +275,7 @@ final class UserRecordingTest extends WebTestCase
 
         $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
-        static::assertNotContains('Users', $crawler->filter('.jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertNotContains('Users', $crawler->filter('.jm-header .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()));
 
         $client->request('GET', '/jmonitor/users');
         static::assertResponseStatusCodeSame(404);

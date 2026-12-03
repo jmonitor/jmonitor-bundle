@@ -43,7 +43,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedGlance;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
@@ -131,11 +130,10 @@ final class OverviewScreenTest extends TestCase
         static::assertSame(3, $read->count(Metric::REQUEST_DURATION));
     }
 
-    public function testThePageIsTheTitleTheWebServerThenTheComponentsAndTheApplicationBesideTheVersionsAndTheSettings(): void
+    public function testThePageIsTheWebServerThenTheComponentsAndTheApplicationBesideTheVersionsAndTheSettings(): void
     {
         $view = $this->view(new FixedReader(totals: [Metric::REQUEST_DURATION => self::counted(1)]), stack: new StackGlance([self::row('php')], node: 'web-1'));
 
-        static::assertEquals(new Status('Overview'), $view->status);
         static::assertSame('web-1', $view->server);
         static::assertSame([['components', 'application'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
         static::assertSame(
@@ -304,7 +302,6 @@ final class OverviewScreenTest extends TestCase
 
         $view = $this->screen()->view(null, $stack, Period::OneHour);
 
-        static::assertEquals(new Status('Overview'), $view->status);
         static::assertSame('web-1', $view->server);
         static::assertSame([['components'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
         static::assertNull($view->raised);

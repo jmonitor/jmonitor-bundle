@@ -299,8 +299,37 @@
         for (var i = 0; i < templates.length; i++) {
             var slot = findIn(scope, '[data-jm-slot]', 'data-jm-slot', templates[i].getAttribute('data-jm-slot-content'));
 
-            if (slot) {
-                slot.innerHTML = templates[i].innerHTML;
+            if (slot && slot.innerHTML !== templates[i].innerHTML) {
+                fillSlot(slot, templates[i].innerHTML);
+            }
+        }
+    }
+
+    function fillSlot(slot, html) {
+        var active = document.activeElement;
+        var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
+        var row = focused ? active.closest(ROWS) : null;
+        var scrollLeft = row ? row.scrollLeft : 0;
+
+        slot.innerHTML = html;
+
+        var element = focused && focused.id ? findIn(slot, '[id]', 'id', focused.id) : null;
+
+        if (!element && focused && focused.href) {
+            element = findIn(slot, 'a[href]', 'href', focused.href);
+        }
+
+        if (element) {
+            element.focus({ preventScroll: true });
+        }
+
+        var rows = slot.querySelectorAll(ROWS);
+
+        for (var r = 0; r < rows.length; r++) {
+            if (element && rows[r].contains(element)) {
+                rows[r].scrollLeft = scrollLeft;
+            } else {
+                reveal(rows[r], rows[r].querySelector('[aria-current]'));
             }
         }
     }

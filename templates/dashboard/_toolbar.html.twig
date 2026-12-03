@@ -1,0 +1,39 @@
+{% autoescape 'html' %}
+<div class="jm-toolbar">
+    {% if page.period %}
+        <nav class="jm-period" aria-label="Period">
+            <span class="jm-period__label" aria-hidden="true">Period</span>
+            <ul class="jm-segmented">
+                {% for period in periods %}
+                    <li>
+                        <a class="jm-segmented__item{{ period == page.period ? ' is-active' }}"
+                           href="{{ urls.page(path, {period: period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction})) }}"
+                           {% if period == page.period %}aria-current="true"{% endif %}>{{ period.label }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    {% else %}
+        <span class="jm-toolbar__note">Read right now, no period</span>
+    {% endif %}
+    {% for name, label in actions %}
+        <form method="post" action="{{ urls.action(path is same as('') ? page.screen.id : path) }}">
+            <input type="hidden" name="action" value="{{ name }}">
+            {% for parameter, value in page.query %}
+                <input type="hidden" name="{{ parameter }}" value="{{ value }}">
+            {% endfor %}
+            {% if token is not null %}
+                <input type="hidden" name="token" value="{{ token }}">
+            {% endif %}
+            <button type="submit" class="jm-button">{{ label }}</button>
+        </form>
+    {% endfor %}
+    <button type="button" class="jm-live" data-jm-live-toggle data-jm-live-state="live" hidden>
+        <span class="jm-live__mark" aria-hidden="true"></span>
+        <span class="jm-live__word" data-jm-live-word>Live</span>
+        <span class="jm-live__separator" aria-hidden="true">·</span>
+        <span class="jm-live__age" data-jm-live-age aria-hidden="true">updated just now</span>
+        <span class="jm-live__progress" data-jm-live-progress aria-hidden="true"></span>
+    </button>
+</div>
+{% endautoescape %}

@@ -16,7 +16,6 @@ final class Block
     public const FIGURE_BOXES = 'figure_boxes';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
-    public const STATUS = 'status';
     public const TALLY = 'tally';
     public const CARDS = 'cards';
     public const SERVER = 'server';
@@ -78,11 +77,6 @@ final class Block
     public static function instances(InstanceNav $nav): self
     {
         return new self(self::INSTANCES, BlockState::Ready, $nav);
-    }
-
-    public static function status(Status $status): self
-    {
-        return new self(self::STATUS, BlockState::Ready, $status);
     }
 
     public static function tally(Tally $tally): self

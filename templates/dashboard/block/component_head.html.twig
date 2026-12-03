@@ -1,9 +1,9 @@
 {% autoescape 'html' %}
 {% set head = block.content %}
-{% set heading = page_title ? 'h1' : 'h2' %}
+{% set heading = page_title and not host_header ? 'h1' : 'h2' %}
 <div class="jm-chead" data-jm-component="{{ head.id }}" data-jm-verdict="{{ head.verdict }}"{% if head.readAt is not null %} data-jm-read-at="{{ head.readAt }}"{% endif %}{% if head.reading %} data-jm-reading{% endif %}>
     <div class="jm-chead__line">
-        <{{ heading }} class="jm-chead__name">{{ head.name }}</{{ heading }}>
+        <{{ heading }} class="jm-chead__name{{ page_title and host_header ? ' jm-visually-hidden' }}">{{ head.name }}</{{ heading }}>
 {% if head.version is not null %}
         <span class="jm-chead__version"{% if head.versionHint is not null %} title="{{ head.versionHint }}"{% endif %}>{{ head.version }}</span>
 {% endif %}

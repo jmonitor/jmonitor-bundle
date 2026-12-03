@@ -236,8 +236,8 @@ final class UsersScreenTest extends TestCase
         );
 
         static::assertSame(
-            [['Users', '140', null, null, true], ['Requests', '250', null, null, false], ['Server errors', '2', 'Critical', 'bad', false], ['Slow requests', '4', 'Warning', 'warn', false]],
-            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->text, $tile->tag?->tone, $tile->namesPage], $view->tiles),
+            [['Users', '140', null, null], ['Requests', '250', null, null], ['Server errors', '2', 'Critical', 'bad'], ['Slow requests', '4', 'Warning', 'warn']],
+            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->text, $tile->tag?->tone], $view->tiles),
         );
         static::assertSame(
             ['Signed-in users who made at least one request.', 'Requests of signed-in users. 25 % of all the requests.', 'Responses with a 5xx status sent to a signed-in user.', 'Requests of a signed-in user that took 1.0 s or more.'],

@@ -412,13 +412,13 @@ final class RequestsScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['Requests', '4', '', null, null, null, true, true],
-                ['Average', '405 ms', 'The mean response time.', null, null, null, false, false],
-                ['p95', '1.5 s', '95 % of the requests are faster.', null, null, null, false, false],
-                ['Server errors', '1', 'Responses with a 5xx status.', 'Critical', 'bad', 'problems', false, false],
-                ['Slow requests', '1', '250 ms or more.', 'Warning', 'warn', 'problems', false, false],
+                ['Requests', '4', '', null, null, null, true],
+                ['Average', '405 ms', 'The mean response time.', null, null, null, false],
+                ['p95', '1.5 s', '95 % of the requests are faster.', null, null, null, false],
+                ['Server errors', '1', 'Responses with a 5xx status.', 'Critical', 'bad', 'problems', false],
+                ['Slow requests', '1', '250 ms or more.', 'Warning', 'warn', 'problems', false],
             ],
-            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag?->text, $tile->tag?->tone, $tile->sort, $tile->namesPage, $tile->series !== []], $view->tiles),
+            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag?->text, $tile->tag?->tone, $tile->sort, $tile->series !== []], $view->tiles),
         );
         static::assertSame(range(1, 60), $view->tiles[0]->series);
         static::assertNull($view->tiles[3]->tag?->path);

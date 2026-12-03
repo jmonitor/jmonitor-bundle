@@ -1,26 +1,30 @@
 {% autoescape 'html' %}
-{% set opening = page.body[0] ?? null %}
-{% set lead_titles = opening is not null and opening.state.value == 'ready' and (opening.type == 'status' or (opening.type == 'tiles' and opening.content|filter(tile => tile.namesPage) is not empty)) %}
-{% set head_at = null %}
-{% set head_reached = true %}
-{% for block in page.body %}
-{% if head_reached and block.state.value == 'ready' and block.type == 'component_head' %}{% set head_at = loop.index0 %}{% endif %}
-{% if block.state.value != 'ready' or block.type not in ['notice', 'instances'] %}{% set head_reached = false %}{% endif %}
-{% endfor %}
+{% set opening = page.body|filter(block => block.type != 'server')|first %}
+{% set explained = not opening or opening.state.value != 'ready' or opening.type == 'notice' or (opening.type == 'component_tiles' and opening.content.tiles is empty) %}
+{% set headed = opening and opening.type == 'component_head' and opening.state.value == 'ready' %}
 <div class="jm-screen" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
-{% if page.tabs %}
-    {{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}}) }}
+{% if page.tabs and page.tabs.node is not null %}
+    <p class="jm-node" data-jm-node="{{ page.tabs.node }}" data-jm-node-changed hidden>Answered by <strong>{{ page.tabs.node }}</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>
 {% endif %}
-{% if opening is not null and (opening.type == 'section' or (opening.type == 'component_tiles' and opening.state.value == 'ready' and opening.content.tiles is not empty)) %}
-    <h1 class="jm-visually-hidden">{{ page.screen.label }}</h1>
-{% elseif not lead_titles and head_at is null %}
+{% if not headed %}
+{% set framed = explained or not host_header %}
+{% if framed %}
     <div class="jm-heading">
+{% endif %}
+{% if host_header %}
+        <h2 class="jm-visually-hidden">{{ page.screen.label }}</h2>
+{% else %}
         <h1 class="jm-heading__title">{{ page.screen.label }}</h1>
+{% endif %}
+{% if explained %}
         <p class="jm-heading__text">{{ page.screen.heading }}{% if page.period %}, {{ page.period|jmonitor_period|lower }}{% endif %}.</p>
+{% endif %}
+{% if framed %}
     </div>
 {% endif %}
+{% endif %}
 {% for block in page.body %}
-    {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: (lead_titles and loop.first) or loop.index0 is same as(head_at)}) }}
+    {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: headed and block is same as(opening)}) }}
 {% endfor %}
 {% if page.reading %}
     <p class="jm-rest"><a data-jm-rest href="{{ urls.page(path ?? page.screen.id, (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query)|merge({rest: '1'})) }}">Load the rest</a></p>
@@ -28,5 +32,6 @@
 {% for id, badge in badges ?? {} %}
     <template data-jm-slot-content="nav-{{ id }}">{% if badge %}{{ include('@Jmonitor/dashboard/_badge.html.twig', {badge: badge}, with_context = false) }}{% endif %}</template>
 {% endfor %}
+<template data-jm-slot-content="subnav">{% if page.tabs %}{{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}, urls: urls}, with_context = false) }}{% endif %}</template>
 </div>
 {% endautoescape %}

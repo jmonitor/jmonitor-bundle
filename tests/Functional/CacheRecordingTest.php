@@ -50,7 +50,7 @@ final class CacheRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="3"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Cache & HTTP', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('Cache & HTTP', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
         $rows = $crawler->filter('section#jm-cache tbody tr');
         static::assertSame(['cache.app'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
         static::assertSame(['3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
@@ -73,7 +73,7 @@ final class CacheRecordingTest extends WebTestCase
         self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache a.jm-tile--warn');
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="23"]');
 
-        static::assertSame(['Cache & HTTP'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame(['Cache & HTTP'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card'));
         $tiles = $crawler->filter('section#jm-cache .jm-tiles > .jm-tile');
         static::assertSame(['Reads 23', 'Hit rate 8.7 %', 'Pools under 50 % 1 Warning'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
@@ -85,7 +85,7 @@ final class CacheRecordingTest extends WebTestCase
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame('8.7 %', $row->filter('td.jm-warn .jm-bar__value')->text());
 
-        $badge = $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge');
+        $badge = $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge');
         static::assertCount(1, $badge);
         static::assertSame('1 warning in the last hour', $badge->attr('title'));
         static::assertStringContainsString('jm-nav__badge--warn', (string) $badge->attr('class'));

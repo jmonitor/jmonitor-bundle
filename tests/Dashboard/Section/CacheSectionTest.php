@@ -71,7 +71,7 @@ final class CacheSectionTest extends TestCase
 
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
-        static::assertSame([null, null, null], [$view->cards, $view->status, $view->server]);
+        static::assertSame([null, null], [$view->cards, $view->server]);
     }
 
     public function testTheTableOfThePools(): void

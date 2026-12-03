@@ -19,7 +19,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class OverviewScreen implements RecordedScreenInterface
@@ -124,7 +123,6 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         return new ScreenView(
             raised: $read?->raised,
-            status: new Status($this->label()),
             server: $stack?->node,
             cards: new Cards(
                 array_values(array_filter([

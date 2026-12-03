@@ -124,7 +124,7 @@ final class UsersScreen implements StorageScreenInterface
         $requests = $report->totals[Metric::USER_DURATION]->count ?? 0;
 
         return [
-            new Tile('Users', Format::number($users) . ($report->other === null ? '' : '+'), 'Signed-in users who made at least one request.', namesPage: true),
+            new Tile('Users', Format::number($users) . ($report->other === null ? '' : '+'), 'Signed-in users who made at least one request.'),
             new Tile(
                 'Requests',
                 Format::number($requests),

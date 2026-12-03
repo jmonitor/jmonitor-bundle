@@ -30,7 +30,7 @@ final class JmonitorController
         $this->jmonitor->doNotRecord($request);
         $this->denyUnlessGranted();
 
-        $content = $this->jmonitor->page($request, $path, $this->urls($request));
+        $content = $this->jmonitor->page($request, $path, $this->urls($request), hostHeader: true);
         $twig = $this->services->get('twig');
         \assert($twig instanceof Environment);
         $assets = $this->services->get(Assets::class);
@@ -48,7 +48,7 @@ final class JmonitorController
         $this->jmonitor->doNotRecord($request);
         $this->denyUnlessGranted();
 
-        return $this->jmonitor->fragment($request, $path, $this->urls($request));
+        return $this->jmonitor->fragment($request, $path, $this->urls($request), true);
     }
 
     #[AdminRoute(path: '/_action/{path}', name: 'action', options: self::ROUTE + ['methods' => ['POST']])]

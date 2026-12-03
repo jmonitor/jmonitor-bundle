@@ -32,7 +32,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -105,26 +104,18 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
         $info = new Mark('info', 'Info');
 
         return [
-            Block::subnav(new SubNav('Screens', [
-                new SubNavItem('Requests', 'gallery', true, badge: NavBadge::of(2, 5, 'in the last 6 hours'), icon: 'requests'),
-                new SubNavItem('Queries', 'gallery', false, badge: NavBadge::of(0, 1, 'in the last 6 hours'), icon: 'queries'),
-                new SubNavItem('Cache & HTTP', 'gallery', icon: 'cache-http'),
-                new SubNavItem('Exceptions', 'gallery', false, badge: NavBadge::of(3, 0, 'in the last 6 hours'), icon: 'exceptions'),
-                new SubNavItem('Users', 'gallery', icon: 'users'),
-                new SubNavItem('Background', 'gallery', icon: 'background'),
-            ])),
             Block::subnav(new SubNav('Stack', [
-                new SubNavItem('All components', 'gallery', icon: 'stack'),
-                new SubNavItem('Server', 'gallery', icon: 'system'),
-                new SubNavItem('PHP', 'gallery', true, $warning, icon: 'php'),
-                new SubNavItem('Symfony', 'gallery', false, $critical, icon: 'symfony'),
-                new SubNavItem('FrankenPHP', 'gallery', icon: 'frankenphp'),
-                new SubNavItem('Apache', 'gallery', false, $unknown, icon: 'apache'),
-                new SubNavItem('Nginx', 'gallery', icon: 'nginx'),
-                new SubNavItem('MySQL', 'gallery', false, $critical, icon: 'mysql'),
-                new SubNavItem('PostgreSQL', 'gallery', false, $warning, icon: 'postgresql'),
-                new SubNavItem('Redis', 'gallery', icon: 'redis'),
-                new SubNavItem('Memcached', 'gallery', icon: 'memcached'),
+                new SubNavItem('All components', 'stack', icon: 'stack'),
+                new SubNavItem('Server', 'stack/system', icon: 'system'),
+                new SubNavItem('PHP', 'stack/php', true, $warning, icon: 'php'),
+                new SubNavItem('Symfony', 'stack/symfony', false, $critical, icon: 'symfony'),
+                new SubNavItem('FrankenPHP', 'stack/frankenphp', icon: 'frankenphp'),
+                new SubNavItem('Apache', 'stack/apache', false, $unknown, icon: 'apache'),
+                new SubNavItem('Nginx', 'stack/nginx', icon: 'nginx'),
+                new SubNavItem('MySQL', 'stack/mysql', false, $critical, icon: 'mysql'),
+                new SubNavItem('PostgreSQL', 'stack/postgresql', false, $warning, icon: 'postgresql'),
+                new SubNavItem('Redis', 'stack/redis', icon: 'redis'),
+                new SubNavItem('Memcached', 'stack/memcached', icon: 'memcached'),
             ], $this->requests() % 2 === 1 ? 'web-1' : 'web-2')),
             Block::instances(new InstanceNav([
                 new InstanceNavRow('Servers', [
@@ -218,7 +209,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 FigureBox::ofFigures('Nothing to show', []),
                 FigureBox::beingRead('More figures'),
             ]),
-            Block::status(new Status('Overview')),
             Block::table(new Table('gallery-routes', 'Routes', [
                 new Column('route', 'Route', false),
                 new Column('total', 'Total time'),
@@ -241,7 +231,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Row('logic', ['exception' => new Cell('LogicException', kind: 'code'), 'count' => new Cell('1'), 'last' => new Cell('40 min ago')]),
             ], noun: 'exception')),
             Block::tiles([
-                new Tile('Requests', '1,536', series: [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16], namesPage: true),
+                new Tile('Requests', '1,536', series: [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16]),
                 new Tile('Average', '29 ms', 'The mean response time.'),
                 new Tile('Server errors', '12', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems'),
                 new Tile('Slow requests', '4', '1 s or more.', new Tag('Warning', 'warn'), sort: 'problems'),

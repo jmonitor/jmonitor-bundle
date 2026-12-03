@@ -83,10 +83,10 @@ final class SqlRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $queries = self::requestUntil($client, '/jmonitor/queries', 'tr[data-jm-nplus1="GET app_n_plus_one"][data-jm-repeats-max="12"]');
 
-        static::assertSame(['jm-subbar', 'jm-tiles', 'jm-panel', 'jm-panel'], $queries->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
+        static::assertSame(['jm-heading', 'jm-tiles', 'jm-panel', 'jm-panel'], $queries->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
         static::assertSame(['Queries'], $queries->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(1, $queries->filter('.jm-tiles h1.jm-tile__label'));
-        static::assertCount(0, $queries->filter('.jm-lead, .jm-checks, .jm-guide, .jm-cards, [data-jm-check], .jm-heading'));
+        static::assertCount(1, $queries->filter('.jm-screen > .jm-heading > h1'));
+        static::assertCount(0, $queries->filter('.jm-tiles h1, .jm-lead, .jm-checks, .jm-guide, .jm-cards, [data-jm-check], .jm-heading__text'));
         $tiles = $queries->filter('.jm-tiles > .jm-tile');
         static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $tiles->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
         static::assertSame(['div', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
@@ -289,7 +289,7 @@ final class SqlRecordingTest extends WebTestCase
     private static function badges(Crawler $page): array
     {
         $badges = [];
-        $page->filter('nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static function (Crawler $tab) use (&$badges): void {
+        $page->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static function (Crawler $tab) use (&$badges): void {
             $badge = $tab->filter('.jm-nav__badge');
             if ($badge->count() > 0) {
                 $badges[basename((string) parse_url((string) $tab->attr('href'), \PHP_URL_PATH))] = (string) $badge->attr('title');
