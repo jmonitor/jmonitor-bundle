@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` Queries screen: SQL queries run through Doctrine DBAL with their executions, time and slow count, and the queries repeated within one request (N+1).
 - Requests screen: where the average request goes, between your PHP code, SQL and outgoing HTTP calls.
 - `recording.sql` option: turns SQL recording off or changes its slow query and N+1 thresholds.
-- `/jmonitor` Cache & HTTP tab: outgoing calls of the `http_client` service and scoped clients, per host.
-- `/jmonitor` Cache & HTTP tab: reads, hit rate and writes per cache pool.
+- `/jmonitor` HTTP tab: outgoing calls of the `http_client` service and scoped clients, per host.
+- `/jmonitor` Cache tab: reads, hit rate and writes per cache pool.
 - `/jmonitor` Exceptions screen: the exceptions behind 5xx responses, per class and per route.
 - `/jmonitor` Users screen: requests, time and errors per signed-in user.
 - `recording.exceptions`, `recording.users`, `recording.http_client` and `recording.cache` options: each turns its recording off.
@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Navigation: a badge on Application when something is worth a look.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
-- Cache & HTTP screen: a Cache part and an HTTP part, each with its key figures and its table; a problem shows on its figure and on the tag of its pool or host.
+- Cache and HTTP screens: key figures, then the table of pools or of hosts; a problem shows on its figure and on the tag of its pool or host.
 - The N+1 tag of Requests and Queries, and the Repeated queries figure, lead to the table of repeated queries.
 - Users screen: key figures, then the table of users; a 5xx tag leads to Exceptions.
 - Exceptions, Users and Background screens: their key figures at zero when nothing was recorded in the period.

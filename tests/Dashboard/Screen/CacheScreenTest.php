@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Section;
+namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
@@ -12,7 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
-use Jmonitor\JmonitorBundle\Dashboard\Section\CacheSection;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -28,32 +28,32 @@ use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-final class CacheSectionTest extends TestCase
+final class CacheScreenTest extends TestCase
 {
     private const NOW = 1800000000;
 
-    public function testTheSectionDeclaresItself(): void
+    public function testTheScreenDeclaresItself(): void
     {
-        $screen = self::section();
+        $screen = self::screen();
 
         static::assertSame('cache', $screen->id());
-        static::assertSame('Cache', $screen->title());
+        static::assertSame('Cache', $screen->label());
         static::assertTrue($screen->isAvailable());
         static::assertSame(['reads' => 'desc', 'pool' => 'asc', 'rate' => 'desc', 'writes' => 'desc', 'problems' => 'desc'], $screen->sorts());
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
     {
-        static::assertFalse((new CacheSection(false, new ApplicationChecks([])))->isAvailable());
+        static::assertFalse((new CacheScreen(false, new ApplicationChecks([])))->isAvailable());
     }
 
-    public function testTheSectionReadsTheWholeFamilyOnceAndNothingMore(): void
+    public function testTheScreenReadsTheWholeFamilyOnceAndNothingMore(): void
     {
         foreach (['reads', 'pool', 'rate', 'writes', 'problems', 'misses'] as $sort) {
             foreach (['asc', 'desc'] as $direction) {
                 $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'app.colder', 1, 30)];
                 $reader = $this->reader($rows);
-                self::section()->build($reader, Period::SixHours, self::NOW, $sort, $direction, self::raisedFor($rows));
+                self::screen()->build($reader, Period::SixHours, self::NOW, $sort, $direction);
 
                 static::assertCount(1, $reader->queries, $sort);
                 $query = $reader->queries[0];
@@ -67,7 +67,7 @@ final class CacheSectionTest extends TestCase
     public function testTheViewIsTilesAndOneTable(): void
     {
         $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'cache.app', 30, 2)];
-        $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows));
+        $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc');
 
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
@@ -136,29 +136,29 @@ final class CacheSectionTest extends TestCase
     public function testThePoolsUnderHalfLeadToTheTableSortedByProblemsAndTheHitRateNeverCarriesATag(): void
     {
         $rows = [self::pool('h1', 'app.hot', 90, 0), self::pool('h2', 'app.cold', 2, 18), self::pool('h3', 'app.colder', 1, 30)];
-        $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows));
+        $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc');
 
         static::assertEquals(new Tile('Hit rate', '66 %', 'Reads found in the cache.'), $view->tiles[1]);
-        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'cache.problems', table: 'pools'), $view->tiles[2]);
+        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'problems', table: 'pools'), $view->tiles[2]);
         static::assertSame('pools', $view->tables[0]->id);
     }
 
     public function testTheTileOfTheLowPoolsCarriesTheSeverityOfTheCheck(): void
     {
         $rows = [self::pool('h1', 'app.cold', 2, 30)];
-        $section = new CacheSection(true, new ApplicationChecks([new OtherSeverityCheck(new CacheHitRateCheck(), Severity::Critical)]));
+        $screen = new CacheScreen(true, new ApplicationChecks([new OtherSeverityCheck(new CacheHitRateCheck(), Severity::Critical)]));
 
-        $tile = $section->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows))->tiles[2];
+        $tile = $screen->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc')->tiles[2];
 
         static::assertEquals(new Tag('Critical', 'bad'), $tile->tag);
-        static::assertSame(['cache.problems', 'pools'], [$tile->sort, $tile->table]);
+        static::assertSame(['problems', 'pools'], [$tile->sort, $tile->table]);
     }
 
     public function testOtherPoolsCountInTheTotalsButNeverAsALowPool(): void
     {
         $other = self::pool('ho', Aggregator::OTHER, 1, 39, 7, 3);
         $rows = [self::pool('h1', 'cache.app', 30, 10), self::pool('h2', 'app.fine', 20, 0)];
-        $view = self::section()->build($this->reader($rows, $other), Period::OneHour, self::NOW, 'reads', 'desc', self::raisedFor($rows));
+        $view = self::screen()->build($this->reader($rows, $other), Period::OneHour, self::NOW, 'reads', 'desc');
         $table = $view->tables[0];
 
         static::assertSame(['Reads', '100'], [$view->tiles[0]->label, $view->tiles[0]->value]);
@@ -193,7 +193,7 @@ final class CacheSectionTest extends TestCase
     {
         $rows = [self::pool('h1', 'app.pool', $hits, $misses, 1), self::pool('h2', 'app.fine', 90, 10)];
         $raised = self::raisedFor($rows);
-        $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, 'pool', 'asc', $raised);
+        $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'pool', 'asc');
         $row = $view->tables[0]->rows[1];
 
         static::assertSame('app.pool', $row->cells['pool']->text);
@@ -232,7 +232,7 @@ final class CacheSectionTest extends TestCase
 
         foreach ($expected as $order => $pools) {
             [$sort, $direction] = explode(' ', $order);
-            $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, $direction, self::raised());
+            $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, $direction);
 
             static::assertSame($pools, array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), $order);
         }
@@ -244,7 +244,7 @@ final class CacheSectionTest extends TestCase
 
         foreach (['problems desc', 'problems asc', 'reads asc'] as $order) {
             [$sort, $direction] = explode(' ', $order);
-            $view = self::section()->build($this->reader($rows, self::pool('ho', Aggregator::OTHER, 0, 90)), Period::OneHour, self::NOW, $sort, $direction, self::raised());
+            $view = self::screen()->build($this->reader($rows, self::pool('ho', Aggregator::OTHER, 0, 90)), Period::OneHour, self::NOW, $sort, $direction);
 
             static::assertSame('Other pools', $view->tables[0]->rows[2]->cells['pool']->text, $order);
         }
@@ -255,7 +255,7 @@ final class CacheSectionTest extends TestCase
         $rows = [self::pool('h1', 'app.small', 9, 0, 0, 50), self::pool('h2', 'app.big', 1, 30, 0, 1)];
 
         foreach (['misses', 'deletes', 'hits', 'unknown'] as $sort) {
-            $view = self::section()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, 'desc', self::raised());
+            $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, 'desc');
 
             static::assertSame(['app.big', 'app.small'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), $sort);
         }
@@ -280,14 +280,9 @@ final class CacheSectionTest extends TestCase
         static::assertSame([['Reads', '0', null], ['Hit rate', '—', null], ['Pools under 50 %', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
     }
 
-    private static function section(): CacheSection
+    private static function screen(): CacheScreen
     {
-        return new CacheSection(true, new ApplicationChecks([new CacheHitRateCheck()]));
-    }
-
-    private static function raised(): RaisedChecks
-    {
-        return new RaisedChecks([], [], Period::OneHour);
+        return new CacheScreen(true, new ApplicationChecks([new CacheHitRateCheck()]));
     }
 
     /**
@@ -313,7 +308,7 @@ final class CacheSectionTest extends TestCase
      */
     private function build(array $rows, ?ReportRow $other = null, Period $period = Period::OneHour): ScreenView
     {
-        return self::section()->build($this->reader($rows, $other), $period, self::NOW, 'reads', 'desc', self::raised());
+        return self::screen()->build($this->reader($rows, $other), $period, self::NOW, 'reads', 'desc');
     }
 
     /**

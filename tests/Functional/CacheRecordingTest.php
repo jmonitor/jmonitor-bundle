@@ -47,11 +47,11 @@ final class CacheRecordingTest extends WebTestCase
             static::assertResponseIsSuccessful();
             static::assertSame('Computed once', $client->getResponse()->getContent());
         }
-        $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="3"]');
+        $crawler = self::requestUntil($client, '/jmonitor/cache', 'tr[data-jm-pool="cache.app"][data-jm-reads="3"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Cache & HTTP', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
-        $rows = $crawler->filter('section#jm-cache tbody tr');
+        static::assertSame('Cache', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
+        $rows = $crawler->filter('tbody tr');
         static::assertSame(['cache.app'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
         static::assertSame(['3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
         static::assertSame(
@@ -70,18 +70,18 @@ final class CacheRecordingTest extends WebTestCase
         }
         $client->request('GET', '/cache-misses', ['count' => '20']);
         static::assertResponseIsSuccessful();
-        self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache a.jm-tile--warn');
-        $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-cache tr[data-jm-pool="cache.app"][data-jm-reads="23"]');
+        self::requestUntil($client, '/jmonitor/cache', 'a.jm-tile--warn');
+        $crawler = self::requestUntil($client, '/jmonitor/cache', 'tr[data-jm-pool="cache.app"][data-jm-reads="23"]');
 
-        static::assertSame(['Cache & HTTP'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame(['Cache'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card'));
-        $tiles = $crawler->filter('section#jm-cache .jm-tiles > .jm-tile');
+        $tiles = $crawler->filter('.jm-tiles > .jm-tile');
         static::assertSame(['Reads 23', 'Hit rate 8.7 %', 'Pools under 50 % 1 Warning'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
         static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--warn'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame('/jmonitor/cache-http?period=1h&sort=cache.problems&dir=desc#jm-cache', $tiles->eq(2)->attr('href'));
+        static::assertSame('/jmonitor/cache?period=1h&sort=problems&dir=desc#jm-pools-wrap', $tiles->eq(2)->attr('href'));
 
-        $row = $crawler->filter('section#jm-cache tr[data-jm-pool="cache.app"]');
+        $row = $crawler->filter('tr[data-jm-pool="cache.app"]');
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame('8.7 %', $row->filter('td.jm-warn .jm-bar__value')->text());
 
@@ -108,11 +108,11 @@ final class CacheRecordingTest extends WebTestCase
             $now,
         );
 
-        $crawler = $client->request('GET', '/jmonitor/cache-http');
+        $crawler = $client->request('GET', '/jmonitor/cache');
         $html = (string) $client->getResponse()->getContent();
 
         static::assertResponseIsSuccessful();
-        static::assertSame('<script>alert(1)</script>', $crawler->filter('section#jm-cache tr[data-jm-pool] th')->text());
+        static::assertSame('<script>alert(1)</script>', $crawler->filter('tr[data-jm-pool] th')->text());
         static::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         static::assertStringNotContainsString('<script>alert(1)', $html);
     }

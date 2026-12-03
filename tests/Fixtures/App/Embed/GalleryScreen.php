@@ -283,8 +283,8 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 Card::ofRows('gallery-application', 'Application', [
                     new CardRow('gallery-requests', 'Requests', 'bad', value: '1,284', messages: [new CardMessage('12 server errors', 'bad'), new CardMessage('38 slow requests', 'warn')], path: 'gallery', query: ['period' => '1h']),
                     new CardRow('gallery-queries', 'Queries', 'warn', value: '3,402', messages: [new CardMessage('Repeated queries (N+1)', 'warn')], path: 'gallery', query: ['period' => '1h']),
-                    new CardRow('gallery-cache', 'Cache', 'warn', value: '0', messages: [new CardMessage('Low cache hit rate', 'warn')], path: 'gallery', query: ['period' => '1h'], anchor: 'cache'),
-                    new CardRow('gallery-http', 'HTTP', 'ok', value: '84', path: 'gallery', query: ['period' => '1h'], anchor: 'http'),
+                    new CardRow('gallery-cache', 'Cache', 'warn', value: '0', messages: [new CardMessage('Low cache hit rate', 'warn')], path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-http', 'HTTP', 'ok', value: '84', path: 'gallery', query: ['period' => '1h']),
                     new CardRow('gallery-background', 'Background', 'ok', value: '42', path: 'missing', query: ['period' => '1h']),
                 ], 'last hour'),
             ], [

@@ -79,17 +79,15 @@ final class ApplicationChecks
     }
 
     /**
-     * @param ?list<string> $ids the checks wanted among those of the screen, all of them when null
-     *
      * @return list<CardMessage> the headline of each check of the screen that is raised, the critical ones first
      */
-    public function messages(RaisedChecks $raised, string $screen, ?array $ids = null): array
+    public function messages(RaisedChecks $raised, string $screen): array
     {
         $critical = [];
         $others = [];
 
         foreach ($this->checks as $id => $check) {
-            if ($check->screen() !== $screen || !$raised->has($id) || ($ids !== null && !\in_array($id, $ids, true))) {
+            if ($check->screen() !== $screen || !$raised->has($id)) {
                 continue;
             }
 

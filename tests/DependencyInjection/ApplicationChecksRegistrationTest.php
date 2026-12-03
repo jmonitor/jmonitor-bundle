@@ -61,10 +61,11 @@ final class ApplicationChecksRegistrationTest extends TestCase
             [
                 'requests' => ['1 server error', '1 slow request'],
                 'queries' => ['1 slow query', 'Repeated queries (N+1)'],
-                'cache-http' => ['1 call without an answer', '2 error responses', 'Low cache hit rate'],
+                'cache' => ['Low cache hit rate'],
+                'http' => ['1 call without an answer', '2 error responses'],
                 'background' => ['1 message failed', '1 scheduled run failed', '1 command run failed'],
             ],
-            array_map(static fn(string $screen): array => array_map(static fn(CardMessage $message): string => $message->text, $checks->messages($raised, $screen)), ['requests' => 'requests', 'queries' => 'queries', 'cache-http' => 'cache-http', 'background' => 'background']),
+            array_map(static fn(string $screen): array => array_map(static fn(CardMessage $message): string => $message->text, $checks->messages($raised, $screen)), ['requests' => 'requests', 'queries' => 'queries', 'cache' => 'cache', 'http' => 'http', 'background' => 'background']),
         );
     }
 

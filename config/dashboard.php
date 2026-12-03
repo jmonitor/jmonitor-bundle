@@ -21,8 +21,10 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DashboardAccess;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Release\GithubReleaseSource;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
@@ -34,9 +36,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
-use Jmonitor\JmonitorBundle\Dashboard\Section\CacheSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
-use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
@@ -164,7 +164,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             [
                 service(RequestsScreen::class),
                 service(QueriesScreen::class),
-                service('jmonitor.screen.cache_http'),
+                service(CacheScreen::class),
+                service(HttpScreen::class)->ignoreOnInvalid(),
                 service(ExceptionsScreen::class),
                 service(UsersScreen::class)->ignoreOnInvalid(),
                 service('jmonitor.screen.background'),
@@ -229,21 +230,13 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ])
         ->tag('jmonitor.screen', ['priority' => 90]);
 
-    $services->set('jmonitor.screen.cache_http', ComposedScreen::class)
-        ->args([
-            'cache-http',
-            'Cache & HTTP',
-            'What your code waits for besides the database',
-            Space::Application,
-            [service(CacheSection::class), service(HttpSection::class)->ignoreOnInvalid()],
-        ])
+    $services->set(CacheScreen::class)
+        ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class)])
         ->tag('jmonitor.screen', ['priority' => 80]);
 
-    $services->set(CacheSection::class)
-        ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class)]);
-
-    $services->set(HttpSection::class)
-        ->args([param('jmonitor.recording.http_client'), service(ApplicationChecks::class)]);
+    $services->set(HttpScreen::class)
+        ->args([param('jmonitor.recording.http_client'), service(ApplicationChecks::class)])
+        ->tag('jmonitor.screen', ['priority' => 70]);
 
     $services->set('jmonitor.screen.background', ComposedScreen::class)
         ->args([

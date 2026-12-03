@@ -45,7 +45,7 @@ final class EmbeddedPageTest extends WebTestCase
         $client = static::createClient(['jmonitor' => $this->recording(), 'messenger' => true, 'scheduler' => true, 'security' => true]);
         $client->setServerParameters(self::ADMIN);
 
-        foreach (['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'] as $id) {
+        foreach (['requests', 'queries', 'cache', 'http', 'exceptions', 'users', 'background'] as $id) {
             $crawler = $client->request('GET', '/back-office/monitoring/' . $id);
 
             static::assertResponseIsSuccessful($id);
@@ -134,7 +134,7 @@ final class EmbeddedPageTest extends WebTestCase
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
-        foreach (['requests', 'queries', 'background', 'cache-http', 'probe'] as $id) {
+        foreach (['requests', 'queries', 'background', 'cache', 'http', 'probe'] as $id) {
             $client->request('GET', '/back-office/monitoring/' . $id);
             static::assertResponseIsSuccessful();
             $client->request('GET', '/back-office/monitoring-fragment/' . $id);
@@ -623,7 +623,7 @@ final class EmbeddedPageTest extends WebTestCase
         $rows = $columns->eq(0)->filter('.jm-card__row');
         static::assertSame(['ok', 'warn', 'bad', 'unknown'], array_values(array_unique($rows->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
         static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
-        static::assertSame(['/back-office/monitoring/gallery?menu=3&period=1h#jm-cache', '/back-office/monitoring/gallery?menu=3&period=1h#jm-http'], [$rows->eq(8)->attr('href'), $rows->eq(9)->attr('href')]);
+        static::assertSame(['/back-office/monitoring/gallery?menu=3&period=1h', '/back-office/monitoring/gallery?menu=3&period=1h'], [$rows->eq(8)->attr('href'), $rows->eq(9)->attr('href')]);
         static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
         static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
         static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));

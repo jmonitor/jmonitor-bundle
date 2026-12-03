@@ -24,19 +24,18 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 final class OverviewScreen implements RecordedScreenInterface
 {
     /**
-     * The rows of the application in the order of the tabs: the screen each opens, the part of it that it stands for,
-     * the types it adds up, and the checks written under it, those of its screen when null.
+     * The rows of the application in the order of the tabs: the screen each opens and the types it adds up.
      *
-     * @var list<array{string, ?string, list<string>, ?list<string>}>
+     * @var array<string, list<string>>
      */
     private const ROWS = [
-        ['requests', null, [Metric::REQUEST_DURATION], null],
-        ['queries', null, [Metric::QUERY_DURATION], null],
-        ['cache-http', 'cache', [Metric::CACHE_HIT, Metric::CACHE_MISS], ['cache.low_hit_rate']],
-        ['cache-http', 'http', [Metric::HTTP_DURATION], ['http.failures', 'http.errors']],
-        ['exceptions', null, [Metric::EXCEPTION_COUNT], null],
-        ['users', null, [Metric::USER_DURATION], null],
-        ['background', null, [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION], null],
+        'requests' => [Metric::REQUEST_DURATION],
+        'queries' => [Metric::QUERY_DURATION],
+        'cache' => [Metric::CACHE_HIT, Metric::CACHE_MISS],
+        'http' => [Metric::HTTP_DURATION],
+        'exceptions' => [Metric::EXCEPTION_COUNT],
+        'users' => [Metric::USER_DURATION],
+        'background' => [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION],
     ];
 
     /** the types read beside those of the checks, which tell whether the period is empty too */
@@ -148,45 +147,27 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         $rows = [];
 
-        foreach (self::ROWS as [$id, $part, $types, $checks]) {
+        foreach (self::ROWS as $id => $types) {
             $screen = $this->screens[$id] ?? null;
-            $label = $screen?->isAvailable() === true ? self::rowLabel($screen, $part) : null;
 
-            if ($screen === null || $label === null) {
+            if ($screen === null || !$screen->isAvailable()) {
                 continue;
             }
 
-            $messages = $this->checks->messages($read->raised, $id, $checks);
+            $messages = $this->checks->messages($read->raised, $id);
             $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
 
             $rows[] = new CardRow(
-                'screen-' . ($part ?? $id),
-                $label,
+                'screen-' . $id,
+                $screen->label(),
                 \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : 'ok'),
                 value: Format::number(array_sum(array_map($read->count(...), $types))),
                 messages: $messages,
                 path: $id,
                 query: ['period' => $period->label()],
-                anchor: $part,
             );
         }
 
         return Card::ofRows('application', 'Application', $rows, lcfirst(Format::period($period)));
-    }
-
-    /** the title of the part of the screen, null while that part is not available */
-    private static function rowLabel(ScreenInterface $screen, ?string $part): ?string
-    {
-        if ($part === null) {
-            return $screen->label();
-        }
-
-        foreach ($screen instanceof ComposedScreen ? $screen->sections() : [] as $section) {
-            if ($section->id() === $part) {
-                return $section->title();
-            }
-        }
-
-        return null;
     }
 }
