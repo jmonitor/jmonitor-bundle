@@ -69,8 +69,44 @@ css_path="$(printf '%s\n' "$page" | sed -n 's|.*href="\(/bundles/jmonitor/jmonit
 css="$(curl -s -o /dev/null -w '%{http_code}' "$BASE$css_path")"
 [ "$css" = 200 ] || fail "$css_path answered $css"
 
-runs_of() {
-    printf '%s\n' "$1" | grep -o 'class="jm-runs__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
+status_of() {
+    flat "$1" | sed -n 's|.*<div class="jm-status">\(.*\)|\1|p' | sed 's|</div>.*||'
+}
+
+card_of() {
+    flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-card-$2\"\)|\1|p" | sed 's|</section>.*||'
+}
+
+names_of() {
+    printf '%s\n' "$1" | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
+}
+
+row_of() {
+    printf '%s\n' "$1" | sed 's|<a |\n&|g' | grep "id=\"jm-$2\"" | sed 's|</a>.*||' || true
+}
+
+row_value() {
+    printf '%s\n' "$1" | sed -n 's|.*class="jm-card__value">\([^<]*\)<.*|\1|p'
+}
+
+server_of() {
+    flat "$1" | sed -n 's|.*title="Web server that answered">\(.*\)|\1|p' | sed 's|</span> *</div>.*||' | sed 's|.*</span>||'
+}
+
+release_calls() {
+    $COMPOSE exec -T php sh -c 'cat /tmp/jmonitor-bundle-tests/*/release-calls 2>/dev/null' | grep -c . || true
+}
+
+expect_overview() {
+    status="$(status_of "$1")"
+    printf '%s\n' "$status" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $status"
+    if printf '%s\n' "$status" | grep -q '<span'; then
+        fail "$2 shows a pill beside its title: $status"
+    fi
+    requests="$(row_of "$(card_of "$1" application)" screen-requests)"
+    [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
+    [ "$(names_of "$(card_of "$1" components)")" = 'PHP Server Symfony ' ] || fail "the rows of the Components card of $2 are: $(names_of "$(card_of "$1" components)")"
+    [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
 }
 
 flat() {
@@ -118,28 +154,29 @@ expect_tile() {
     [ "$found" = 1 ] || fail "$4 within 30 s"
 }
 
-overview_status='<h1 class="jm-heading__title">Overview</h1> <span class="jm-status__pill jm-status__pill--ok"><span class="jm-status__dot" aria-hidden="true"></span>Answers normally</span>'
-requests_box='<span class="jm-box__label">Requests</span> </span> <span class="jm-box__value">30</span>'
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if flat "$page" | grep -q "$requests_box"; then
+    if [ "$(row_value "$(row_of "$(card_of "$page" application)" screen-requests)")" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in its Requests box within 30 s'
-flat "$page" | grep -q "$overview_status" || fail "the Overview does not open on its title and the pill \"Answers normally\""
+[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in the Requests row of its Application card within 30 s'
+expect_overview "$page" /jmonitor/
 printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/?period=1h" aria-current="page">Overview</a>' || fail "the navigation of the Overview has no current Overview entry"
-[ "$(runs_of "$page")" = 'PHP Server Symfony ' ] || fail "the \"Runs on\" lines of the Overview are: $(runs_of "$page")"
 page="$(curl -sf "$BASE/jmonitor/overview")" || fail "GET /jmonitor/overview did not return 2xx"
-flat "$page" | grep -q "$overview_status" || fail "/jmonitor/overview does not answer the Overview"
+expect_overview "$page" /jmonitor/overview
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor answered $status instead of 200"
-flat "$admin" | grep -q "$overview_status" || fail "/admin/jmonitor does not open on the title and the pill of the Overview"
-flat "$admin" | grep -q "$requests_box" || fail "the Overview inside EasyAdmin does not count 30 requests in its Requests box"
+expect_overview "$admin" /admin/jmonitor
+calls="$(release_calls)"
+[ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
+curl -sf -o /dev/null "$BASE/jmonitor/_fragment" || fail "GET /jmonitor/_fragment did not return 2xx"
+calls="$(release_calls)"
+[ "$calls" = 1 ] || fail "a refresh of the Overview asked the source of the releases $calls times instead of once: the count of the pages looks at nothing"
 
 for _ in 1 2 3; do
     curl -sf -o /dev/null "$BASE/n-plus-one" || fail "GET /n-plus-one did not return 2xx"
@@ -436,4 +473,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, with its version there and in no box, its time of reading, its PHP-FPM box and a card for each check it raises, without a list of checks nor the word Healthy; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its pages asking no release that its refresh asks for; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, with its version there and in no box, its time of reading, its PHP-FPM box and a card for each check it raises, without a list of checks nor the word Healthy; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"

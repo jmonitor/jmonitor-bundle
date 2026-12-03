@@ -163,6 +163,48 @@ route_row() {
     flat "$1" | sed 's/<tr[ >]/\n&/g' | grep "data-jm-route=\"$2\"" || true
 }
 
+status_of() {
+    flat "$1" | sed -n 's|.*<div class="jm-status">\(.*\)|\1|p' | sed 's|</div>.*||'
+}
+
+card_of() {
+    flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-card-$2\"\)|\1|p" | sed 's|</section>.*||'
+}
+
+names_of() {
+    printf '%s\n' "$1" | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
+}
+
+row_of() {
+    printf '%s\n' "$1" | sed 's|<a |\n&|g' | grep "id=\"jm-$2\"" | sed 's|</a>.*||' || true
+}
+
+row_value() {
+    printf '%s\n' "$1" | sed -n 's|.*class="jm-card__value">\([^<]*\)<.*|\1|p'
+}
+
+server_of() {
+    flat "$1" | sed -n 's|.*title="Web server that answered">\(.*\)|\1|p' | sed 's|</span> *</div>.*||' | sed 's|.*</span>||'
+}
+
+release_calls() {
+    $COMPOSE exec -T app sh -c 'cat /tmp/jmonitor-bundle-tests/*/release-calls 2>/dev/null' | grep -c . || true
+}
+
+expect_overview() {
+    status="$(status_of "$1")"
+    printf '%s\n' "$status" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $status"
+    if printf '%s\n' "$status" | grep -q '<span'; then
+        fail "$2 shows a pill beside its title: $status"
+    fi
+    requests="$(row_of "$(card_of "$1" application)" screen-requests)"
+    [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
+    for name in FrankenPHP PHP; do
+        names_of "$(card_of "$1" components)" | grep -qw "$name" || fail "the Components card of $2 has no row for $name: $(names_of "$(card_of "$1" components)")"
+    done
+    [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
+}
+
 expect_tile() {
     found=0
     for _ in $(seq 1 30); do
@@ -176,27 +218,25 @@ expect_tile() {
     [ "$found" = 1 ] || fail "$4 within 30 s"
 }
 
-overview_status='<h1 class="jm-heading__title">Overview</h1> <span class="jm-status__pill jm-status__pill--ok"><span class="jm-status__dot" aria-hidden="true"></span>Answers normally</span>'
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if flat "$page" | grep -q '<span class="jm-box__label">Requests</span> </span> <span class="jm-box__value">30</span>'; then
+    if [ "$(row_value "$(row_of "$(card_of "$page" application)" screen-requests)")" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in its Requests box within 30 s'
-flat "$page" | grep -q "$overview_status" || fail "the Overview does not open on its title and the pill \"Answers normally\""
+[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in the Requests row of its Application card within 30 s'
+expect_overview "$page" /jmonitor/
 printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/?period=1h" aria-current="page">Overview</a>' || fail "the navigation of the Overview has no current Overview entry"
-for name in FrankenPHP PHP; do
-    printf '%s\n' "$page" | grep -q "class=\"jm-runs__name\">$name<" || fail "the Overview has no \"Runs on\" line for $name"
-done
 hit /jmonitor/overview 200
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor answered $status instead of 200"
-flat "$admin" | grep -q "$overview_status" || fail "/admin/jmonitor does not open on the title and the pill of the Overview"
+expect_overview "$admin" /admin/jmonitor
+calls="$(release_calls)"
+[ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
 
 for _ in 1 2 3 4 5; do
     hit /jmonitor/ 200
@@ -205,6 +245,8 @@ done
 [ -n "$($COMPOSE exec -T redis redis-cli --scan --pattern '*jmonitor.stack.result.*')" ] || fail "the Overview kept no value of the stack in the cache of the application"
 started="$(slow_entries)"
 [ -z "$started" ] || fail "ten displays of the Overview read the version of FrankenPHP, a process of the stack: $started"
+calls="$(release_calls)"
+[ "$calls" = 1 ] || fail "five refreshes of the Overview asked the source of the releases $calls times instead of once: the count of the pages looks at nothing"
 
 cards_of() {
     printf '%s\n' "$1" | grep -o 'data-jm-component="[^"]*"' | sed 's/.*="\([a-z]*\).*/\1/' | sort | tr '\n' ' '
@@ -747,4 +789,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its pill, its count of requests and the components it runs on, and ten displays of it start no slow read of the stack; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its boxes of figures, the Workers table of FrankenPHP and the Keyspace box of Redis, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, ten displays of it start no slow read of the stack, its pages ask no release and its refreshes ask once; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache & HTTP screen counts the reads and the hit rate of the cache in its tiles, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its boxes of figures, the Workers table of FrankenPHP and the Keyspace box of Redis, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
