@@ -311,8 +311,18 @@ body.jm .jm-header {
 
 .jm-nav {
     display: flex;
-    flex-wrap: wrap;
+    flex: 1 1 0;
+    flex-wrap: nowrap;
     gap: 4px;
+    min-width: 0;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.jm-nav::-webkit-scrollbar {
+    display: none;
 }
 
 .jm-nav__item {
@@ -1821,9 +1831,17 @@ body.jm .jm-table-wrap {
 
 .jm-subnav {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 2px;
     min-width: 0;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.jm-subnav::-webkit-scrollbar {
+    display: none;
 }
 
 .jm-subnav__item {
@@ -2245,10 +2263,16 @@ body.jm .jm-table-wrap {
 }
 
 @media (max-width: 1080px) {
+    .jm-toolbar {
+        width: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+    }
+
     body.jm .jm-part,
     body.jm .jm-panel,
     body.jm .jm-table-wrap {
-        scroll-margin-top: 195px;
+        scroll-margin-top: 165px;
     }
 }
 

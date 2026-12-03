@@ -291,6 +291,22 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testAnAnchorStopsJustUnderTheHeaderWhoseRowsNeverWrap(): void
+    {
+        $margins = [];
+        foreach ([null, '@media (max-width: 1080px)', '@media (max-width: 720px)'] as $at) {
+            $margins[] = array_column(self::declarationsOf('body.jm .jm-part', $at), 1, 0)['scroll-margin-top'] ?? null;
+        }
+
+        static::assertSame(['124px', '165px', '16px'], $margins, 'the header measures 103 px above 1080 px and at most 144 px down to 721 px, its toolbar then on a row of its own');
+        foreach (['.jm-nav', '.jm-subnav'] as $row) {
+            $declarations = array_column(self::declarationsOf($row, null), 1, 0);
+            static::assertSame(['nowrap', 'auto', '0'], [$declarations['flex-wrap'], $declarations['overflow-x'], $declarations['min-width']], $row . ' scrolls sideways rather than wrap, so that the height of the header does not depend on the number of screens');
+        }
+        static::assertSame('1 1 0', array_column(self::declarationsOf('.jm-nav', null), 1, 0)['flex'], 'the entries give way to the toolbar instead of pushing it to the next row');
+        static::assertSame([['width', '100%'], ['justify-content', 'flex-end'], ['margin-left', '0']], self::declarationsOf('.jm-toolbar', '@media (max-width: 1080px)'), 'from 1080 px down, the toolbar always takes a row of its own');
+    }
+
     public function testOnANarrowScreenTheHeaderScrollsAwayAndAnAnchorOnlyKeepsAGutterAboveItsTitle(): void
     {
         static::assertContains(['position', 'sticky'], self::declarationsOf('body.jm .jm-header', null));
@@ -314,7 +330,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['border-radius', '6px']], self::declarationsOf('.jm-subnav__item:focus-visible', null));
         static::assertSame([['color', 'var(--jm-faint)']], self::declarationsOf('.jm-subnav__item .jm-icon', null));
         static::assertSame([['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm-subnav__item[aria-current="page"] .jm-icon', null));
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '2px'], ['min-width', '0']], self::declarationsOf('.jm-subnav', null));
+        static::assertSame([['display', 'flex'], ['flex-wrap', 'nowrap'], ['gap', '2px'], ['min-width', '0'], ['margin', '-4px'], ['padding', '4px'], ['overflow-x', 'auto'], ['scrollbar-width', 'none']], self::declarationsOf('.jm-subnav', null), 'the row scrolls sideways, with room for the focus ring');
     }
 
     public function testAnIconKeepsItsSizeInItsCard(): void
@@ -327,10 +343,10 @@ final class StylesheetTest extends TestCase
     public function testNoRuleDrawsALineUnderTheTabs(): void
     {
         foreach ([null, '@media (max-width: 720px)', '@media (forced-colors: active)'] as $at) {
-            foreach (['.jm-subbar', '.jm-subnav', '.jm-subnav__item', '.jm-subnav__item[aria-current="page"]'] as $selector) {
+            foreach (['.jm-header__screens', '.jm-subnav', '.jm-subnav__item', '.jm-subnav__item[aria-current="page"]'] as $selector) {
                 $properties = array_column(self::declarationsOf($selector, $at), 0);
 
-                static::assertSame([], array_values(array_filter($properties, static fn(string $property): bool => str_starts_with($property, 'border-bottom') || ($property === 'margin-bottom' && $selector !== '.jm-subbar'))), $selector . ' ' . $at);
+                static::assertSame([], array_values(array_filter($properties, static fn(string $property): bool => str_starts_with($property, 'border-bottom') || $property === 'margin-bottom')), $selector . ' ' . $at);
             }
         }
     }
@@ -420,7 +436,7 @@ final class StylesheetTest extends TestCase
     public static function navigationLinks(): iterable
     {
         $header = ['div.jm', 'div.jm-header', 'div.jm-header__inner'];
-        $tabs = ['div.jm', 'div.jm-main', 'div', 'div.jm-screen', 'div.jm-subbar', 'nav.jm-subnav'];
+        $tabs = ['div.jm', 'div.jm-header', 'div.jm-header__screens', 'nav.jm-subnav'];
 
         yield 'space' => [[...$header, 'nav.jm-nav', 'a.jm-nav__item'], 'var(--jm-muted)'];
         yield 'current space' => [[...$header, 'nav.jm-nav', 'a.jm-nav__item[aria-current="page"]'], 'var(--jm-text-strong)'];
@@ -1614,10 +1630,14 @@ final class StylesheetTest extends TestCase
             return array_column($declarations, 1, 0);
         };
 
-        static::assertSame('var(--border-width) solid var(--border-color)', $easyAdmin('.jm--easyadmin .jm-nav')['border-bottom']);
-        static::assertSame('wrap', $easyAdmin('.jm--easyadmin .jm-nav')['flex-wrap'], 'the tabs wrap rather than scroll');
+        $tabs = $easyAdmin('.jm--easyadmin .jm-nav');
+        static::assertSame('inset 0 calc(-1 * var(--border-width)) 0 var(--border-color)', $tabs['box-shadow'], 'the line under the tabs is drawn inside the row that scrolls, so that the open tab covers it');
+        static::assertArrayNotHasKey('flex-wrap', $tabs, 'the tabs scroll sideways like the entries of the standalone page, they never wrap');
+        static::assertArrayNotHasKey('overflow-x', $tabs);
+        static::assertSame(['-4px -4px 0', '4px 4px 0'], [$tabs['margin'], $tabs['padding']], 'room for the focus ring, none under the line');
         $tab = $easyAdmin('.jm--easyadmin .jm-nav__item');
-        static::assertSame(['calc(-1 * var(--border-width))', 'var(--border-width) solid transparent', 'var(--border-radius-lg) var(--border-radius-lg) 0 0', 'var(--text-muted)'], [$tab['margin-bottom'], $tab['border'], $tab['border-radius'], $tab['color']]);
+        static::assertArrayNotHasKey('margin-bottom', $tab);
+        static::assertSame(['none', 'var(--border-width) solid transparent', 'var(--border-radius-lg) var(--border-radius-lg) 0 0', 'var(--text-muted)'], [$tab['flex'], $tab['border'], $tab['border-radius'], $tab['color']]);
         static::assertSame(['border-color' => 'var(--border-color) var(--border-color) var(--content-bg)', 'background' => 'var(--content-bg)', 'color' => 'var(--text-color)', 'font-weight' => 'var(--font-weight-medium)'], $easyAdmin('.jm--easyadmin .jm-nav__item[aria-current="page"]'), 'the open tab opens on the page');
         static::assertSame(['border-color' => 'var(--table-cell-border-color) var(--table-cell-border-color) var(--border-color)', 'color' => 'var(--text-color)'], $easyAdmin('.jm--easyadmin .jm-nav__item:hover'));
         static::assertSame(['margin-bottom' => 'var(--ea-sp-12)', 'border-bottom' => '0'], $easyAdmin('.jm--easyadmin .jm-header'));
@@ -1645,6 +1665,12 @@ final class StylesheetTest extends TestCase
         };
 
         static::assertSame('var(--ea-control-height)', $easyAdmin('.jm--easyadmin .jm-toolbar')['min-height']);
+        static::assertSame(['nowrap', '0'], [$easyAdmin('.jm--easyadmin .jm-toolbar')['flex-wrap'], $easyAdmin('.jm--easyadmin .jm-toolbar')['min-width']], 'the actions keep one line, whatever the screen');
+        static::assertSame(['flex' => 'none'], $easyAdmin('.jm--easyadmin .jm-toolbar > *'));
+        static::assertSame(['flex' => '0 1 auto', 'min-width' => '0', 'overflow' => 'hidden', 'text-overflow' => 'ellipsis', 'white-space' => 'nowrap'], $easyAdmin('.jm--easyadmin .jm-toolbar > .jm-toolbar__note'), 'the note gives way first, its whole text read on hover');
+        static::assertSame(['flex' => '0 1 auto', 'min-width' => '0'], $easyAdmin('.jm--easyadmin .jm-toolbar > .jm-live'));
+        static::assertSame('0', $easyAdmin('.jm.jm--easyadmin[data-jm-theme]')['min-width'], 'the actions give way inside the header of EasyAdmin instead of widening the page');
+        static::assertStringContainsString('<span class="jm-toolbar__note" title="Read right now, no period">Read right now, no period</span>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/_toolbar.html.twig'));
         static::assertSame(['border-box', 'var(--ea-control-height)'], [$easyAdmin('.jm--easyadmin .jm-segmented')['box-sizing'], $easyAdmin('.jm--easyadmin .jm-segmented')['height']]);
         static::assertSame('var(--ea-control-height)', $easyAdmin('.jm--easyadmin .jm-button')['height']);
         static::assertArrayNotHasKey('min-height', $easyAdmin('.jm--easyadmin .jm-button'));

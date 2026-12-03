@@ -203,6 +203,19 @@ final class EasyAdminPageTest extends WebTestCase
         }
     }
 
+    public function testARefreshUnderEasyAdminKeepsTheTitleOfItsHeader(): void
+    {
+        $client = $this->client();
+
+        foreach (['', 'requests', 'background', 'stack', 'stack/php'] as $path) {
+            $fragment = $client->request('GET', '/admin/jmonitor/_fragment' . ($path === '' ? '' : '/' . $path));
+
+            static::assertResponseIsSuccessful($path);
+            static::assertCount(0, $fragment->filter('h1, .jm-heading__title, .jm-toolbar'), $path . ': a refresh shows no title of its own and no actions, the header of EasyAdmin has them');
+            static::assertCount(1, $fragment->filter('.jm-screen h2.jm-visually-hidden'), $path);
+        }
+    }
+
     public function testAMenuLinkWrittenForJmonitorEasyadminBundleStillOpensThePage(): void
     {
         $client = $this->client();

@@ -230,7 +230,7 @@ final class PageRendererTest extends TestCase
         $fragment = new Crawler((string) $renderer->fragment($request, '', new FakeHostUrls())->getContent());
 
         static::assertSame('Overview', $fragment->filter('h1')->text());
-        static::assertCount(0, $fragment->filter('.jm-status > :not(h1)'), 'the title stands without pill');
+        static::assertSame(['h1'], $fragment->filter('.jm-screen > .jm-heading')->children()->each(static fn(Crawler $child): string => $child->nodeName()), 'the title stands without pill nor sentence');
         static::assertSame(['Application', 'Versions', 'Configuration'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
     }
 

@@ -252,7 +252,7 @@ php bin/console jmonitor:collect -vv --memory-limit=32M --time-limit=3600
 
 The bundle can also record the HTTP requests your application serves, its console commands, the messages its Messenger workers handle and its scheduled tasks, with the SQL queries, outgoing HTTP calls, cache reads, writes and deletes, exceptions and signed-in users behind them, and show them on a `/jmonitor` page, over the last hour, 6 hours, 24 hours or 7 days:
 
-The header of the page has three entries, `Overview`, `Application` and `Stack`, then the period and the `Live` button. Under `Application` and `Stack`, a second row of the header lists the tabs of the entry, each with its icon, the open one framed. On a narrow screen, each row scrolls sideways, and the header scrolls away with the page. Each screen opens on its name:
+The header of the page has three entries, `Overview`, `Application` and `Stack`, then the period and the `Live` button. Under `Application` and `Stack`, a second row of the header lists the tabs of the entry, each with its icon, the open one framed. A row that does not fit scrolls sideways, the open tab in view, and on a narrow screen the header scrolls away with the page. Each screen opens on its name:
 
 - **Overview** (`/jmonitor/`, also at `/jmonitor/overview`): the screen `/jmonitor` opens on, whatever is recorded. The components of the stack and the screens of the application, each with what needs a look, beside the versions and the settings of the bundle; see [The Overview](#the-overview).
 - **Application**, in six tabs:

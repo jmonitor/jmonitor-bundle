@@ -36,6 +36,7 @@
     --jm-max-width: none;
     --jm-font: var(--font-family-base);
     --jm-font-mono: var(--font-family-monospace);
+    min-width: 0;
     border-radius: 0;
     background: transparent;
     font-size: var(--font-size-base);
@@ -54,20 +55,18 @@
 }
 
 .jm--easyadmin .jm-nav {
-    flex-wrap: wrap;
     gap: 2px;
     width: auto;
-    margin: 0;
-    padding: 0;
-    overflow-x: visible;
-    border-bottom: var(--border-width) solid var(--border-color);
+    margin: -4px -4px 0;
+    padding: 4px 4px 0;
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--border-color);
 }
 
 .jm--easyadmin .jm-nav__item {
     display: inline-flex;
     align-items: center;
+    flex: none;
     gap: var(--ea-sp-3);
-    margin-bottom: calc(-1 * var(--border-width));
     padding: var(--ea-sp-4) var(--ea-sp-8);
     border: var(--border-width) solid transparent;
     border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
@@ -136,9 +135,28 @@
 }
 
 .jm--easyadmin .jm-toolbar {
+    flex-wrap: nowrap;
+    min-width: 0;
     min-height: var(--ea-control-height);
     margin: 0;
     gap: var(--ea-sp-6);
+}
+
+.jm--easyadmin .jm-toolbar > * {
+    flex: none;
+}
+
+.jm--easyadmin .jm-toolbar > .jm-live {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.jm--easyadmin .jm-toolbar > .jm-toolbar__note {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jm--easyadmin .jm-subnav__item,

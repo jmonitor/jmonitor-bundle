@@ -1351,7 +1351,7 @@ final class DashboardTest extends WebTestCase
      */
     private static function blocksOf(Crawler $crawler): array
     {
-        $blocks = ['jm-heading', 'jm-status', 'jm-server', 'jm-lead', 'jm-state', 'jm-checks', 'jm-columns'];
+        $blocks = ['jm-heading', 'jm-server', 'jm-lead', 'jm-state', 'jm-checks', 'jm-columns'];
 
         return array_values(array_filter($crawler->filter('.jm-screen > *')->each(
             static fn(Crawler $element): string => array_values(array_intersect($blocks, explode(' ', (string) $element->attr('class'))))[0] ?? '',
