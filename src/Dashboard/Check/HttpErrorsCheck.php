@@ -24,7 +24,7 @@ final class HttpErrorsCheck implements CheckInterface
 
     public function screen(): string
     {
-        return 'cache-http';
+        return 'http';
     }
 
     public function metrics(): array

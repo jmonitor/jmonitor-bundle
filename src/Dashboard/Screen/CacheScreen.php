@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Jmonitor\JmonitorBundle\Dashboard\Section;
+namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
-use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -23,7 +24,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
-final class CacheSection implements SectionInterface
+final class CacheScreen implements StorageScreenInterface
 {
     private const LIMIT = 100;
     private const CHECK = 'cache.low_hit_rate';
@@ -41,9 +42,14 @@ final class CacheSection implements SectionInterface
         return 'cache';
     }
 
-    public function title(): string
+    public function label(): string
     {
         return 'Cache';
+    }
+
+    public function heading(): string
+    {
+        return 'Reads, hit rate and writes per cache pool';
     }
 
     public function isAvailable(): bool
@@ -51,12 +57,17 @@ final class CacheSection implements SectionInterface
         return $this->available;
     }
 
+    public function space(): Space
+    {
+        return Space::Application;
+    }
+
     public function sorts(): array
     {
         return ['reads' => 'desc', 'pool' => 'asc', 'rate' => 'desc', 'writes' => 'desc', 'problems' => 'desc'];
     }
 
-    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView
+    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Cache));
 
@@ -100,7 +111,7 @@ final class CacheSection implements SectionInterface
                 Format::number($low),
                 CacheHitRateCheck::lowPoolsDefinition(),
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-                sort: $severity === null ? null : $this->id() . '.problems',
+                sort: $severity === null ? null : 'problems',
                 table: $severity === null ? null : 'pools',
             ),
         ];

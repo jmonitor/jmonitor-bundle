@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Section;
+namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
@@ -11,9 +11,8 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
-use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
-use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -27,18 +26,18 @@ use Jmonitor\JmonitorBundle\Tests\Dashboard\Check\OtherSeverityCheck;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\TestCase;
 
-final class HttpSectionTest extends TestCase
+final class HttpScreenTest extends TestCase
 {
     private const NOW = 1800000000;
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';
     private const SERVER_ERRORS = Metric::HTTP_STATUS_PREFIX . '5xx';
 
-    public function testTheSectionDeclaresItself(): void
+    public function testTheScreenDeclaresItself(): void
     {
-        $screen = self::section();
+        $screen = self::screen();
 
         static::assertSame('http', $screen->id());
-        static::assertSame('HTTP', $screen->title());
+        static::assertSame('HTTP', $screen->label());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
             ['total' => 'desc', 'calls' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
@@ -48,7 +47,7 @@ final class HttpSectionTest extends TestCase
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
     {
-        static::assertFalse((new HttpSection(false, new ApplicationChecks([])))->isAvailable());
+        static::assertFalse((new HttpScreen(false, new ApplicationChecks([])))->isAvailable());
     }
 
     public function testEverySortIsComputedByTheDatabaseWithoutACurve(): void
@@ -61,12 +60,12 @@ final class HttpSectionTest extends TestCase
             'problems' => [Metric::HTTP_FAILED, 'count'],
         ];
 
-        static::assertSame(array_keys(self::section()->sorts()), array_keys($sorts));
+        static::assertSame(array_keys(self::screen()->sorts()), array_keys($sorts));
 
         foreach ($sorts as $sort => [$metric, $field]) {
             foreach (['desc' => true, 'asc' => false] as $direction => $descending) {
                 $reader = new FixedReader();
-                self::section()->build($reader, Period::SixHours, self::NOW, $sort, $direction, self::raised());
+                self::screen()->build($reader, Period::SixHours, self::NOW, $sort, $direction);
 
                 static::assertCount(1, $reader->queries);
                 $query = $reader->queries[0];
@@ -88,7 +87,7 @@ final class HttpSectionTest extends TestCase
     {
         foreach (['4xx', '5xx', 'failed', 'unknown'] as $sort) {
             $reader = new FixedReader();
-            self::section()->build($reader, Period::OneHour, self::NOW, $sort, 'desc', self::raised());
+            self::screen()->build($reader, Period::OneHour, self::NOW, $sort, 'desc');
 
             static::assertSame([Metric::HTTP_DURATION, 'sum', true], [$reader->queries[0]->sortMetric, $reader->queries[0]->sortField, $reader->queries[0]->descending], $sort);
         }
@@ -256,20 +255,20 @@ final class HttpSectionTest extends TestCase
         static::assertEquals([
             new Tile('Calls', '250', 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'),
             new Tile('Time in calls', '10 s', 'Time your code waited for other sites.'),
-            new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'http.problems', table: 'hosts'),
-            new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'http.problems', table: 'hosts'),
+            new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'problems', table: 'hosts'),
+            new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'problems', table: 'hosts'),
         ], $view->tiles);
     }
 
     public function testTheProblemTilesCarryTheSeverityOfTheirChecks(): void
     {
-        $section = new HttpSection(true, new ApplicationChecks([
+        $screen = new HttpScreen(true, new ApplicationChecks([
             new OtherSeverityCheck(new HttpFailuresCheck(), Severity::Warning),
             new OtherSeverityCheck(new HttpErrorsCheck(), Severity::Critical),
         ]));
         $reader = new FixedReader(self::report([self::host('h1', 'a.example', 5, clientErrors: 1, failures: 1)]));
 
-        $tiles = $section->build($reader, Period::OneHour, self::NOW, 'total', 'desc', self::raised())->tiles;
+        $tiles = $screen->build($reader, Period::OneHour, self::NOW, 'total', 'desc')->tiles;
 
         static::assertEquals([new Tag('Critical', 'bad'), new Tag('Warning', 'warn')], [$tiles[2]->tag, $tiles[3]->tag]);
     }
@@ -295,18 +294,18 @@ final class HttpSectionTest extends TestCase
 
     public function testTheViewIsTilesAndOneTable(): void
     {
-        $view = $this->build([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)], raised: self::raised(failures: true, errors: true));
+        $view = $this->build([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)]);
 
         static::assertCount(1, $view->tables);
         static::assertCount(4, $view->tiles);
     }
 
-    public function testTheSectionReadsNothingMore(): void
+    public function testTheScreenReadsNothingMore(): void
     {
-        foreach (array_keys(self::section()->sorts()) as $sort) {
+        foreach (array_keys(self::screen()->sorts()) as $sort) {
             $reader = new FixedReader(self::report([self::host('h1', 'a.example', 5, failures: 2, serverErrors: 1)]));
 
-            self::section()->build($reader, Period::OneHour, self::NOW, $sort, 'desc', self::raised(failures: true, errors: true));
+            self::screen()->build($reader, Period::OneHour, self::NOW, $sort, 'desc');
 
             static::assertCount(1, $reader->queries, $sort);
             static::assertSame([], $reader->totalRequests, $sort);
@@ -325,16 +324,9 @@ final class HttpSectionTest extends TestCase
         static::assertFalse($this->build([self::host('h1', 'a.example')])->isEmpty());
     }
 
-    private static function section(): HttpSection
+    private static function screen(): HttpScreen
     {
-        return new HttpSection(true, new ApplicationChecks([new HttpFailuresCheck(), new HttpErrorsCheck()]));
-    }
-
-    private static function raised(bool $failures = false, bool $errors = false): RaisedChecks
-    {
-        $checks = array_filter(['http.failures' => $failures ? new HttpFailuresCheck() : null, 'http.errors' => $errors ? new HttpErrorsCheck() : null]);
-
-        return new RaisedChecks($checks, self::totals(10, 0.0, 3, 1, 2), Period::OneHour);
+        return new HttpScreen(true, new ApplicationChecks([new HttpFailuresCheck(), new HttpErrorsCheck()]));
     }
 
     /**
@@ -348,9 +340,8 @@ final class HttpSectionTest extends TestCase
         ?array $totals = null,
         string $sort = 'total',
         string $direction = 'desc',
-        ?RaisedChecks $raised = null,
     ): ScreenView {
-        return self::section()->build(new FixedReader(self::report($rows, $other, $keyCount, $totals)), Period::OneHour, self::NOW, $sort, $direction, $raised ?? self::raised());
+        return self::screen()->build(new FixedReader(self::report($rows, $other, $keyCount, $totals)), Period::OneHour, self::NOW, $sort, $direction);
     }
 
     /**

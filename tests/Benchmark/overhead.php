@@ -28,16 +28,16 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
-use Jmonitor\JmonitorBundle\Dashboard\Section\CacheSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
-use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
@@ -638,7 +638,7 @@ function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen 
     usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
     [$milliseconds, $page, $reads] = $runs[intdiv(DISPLAY_RUNS, 2)];
     $raised = 0;
-    foreach (['requests', 'queries', 'cache-http', 'background'] as $screenId) {
+    foreach (['requests', 'queries', 'cache', 'http', 'background'] as $screenId) {
         $badge = $page->raised?->badge($screenId);
         $raised += $badge === null ? 0 : $badge->critical + $badge->warning;
     }
@@ -818,7 +818,7 @@ foreach ($bases as $name => $connection) {
         new FailedTasksCheck(),
         new FailedCommandsCheck(),
     ]);
-    foreach ([new RequestsScreen($checks, 1000), new QueriesScreen(true, $checks, 100, 10), new HttpSection(true, $checks), new CacheSection(true, $checks), new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)] as $screen) {
+    foreach ([new RequestsScreen($checks, 1000), new QueriesScreen(true, $checks, 100, 10), new HttpScreen(true, $checks), new CacheScreen(true, $checks), new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)] as $screen) {
         [$milliseconds, $rows] = displayMillis($connection, $now, $screen);
         report(sprintf('display, %s, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100, sprintf('(%d rows shown, %d rows stored)', $rows, $stored));
         if ($screen instanceof StorageScreenInterface) {
@@ -827,7 +827,6 @@ foreach ($bases as $name => $connection) {
         }
     }
     foreach ([
-        new ComposedScreen('cache-http', 'Cache & HTTP', '', Space::Application, [new CacheSection(true, $checks), new HttpSection(true, $checks)]),
         new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
     ] as $screen) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks);
@@ -839,8 +838,8 @@ foreach ($bases as $name => $connection) {
     report(sprintf('purge, five one-minute buckets, loaded database (%s)', $name), $milliseconds, 'ms', null, sprintf('(%d of %d rows deleted)', $deleted, $stored));
     $overview = new OverviewScreen(
         $checks,
-        [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks), new CacheSection(true, $checks), new HttpSection(true, $checks)],
-        [new QueriesScreen(true, $checks, 100, 10), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)],
+        [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)],
+        [new QueriesScreen(true, $checks, 100, 10), new CacheScreen(true, $checks), new HttpScreen(true, $checks), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)],
     );
     fillPeriods($connection, $now, DISPLAYED);
     raiseEveryCheck($connection, $now);

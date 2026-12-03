@@ -1319,12 +1319,10 @@ final class PageRendererTest extends TestCase
     {
         $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
         $failing = new StubScreen('queries', view: static fn(): ScreenView => throw new \RuntimeException('Gone'));
-        $composed = new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for', Space::Application, [
-            new StubSection('cache', static fn(): ScreenView => throw new \RuntimeException('Gone')),
-        ]);
+        $composed = self::composed(new StubSection('messages', static fn(): ScreenView => throw new \RuntimeException('Gone')));
         $renderer = $this->renderer([self::tableScreen('requests'), $failing, $composed], reader: $reader, checks: self::checks());
 
-        foreach (['queries', 'cache-http'] as $path) {
+        foreach (['queries', 'background'] as $path) {
             foreach ([
                 'page' => $renderer->page(Request::create('/'), $path, new FakeHostUrls())->html,
                 'fragment' => (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(),
@@ -1432,13 +1430,13 @@ final class PageRendererTest extends TestCase
     public function testAComposedScreenOfTheApplicationReadsTheTotalsOnce(): void
     {
         $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(2, 0.0, 0.0), Metric::NPLUS1_CALLS => new MetricValue(1, 0.0, 0.0)]);
-        $composed = new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for', Space::Application, [self::sectionWithATable('cache'), self::sectionWithATable('http')]);
+        $composed = self::composed(self::sectionWithATable('messages'), self::sectionWithATable('tasks'));
         $renderer = $this->renderer([self::tableScreen('requests'), self::tableScreen('queries'), $composed], reader: $reader, checks: self::checks());
         $request = Request::create('/', parameters: ['period' => '24h']);
 
         foreach ([
-            'page' => $renderer->page($request, 'cache-http', new FakeHostUrls())->html,
-            'fragment' => (string) $renderer->fragment($request, 'cache-http', new FakeHostUrls())->getContent(),
+            'page' => $renderer->page($request, 'background', new FakeHostUrls())->html,
+            'fragment' => (string) $renderer->fragment($request, 'background', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
             static::assertSame(
                 ['1 critical in the last 24 hours', '1 warning in the last 24 hours'],
@@ -1450,7 +1448,7 @@ final class PageRendererTest extends TestCase
         static::assertSame([Period::OneDay, Period::OneDay], array_column($reader->totalRequests, 0));
     }
 
-    public function testTheCacheAndHttpTabCarriesTheBadgeOfItsChecks(): void
+    public function testTheCacheAndHttpTabsCarryTheBadgesOfTheirOwnChecks(): void
     {
         $checks = new ApplicationChecks([
             new ServerErrorsCheck(),
@@ -1466,46 +1464,48 @@ final class PageRendererTest extends TestCase
             totals: array_fill_keys([Metric::HTTP_FAILED, Metric::HTTP_STATUS_PREFIX . '5xx', Metric::CACHE_HIT, Metric::CACHE_MISS, Metric::MESSAGE_FAILED], new MetricValue(2, 0.0, 0.0)),
             keyTotals: [Metric::CACHE_MISS => [md5('cache.app') => new MetricValue(20, 0.0, 0.0)]],
         );
-        $composed = new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for', Space::Application, [self::sectionWithATable('cache'), self::sectionWithATable('http')]);
-        $renderer = $this->renderer([self::tableScreen('requests'), self::tableScreen('queries'), $composed, self::composed(self::sectionWithATable('messages'))], reader: $reader, checks: $checks);
+        $renderer = $this->renderer([self::tableScreen('requests'), self::tableScreen('queries'), self::tableScreen('cache'), self::tableScreen('http'), self::composed(self::sectionWithATable('messages'))], reader: $reader, checks: $checks);
+        $warning = '<span class="jm-nav__badge jm-nav__badge--warn" title="1 warning in the last hour">1<span class="jm-visually-hidden"> warning in the last hour</span></span>';
+        $critical = '<span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last hour">1<span class="jm-visually-hidden"> critical in the last hour</span></span>';
 
-        foreach (['requests', 'cache-http'] as $path) {
+        foreach (['requests', 'cache', 'http'] as $path) {
             foreach ([
                 'page' => $renderer->page(Request::create('/'), $path, new FakeHostUrls())->html,
                 'fragment' => (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(),
             ] as $kind => $html) {
                 $tabs = (new Crawler($html))->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item');
 
-                static::assertCount(4, $tabs, $path . ' ' . $kind);
+                static::assertSame(['Requests', 'Queries', 'Cache', 'Http', 'Background'], $tabs->each(static fn(Crawler $tab): string => $tab->filter('span')->eq(0)->text()), $path . ' ' . $kind);
                 static::assertCount(0, $tabs->eq(0)->filter('.jm-nav__badge'), $path . ' ' . $kind);
                 static::assertCount(0, $tabs->eq(1)->filter('.jm-nav__badge'), $path . ' ' . $kind);
-                static::assertSame('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last hour">1<span class="jm-visually-hidden"> critical in the last hour</span></span> <span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings in the last hour">2<span class="jm-visually-hidden"> warnings in the last hour</span></span></span>', $tabs->eq(2)->filter('.jm-nav__badges')->outerHtml(), $path . ' ' . $kind);
-                static::assertSame('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last hour">1<span class="jm-visually-hidden"> critical in the last hour</span></span></span>', $tabs->eq(3)->filter('.jm-nav__badges')->outerHtml(), $path . ' ' . $kind);
+                static::assertSame('<span class="jm-nav__badges">' . $warning . '</span>', $tabs->eq(2)->filter('.jm-nav__badges')->outerHtml(), $path . ' ' . $kind);
+                static::assertSame('<span class="jm-nav__badges">' . $critical . ' ' . $warning . '</span>', $tabs->eq(3)->filter('.jm-nav__badges')->outerHtml(), $path . ' ' . $kind);
+                static::assertSame('<span class="jm-nav__badges">' . $critical . '</span>', $tabs->eq(4)->filter('.jm-nav__badges')->outerHtml(), $path . ' ' . $kind);
             }
         }
 
-        static::assertCount(4, $reader->totalRequests);
-        static::assertSame(array_fill(0, 4, [Metric::CACHE_HIT, Metric::CACHE_MISS]), $reader->keyedRequests);
+        static::assertCount(6, $reader->totalRequests);
+        static::assertSame(array_fill(0, 6, [Metric::CACHE_HIT, Metric::CACHE_MISS]), $reader->keyedRequests);
     }
 
     public function testTheTabsOfAComposedPageReuseItsRaisedChecks(): void
     {
         $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
-        $cache = self::sectionWithATable('cache');
-        $composed = new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for', Space::Application, [$cache]);
+        $section = self::sectionWithATable('messages');
+        $composed = self::composed($section);
         $renderer = $this->renderer([self::tableScreen('requests'), self::tableScreen('queries'), $composed], reader: $reader, checks: self::checks());
 
         foreach ([
-            'page' => static fn(): string => $renderer->page(Request::create('/'), 'cache-http', new FakeHostUrls())->html,
-            'fragment' => static fn(): string => (string) $renderer->fragment(Request::create('/'), 'cache-http', new FakeHostUrls())->getContent(),
+            'page' => static fn(): string => $renderer->page(Request::create('/'), 'background', new FakeHostUrls())->html,
+            'fragment' => static fn(): string => (string) $renderer->fragment(Request::create('/'), 'background', new FakeHostUrls())->getContent(),
         ] as $kind => $render) {
             $reader->totalRequests = [];
-            $cache->raised = [];
+            $section->raised = [];
             $crawler = new Crawler($render());
 
             static::assertCount(1, $reader->totalRequests, $kind);
-            static::assertCount(1, $cache->raised, $kind);
-            static::assertTrue($cache->raised[0]->has('requests.server_errors'), $kind);
+            static::assertCount(1, $section->raised, $kind);
+            static::assertTrue($section->raised[0]->has('requests.server_errors'), $kind);
             static::assertSame(['1 critical in the last hour'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item .jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->attr('title')), $kind);
         }
     }
@@ -1517,14 +1517,14 @@ final class PageRendererTest extends TestCase
             self::tableScreen('requests'),
             self::tableScreen('queries'),
             new StubScreen('exceptions'),
-            new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for', Space::Application, [new StubSection('cache')]),
+            self::composed(new StubSection('messages')),
         ];
 
         foreach ([
             'recording_disabled' => $this->renderer($screens, reader: $reader, checks: self::checks(), recording: false),
             'buffer_unavailable' => $this->renderer($screens, reader: $reader, checks: self::checks(), bufferDirectory: new BufferDirectory(__FILE__, 'app')),
         ] as $state => $renderer) {
-            foreach (['exceptions', 'cache-http'] as $path) {
+            foreach (['exceptions', 'background'] as $path) {
                 $reader->totalRequests = [];
                 $html = $renderer->page(Request::create('/'), $path, new FakeHostUrls())->html;
 

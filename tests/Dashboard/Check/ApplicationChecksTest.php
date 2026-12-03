@@ -112,7 +112,7 @@ final class ApplicationChecksTest extends TestCase
 
             public function screen(): string
             {
-                return 'cache-http';
+                return 'cache';
             }
 
             public function metrics(): array
@@ -225,7 +225,7 @@ final class ApplicationChecksTest extends TestCase
         $raised = self::allChecks()->raised($reader, Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]);
 
         static::assertCount(1, $reader->totalRequests);
-        static::assertNull($raised->badge('requests', 'queries', 'cache-http', 'background', 'exceptions'));
+        static::assertNull($raised->badge('requests', 'queries', 'cache', 'http', 'background', 'exceptions'));
         static::assertEquals(new MetricValue(3, 0.0, 0.0), $raised->total(Metric::EXCEPTION_COUNT));
     }
 
@@ -313,13 +313,14 @@ final class ApplicationChecksTest extends TestCase
         $tones = static fn(string $screen): array => array_map(static fn(CardMessage $message): string => $message->tone, $checks->messages($raised, $screen));
 
         static::assertSame(['bad', 'warn'], $tones('requests'));
-        static::assertSame(['bad', 'warn', 'warn'], $tones('cache-http'));
+        static::assertSame(['warn'], $tones('cache'));
+        static::assertSame(['bad', 'warn'], $tones('http'));
         static::assertSame(['bad', 'bad', 'bad'], $tones('background'));
         static::assertSame(['warn', 'warn'], $tones('queries'));
-        static::assertSame(10, array_sum(array_map(static fn(string $screen): int => \count($checks->messages($raised, $screen)), ['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'])));
+        static::assertSame(10, array_sum(array_map(static fn(string $screen): int => \count($checks->messages($raised, $screen)), ['requests', 'queries', 'cache', 'http', 'exceptions', 'users', 'background'])));
     }
 
-    public function testTheMessagesOfAScreenCanBeNarrowedToSomeOfItsChecksWhoseOrderStays(): void
+    public function testTheCacheAndHttpEachTellTheirOwnChecks(): void
     {
         $checks = self::allChecks();
         $raised = $checks->raised(new FixedReader(totals: [
@@ -331,11 +332,9 @@ final class ApplicationChecksTest extends TestCase
         ]), Period::OneHour, self::NOW);
         $texts = static fn(array $messages): array => array_map(static fn(CardMessage $message): string => $message->text, $messages);
 
-        static::assertSame(['Low cache hit rate'], $texts($checks->messages($raised, 'cache-http', ['cache.low_hit_rate'])));
-        static::assertSame(['2 calls without an answer', '3 error responses'], $texts($checks->messages($raised, 'cache-http', ['http.errors', 'http.failures'])));
-        static::assertSame([], $checks->messages($raised, 'cache-http', []));
-        static::assertSame([], $checks->messages($raised, 'requests', ['http.failures']), 'a check of another screen stays out');
-        static::assertCount(3, $checks->messages($raised, 'cache-http'));
+        static::assertSame(['Low cache hit rate'], $texts($checks->messages($raised, 'cache')));
+        static::assertSame(['2 calls without an answer', '3 error responses'], $texts($checks->messages($raised, 'http')));
+        static::assertSame([], $checks->messages($raised, 'requests'));
     }
 
     public function testNoMessageWithoutARaisedCheck(): void
@@ -343,7 +342,7 @@ final class ApplicationChecksTest extends TestCase
         $checks = self::allChecks();
         $raised = $checks->raised(new FixedReader(), Period::OneHour, self::NOW);
 
-        foreach (['requests', 'queries', 'cache-http', 'background'] as $screen) {
+        foreach (['requests', 'queries', 'cache', 'http', 'background'] as $screen) {
             static::assertSame([], $checks->messages($raised, $screen), $screen);
         }
     }

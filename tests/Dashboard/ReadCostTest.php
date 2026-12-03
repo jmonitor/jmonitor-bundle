@@ -52,6 +52,8 @@ final class ReadCostTest extends KernelTestCase
     private const BUDGET = [
         'requests' => 8,
         'queries' => 11,
+        'cache' => 2,
+        'http' => 4,
         'exceptions' => 6,
         'users' => 5,
     ];
@@ -64,13 +66,10 @@ final class ReadCostTest extends KernelTestCase
         'messages' => 2,
         'tasks' => 2,
         'commands' => 2,
-        'cache' => 2,
-        'http' => 4,
     ];
 
     /** @var array<string, list<string>> composed screen id => the types of its blocks, in order */
     private const COMPOSED_BLOCKS = [
-        'cache-http' => [Block::SECTION, Block::SECTION],
         'background' => [Block::SECTION, Block::SECTION, Block::SECTION],
     ];
 
@@ -236,7 +235,7 @@ final class ReadCostTest extends KernelTestCase
         }
     }
 
-    public function testTheBudgetOfCacheAndHttpIsMeasuredWithItsThreeChecks(): void
+    public function testTheBudgetsOfCacheAndHttpAreMeasuredWithTheirChecks(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         $startedAt = (float) (self::NOW - 30);
@@ -248,39 +247,28 @@ final class ReadCostTest extends KernelTestCase
         $registry = static::getContainer()->get(ScreenRegistry::class);
         \assert($registry instanceof ScreenRegistry);
         $reads = [];
+        $raised = [];
 
-        foreach (['cache.reads', 'cache.problems', 'http.total', 'http.problems'] as $sort) {
-            $recorder->statements = [];
-            $page = $builder->create($registry->get('cache-http'), Period::OneHour->label(), $sort, 'desc');
+        foreach (['cache' => ['reads', 'problems'], 'http' => ['total', 'problems']] as $id => $sorts) {
+            foreach ($sorts as $sort) {
+                $recorder->statements = [];
+                $page = $builder->create($registry->get($id), Period::OneHour->label(), $sort, 'desc');
+                $reads[$id . ' ' . $sort] = \count($recorder->statements);
 
-            static::assertSame([Block::SECTION, Block::SECTION], array_map(static fn(Block $block): string => $block->type, $page->blocks), $sort);
-            $raised = [];
-            foreach ($page->blocks as $block) {
-                \assert($block->content instanceof Section);
-                foreach ($block->content->blocks[0]->content as $tile) {
+                static::assertSame([Block::TILES, Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks), $id);
+                $tags = [];
+                foreach ($page->blocks[0]->content as $tile) {
                     \assert($tile instanceof Tile);
                     if ($tile->tag !== null) {
-                        $raised[] = $tile->label . ' ' . $tile->tag->text;
+                        $tags[] = $tile->label . ' ' . $tile->tag->text;
                     }
                 }
+                $raised[$id] = $tags;
             }
-            static::assertSame(['Pools under 50 % Warning', 'Error responses Warning', 'No answer Critical'], $raised, $sort);
-            $reads[$sort] = \count($recorder->statements);
         }
 
-        static::assertSame(['cache.reads' => 7, 'cache.problems' => 7, 'http.total' => 7, 'http.problems' => 7], $reads);
-
-        $screen = $registry->get('cache-http');
-        \assert($screen instanceof ComposedScreen);
-        $raised = self::checks()->raised(new DbalReader($connection), Period::OneHour, self::NOW);
-        $sections = [];
-        foreach ($screen->sections() as $section) {
-            $recorder->statements = [];
-            $section->build(new DbalReader($connection), Period::OneHour, self::NOW, (string) array_key_first($section->sorts()), 'desc', $raised);
-            $sections[$section->id()] = \count($recorder->statements);
-        }
-
-        static::assertSame(['cache' => self::SECTION_BUDGET['cache'], 'http' => self::SECTION_BUDGET['http']], $sections);
+        static::assertSame(['cache' => ['Pools under 50 % Warning'], 'http' => ['Error responses Warning', 'No answer Critical']], $raised);
+        static::assertSame(['cache reads' => self::BUDGET['cache'], 'cache problems' => self::BUDGET['cache'], 'http total' => self::BUDGET['http'], 'http problems' => self::BUDGET['http']], $reads);
     }
 
     public function testTheBudgetOfBackgroundIsMeasuredWithItsThreeChecks(): void

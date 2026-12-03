@@ -73,7 +73,7 @@ final class RaisedChecksTest extends TestCase
         static::assertEquals(NavBadge::of(0, 1, 'in the last hour'), $raised->badge('queries'));
     }
 
-    public function testTheBadgeOfCacheAndHttpCountsItsThreeChecks(): void
+    public function testTheBadgesOfCacheAndHttpCountTheirOwnChecks(): void
     {
         $checks = new ApplicationChecks([
             new ServerErrorsCheck(),
@@ -87,12 +87,13 @@ final class RaisedChecksTest extends TestCase
 
         $raised = $checks->raised(new FixedReader(totals: $totals, keyTotals: $keys), Period::OneHour, self::NOW);
 
-        static::assertEquals(NavBadge::of(1, 2, 'in the last hour'), $raised->badge('cache-http'));
+        static::assertEquals(NavBadge::of(0, 1, 'in the last hour'), $raised->badge('cache'));
+        static::assertEquals(NavBadge::of(1, 1, 'in the last hour'), $raised->badge('http'));
         static::assertEquals(NavBadge::of(1, 0, 'in the last hour'), $raised->badge('requests'));
         static::assertEquals(NavBadge::of(1, 0, 'in the last hour'), $raised->badge('background'));
     }
 
-    public function testTheBadgeOfCacheAndHttpLeavesOutAPoolThatIsNotLow(): void
+    public function testTheBadgeOfCacheLeavesOutAPoolThatIsNotLow(): void
     {
         $checks = new ApplicationChecks([new HttpErrorsCheck(), new CacheHitRateCheck()]);
         $totals = array_fill_keys([Metric::HTTP_STATUS_PREFIX . '5xx', Metric::CACHE_MISS], new MetricValue(19, 0.0, 0.0));
@@ -100,7 +101,8 @@ final class RaisedChecksTest extends TestCase
 
         $raised = $checks->raised(new FixedReader(totals: $totals, keyTotals: $keys), Period::SixHours, self::NOW);
 
-        static::assertEquals(NavBadge::of(0, 1, 'in the last 6 hours'), $raised->badge('cache-http'));
+        static::assertNull($raised->badge('cache'));
+        static::assertEquals(NavBadge::of(0, 1, 'in the last 6 hours'), $raised->badge('http'));
     }
 
     public function testTheBadgeOfSeveralScreensAddsTheirChecks(): void
@@ -127,7 +129,7 @@ final class RaisedChecksTest extends TestCase
         ]);
         $totals = array_fill_keys([self::SERVER_ERRORS, Metric::REQUEST_SLOW, Metric::QUERY_SLOW, Metric::NPLUS1_CALLS, Metric::HTTP_FAILED, Metric::HTTP_STATUS_PREFIX . '4xx', Metric::MESSAGE_FAILED], new MetricValue(1, 0.0, 0.0));
         $raised = $checks->raised(new FixedReader(totals: $totals), Period::OneHour, self::NOW);
-        $tabs = ['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'];
+        $tabs = ['requests', 'queries', 'cache', 'http', 'exceptions', 'users', 'background'];
         $sum = static fn(string $count): int => array_sum(array_map(static fn(string $tab): int => $raised->badge($tab)?->{$count} ?? 0, $tabs));
 
         $space = $raised->badge(...$tabs);

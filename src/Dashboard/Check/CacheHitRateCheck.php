@@ -26,7 +26,7 @@ final class CacheHitRateCheck implements KeyedCheckInterface
 
     public function screen(): string
     {
-        return 'cache-http';
+        return 'cache';
     }
 
     public function metrics(): array

@@ -71,7 +71,7 @@ final class EasyAdminPageTest extends WebTestCase
     {
         $client = $this->client(['messenger' => true, 'scheduler' => true]);
 
-        foreach (['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'] as $id) {
+        foreach (['requests', 'queries', 'cache', 'http', 'exceptions', 'users', 'background'] as $id) {
             $crawler = $client->request('GET', '/admin/jmonitor/' . $id);
 
             static::assertResponseIsSuccessful($id);
@@ -89,19 +89,17 @@ final class EasyAdminPageTest extends WebTestCase
         }
     }
 
-    public function testTheComposedScreensShowTheirSectionsInsideTheBackOffice(): void
+    public function testTheComposedScreenShowsItsSectionsInsideTheBackOffice(): void
     {
         $client = $this->client(['messenger' => true, 'scheduler' => true]);
 
-        foreach (['background' => ['jm-part', ['jm-messages', 'jm-tasks', 'jm-commands']], 'cache-http' => ['jm-part', ['jm-cache', 'jm-http']]] as $id => [$class, $sections]) {
-            $crawler = $client->request('GET', '/admin/jmonitor/' . $id);
+        $crawler = $client->request('GET', '/admin/jmonitor/background');
 
-            static::assertResponseIsSuccessful($id);
-            static::assertCount(1, $crawler->filter('body.ea'), $id);
-            static::assertSame($sections, $crawler->filter('.jm .jm-screen > section.' . $class)->each(static fn(Crawler $section): string => (string) $section->attr('id')), $id);
-        }
+        static::assertResponseIsSuccessful();
+        static::assertCount(1, $crawler->filter('body.ea'));
+        static::assertSame(['jm-messages', 'jm-tasks', 'jm-commands'], $crawler->filter('.jm .jm-screen > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
 
-        foreach (['commands', 'messages', 'scheduler', 'http-client', 'cache'] as $address) {
+        foreach (['commands', 'messages', 'scheduler', 'http-client', 'cache-http'] as $address) {
             $client->request('GET', '/admin/jmonitor/' . $address);
             static::assertResponseStatusCodeSame(404, $address);
 
@@ -190,7 +188,7 @@ final class EasyAdminPageTest extends WebTestCase
     {
         $client = $this->client();
 
-        foreach (['', '/requests', '/background', '/cache-http', '/stack', '/stack/php'] as $path) {
+        foreach (['', '/requests', '/background', '/http', '/stack', '/stack/php'] as $path) {
             $crawler = $client->request('GET', '/admin/jmonitor' . $path);
 
             static::assertResponseIsSuccessful($path);
@@ -319,16 +317,16 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $client->request('GET', '/call-down');
         static::assertResponseIsSuccessful();
-        self::requestUntil($client, '/admin/jmonitor/cache-http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/cache-http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
+        self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
 
         static::assertSame(['Monitoring'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => trim($h1->text())));
-        static::assertSame(['Cache & HTTP'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['HTTP'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $h2): string => $h2->text()));
         static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm .jm-guide, .jm [data-jm-check]'));
-        $tile = $crawler->filter('.jm section#jm-http a.jm-tile');
+        $tile = $crawler->filter('.jm a.jm-tile');
         static::assertCount(1, $tile);
         static::assertSame(['No answer', '1', 'Critical'], [$tile->filter('.jm-tile__label')->text(), $tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag--bad')->text()]);
-        static::assertSame('/admin/jmonitor/cache-http?period=1h&sort=http.problems&dir=desc#jm-http', $tile->attr('href'));
+        static::assertSame('/admin/jmonitor/http?period=1h&sort=problems&dir=desc#jm-hosts-wrap', $tile->attr('href'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
 
         $sorted = $client->request('GET', (string) $tile->attr('href'));
@@ -359,7 +357,8 @@ final class EasyAdminPageTest extends WebTestCase
             [
                 'Requests' => ['1 critical in the last hour'],
                 'Queries' => [],
-                'Cache & HTTP' => [],
+                'Cache' => [],
+                'HTTP' => [],
                 'Exceptions' => [],
                 'Users' => [],
                 'Background' => ['1 critical in the last hour'],
@@ -370,8 +369,8 @@ final class EasyAdminPageTest extends WebTestCase
                 $cards->each(static fn(Crawler $card): array => $card->filter('.jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title'))),
             ),
         );
-        static::assertSame('/admin/jmonitor/background?period=1h', $cards->eq(5)->attr('href'));
-        static::assertSame([1, 1, 1, 1, 1, 1, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-icon[aria-hidden="true"]')->count()));
+        static::assertSame('/admin/jmonitor/background?period=1h', $cards->eq(6)->attr('href'));
+        static::assertSame([1, 1, 1, 1, 1, 1, 1, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-icon[aria-hidden="true"]')->count()));
 
         $background = $client->request('GET', '/admin/jmonitor/background');
         static::assertResponseIsSuccessful();

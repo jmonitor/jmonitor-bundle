@@ -405,7 +405,8 @@ final class TemplatesTest extends TestCase
         $expected = [
             'requests' => $line,
             'queries' => $line,
-            'cache-http' => $line,
+            'cache' => $line,
+            'http' => $line,
             'exceptions' => $line,
             'users' => $line,
             'background' => $line,
@@ -1565,14 +1566,14 @@ final class TemplatesTest extends TestCase
 
     public function testAHostGlobalDoesNotStandInForAVariableOfATiledSection(): void
     {
-        $screen = new ComposedScreen('cache-http', 'Cache & HTTP', 'Cache and outgoing calls', Space::Application, [new StubSection('cache')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('cache')]);
 
         foreach ([[self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 0)], [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)]] as $i => $blocks) {
-            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'cache-http', 'badges' => [], 'screens' => ['cache-http']];
+            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']];
             $expected = $this->render('_screen.html.twig', $context);
 
-            static::assertStringContainsString('id="jm-cache-tile-3" href="/host/page/cache-http?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-cache"', $expected, (string) $i);
-            foreach (['a string', ['cache-http', 'pools'], new \ArrayObject(['id' => 'x', 'tiled' => false, 'title' => 'x', 'summary' => 'x', 'blocks' => [], 'empty' => null, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
+            static::assertStringContainsString('id="jm-cache-tile-3" href="/host/page/background?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-cache"', $expected, (string) $i);
+            foreach (['a string', ['background', 'pools'], new \ArrayObject(['id' => 'x', 'tiled' => false, 'title' => 'x', 'summary' => 'x', 'blocks' => [], 'empty' => null, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
                 static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'opening', 'lead_titles', 'title_id', 'inner', 'row', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'page_title', 'screens'], $global)), (string) $i);
             }
         }
@@ -2918,23 +2919,24 @@ final class TemplatesTest extends TestCase
         static::assertSame('Warning PHP 8.4.1 Warning OPcache hit rate is 82.3 %', $without->filter('.jm-card__row')->first()->text(), 'its text stays without the link');
     }
 
-    public function testARowLeadsToThePartOfItsScreenGivenOneAndTwoRowsOfOneScreenKeepTheirOwnId(): void
+    public function testARowLeadsToItsScreenOnlyWhileThatScreenIsAvailable(): void
     {
         $card = Card::ofRows('application', 'Application', [
-            new CardRow('screen-cache', 'Cache', 'ok', value: '525', path: 'cache-http', query: ['period' => '1h'], anchor: 'cache'),
-            new CardRow('screen-http', 'HTTP', 'bad', value: '84', messages: [new CardMessage('2 calls without an answer', 'bad')], path: 'cache-http', query: ['period' => '1h'], anchor: 'http'),
+            new CardRow('screen-cache', 'Cache', 'ok', value: '525', path: 'cache', query: ['period' => '1h']),
+            new CardRow('screen-http', 'HTTP', 'bad', value: '84', messages: [new CardMessage('2 calls without an answer', 'bad')], path: 'http', query: ['period' => '1h']),
             new CardRow('screen-exceptions', 'Exceptions', 'ok', value: '7', path: 'exceptions', query: ['period' => '1h']),
         ]);
-        $crawler = new Crawler($this->mapScreen(['overview', 'cache-http', 'exceptions'], Block::cards(new Cards([$card]))));
+        $crawler = new Crawler($this->mapScreen(['overview', 'cache', 'http', 'exceptions'], Block::cards(new Cards([$card]))));
 
         static::assertSame(
-            [['jm-screen-cache', '/host/page/cache-http?menu=3&period=1h#jm-cache'], ['jm-screen-http', '/host/page/cache-http?menu=3&period=1h#jm-http'], ['jm-screen-exceptions', '/host/page/exceptions?menu=3&period=1h']],
+            [['jm-screen-cache', '/host/page/cache?menu=3&period=1h'], ['jm-screen-http', '/host/page/http?menu=3&period=1h'], ['jm-screen-exceptions', '/host/page/exceptions?menu=3&period=1h']],
             $crawler->filter('a.jm-card__row')->each(static fn(Crawler $row): array => [(string) $row->attr('id'), (string) $row->attr('href')]),
         );
 
-        $gone = new Crawler($this->mapScreen(['overview'], Block::cards(new Cards([$card]))));
+        $partly = new Crawler($this->mapScreen(['overview', 'http'], Block::cards(new Cards([$card]))));
 
-        static::assertCount(0, $gone->filter('.jm-card [href], .jm-card [id^="jm-screen"]'), 'without its screen, a row leads nowhere, its part neither');
+        static::assertSame(['jm-screen-http'], $partly->filter('a.jm-card__row')->each(static fn(Crawler $row): string => (string) $row->attr('id')));
+        static::assertSame(['div', 'a', 'div'], $partly->filter('.jm-card__row')->each(static fn(Crawler $row): string => $row->nodeName()));
     }
 
     public function testADetailIsShownWholeOnHoverAndARowWithoutDetailOrValueHasNeither(): void

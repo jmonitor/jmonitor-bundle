@@ -21,16 +21,16 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
-use Jmonitor\JmonitorBundle\Dashboard\Section\CacheSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
-use Jmonitor\JmonitorBundle\Dashboard\Section\HttpSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
@@ -162,15 +162,15 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['screen-requests', 'Requests', 'ok', '1,284', 'requests', null],
-                ['screen-queries', 'Queries', 'ok', '3,402', 'queries', null],
-                ['screen-cache', 'Cache', 'ok', '525', 'cache-http', 'cache'],
-                ['screen-http', 'HTTP', 'ok', '84', 'cache-http', 'http'],
-                ['screen-exceptions', 'Exceptions', 'ok', '7', 'exceptions', null],
-                ['screen-users', 'Users', 'ok', '140', 'users', null],
-                ['screen-background', 'Background', 'ok', '45', 'background', null],
+                ['screen-requests', 'Requests', 'ok', '1,284', 'requests'],
+                ['screen-queries', 'Queries', 'ok', '3,402', 'queries'],
+                ['screen-cache', 'Cache', 'ok', '525', 'cache'],
+                ['screen-http', 'HTTP', 'ok', '84', 'http'],
+                ['screen-exceptions', 'Exceptions', 'ok', '7', 'exceptions'],
+                ['screen-users', 'Users', 'ok', '140', 'users'],
+                ['screen-background', 'Background', 'ok', '45', 'background'],
             ],
-            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->tone, $row->value, $row->path, $row->anchor], self::application($view)->rows),
+            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->tone, $row->value, $row->path], self::application($view)->rows),
         );
         static::assertSame([null], array_values(array_unique(array_map(static fn(CardRow $row): ?string => $row->detail, self::application($view)->rows))));
     }
@@ -446,7 +446,8 @@ final class OverviewScreenTest extends TestCase
             [
                 new RequestsScreen($checks, 1000),
                 new QueriesScreen($on('queries'), $checks, 100, 10),
-                new ComposedScreen('cache-http', 'Cache & HTTP', 'What your code waits for besides the database', Space::Application, [new CacheSection($on('cache'), $checks), new HttpSection($on('http'), $checks)]),
+                new CacheScreen($on('cache'), $checks),
+                new HttpScreen($on('http'), $checks),
                 new ExceptionsScreen($on('exceptions'), $checks),
                 new UsersScreen($on('users'), $checks, 1000),
                 new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', Space::Application, [
