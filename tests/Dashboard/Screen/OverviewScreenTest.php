@@ -153,6 +153,7 @@ final class OverviewScreenTest extends TestCase
             Metric::QUERY_DURATION => self::counted(3402),
             Metric::HTTP_DURATION => self::counted(84),
             Metric::CACHE_HIT => self::counted(500),
+            Metric::CACHE_MISS => self::counted(25),
             Metric::EXCEPTION_COUNT => self::counted(7),
             Metric::USER_DURATION => self::counted(140),
             Metric::MESSAGE_DURATION => self::counted(40),
@@ -163,14 +164,15 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['screen-requests', 'Requests', 'ok', '1,284', 'requests'],
-                ['screen-queries', 'Queries', 'ok', '3,402', 'queries'],
-                ['screen-cache-http', 'Cache & HTTP', 'ok', '84', 'cache-http'],
-                ['screen-exceptions', 'Exceptions', 'ok', '7', 'exceptions'],
-                ['screen-users', 'Users', 'ok', '140', 'users'],
-                ['screen-background', 'Background', 'ok', '45', 'background'],
+                ['screen-requests', 'Requests', 'ok', '1,284', 'requests', null],
+                ['screen-queries', 'Queries', 'ok', '3,402', 'queries', null],
+                ['screen-cache', 'Cache', 'ok', '525', 'cache-http', 'cache'],
+                ['screen-http', 'HTTP', 'ok', '84', 'cache-http', 'http'],
+                ['screen-exceptions', 'Exceptions', 'ok', '7', 'exceptions', null],
+                ['screen-users', 'Users', 'ok', '140', 'users', null],
+                ['screen-background', 'Background', 'ok', '45', 'background', null],
             ],
-            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->tone, $row->value, $row->path], self::application($view)->rows),
+            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->tone, $row->value, $row->path, $row->anchor], self::application($view)->rows),
         );
         static::assertSame([null], array_values(array_unique(array_map(static fn(CardRow $row): ?string => $row->detail, self::application($view)->rows))));
     }
@@ -209,12 +211,13 @@ final class OverviewScreenTest extends TestCase
         $view = $this->view(new FixedReader(totals: self::allRaised(), keyTotals: self::lowHitRate()));
         $rows = [];
         foreach (self::application($view)->rows as $row) {
-            $rows[(string) $row->path] = $row;
+            $rows[substr($row->id, \strlen('screen-'))] = $row;
         }
+        $rowOf = ['cache.low_hit_rate' => 'cache', 'http.failures' => 'http', 'http.errors' => 'http'];
 
         $raised = 0;
         foreach (self::checkList() as $check) {
-            $row = $rows[$check->screen()] ?? null;
+            $row = $rows[$rowOf[$check->id()] ?? $check->screen()] ?? null;
             static::assertNotNull($row, $check->id());
             $texts = array_map(static fn(CardMessage $message): string => $message->text, $row->messages);
             $index = array_search($check->headline($view->raised?->totals($check->id()) ?? []), $texts, true);
@@ -224,15 +227,27 @@ final class OverviewScreenTest extends TestCase
         }
 
         static::assertSame(10, $raised);
-        static::assertSame(10, array_sum(array_map(static fn(CardRow $row): int => \count($row->messages), $rows)), 'no message but those of the checks');
+        static::assertSame(10, array_sum(array_map(static fn(CardRow $row): int => \count($row->messages), $rows)), 'no message but those of the checks, each once');
         static::assertSame(
-            ['requests' => ['bad', 'warn'], 'queries' => ['warn', 'warn'], 'cache-http' => ['bad', 'warn', 'warn'], 'exceptions' => [], 'users' => [], 'background' => ['bad', 'bad', 'bad']],
+            ['requests' => ['bad', 'warn'], 'queries' => ['warn', 'warn'], 'cache' => ['warn'], 'http' => ['bad', 'warn'], 'exceptions' => [], 'users' => [], 'background' => ['bad', 'bad', 'bad']],
             array_map(static fn(CardRow $row): array => array_map(static fn(CardMessage $message): string => $message->tone, $row->messages), $rows),
         );
         static::assertSame(
-            ['requests' => 'bad', 'queries' => 'warn', 'cache-http' => 'bad', 'exceptions' => 'ok', 'users' => 'ok', 'background' => 'bad'],
+            ['requests' => 'bad', 'queries' => 'warn', 'cache' => 'warn', 'http' => 'bad', 'exceptions' => 'ok', 'users' => 'ok', 'background' => 'bad'],
             array_map(static fn(CardRow $row): string => $row->tone, $rows),
         );
+        static::assertSame(['Low cache hit rate'], array_map(static fn(CardMessage $message): string => $message->text, $rows['cache']->messages));
+        static::assertSame(['2 calls without an answer', '3 error responses'], array_map(static fn(CardMessage $message): string => $message->text, $rows['http']->messages), 'the failures, critical, before the errors');
+    }
+
+    public function testTheDotOfTheCacheAndOfHttpFollowsTheirOwnChecksOnly(): void
+    {
+        $failures = self::application($this->view(new FixedReader(totals: [Metric::HTTP_FAILED => self::counted(1)])))->rows;
+        $cold = self::application($this->view(new FixedReader(keyTotals: self::lowHitRate())))->rows;
+        $tones = static fn(array $rows): array => array_combine(array_map(static fn(CardRow $row): string => $row->id, $rows), array_map(static fn(CardRow $row): string => $row->tone, $rows));
+
+        static::assertSame(['ok', 'bad'], [$tones($failures)['screen-cache'], $tones($failures)['screen-http']]);
+        static::assertSame(['warn', 'ok'], [$tones($cold)['screen-cache'], $tones($cold)['screen-http']]);
     }
 
     public function testTheDotOfARowIsTheWorstToneOfItsChecks(): void
@@ -249,14 +264,15 @@ final class OverviewScreenTest extends TestCase
      */
     public static function unavailable(): iterable
     {
-        yield 'every screen' => [[], ['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no SQL recorded' => [['queries'], ['Requests', 'Cache & HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no exception recorded' => [['exceptions'], ['Requests', 'Queries', 'Cache & HTTP', 'Users', 'Background']];
-        yield 'no user recorded' => [['users'], ['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Background']];
-        yield 'the cache alone' => [['http'], ['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Users', 'Background']];
+        yield 'every screen' => [[], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
+        yield 'no SQL recorded' => [['queries'], ['Requests', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
+        yield 'no exception recorded' => [['exceptions'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Users', 'Background']];
+        yield 'no user recorded' => [['users'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Background']];
+        yield 'the cache alone' => [['http'], ['Requests', 'Queries', 'Cache', 'Exceptions', 'Users', 'Background']];
+        yield 'HTTP alone' => [['cache'], ['Requests', 'Queries', 'HTTP', 'Exceptions', 'Users', 'Background']];
         yield 'neither cache nor HTTP' => [['cache', 'http'], ['Requests', 'Queries', 'Exceptions', 'Users', 'Background']];
-        yield 'the commands alone' => [['messages', 'tasks'], ['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no background work' => [['messages', 'tasks', 'commands'], ['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Users']];
+        yield 'the commands alone' => [['messages', 'tasks'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
+        yield 'no background work' => [['messages', 'tasks', 'commands'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users']];
     }
 
     /**

@@ -2880,6 +2880,25 @@ final class TemplatesTest extends TestCase
         static::assertSame('Warning PHP 8.4.1 Warning OPcache hit rate is 82.3 %', $without->filter('.jm-card__row')->first()->text(), 'its text stays without the link');
     }
 
+    public function testARowLeadsToThePartOfItsScreenGivenOneAndTwoRowsOfOneScreenKeepTheirOwnId(): void
+    {
+        $card = Card::ofRows('application', 'Application', [
+            new CardRow('screen-cache', 'Cache', 'ok', value: '525', path: 'cache-http', query: ['period' => '1h'], anchor: 'cache'),
+            new CardRow('screen-http', 'HTTP', 'bad', value: '84', messages: [new CardMessage('2 calls without an answer', 'bad')], path: 'cache-http', query: ['period' => '1h'], anchor: 'http'),
+            new CardRow('screen-exceptions', 'Exceptions', 'ok', value: '7', path: 'exceptions', query: ['period' => '1h']),
+        ]);
+        $crawler = new Crawler($this->mapScreen(['overview', 'cache-http', 'exceptions'], Block::cards(new Cards([$card]))));
+
+        static::assertSame(
+            [['jm-screen-cache', '/host/page/cache-http?menu=3&period=1h#jm-cache'], ['jm-screen-http', '/host/page/cache-http?menu=3&period=1h#jm-http'], ['jm-screen-exceptions', '/host/page/exceptions?menu=3&period=1h']],
+            $crawler->filter('a.jm-card__row')->each(static fn(Crawler $row): array => [(string) $row->attr('id'), (string) $row->attr('href')]),
+        );
+
+        $gone = new Crawler($this->mapScreen(['overview'], Block::cards(new Cards([$card]))));
+
+        static::assertCount(0, $gone->filter('.jm-card [href], .jm-card [id^="jm-screen"]'), 'without its screen, a row leads nowhere, its part neither');
+    }
+
     public function testADetailIsShownWholeOnHoverAndARowWithoutDetailOrValueHasNeither(): void
     {
         $crawler = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([self::componentsCard()]))));

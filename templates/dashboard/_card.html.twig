@@ -20,7 +20,7 @@
 {% set linked = row.path is not null and (row.path|split('/')|first) in screens %}
 {% set element = linked ? 'a' : 'div' %}
             <li class="jm-card__item">
-                <{{ element }} class="jm-card__row"{% if linked %} id="jm-{{ row.id|url_encode }}" href="{{ urls.page(row.path, row.query) }}"{% endif %}>
+                <{{ element }} class="jm-card__row"{% if linked %} id="jm-{{ row.id|url_encode }}" href="{{ urls.page(row.path, row.query) ~ (row.anchor is null ? '' : '#jm-' ~ row.anchor) }}"{% endif %}>
                     <span class="jm-visually-hidden">{{ words[row.tone] }}</span>
                     <span class="jm-card__dot jm-card__dot--{{ row.tone }}" aria-hidden="true"></span>
                     <span class="jm-card__line">

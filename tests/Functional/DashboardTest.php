@@ -342,8 +342,9 @@ final class DashboardTest extends WebTestCase
         static::assertSame([['Components', 'Application'], ['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
         $application = $crawler->filter('section[aria-labelledby="jm-card-application"]');
         static::assertSame('last hour', $application->filter('.jm-card__mention')->text());
-        static::assertSame(['Requests', 'Queries', 'Cache & HTTP', 'Exceptions', 'Background'], $application->filter('.jm-card__name')->each(static fn(Crawler $name): string => $name->text()));
-        static::assertSame(['0', '0', '0', '0', '0'], $application->filter('.jm-card__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Background'], $application->filter('.jm-card__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame(['0', '0', '0', '0', '0', '0'], $application->filter('.jm-card__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['/jmonitor/cache-http?period=1h#jm-cache', '/jmonitor/cache-http?period=1h#jm-http'], [$application->filter('a#jm-screen-cache')->attr('href'), $application->filter('a#jm-screen-http')->attr('href')]);
         static::assertSame(['ok'], array_values(array_unique($application->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
         static::assertCount(0, $application->filter('.jm-card__message'));
         static::assertSame(['Server', 'PHP', 'Symfony'], $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__name')->each(static fn(Crawler $name): string => $name->text()));

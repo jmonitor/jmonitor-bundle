@@ -13,6 +13,7 @@ final class CardRow
      * @param list<CardMessage>           $messages under its name
      * @param ?string                     $path     the JMonitor path it leads to, a link only while that screen is available
      * @param array<string, string>       $query    what its link carries
+     * @param ?string                     $anchor   the id of the part of the screen it leads to, as "jm-<anchor>"
      */
     public function __construct(
         public readonly string $id,
@@ -23,5 +24,6 @@ final class CardRow
         public readonly array $messages = [],
         public readonly ?string $path = null,
         public readonly array $query = [],
+        public readonly ?string $anchor = null,
     ) {}
 }

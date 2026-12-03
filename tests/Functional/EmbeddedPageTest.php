@@ -605,7 +605,8 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame([['Components', 'Application'], ['Versions', 'Configuration']], $columns->each(static fn(Crawler $column): array => $column->filter('section.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text())));
         $rows = $columns->eq(0)->filter('.jm-card__row');
         static::assertSame(['ok', 'warn', 'bad', 'unknown'], array_values(array_unique($rows->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
-        static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
+        static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
+        static::assertSame(['/back-office/monitoring/gallery?menu=3&period=1h#jm-cache', '/back-office/monitoring/gallery?menu=3&period=1h#jm-http'], [$rows->eq(8)->attr('href'), $rows->eq(9)->attr('href')]);
         static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
         static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
         static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));

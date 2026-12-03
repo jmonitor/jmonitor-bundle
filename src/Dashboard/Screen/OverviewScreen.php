@@ -24,14 +24,20 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class OverviewScreen implements RecordedScreenInterface
 {
-    /** the screens of the application, in the order of their tabs, and the types their row adds up */
+    /**
+     * The rows of the application in the order of the tabs: the screen each opens, the part of it that it stands for,
+     * the types it adds up, and the checks written under it, those of its screen when null.
+     *
+     * @var list<array{string, ?string, list<string>, ?list<string>}>
+     */
     private const ROWS = [
-        'requests' => [Metric::REQUEST_DURATION],
-        'queries' => [Metric::QUERY_DURATION],
-        'cache-http' => [Metric::HTTP_DURATION],
-        'exceptions' => [Metric::EXCEPTION_COUNT],
-        'users' => [Metric::USER_DURATION],
-        'background' => [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION],
+        ['requests', null, [Metric::REQUEST_DURATION], null],
+        ['queries', null, [Metric::QUERY_DURATION], null],
+        ['cache-http', 'cache', [Metric::CACHE_HIT, Metric::CACHE_MISS], ['cache.low_hit_rate']],
+        ['cache-http', 'http', [Metric::HTTP_DURATION], ['http.failures', 'http.errors']],
+        ['exceptions', null, [Metric::EXCEPTION_COUNT], null],
+        ['users', null, [Metric::USER_DURATION], null],
+        ['background', null, [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION], null],
     ];
 
     /** the types read beside those of the checks, which tell whether the period is empty too */
@@ -45,6 +51,8 @@ final class OverviewScreen implements RecordedScreenInterface
         Metric::USER_DURATION,
         Metric::QUERY_DURATION,
         Metric::HTTP_DURATION,
+        Metric::CACHE_HIT,
+        Metric::CACHE_MISS,
     ];
 
     private const NO_COMPONENT = 'No component of the stack is read.';
@@ -98,7 +106,7 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         return new OverviewRead(
             $this->checks->raised($reader, $period, $now, self::MORE),
-            [...self::MORE, Metric::CACHE_HIT, Metric::CACHE_MISS],
+            self::MORE,
         );
     }
 
@@ -142,27 +150,45 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         $rows = [];
 
-        foreach (self::ROWS as $id => $types) {
+        foreach (self::ROWS as [$id, $part, $types, $checks]) {
             $screen = $this->screens[$id] ?? null;
+            $label = $screen?->isAvailable() === true ? self::rowLabel($screen, $part) : null;
 
-            if ($screen === null || !$screen->isAvailable()) {
+            if ($screen === null || $label === null) {
                 continue;
             }
 
-            $messages = $this->checks->messages($read->raised, $id);
+            $messages = $this->checks->messages($read->raised, $id, $checks);
             $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
 
             $rows[] = new CardRow(
-                'screen-' . $id,
-                $screen->label(),
+                'screen-' . ($part ?? $id),
+                $label,
                 \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : 'ok'),
                 value: Format::number(array_sum(array_map($read->count(...), $types))),
                 messages: $messages,
                 path: $id,
                 query: ['period' => $period->label()],
+                anchor: $part,
             );
         }
 
         return Card::ofRows('application', 'Application', $rows, lcfirst(Format::period($period)));
+    }
+
+    /** the title of the part of the screen, null while that part is not available */
+    private static function rowLabel(ScreenInterface $screen, ?string $part): ?string
+    {
+        if ($part === null) {
+            return $screen->label();
+        }
+
+        foreach ($screen instanceof ComposedScreen ? $screen->sections() : [] as $section) {
+            if ($section->id() === $part) {
+                return $section->title();
+            }
+        }
+
+        return null;
     }
 }

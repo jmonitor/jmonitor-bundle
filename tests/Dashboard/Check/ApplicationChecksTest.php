@@ -319,6 +319,25 @@ final class ApplicationChecksTest extends TestCase
         static::assertSame(10, array_sum(array_map(static fn(string $screen): int => \count($checks->messages($raised, $screen)), ['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'])));
     }
 
+    public function testTheMessagesOfAScreenCanBeNarrowedToSomeOfItsChecksWhoseOrderStays(): void
+    {
+        $checks = self::allChecks();
+        $raised = $checks->raised(new FixedReader(totals: [
+            Metric::HTTP_FAILED => new MetricValue(2, 0.0, 0.0),
+            Metric::HTTP_STATUS_PREFIX . '4xx' => new MetricValue(3, 0.0, 0.0),
+        ], keyTotals: [
+            Metric::CACHE_HIT => [md5('cache.users') => new MetricValue(1, 0.0, 0.0)],
+            Metric::CACHE_MISS => [md5('cache.users') => new MetricValue(40, 0.0, 0.0)],
+        ]), Period::OneHour, self::NOW);
+        $texts = static fn(array $messages): array => array_map(static fn(CardMessage $message): string => $message->text, $messages);
+
+        static::assertSame(['Low cache hit rate'], $texts($checks->messages($raised, 'cache-http', ['cache.low_hit_rate'])));
+        static::assertSame(['2 calls without an answer', '3 error responses'], $texts($checks->messages($raised, 'cache-http', ['http.errors', 'http.failures'])));
+        static::assertSame([], $checks->messages($raised, 'cache-http', []));
+        static::assertSame([], $checks->messages($raised, 'requests', ['http.failures']), 'a check of another screen stays out');
+        static::assertCount(3, $checks->messages($raised, 'cache-http'));
+    }
+
     public function testNoMessageWithoutARaisedCheck(): void
     {
         $checks = self::allChecks();
