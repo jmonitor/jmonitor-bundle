@@ -519,7 +519,7 @@ final class TemplatesTest extends TestCase
             new ComponentTile($h, $h, 'unknown', lines: [new ComponentLine($h, $h, 'unknown', $h)], reading: true),
         ], $h, [new AbsentComponent($h, $h)]))];
         yield 'absent components alone' => [Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent($h, $h)]))];
-        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000))];
+        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000, $h))];
         yield 'component checks' => [Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h), new ComponentCheck($h, $h, 'info', $h, $h)])];
         yield 'figure boxes' => [Block::figureBoxes([FigureBox::ofFigures($h, [new Figure($h, $h, $h, $mark, 42.0, true), new Figure($h, hint: $h)], $h, new BoxAge($h, 'warn', $h)), FigureBox::ofNames($h, [$h]), FigureBox::beingRead($h)])];
     }
@@ -555,7 +555,7 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->screen(
             Block::subnav(new SubNav('Stack', [new SubNavItem('PHP', 'stack/php', false, $warning)])),
             Block::notice(new Notice('bad', 'The stack could not be read')),
-            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['db.internal:3306', 'read 2 min ago'])),
+            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['read 2 min ago'], address: 'db.internal:3306')),
             Block::componentChecks([new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Raise it.', null, 'read 2 min ago')]),
             Block::figureBoxes([FigureBox::ofFigures('OPcache', [new Figure('Memory', '92.4 %', mark: $warning, share: 92.4)], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))]),
         ));
@@ -2241,7 +2241,7 @@ final class TemplatesTest extends TestCase
 
     public function testTheHeadOfAComponentShowsItsNameItsVersionThenItsNotesOnOneLine(): void
     {
-        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000)));
+        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')));
         $crawler = new Crawler($html);
         $head = $crawler->filter('.jm-screen > div.jm-chead');
 
@@ -2283,16 +2283,49 @@ final class TemplatesTest extends TestCase
     {
         $block = Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13'));
         $names = fn(bool $titles, bool $hostHeader): array => (new Crawler($this->render('block/component_head.html.twig', ['block' => $block, 'page_title' => $titles, 'host_header' => $hostHeader])))
-            ->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+            ->filter('.jm-chead__line > *, .jm-chead > h2')->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
 
         static::assertSame(['h1.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(true, false));
-        static::assertSame(['h2.jm-chead__name jm-visually-hidden PHP', 'span.jm-chead__version 8.5.13'], $names(true, true));
+        static::assertSame(['h2.jm-chead__name jm-visually-hidden PHP'], $names(true, true), 'under the header of the host, the version of a component is not shown');
         static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false, false));
         static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false, true));
 
         $page = new Crawler($this->screen($block, Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13'))));
         static::assertSame(['PHP'], $page->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), 'only the head that opens the page titles it');
         static::assertSame(['PHP'], $page->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+    }
+
+    public function testUnderTheHeaderOfTheHostAHeadOnlyShowsTheAgeTheNextTryOrReadingAndTakesNoRoomWithoutThem(): void
+    {
+        $render = fn(Block $head, bool $hostHeader): Crawler => (new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), [$head], null, '', '', []), 'path' => 'stack/mysql', 'badges' => [], 'host_header' => $hostHeader])))->filter('.jm-chead');
+        $older = ["read 2\u{00A0}min ago"];
+        $failed = ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"];
+
+        foreach ([
+            'read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3', null, [], false, 1800000000, 'db.internal:3306')), [], ''],
+            'an older value' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, $older, false, 1800000000, 'db.internal:3306')), $older, ''],
+            'a failed read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', null, $failed, false, 1800000000, 'db.internal:3306')), $failed, ''],
+            'never read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', reading: true, address: 'db.internal:3306'))->withReading(), [], 'Reading…'],
+        ] as $case => [$block, $notes, $reading]) {
+            $hosted = $render($block, true);
+            $own = $render($block, false);
+
+            static::assertSame(['mysql.main', $block->content->verdict], [$hosted->attr('data-jm-component'), $hosted->attr('data-jm-verdict')], $case);
+            static::assertSame([$own->attr('data-jm-read-at'), $own->attr('data-jm-reading')], [$hosted->attr('data-jm-read-at'), $hosted->attr('data-jm-reading')], $case);
+            static::assertSame(['MySQL · main'], $hosted->filter('h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $name): string => $name->text()), $case);
+            static::assertCount(0, $hosted->filter('.jm-chead__version, h1'), $case);
+            static::assertStringNotContainsString('db.internal:3306', $hosted->html(), $case);
+            static::assertSame($notes, $hosted->filter('.jm-chead__line > .jm-chead__note')->each(static fn(Crawler $note): string => $note->text()), $case);
+            static::assertSame($reading, $hosted->filter('.jm-chead__reading')->count() > 0 ? $hosted->filter('.jm-chead__reading')->text() : '', $case);
+            static::assertSame($notes === [] && $reading === '' ? 'jm-chead jm-chead--bare' : 'jm-chead', $hosted->attr('class'), $case);
+
+            static::assertSame('jm-chead', $own->attr('class'), $case);
+            static::assertSame(
+                ['h1.jm-chead__name MySQL · main', ...($block->content->version === null ? [] : ['span.jm-chead__version MySQL 8.4.3']), 'span.jm-chead__note db.internal:3306', ...array_map(static fn(string $note): string => 'span.jm-chead__note ' . $note, $notes)],
+                $own->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+                $case,
+            );
+        }
     }
 
     public function testAHeadNeverReadSaysReadingUnderItsLineAndMarksItself(): void
@@ -2317,7 +2350,7 @@ final class TemplatesTest extends TestCase
     {
         $name = str_pad('reporting_read_replica_with_a_very_long_name', 64, '_and_a_longer_one');
         $version = str_pad('PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64', 60, '-pc-linux-gnu');
-        $crawler = new Crawler($this->screen(Block::componentHead(new ComponentHead('postgresql.' . $name, $name, 'ok', $version, null, ['db.internal:5432']))));
+        $crawler = new Crawler($this->screen(Block::componentHead(new ComponentHead('postgresql.' . $name, $name, 'ok', $version, address: 'db.internal:5432'))));
 
         static::assertSame([64, 60], [\strlen($name), \strlen($version)]);
         static::assertSame([$name], $crawler->filter('.jm-chead__name')->each(static fn(Crawler $part): string => $part->text()));
@@ -2756,7 +2789,7 @@ final class TemplatesTest extends TestCase
     public function testAHostGlobalDoesNotStandInForAVariableOfTheBlocksOfADetail(): void
     {
         $blocks = [
-            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000))],
+            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
             'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
             'checks' => ['jm-cchecks', Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
@@ -2790,7 +2823,7 @@ final class TemplatesTest extends TestCase
     {
         $h = self::HOSTILE;
         $html = $this->screen(
-            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h, $h], true, 1800000000)),
+            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h], true, 1800000000, $h)),
             Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h)]),
             Block::figureBoxes([
                 FigureBox::ofFigures($h, [new Figure($h, $h, $h, new Mark('warn', $h), 50.0, true), new Figure($h, Tile::NO_VALUE, $h)], $h, new BoxAge($h, 'warn', $h)),

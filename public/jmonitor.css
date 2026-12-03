@@ -858,6 +858,10 @@ body.jm .jm-header {
     margin-bottom: 16px;
 }
 
+.jm-chead--bare {
+    margin-bottom: 0;
+}
+
 .jm-chead__line {
     display: flex;
     flex-wrap: wrap;

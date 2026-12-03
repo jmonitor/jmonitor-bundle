@@ -152,6 +152,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $this->cards->mentions($this->component, $instance),
             $card->reading,
             $card->readAt,
+            CardBuilder::address($instance),
         ));
         $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
 

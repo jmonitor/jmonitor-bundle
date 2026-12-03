@@ -101,7 +101,7 @@ final class CardBuilder
             ? null
             : 'next try ' . Sections::unbroken(Format::in($main->expiresAt, $this->clock->now()->getTimestamp()));
 
-        return array_values(array_filter([self::address($instance), $age, $retry], static fn(?string $mention): bool => $mention !== null));
+        return array_values(array_filter([$age, $retry], static fn(?string $mention): bool => $mention !== null));
     }
 
     /** what a component says of its version without its main value */
@@ -124,7 +124,7 @@ final class CardBuilder
         return $instance->error ?? $instance->snapshot->error ?? ($main?->state === ResultState::Failed ? $main->error ?? 'no reason given' : null);
     }
 
-    private static function address(InstanceState $instance): ?string
+    public static function address(InstanceState $instance): ?string
     {
         return $instance->server?->address === $instance->id ? null : $instance->server?->address;
     }

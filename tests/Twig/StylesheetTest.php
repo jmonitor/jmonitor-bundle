@@ -1032,7 +1032,7 @@ final class StylesheetTest extends TestCase
      */
     public static function blocksOfADetail(): iterable
     {
-        yield 'head' => ['component_head', '/jm-chead(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-chead', 'jm-chead__line', 'jm-chead__name', 'jm-chead__note', 'jm-chead__reading', 'jm-chead__version'], []];
+        yield 'head' => ['component_head', '/jm-chead(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-chead', 'jm-chead--bare', 'jm-chead__line', 'jm-chead__name', 'jm-chead__note', 'jm-chead__reading', 'jm-chead__version'], []];
         yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks'], []];
         yield 'boxes' => [
             'figure_boxes',
@@ -1105,6 +1105,7 @@ final class StylesheetTest extends TestCase
     public function testTheHeadOfAComponentWrapsOnOneLineAndBreaksALongNameOrVersion(): void
     {
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '16px'], ['margin-bottom', '16px']], self::declarationsOf('.jm-chead', null));
+        static::assertSame([['margin-bottom', '0']], self::declarationsOf('.jm-chead--bare', null), 'a head with nothing to show takes no room');
         static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '2px 12px']], self::declarationsOf('.jm-chead__line', null));
         static::assertSame(
             [['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-size', '22px'], ['font-weight', '700'], ['letter-spacing', '-.01em'], ['overflow-wrap', 'anywhere']],

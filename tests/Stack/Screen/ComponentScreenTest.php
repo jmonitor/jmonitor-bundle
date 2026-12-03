@@ -189,12 +189,12 @@ final class ComponentScreenTest extends TestCase
         $server = new Server('db.internal:3306', 'db.internal:3306');
 
         self::assertEquals(
-            new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ['db.internal:3306'], readAt: Snapshots::NOW - 4),
+            new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.0', 'MySQL Community Server - GPL', readAt: Snapshots::NOW - 4, address: 'db.internal:3306'),
             $head(Component::Mysql, new InstanceState('main', 'shop', null, $read, $server, 2)),
             'neither the count of its connections nor a word for a healthy verdict',
         );
-        self::assertSame(['db.internal:3306', "read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->notes);
-        self::assertSame(['db.internal:3306', "read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->notes, 'a renewal that failed says when it is tried again: its check says why');
+        self::assertSame(['db.internal:3306', ["read 2\u{00A0}min ago"]], [$head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->address, $head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->notes]);
+        self::assertSame(["read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->notes, 'a renewal that failed says when it is tried again: its check says why');
         self::assertSame(["read 2\u{00A0}min ago", "next try in 8\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $later))->notes);
         self::assertSame(["read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unscheduled))->notes, 'nothing to say of a try that has no date');
         self::assertSame(['bad', Snapshots::NOW - 125], [$head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->verdict, $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->readAt]);
@@ -359,7 +359,7 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen(new FakeStackReader($unread), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD], self::types($blocks));
-        self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', notes: ['db1:3306'], reading: true), $blocks[1]->content);
+        self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', reading: true, address: 'db1:3306'), $blocks[1]->content);
         self::assertTrue($blocks[1]->reading);
     }
 
@@ -439,7 +439,7 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen(new FakeStackReader(Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $never, $server)]])), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS], self::types($blocks), 'nothing else');
-        self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'bad', notes: ['db.internal:3306']), $blocks[1]->content);
+        self::assertEquals(new ComponentHead('mysql.main', 'MySQL · main', 'bad', address: 'db.internal:3306'), $blocks[1]->content);
         self::assertSame(
             [['mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', $refused]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone, $check->title, $check->cause], self::checks($blocks)),
@@ -457,7 +457,7 @@ final class ComponentScreenTest extends TestCase
 
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::FIGURE_BOXES], self::types($blocks));
         self::assertEquals(
-            new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ['db.internal:3306', "read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125),
+            new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125, address: 'db.internal:3306'),
             $blocks[1]->content,
         );
         self::assertSame(
@@ -608,7 +608,7 @@ final class ComponentScreenTest extends TestCase
 
         self::assertSame(['reports'], $reader->instances);
         self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::INSTANCES, Block::FIGURE_BOXES], self::types($blocks), 'the head titles the page, the selector follows it');
-        self::assertSame(['mysql.reports', ['db1:3306']], [self::head($blocks)->id, self::head($blocks)->notes]);
+        self::assertSame(['mysql.reports', 'db1:3306', []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes]);
     }
 
     public function testWithoutOneTheFirstIsShown(): void
@@ -784,7 +784,7 @@ final class ComponentScreenTest extends TestCase
         );
         self::assertSame(['connection' => 'archive'], $nav->rows[0]->items[2]->query);
         self::assertSame('stack/postgresql', $nav->rows[0]->items[2]->path);
-        self::assertSame(['postgresql.reports', ['db1:5432']], [self::head($blocks)->id, self::head($blocks)->notes]);
+        self::assertSame(['postgresql.reports', 'db1:5432', []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes]);
     }
 
     public function testTheRedisDetailHasItsSelectorOfServers(): void
@@ -805,7 +805,7 @@ final class ComponentScreenTest extends TestCase
         );
         self::assertSame(['connection' => 'cache:6379'], $nav->rows[0]->items[0]->query);
         self::assertSame('stack/redis', $nav->rows[0]->items[0]->path);
-        self::assertSame(['redis.sessions:6379', []], [self::head($blocks)->id, self::head($blocks)->notes], 'its id is its address');
+        self::assertSame(['redis.sessions:6379', null, []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes], 'its id is its address');
     }
 
     /**

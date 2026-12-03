@@ -552,7 +552,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="postgresql.shop"]'));
-        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $crawler->filter('.jm [data-jm-component="postgresql.shop"] .jm-chead__version')->text());
+        static::assertCount(0, $crawler->filter('.jm [data-jm-component="postgresql.shop"] .jm-chead__version, .jm [data-jm-component="postgresql.shop"] .jm-chead__line'), 'under EasyAdmin, a component read just now shows neither its version nor its address');
+        static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="postgresql.shop"]')->attr('class'));
         static::assertSame(['PostgreSQL · shop'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $crawler->filter('.jm h1'));
         static::assertCount(1, $crawler->filter('.jm section.jm-fbox[aria-label="Tables"]'));
@@ -576,7 +577,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="redis.cache"]'));
-        static::assertMatchesRegularExpression('/^(Redis|Valkey) \d+\.\d+\.\d+$/', $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-chead__version')->text());
+        static::assertCount(0, $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-chead__version, .jm [data-jm-component="redis.cache"] .jm-chead__line'), 'under EasyAdmin, a component read just now shows neither its version nor its address');
+        static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="redis.cache"]')->attr('class'));
         static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], array_values(array_diff($crawler->filter('.jm .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()), ['Keyspace'])));
         static::assertSame('/admin/jmonitor/stack/redis', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('cache', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));

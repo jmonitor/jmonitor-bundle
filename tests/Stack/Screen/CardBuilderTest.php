@@ -224,6 +224,20 @@ final class CardBuilderTest extends TestCase
         self::assertSame(['read 3' . self::NBSP . 'min ago', 'next try in 1' . self::NBSP . 'min'], (new CardBuilder(new MockClock('@' . Snapshots::NOW)))->mentions(Component::Mysql, new InstanceState('main', 'shop', null, $older)));
     }
 
+    public function testTheAddressOfAServerIsToldApartFromTheAgeAndOnlyWhenItIsNotTheNameOfTheInstance(): void
+    {
+        $older = new ComponentSnapshot(Component::Mysql, [
+            'mysql' => new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Connection refused', Snapshots::NOW - 180, expiresAt: Snapshots::NOW + 60),
+        ]);
+        $builder = new CardBuilder(new MockClock('@' . Snapshots::NOW));
+        $remote = new InstanceState('main', 'shop', null, $older, server: new Server('db.internal:3306', 'db.internal:3306'));
+
+        self::assertSame('db.internal:3306', CardBuilder::address($remote));
+        self::assertSame(['read 3' . self::NBSP . 'min ago', 'next try in 1' . self::NBSP . 'min'], $builder->mentions(Component::Mysql, $remote), 'the address is not a mention');
+        self::assertNull(CardBuilder::address(new InstanceState('db.internal:3306', 'db.internal:3306', null, $older, server: new Server('db.internal:3306', 'db.internal:3306'))));
+        self::assertNull(CardBuilder::address(new InstanceState('main', 'shop', null, $older)));
+    }
+
     public function testFlexRecipesTellTheOutdatedOnesFirst(): void
     {
         $contradicting = ['up_to_date' => true, 'outdated_recipes' => ['symfony/twig-bundle']];

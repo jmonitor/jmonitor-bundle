@@ -196,11 +196,19 @@ released_packages() {
 }
 
 expect_overview() {
-    heading="$(heading_of "$1")"
-    printf '%s\n' "$heading" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $heading"
-    if printf '%s\n' "$heading" | grep -q '<span'; then
-        fail "$2 shows a pill beside its title: $heading"
-    fi
+    case "$2" in
+        /admin/*)
+            flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring[ ]*</h1>' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
+            flat "$1" | grep -q '<h2 class="jm-visually-hidden">Overview</h2>' || fail "$2 does not name the Overview for a screen reader"
+            ;;
+        *)
+            heading="$(heading_of "$1")"
+            printf '%s\n' "$heading" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $heading"
+            if printf '%s\n' "$heading" | grep -q '<span'; then
+                fail "$2 shows a pill beside its title: $heading"
+            fi
+            ;;
+    esac
     requests="$(row_of "$(card_of "$1" application)" screen-requests)"
     [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
     for name in FrankenPHP PHP; do
