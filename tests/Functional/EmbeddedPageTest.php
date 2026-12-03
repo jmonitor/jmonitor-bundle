@@ -630,6 +630,29 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertDoesNotMatchRegularExpression('/<[^>]+\sstyle=/', (string) $client->getResponse()->getContent());
     }
 
+    public function testTheGalleryShowsTheWebServerThatAnsweredAndCardsInTwoColumns(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('Web server that answered 2b5cc2234b69', $crawler->filter('.jm-screen > .jm-server > .jm-server__tag')->text());
+        $columns = $crawler->filter('.jm-screen > .jm-columns > .jm-columns__grid > .jm-columns__col');
+        static::assertSame([['Components', 'Application'], ['Versions', 'Configuration']], $columns->each(static fn(Crawler $column): array => $column->filter('section.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text())));
+        $rows = $columns->eq(0)->filter('.jm-card__row');
+        static::assertSame(['ok', 'warn', 'bad', 'unknown'], array_values(array_unique($rows->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
+        static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
+        static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
+        static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
+        static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));
+        static::assertSame(200, mb_strlen($rows->eq(3)->filter('.jm-card__message')->text()) - mb_strlen('Critical '));
+        static::assertSame(['warn', '2 more connections'], [$columns->eq(0)->filter('.jm-card__body > .jm-notice')->attr('data-jm-notice'), $columns->eq(0)->filter('.jm-card__more')->text()]);
+        static::assertCount(8, $columns->eq(1)->filter('.jm-card--settings .jm-card__setting'));
+        static::assertSame(['span', 'a'], $columns->eq(1)->filter('.jm-card--versions .jm-card__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
+        static::assertCount(1, $crawler->filter('h1'));
+    }
+
     public function testTheGalleryShowsTheSelectorOfAConnection(): void
     {
         $client = static::createClient(['gallery' => true]);

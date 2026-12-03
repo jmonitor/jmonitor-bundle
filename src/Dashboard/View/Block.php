@@ -21,6 +21,8 @@ final class Block
     public const STATUS = 'status';
     public const ALERTS = 'alerts';
     public const TALLY = 'tally';
+    public const CARDS = 'cards';
+    public const SERVER = 'server';
 
     private function __construct(
         public readonly string $type,
@@ -104,6 +106,17 @@ final class Block
     public static function tally(Tally $tally): self
     {
         return new self(self::TALLY, BlockState::Ready, $tally);
+    }
+
+    public static function cards(Cards $cards): self
+    {
+        return new self(self::CARDS, BlockState::Ready, $cards);
+    }
+
+    /** The name of the web server that answered. */
+    public static function server(string $name): self
+    {
+        return new self(self::SERVER, BlockState::Ready, $name);
     }
 
     public static function section(Section $section): self

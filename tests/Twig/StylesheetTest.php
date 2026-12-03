@@ -1405,6 +1405,232 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testEveryClassOfTheCardsAndOfTheWebServerHasARuleAndEveryRuleAClassOfTheirTemplates(): void
+    {
+        $pattern = '/jm-(?:card|columns|server)(?:__[a-z]+)?(?:--[a-z]+)?/';
+        $template = '';
+        foreach (['_card', 'block/cards', 'block/server'] as $name) {
+            $template .= (string) file_get_contents(__DIR__ . '/../../templates/dashboard/' . $name . '.html.twig');
+        }
+        preg_match_all($pattern, $template, $used);
+        $used = array_values(array_unique($used[0]));
+        sort($used);
+
+        $styled = [];
+        foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (preg_match_all($pattern, $selector, $classes) > 0) {
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-columns (width >= 760px)'], $selector);
+                    static::assertStringNotContainsString(':has(', $selector, 'a browser without :has() would let the page grow');
+                    static::assertNotSame([], $rule['declarations'], $selector);
+                    array_push($styled, ...$classes[0]);
+                }
+            }
+        }
+        $styled = array_values(array_unique($styled));
+        sort($styled);
+
+        $written = ['jm-card', 'jm-card__body', 'jm-card__data', 'jm-card__detail', 'jm-card__dot', 'jm-card__head', 'jm-card__item', 'jm-card__label', 'jm-card__line', 'jm-card__list', 'jm-card__mark', 'jm-card__mention', 'jm-card__message', 'jm-card__messages', 'jm-card__more', 'jm-card__name', 'jm-card__row', 'jm-card__setting', 'jm-card__title', 'jm-card__value', 'jm-columns', 'jm-columns__col', 'jm-columns__grid', 'jm-server', 'jm-server__tag'];
+        $toned = ['jm-card--settings', 'jm-card--versions', 'jm-card__dot--bad', 'jm-card__dot--ok', 'jm-card__dot--unknown', 'jm-card__dot--warn', 'jm-card__message--bad', 'jm-card__message--unknown', 'jm-card__message--warn'];
+        $expected = [...$written, ...$toned];
+        sort($expected);
+
+        static::assertSame($written, $used);
+        static::assertSame($expected, $styled);
+        static::assertStringContainsString("' jm-card--' ~ card.shape", $template);
+        static::assertStringContainsString('jm-card__dot--{{ row.tone }}', $template);
+        static::assertStringContainsString('jm-card__message--{{ message.tone }}', $template);
+        static::assertStringContainsString('jm-tag--{{ row.mark.tone }}', $template);
+        foreach (['ok', 'warn', 'bad', 'unknown', 'info'] as $tone) {
+            static::assertNotSame([], self::declarationsOf('.jm-tag--' . $tone, null), 'the mark of a setting, ' . $tone);
+        }
+
+        preg_match_all('/class="([^"{]*)/', $template, $classes);
+        foreach (array_unique(preg_split('/\s+/', implode(' ', $classes[1]), -1, \PREG_SPLIT_NO_EMPTY) ?: []) as $class) {
+            static::assertMatchesRegularExpression('/^jm-(?:card(?:__[a-z]+)?(?:--)?|columns(?:__[a-z]+)?|server(?:__[a-z]+)?|visually-hidden|tag(?:--)?)$/', $class, 'every other class of the templates is one the bundle already styles');
+        }
+        static::assertStringNotContainsString(' style=', $template);
+    }
+
+    public function testTheCardsStandInOneColumnUnlessTheirBlockIsWideEnoughForTwo(): void
+    {
+        $wide = '@container jm-columns (width >= 760px)';
+
+        static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-columns'], ['margin-bottom', '20px']], self::declarationsOf('.jm-columns', null));
+        static::assertSame([['display', 'grid'], ['grid-template-columns', 'minmax(0, 1fr)'], ['align-items', 'start'], ['gap', '20px'], ['min-width', '0']], self::declarationsOf('.jm-columns__grid', null));
+        static::assertSame(self::declarationsOf('.jm-columns__grid', null), self::declarationsOf('.jm-columns__col', null));
+        static::assertSame([['grid-template-columns', 'minmax(0, 560px) minmax(0, 368px)'], ['justify-content', 'start']], self::declarationsOf('.jm-columns__grid', $wide));
+        static::assertSame(['.jm-columns__grid'], self::selectorsIn(self::rules(), $wide));
+        foreach (self::rules() as $rule) {
+            if ($rule['at'] !== null && str_starts_with($rule['at'], '@media ')) {
+                foreach ($rule['selectors'] as $selector) {
+                    static::assertDoesNotMatchRegularExpression('/\.jm-columns/', $selector, 'laid out by its own width, not by the window');
+                }
+            }
+        }
+    }
+
+    public function testACardHasOneFrameAndAHeadOnALightBackgroundWithItsTitleInTheNormalWeight(): void
+    {
+        static::assertSame([['min-width', '0'], ['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius-sm)'], ['background', 'var(--jm-card-bg)'], ['overflow', 'clip']], self::declarationsOf('.jm-card', null));
+        static::assertSame(
+            [['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'center'], ['gap', '0 8px'], ['padding', '10px 16px'], ['border-bottom', '1px solid var(--jm-border)'], ['background', 'var(--jm-card-head-bg)']],
+            self::declarationsOf('.jm-card__head', null),
+        );
+        static::assertSame(
+            [['min-width', '0'], ['margin', '0'], ['color', 'var(--jm-text)'], ['font-size', '14px'], ['font-weight', '400'], ['line-height', '20px'], ['overflow-wrap', 'anywhere']],
+            self::declarationsOf('.jm .jm-card__title', null),
+        );
+        static::assertSame([], self::declarationsOf('.jm-card__title', null), 'it sits on a heading: its rules go through .jm');
+        static::assertSame(
+            [['min-width', '0'], ['margin-left', 'auto'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['line-height', '20px'], ['overflow-wrap', 'anywhere']],
+            self::declarationsOf('.jm .jm-card__mention', null),
+        );
+        static::assertSame([], self::declarationsOf('.jm-card__mention', null), 'it may sit on a code: the size of .jm code would win');
+        static::assertContains(['font-family', 'var(--jm-font-mono)'], self::declarationsOf('.jm code', null));
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '8px'], ['padding', '12px 16px']], self::declarationsOf('.jm-card__body', null));
+        static::assertSame([['margin', '0']], self::declarationsOf('.jm-card__body > .jm-notice', null));
+        static::assertSame([['margin', '0'], ['padding', '0'], ['list-style', 'none']], self::declarationsOf('.jm .jm-card__list', null));
+        static::assertSame([['margin', '0'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm .jm-card__more', null));
+        static::assertSame([], self::declarationsOf('.jm-card__more', null), 'it sits on a paragraph: its rules go through .jm');
+    }
+
+    public function testTheRowsOfACardAreTightAndSeparatedByALightLineInsideTheCard(): void
+    {
+        static::assertSame([['border-top', '1px solid var(--jm-border-subtle)']], self::declarationsOf('.jm-card__item + .jm-card__item', null));
+        static::assertSame(
+            [['display', 'grid'], ['grid-template-columns', '14px minmax(50%, 1fr) auto'], ['column-gap', '12px'], ['padding', '5px 0'], ['color', 'var(--jm-text)'], ['font-size', '14px'], ['line-height', '20px'], ['text-decoration', 'none']],
+            self::declarationsOf('.jm .jm-card__row', null),
+        );
+        static::assertSame([], self::declarationsOf('.jm-card__row', null), 'it may sit on a link: its rules go through .jm');
+        static::assertSame([['text-decoration', 'underline']], self::declarationsOf('.jm a.jm-card__row:hover .jm-card__name', null));
+        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['gap', '10px'], ['padding', '4px 0'], ['font-size', '14px'], ['line-height', '20px']], self::declarationsOf('.jm-card__setting', null), 'a setting has no line');
+        foreach (self::rules() as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, 'jm-card__setting')) {
+                    static::assertSame([], array_filter($rule['declarations'], static fn(array $declaration): bool => str_starts_with($declaration[0], 'border')), $selector);
+                }
+            }
+        }
+    }
+
+    public function testTheDotTheValueAndTheNameOfARowShareItsFirstLineAndItsMessagesTakeTheWidthUnderThem(): void
+    {
+        static::assertSame([['grid-area', '1 / 1'], ['width', '8px'], ['height', '8px'], ['margin', '6px 0 0 3px'], ['border-radius', '50%']], self::declarationsOf('.jm-card__dot', null), 'centred on the first line of 20 px');
+        static::assertSame([['grid-area', '1 / 2'], ['display', 'flex'], ['align-items', 'baseline'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm-card__line', null));
+        static::assertSame([['grid-area', '1 / 3'], ['min-width', '0'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['font-variant-numeric', 'tabular-nums'], ['text-align', 'right'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__value', null));
+        static::assertSame([['grid-area', '2 / 2 / auto / -1'], ['display', 'flex'], ['flex-direction', 'column'], ['min-width', '0']], self::declarationsOf('.jm-card__messages', null));
+        static::assertSame([['font-size', '13px'], ['line-height', '18px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__message', null));
+    }
+
+    public function testALongNameDetailValueOrMessageOfACardBreaksOrIsCutInsteadOfWideningThePage(): void
+    {
+        static::assertSame([['flex', '0 1 auto'], ['min-width', '0'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__name', null));
+        static::assertSame(
+            [['flex', '1 1 0'], ['min-width', '0'], ['overflow', 'hidden'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['text-overflow', 'ellipsis'], ['white-space', 'nowrap']],
+            self::declarationsOf('.jm-card__detail', null),
+        );
+        static::assertSame([['min-width', '0'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__label', null));
+        static::assertSame([['min-width', '0'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__data', null));
+        static::assertContains(['overflow-wrap', 'anywhere'], self::declarationsOf('.jm-server__tag', null));
+    }
+
+    public function testEachToneOfARowHasTheColourOfItsDotAndOfItsMessage(): void
+    {
+        foreach (['ok' => 'var(--jm-ok)', 'warn' => 'var(--jm-warn)', 'bad' => 'var(--jm-bad-strong)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
+            static::assertSame([['background', $colour]], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
+        }
+        foreach (['warn' => 'var(--jm-warn)', 'bad' => 'var(--jm-bad-strong)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
+            static::assertSame([['color', $colour]], self::declarationsOf('.jm-card__message--' . $tone, null), $tone);
+        }
+        static::assertSame([], self::declarationsOf('.jm-card__message--ok', null));
+        static::assertContains(['background', 'CanvasText'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
+        static::assertContains(['forced-color-adjust', 'none'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
+    }
+
+    public function testTheWordsOfACardAreReadableAndItsDotsStandOutInBothThemes(): void
+    {
+        foreach ([self::DARK, self::LIGHT] as $selectors) {
+            $theme = self::theme($selectors);
+            $card = self::over(self::colour($theme['--jm-card-bg'] ?? ''), self::colour($theme['--jm-bg'] ?? ''));
+            $head = self::over(self::colour($theme['--jm-card-head-bg'] ?? ''), $card);
+
+            foreach (['--jm-text', '--jm-muted', '--jm-warn', '--jm-bad-strong'] as $name) {
+                static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme[$name] ?? ''), $card), $name . ', ' . implode(', ', $selectors));
+            }
+            foreach (['--jm-text', '--jm-muted'] as $name) {
+                static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme[$name] ?? ''), $head), $name . ' on the head, ' . implode(', ', $selectors));
+            }
+            foreach (['--jm-ok', '--jm-warn', '--jm-bad-strong', '--jm-muted'] as $name) {
+                static::assertGreaterThanOrEqual(3.0, self::contrast(self::colour($theme[$name] ?? ''), $card), 'a dot, ' . $name . ', ' . implode(', ', $selectors));
+            }
+            static::assertNotSame(self::colour($theme['--jm-card-bg'] ?? ''), self::colour($theme['--jm-card-head-bg'] ?? ''), 'the head stands on its own background');
+        }
+    }
+
+    public function testASettingShowsItsLabelInGreyAndAVersionItsValueInBoldBeforeItsMarkAtTheRight(): void
+    {
+        static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm-card--settings .jm-card__label', null));
+        static::assertSame([['margin-left', 'auto'], ['text-align', 'right']], self::declarationsOf('.jm-card--settings .jm-card__data', null));
+        static::assertSame([['font-weight', '500'], ['font-variant-numeric', 'tabular-nums']], self::declarationsOf('.jm-card--versions .jm-card__data', null));
+        static::assertSame([['margin-left', 'auto']], self::declarationsOf('.jm-card--versions .jm-card__mark', null));
+        static::assertSame([['flex', 'none'], ['padding', '1px 6px'], ['border-radius', '4px'], ['font-weight', '500'], ['line-height', '16px']], self::declarationsOf('.jm .jm-card__mark', null));
+        static::assertSame([], self::declarationsOf('.jm-card__mark', null), 'it may sit on a link: its rules go through .jm');
+        static::assertSame([['border-color', 'var(--jm-ok-border)'], ['background', 'var(--jm-ok-bg)'], ['color', 'var(--jm-ok-text)']], self::declarationsOf('.jm-tag--ok', null));
+        static::assertSame(self::declarationsOf('.jm-tag--ok', null), self::declarationsOf('.jm a.jm-tag--ok', null));
+
+        foreach ([self::DARK, self::LIGHT] as $selectors) {
+            $theme = self::theme($selectors);
+            $card = self::over(self::colour($theme['--jm-card-bg'] ?? ''), self::colour($theme['--jm-bg'] ?? ''));
+            $tag = self::over(self::colour($theme['--jm-ok-bg'] ?? ''), $card);
+
+            static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme['--jm-ok-text'] ?? ''), $tag), implode(', ', $selectors));
+        }
+    }
+
+    public function testTheWebServerThatAnsweredIsAGreyTagWithASmallIcon(): void
+    {
+        static::assertSame([['display', 'flex'], ['margin-bottom', '20px']], self::declarationsOf('.jm-server', null));
+        static::assertSame(
+            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '4px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
+            self::declarationsOf('.jm-server__tag', null),
+        );
+        static::assertSame([['width', '13px'], ['height', '13px']], self::declarationsOf('.jm-server__tag .jm-icon', null));
+    }
+
+    public function testUnderEasyAdminTheCardsTakeItsFramesItsSpacesItsBadgesAndTheTonesOfItsDots(): void
+    {
+        $easyAdmin = static function (string $selector): array {
+            $declarations = [];
+            foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+                if (\in_array($selector, $rule['selectors'], true)) {
+                    array_push($declarations, ...$rule['declarations']);
+                }
+            }
+
+            return $declarations;
+        };
+
+        static::assertContains(['--jm-card-bg', 'var(--content-bg)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-card-head-bg', 'var(--form-fieldset-frame-bg)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-border', 'var(--border-color)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-border-subtle', 'var(--table-cell-border-color)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-muted', 'var(--text-muted)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertContains(['--jm-ok', 'var(--badge-success-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertSame([['border-radius', 'var(--border-radius-lg)']], $easyAdmin('.jm--easyadmin .jm-card'));
+        static::assertSame([['padding', 'var(--ea-sp-5) var(--ea-sp-8)']], $easyAdmin('.jm--easyadmin .jm-card__head'));
+        static::assertSame([['padding', 'var(--ea-sp-6) var(--ea-sp-8)']], $easyAdmin('.jm--easyadmin .jm-card__body'));
+        static::assertSame([['gap', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns__grid'));
+        static::assertSame([['gap', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns__col'));
+        static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns'));
+        static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-server'));
+        static::assertSame([['background', 'var(--badge-warning-tone)']], $easyAdmin('.jm--easyadmin .jm-card__dot--warn'));
+        static::assertSame([['background', 'var(--badge-danger-tone)']], $easyAdmin('.jm--easyadmin .jm-card__dot--bad'));
+        static::assertSame([['border-radius', 'var(--badge-border-radius)']], $easyAdmin('.jm--easyadmin .jm-card__mark'));
+        static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
+        static::assertSame([['border-color', 'color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-tag.jm-tag--ok'));
+    }
+
     private static function withoutHostAncestor(string $selector): string
     {
         foreach (self::HOST_ANCESTORS as $ancestor) {

@@ -9,6 +9,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
+use Jmonitor\JmonitorBundle\Dashboard\View\Card;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -328,5 +333,63 @@ final class BlockTest extends TestCase
 
         static::assertSame('Overview', $status->title);
         static::assertNull($status->mark);
+    }
+
+    public function testCardsAreReadyWithTheirColumnsAndNameTheirTemplate(): void
+    {
+        $components = Card::ofRows('components', 'Components', [new CardRow('component-php', 'PHP', 'ok', value: '8.4.1', path: 'stack/php')], 'read now');
+        $versions = Card::ofVersions('versions', 'Versions', [new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('ok', 'Up to date'))]);
+        $cards = new Cards([$components], [$versions]);
+        $block = Block::cards($cards);
+
+        static::assertSame([Block::CARDS, BlockState::Ready, $cards, false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('cards', Block::CARDS);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/cards.html.twig');
+        static::assertSame([[$components], [$versions]], [$cards->main, $cards->side]);
+        static::assertSame([], (new Cards([$components]))->side);
+    }
+
+    public function testTheWebServerThatAnsweredIsReadyWithItsNameAndNamesItsTemplate(): void
+    {
+        $block = Block::server('web-1');
+
+        static::assertSame([Block::SERVER, BlockState::Ready, 'web-1', false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('server', Block::SERVER);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/server.html.twig');
+    }
+
+    public function testACardOfRowsCarriesItsMentionItsNoticeAndWhatWasLeftOut(): void
+    {
+        $notice = new Notice('warn', 'The live stack needs a working cache');
+        $row = new CardRow('component-mysql.main', 'MySQL', 'bad', 'main', '8.4.3', [new CardMessage('MySQL cannot be reached', 'bad')], 'stack/mysql', ['instance' => 'main']);
+        $card = Card::ofRows('components', 'Components', [$row], 'read now', $notice, '2 more connections');
+
+        static::assertSame(['components', 'Components', Card::LIST, [$row], 'read now', false, $notice, '2 more connections'], [$card->id, $card->title, $card->shape, $card->rows, $card->mention, $card->code, $card->notice, $card->more]);
+        $bare = Card::ofRows('application', 'Application', []);
+        static::assertSame([Card::LIST, [], null, false, null, null], [$bare->shape, $bare->rows, $bare->mention, $bare->code, $bare->notice, $bare->more]);
+        static::assertSame('list', Card::LIST);
+    }
+
+    public function testARowOfACardHasNeitherDetailValueMessageNorLinkUnlessGiven(): void
+    {
+        $row = new CardRow('component-memcached', 'Memcached', 'unknown');
+
+        static::assertSame(['component-memcached', 'Memcached', 'unknown', null, null, [], null, []], [$row->id, $row->name, $row->tone, $row->detail, $row->value, $row->messages, $row->path, $row->query]);
+        static::assertSame(['Reading…', 'unknown'], [(new CardMessage('Reading…', 'unknown'))->text, (new CardMessage('Reading…', 'unknown'))->tone]);
+    }
+
+    public function testACardOfSettingsOrOfVersionsHasNeitherNoticeNorLineLeftOut(): void
+    {
+        $setting = new CardSetting('Slow request', 'from 1 000 ms', 'jmonitor.recording.slow_threshold');
+        $settings = Card::ofSettings('configuration', 'Configuration', [$setting], 'config/packages/jmonitor.yaml', true);
+        $versions = Card::ofVersions('versions', 'Versions', [$setting]);
+
+        static::assertSame([Card::SETTINGS, [$setting], 'config/packages/jmonitor.yaml', true, null, null], [$settings->shape, $settings->rows, $settings->mention, $settings->code, $settings->notice, $settings->more]);
+        static::assertSame([Card::VERSIONS, null, false, null, null], [$versions->shape, $versions->mention, $versions->code, $versions->notice, $versions->more]);
+        static::assertFalse(Card::ofSettings('configuration', 'Configuration', [])->code);
+        static::assertSame(['settings', 'versions'], [Card::SETTINGS, Card::VERSIONS]);
+        static::assertSame([null, null], [$setting->mark, $setting->link]);
+        $plain = new CardSetting('Storage', 'default');
+        static::assertSame([null, null, null], [$plain->hint, $plain->mark, $plain->link]);
     }
 }

@@ -14,6 +14,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
+use Jmonitor\JmonitorBundle\Dashboard\View\Card;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
@@ -48,7 +53,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * The blocks of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
  * component in each of theirs, a status in each tone and
  * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
- * without its count whose tags lead to other tables, then the map of an application and what to find where. Each request
+ * without its count whose tags lead to other tables, then the map of an application and what to find where, the web server that
+ * answered, and cards of rows, of settings and of versions in two columns. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -59,6 +65,8 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
     private const VERSION = 'PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64-pc-linux';
     private const SETTING = 'performance_schema_max_statement_classes';
     private const RECENT = 'over the last 14 s';
+    private const DETAIL = 'redis-primary-0.redis-headless.monitoring-and-alerting.svc.cluster.local:6379-ab';
+    private const MESSAGE = 'Redis 7.0.15 has reached its end of life: it gets no security fix anymore, and a flaw found from now on stays open. Move to a supported version, read the notes of the release and plan the short pause.';
     private const LONG = 'A sentence long enough to wrap on a narrow screen, so that the layout shows how it breaks: the cache of compiled scripts is nearly full and new scripts are compiled on every request.';
 
     private ?int $requests = null;
@@ -348,6 +356,39 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Place('Application', 'gallery', 'Requests, SQL queries, cache, outgoing HTTP, exceptions, users.', 'What is slow, and why?'),
                 new Place('Background', 'missing', 'Messenger messages, scheduled tasks and console commands.', 'Did the work behind the scenes run?'),
                 new Place('Stack', 'gallery', 'The server, PHP, Symfony, the web server, the databases and Redis.', 'Are the servers healthy right now?'),
+            ])),
+            Block::server('2b5cc2234b69'),
+            Block::cards(new Cards([
+                Card::ofRows('gallery-components', 'Components', [
+                    new CardRow('gallery-server', 'Server', 'ok', value: 'Debian GNU/Linux 13 (trixie)', path: 'gallery'),
+                    new CardRow('gallery-php', 'PHP', 'warn', value: '8.5.13', messages: [new CardMessage('OPcache hit rate is 82.3 % since server start', 'warn')], path: 'gallery'),
+                    new CardRow('gallery-mysql', 'MySQL', 'bad', 'default', '8.4.3', [new CardMessage('MySQL cannot be reached', 'bad'), new CardMessage('Connections near the limit', 'warn')], 'gallery', ['connection' => 'default']),
+                    new CardRow('gallery-redis', 'Redis', 'bad', self::DETAIL, '7.0.15', [new CardMessage(self::MESSAGE, 'bad')], 'gallery', ['connection' => 'cache']),
+                    new CardRow('gallery-postgresql', 'PostgreSQL', 'unknown', self::INSTANCE, messages: [new CardMessage('Reading…', 'unknown')], path: 'gallery', query: ['connection' => self::INSTANCE]),
+                    new CardRow('gallery-memcached', 'Memcached', 'ok', value: '1.6.38'),
+                ], 'read now', new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.'), '2 more connections'),
+                Card::ofRows('gallery-application', 'Application', [
+                    new CardRow('gallery-requests', 'Requests', 'bad', value: '1,284', messages: [new CardMessage('12 server errors', 'bad'), new CardMessage('38 slow requests', 'warn')], path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-queries', 'Queries', 'warn', value: '3,402', messages: [new CardMessage('Repeated queries (N+1)', 'warn')], path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-cache-http', 'Cache & HTTP', 'ok', value: '0', path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-background', 'Background', 'ok', value: '42', path: 'missing', query: ['period' => '1h']),
+                ], 'last hour'),
+            ], [
+                Card::ofVersions('gallery-versions', 'Versions', [
+                    new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
+                    new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/2.7.0'),
+                    new CardSetting('acme/monitoring-fork', 'dev-3.x'),
+                ]),
+                Card::ofSettings('gallery-configuration', 'Configuration', [
+                    new CardSetting('Recording', 'on, flushed every 10 s', 'jmonitor.recording.enabled, jmonitor.recording.flush_interval'),
+                    new CardSetting('Kept for', '7 days', 'jmonitor.storage.retention'),
+                    new CardSetting('Storage', 'default', 'jmonitor.storage.connection'),
+                    new CardSetting('Slow request', 'from 1 000 ms', 'jmonitor.recording.slow_threshold'),
+                    new CardSetting('Slow query', 'from 100 ms', 'jmonitor.recording.sql.slow_threshold'),
+                    new CardSetting('N+1', 'from 10 runs', 'jmonitor.recording.sql.n_plus_one_threshold'),
+                    new CardSetting('Permission', 'access_control only', 'jmonitor.dashboard.permission'),
+                    new CardSetting('Ignored checks', 'none', 'jmonitor.stack.ignore_checks'),
+                ], 'config/packages/jmonitor.yaml', true),
             ])),
         ];
     }
