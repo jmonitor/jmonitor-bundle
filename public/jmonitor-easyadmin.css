@@ -276,6 +276,7 @@
     border-radius: var(--badge-border-radius);
     background: var(--badge-secondary-bg);
     color: var(--badge-secondary-color);
+    font-weight: var(--font-weight-medium);
 }
 
 .jm--easyadmin .jm-columns__grid,

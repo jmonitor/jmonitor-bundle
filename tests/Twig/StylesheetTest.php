@@ -1475,7 +1475,7 @@ final class StylesheetTest extends TestCase
     {
         static::assertSame([['display', 'flex'], ['margin-bottom', '20px']], self::declarationsOf('.jm-server', null));
         static::assertSame(
-            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
+            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['font-weight', '500'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
             self::declarationsOf('.jm-server__tag', null),
         );
         static::assertSame([['width', '13px'], ['height', '13px']], self::declarationsOf('.jm-server__tag .jm-icon', null));
@@ -1510,7 +1510,7 @@ final class StylesheetTest extends TestCase
         static::assertContains(['--jm-card-dot-warn', 'var(--badge-warning-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertContains(['--jm-card-dot-bad', 'var(--badge-danger-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertSame([], $easyAdmin('.jm--easyadmin .jm-card__mark'), 'it is a tag: it takes the shape of every badge');
-        static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
+        static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)'], ['font-weight', 'var(--font-weight-medium)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
         static::assertSame([['border-color', 'color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-tag.jm-tag--ok'));
     }
 

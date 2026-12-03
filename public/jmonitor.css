@@ -2027,6 +2027,7 @@ body.jm .jm-table-wrap {
     background: var(--jm-surface-strong);
     color: var(--jm-muted);
     font-size: 12px;
+    font-weight: 500;
     line-height: 16px;
     overflow-wrap: anywhere;
 }
