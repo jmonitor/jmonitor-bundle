@@ -2274,6 +2274,10 @@ body.jm .jm-table-wrap {
         grid-template-columns: minmax(0, 560px) minmax(0, 368px);
         justify-content: start;
     }
+
+    .jm-columns__col:only-child {
+        max-width: 368px;
+    }
 }
 
 @media (max-width: 1080px) {

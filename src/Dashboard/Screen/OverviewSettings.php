@@ -64,12 +64,12 @@ final class OverviewSettings
         $controller = \is_string($controller) ? $controller : '';
 
         [$key, $permission] = match (true) {
-            str_starts_with($controller, self::EASYADMIN) => ['jmonitor.easyadmin.permission', $this->easyAdminPermission],
-            str_starts_with($controller, self::STANDALONE) => ['jmonitor.dashboard.permission', $this->dashboardPermission],
+            str_starts_with($controller, self::EASYADMIN) => ['jmonitor.easyadmin.permission', $this->easyAdminPermission ?? 'access_control only'],
+            str_starts_with($controller, self::STANDALONE) => ['jmonitor.dashboard.permission', $this->dashboardPermission ?? 'debug mode only'],
             default => [null, null],
         };
 
-        return $key === null ? null : new CardSetting('Permission', $permission ?? 'access_control only', $key);
+        return $key === null ? null : new CardSetting('Permission', $permission, $key);
     }
 
     private static function retention(int $seconds): string

@@ -27,7 +27,7 @@ final class OverviewSettingsTest extends TestCase
             new CardSetting('Slow request', 'from 1,000 ms', 'jmonitor.recording.slow_threshold'),
             new CardSetting('Slow query', 'from 100 ms', 'jmonitor.recording.sql.slow_threshold'),
             new CardSetting('N+1', 'from 10 runs', 'jmonitor.recording.sql.n_plus_one_threshold'),
-            new CardSetting('Permission', 'access_control only', 'jmonitor.dashboard.permission'),
+            new CardSetting('Permission', 'debug mode only', 'jmonitor.dashboard.permission'),
             new CardSetting('Ignored checks', 'none', 'jmonitor.stack.ignore_checks'),
         ], $settings);
     }

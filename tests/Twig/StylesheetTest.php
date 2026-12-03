@@ -1287,7 +1287,8 @@ final class StylesheetTest extends TestCase
         static::assertSame([['display', 'grid'], ['grid-template-columns', 'minmax(0, 1fr)'], ['align-items', 'start'], ['gap', '20px'], ['min-width', '0']], self::declarationsOf('.jm-columns__grid', null));
         static::assertSame(self::declarationsOf('.jm-columns__grid', null), self::declarationsOf('.jm-columns__col', null));
         static::assertSame([['grid-template-columns', 'minmax(0, 560px) minmax(0, 368px)'], ['justify-content', 'start']], self::declarationsOf('.jm-columns__grid', $wide));
-        static::assertSame(['.jm-columns__grid'], self::selectorsIn(self::rules(), $wide));
+        static::assertSame(['.jm-columns__grid', '.jm-columns__col:only-child'], self::selectorsIn(self::rules(), $wide));
+        static::assertSame([['max-width', '368px']], self::declarationsOf('.jm-columns__col:only-child', $wide), 'the side column alone keeps its width');
         foreach (self::rules() as $rule) {
             if ($rule['at'] !== null && str_starts_with($rule['at'], '@media ')) {
                 foreach ($rule['selectors'] as $selector) {
