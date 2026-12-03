@@ -1,5 +1,4 @@
 {% autoescape 'html' %}
-{% set titled = page_title ? block.content|filter(tile => tile.namesPage)|first : null %}
 {% set target = page.body|filter(other => other.type == 'table' and other.state.value == 'ready')|first %}
 {% set here = (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query) %}
 {% set part = section ?? null %}
@@ -9,12 +8,11 @@
 {% for tile in block.content %}
 {% set linked = tile.tag is not null and (tile.table is null ? tile.sort is not null : page.showsTable(tile.table)) %}
 {% set element = linked ? 'a' : 'div' %}
-{% set heading = tile is same as(titled) ? 'h1' : (tile.namesPage ? 'h2' : 'span') %}
 {% set tile_query = tile.sort is null ? here : (page.period ? {period: page.period.label, sort: tile.sort, dir: 'desc'} : {}) %}
 {% set anchor = part is not null ? part.id : (tile.table ?? (target ? target.content.id : null)) %}
     <{{ element }} class="jm-tile{{ tile.series is not empty ? ' jm-tile--series' }}{{ tile.muted ? ' jm-tile--zero' }}{{ tile.tag is not null ? ' jm-tile--' ~ tile.tag.tone }}"{% if tile.definition is not same as('') %} title="{{ tile.definition }}"{% endif %}{% if linked %} id="jm-{{ part is not null ? part.id ~ '-' }}tile-{{ loop.index }}" href="{{ urls.page(path ?? page.screen.id, tile_query) ~ (anchor is null ? '' : '#jm-' ~ anchor ~ (part is null ? '-wrap')) }}"{% endif %}>
         <div class="jm-tile__figure">
-            <{{ heading }} class="jm-tile__label">{{ tile.label }}</{{ heading }}>
+            <span class="jm-tile__label">{{ tile.label }}</span>
             <div class="jm-tile__line">
                 <p class="jm-tile__value">{{ tile.value }}</p>
 {% if tile.tag is not null %}

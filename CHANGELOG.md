@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` Stack screen: the PostgreSQL databases of the Doctrine connections read live, one card per connection, with what to check and a detail.
 - `/jmonitor` Stack screen: the Redis and Valkey servers of the application read live, found in `stack.redis.connections`, the cache, the sessions or `REDIS_URL`.
 - `stack` options `postgresql` and `redis`.
-- `/jmonitor` navigation: three entries, Overview, Application and Stack, with tabs drawn as cards with an icon; Background is a tab of Application.
+- `/jmonitor` navigation: three entries, Overview, Application and Stack, with an icon on each tab; Background is a tab of Application.
 - Live indicator: says how old the figures are, and when a refresh failed.
 - `/jmonitor` tabs: a badge when something is worth a look, with the critical checks and the warnings counted apart.
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.
 - Stack screen: the detail of a component shows its name, its version and its address, one card per check with its explanation, then its figures and its tables.
+- `/jmonitor` header: the tabs are set apart from the content, every screen opens on its name, and inside EasyAdmin the page uses the EasyAdmin header and badges.
 
 ### Changed
 - Requires PHP 8.2.

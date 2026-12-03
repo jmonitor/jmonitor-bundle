@@ -1,6 +1,8 @@
 {% extends '@EasyAdmin/page/content.html.twig' %}
 
-{% block content_title %}{% autoescape 'html' %}{{ content.title }}{% endautoescape %}{% endblock %}
+{% block page_title %}{% autoescape 'html' %}{{ content.title }}{% endautoescape %}{% endblock %}
+
+{% block content_title %}Monitoring{% endblock %}
 
 {% block head_stylesheets %}
     {{ parent() }}
@@ -28,7 +30,9 @@
     {% endautoescape %}
 {% endblock %}
 
-{% block content_header_wrapper %}{% endblock %}
+{% block page_actions %}
+    <div class="jm jm--easyadmin ea-not-prose" data-jm-theme="auto">{{ content.actions|raw }}</div>
+{% endblock %}
 
 {% block main %}
     <div class="jm jm--easyadmin ea-not-prose" data-jm-theme="auto">{{ content.html|raw }}</div>

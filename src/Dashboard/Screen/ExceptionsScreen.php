@@ -127,7 +127,7 @@ final class ExceptionsScreen implements StorageScreenInterface
         $classes = $report->keyCount + ($report->other === null ? 0 : 1);
 
         return [
-            new Tile('Exceptions', Format::number($count), 'Errors your code did not recover from. The trace is in your logs.', series: $report->series, namesPage: true),
+            new Tile('Exceptions', Format::number($count), 'Errors your code did not recover from. The trace is in your logs.', series: $report->series),
             new Tile('Classes', Format::number($classes) . ($report->other === null ? '' : '+'), 'Distinct kinds of error.'),
             new Tile('Last one', $count > 0 ? Format::ago((int) $last, $now) : Tile::NO_VALUE, 'When the most recent one was thrown.'),
         ];

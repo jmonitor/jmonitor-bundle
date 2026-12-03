@@ -82,7 +82,7 @@ final class CommandRecordingTest extends KernelTestCase
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-commands tr[data-jm-command="app:work"][data-jm-runs="1"]');
 
         static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
         $tiles = $crawler->filter('section#jm-commands > .jm-tiles > .jm-tile');
         static::assertSame(['Runs 1', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
@@ -95,7 +95,7 @@ final class CommandRecordingTest extends KernelTestCase
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$row->filter('.jm-tag--bad')->nodeName(), $row->filter('.jm-tag--bad')->attr('href')]);
         static::assertMatchesRegularExpression('/^jm-commands-[0-9a-f]{32}-tag-exceptions$/', (string) $row->filter('.jm-tag--bad')->attr('id'));
         static::assertCount(1, $row->filter('.jm-split'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
+        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
     public function testARepeatedQueryOfACommandIsListedAsNPlusOne(): void

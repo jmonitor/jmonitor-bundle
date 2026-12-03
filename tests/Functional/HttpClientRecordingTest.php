@@ -49,7 +49,7 @@ final class HttpClientRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/cache-http', 'section#jm-http tr[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Cache & HTTP', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('Cache & HTTP', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
         $rows = self::hostRows($crawler);
         static::assertSame(['api.example.com:8443'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host')));
         static::assertSame(['2'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-calls')));
@@ -110,7 +110,7 @@ final class HttpClientRecordingTest extends WebTestCase
         static::assertSame(['api.example.com:8443', 'down.example.com'], $hosts);
         static::assertSame(['2 no answer'], $crawler->filter('section#jm-http tr[data-jm-host="down.example.com"] .jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame('', trim($crawler->filter('section#jm-http tr[data-jm-host="api.example.com:8443"] td.jm-col-problems')->text()));
-        $badge = $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge');
+        $badge = $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge');
         static::assertCount(1, $badge);
         static::assertSame('1 critical in the last hour', $badge->attr('title'));
         static::assertStringContainsString('jm-nav__badge--bad', (string) $badge->attr('class'));

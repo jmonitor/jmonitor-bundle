@@ -185,7 +185,7 @@ final class RequestsScreen implements StorageScreenInterface
     private function tiles(array $totals, array $series): array
     {
         return [
-            new Tile('Requests', Format::number($totals['requests']), series: $series, namesPage: true),
+            new Tile('Requests', Format::number($totals['requests']), series: $series),
             new Tile('Average', Format::duration($totals['total'] / $totals['requests']), 'The mean response time.'),
             new Tile('p95', Format::duration($totals['p95']), self::FASTER),
             $this->problem('Server errors', $totals['errors'], 'Responses with a 5xx status.', self::SERVER_ERRORS),

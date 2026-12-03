@@ -113,7 +113,7 @@ final class MessengerRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-messages tr[data-jm-message][data-jm-sent="1"][data-jm-handled="2"]');
 
         static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
         $tiles = $crawler->filter('section#jm-messages > .jm-tiles > .jm-tile');
         static::assertSame(['Sent 1', 'Handled 2', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
@@ -128,7 +128,7 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame('/jmonitor/exceptions?period=1h', $row->filter('a.jm-tag')->attr('href'));
         static::assertMatchesRegularExpression('/^jm-messages-[0-9a-f]{32}-tag-exceptions$/', (string) $row->filter('a.jm-tag')->attr('id'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-nav__item[aria-current="page"] [data-jm-slot="nav-application"] .jm-nav__badge')->attr('title'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
+        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
     public function testAFailedMessageBadgesTheApplicationEntryOnEveryApplicationScreen(): void
@@ -140,7 +140,7 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $badge = '[data-jm-slot="nav-application"] .jm-nav__badge[title="1 critical in the last hour"]';
         $crawler = self::requestUntil($client, '/jmonitor/requests', $badge);
-        $screens = $crawler->filter('nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static fn(Crawler $tab): string => (string) $tab->attr('href'));
+        $screens = $crawler->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static fn(Crawler $tab): string => (string) $tab->attr('href'));
 
         static::assertContains('/jmonitor/requests?period=1h', $screens);
         static::assertGreaterThan(1, \count($screens));

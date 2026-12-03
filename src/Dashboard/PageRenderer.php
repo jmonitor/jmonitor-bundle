@@ -34,7 +34,7 @@ final class PageRenderer
         private readonly ?LoggerInterface $logger,
     ) {}
 
-    public function page(Request $request, string $path, HostUrlsInterface $urls, bool $standalone = false): PageContent
+    public function page(Request $request, string $path, HostUrlsInterface $urls, bool $standalone = false, bool $hostHeader = false): PageContent
     {
         $twig = $this->twig();
         [$root, $screen, $path] = $this->resolve($path);
@@ -53,28 +53,33 @@ final class PageRenderer
 
         $spaces = $this->spaces();
         $raised = $page->raised ?? $this->builder->raisedChecks($page);
+        $page = $this->withTabs($page, $root, $spaces, $raised);
+        $toolbar = [
+            'page' => $page,
+            'path' => $path,
+            'periods' => Period::cases(),
+            'urls' => $urls,
+            'actions' => $actions,
+            'token' => $token,
+        ];
 
         return new PageContent(
-            $twig->render('@Jmonitor/dashboard/page.html.twig', [
-                'page' => $this->withTabs($page, $root, $spaces, $raised),
-                'path' => $path,
+            $twig->render('@Jmonitor/dashboard/page.html.twig', $toolbar + [
                 'spaces' => $this->entries($spaces, $root),
                 'badges' => $this->slots($spaces, $raised),
-                'periods' => Period::cases(),
-                'urls' => $urls,
                 'standalone' => $standalone,
-                'actions' => $actions,
-                'token' => $token,
+                'host_header' => $hostHeader,
                 'screens' => $this->availableIds(),
             ]),
             'JMonitor — ' . $page->screen->label(),
             $this->assets->stylesheets($request),
             $this->assets->scripts($request),
             self::HEADERS,
+            $hostHeader ? $twig->render('@Jmonitor/dashboard/_toolbar.html.twig', $toolbar) : '',
         );
     }
 
-    public function fragment(Request $request, string $path, HostUrlsInterface $urls): Response
+    public function fragment(Request $request, string $path, HostUrlsInterface $urls, bool $hostHeader = false): Response
     {
         $twig = $this->twig();
         [$root, $screen, $path] = $this->resolve($path);
@@ -87,6 +92,7 @@ final class PageRenderer
             'urls' => $urls,
             'path' => $path,
             'badges' => $this->slots($spaces, $raised),
+            'host_header' => $hostHeader,
             'screens' => $this->availableIds(),
         ]), Response::HTTP_OK, self::HEADERS);
     }
@@ -266,7 +272,7 @@ final class PageRenderer
             $query,
             $screen instanceof NavBadgeScreenInterface ? $this->badge($screen) : $raised?->badge($screen->id()),
             $screen->id(),
-        ), $screens)));
+        ), $screens), $page->tabs()?->node));
     }
 
     private function badge(NavBadgeScreenInterface $screen): ?NavBadge

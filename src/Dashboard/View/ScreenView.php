@@ -17,7 +17,6 @@ final class ScreenView
     public function __construct(
         public readonly array $tables = [],
         public readonly ?RaisedChecks $raised = null,
-        public readonly ?Status $status = null,
         public readonly ?string $server = null,
         public readonly ?Cards $cards = null,
         public readonly array $tiles = [],

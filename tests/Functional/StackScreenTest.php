@@ -81,11 +81,11 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/stack?rest=1');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['jm-visually-hidden'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
+        static::assertSame(['jm-heading__title'], $crawler->filter('.jm-screen h1')->each(static fn(Crawler $title): string => (string) $title->attr('class')));
         static::assertSame('Stack', $crawler->filter('.jm-screen h1')->text());
-        static::assertSame(['jm-subbar', 'jm-visually-hidden', 'jm-ctiles'], $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => !\in_array($child->nodeName(), ['template', 'p'], true))->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-heading', 'jm-ctiles'], $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => !\in_array($child->nodeName(), ['template', 'p'], true))->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame(['section', 'p'], $crawler->filter('.jm-ctiles')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-checks, .jm-guide, .jm-components, .jm-component, .jm-mark, .jm-screen details'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-lead, .jm-checks, .jm-guide, .jm-components, .jm-component, .jm-mark, .jm-screen details'));
         static::assertStringNotContainsString('Worth a look', $crawler->filter('.jm-screen')->text());
         static::assertStringNotContainsString('Nothing to flag', $crawler->filter('.jm-screen')->text());
         static::assertStringNotContainsString('Healthy', $crawler->filter('.jm-screen')->text());
@@ -98,7 +98,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(\PHP_VERSION, $crawler->filter('#jm-component-php .jm-ctile__version')->text());
         static::assertSame(['Environment', 'Debug'], array_keys(self::figures($crawler->filter('[data-jm-component="symfony"]'))));
         static::assertCount(0, $crawler->filter('.jm-ctile__line[data-jm-severity="info"]'));
-        $line = $crawler->filter('.jm-subbar > p.jm-node');
+        $line = $crawler->filter('.jm-screen > p.jm-node');
         static::assertSame(['', ''], [$line->attr('hidden'), $line->attr('data-jm-node-changed')]);
         static::assertNotSame('', (string) $line->attr('data-jm-node'));
 
@@ -108,7 +108,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('Read again now', $crawler->filter('form[action="/jmonitor/_action/stack/php"] button')->text());
         static::assertSame(['h1.jm-chead__name PHP'], $crawler->filter('h1')->each(static fn(Crawler $title): string => $title->nodeName() . '.' . $title->attr('class') . ' ' . $title->text()), 'the head of the component is the only title of the page');
         static::assertSame(\PHP_VERSION, $crawler->filter('[data-jm-component="php"] .jm-chead__version')->text());
-        static::assertSame(['jm-subbar', 'jm-chead'], \array_slice($crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => $child->nodeName() !== 'template')->each(static fn(Crawler $child): string => (string) $child->attr('class')), 0, 2));
+        static::assertSame(['jm-chead'], \array_slice($crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $child): bool => !\in_array($child->nodeName(), ['template', 'p'], true))->each(static fn(Crawler $child): string => (string) $child->attr('class')), 0, 1));
         static::assertCount(0, $crawler->filter('.jm-heading, .jm-lead, .jm-guide, .jm-ctiles, .jm-checks, .jm-screen .jm-state, .jm-screen details'));
         foreach (['Worth a look', 'Nothing to flag', 'Healthy', 'Runs your code.', 'The PHP runtime of this web server'] as $gone) {
             static::assertStringNotContainsString($gone, $crawler->filter('.jm-screen')->text(), $gone);
@@ -131,7 +131,7 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(0, $tile->filter('[data-jm-figure], .jm-ctile__line'));
         static::assertCount(1, $crawler->filter('.jm-screen[data-jm-reading]'));
         static::assertSame('Load the rest', $crawler->filter('.jm-rest a[data-jm-rest]')->text());
-        static::assertSame('Stack', $crawler->filter('h1.jm-visually-hidden')->text());
+        static::assertSame('Stack', $crawler->filter('.jm-screen > .jm-heading > h1')->text());
 
         $crawler = self::requestUntil($client, '/jmonitor/stack?rest=1', '[data-jm-component="mysql.main"][data-jm-read-at]');
 
@@ -632,7 +632,7 @@ final class StackScreenTest extends WebTestCase
         static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
         static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-notice, .jm-heading'), 'neither an empty state nor a notice stands for the slowest queries');
 
-        $selector = $crawler->filter('.jm-subbar + [data-jm-instances]');
+        $selector = $crawler->filter('.jm-chead + [data-jm-instances]');
         static::assertSame(['Databases'], $selector->filter('nav')->each(static fn(Crawler $row): string => (string) $row->attr('aria-label')));
         static::assertSame(['/jmonitor/stack/mysql?connection=main', '/jmonitor/stack/mysql?connection=reports'], $selector->filter('a')->each(static fn(Crawler $link): string => (string) $link->attr('href')));
         static::assertSame('reports', $selector->filter('a[aria-current="true"] .jm-instances__name')->text());

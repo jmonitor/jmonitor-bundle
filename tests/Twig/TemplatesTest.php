@@ -44,7 +44,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -471,7 +470,7 @@ final class TemplatesTest extends TestCase
             new SubNavItem('Plain', 'plain'),
         ], 'web-1')));
         $crawler = new Crawler($html);
-        $items = $crawler->filter('.jm-subbar > nav.jm-subnav > a.jm-subnav__item');
+        $items = $crawler->filter('template[data-jm-slot-content="subnav"] > nav.jm-subnav > a.jm-subnav__item');
 
         static::assertSame(
             [['svg', 'span'], ['svg', 'span', 'span'], ['span'], ['svg', 'span', 'span'], ['span']],
@@ -483,8 +482,9 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-nav__badges', $items->eq(3)->children()->eq(2)->attr('class'));
         static::assertCount(2, $items->eq(3)->filter('.jm-nav__badge'));
         static::assertSame(['jm-icon jm-icon--line', 'jm-icon jm-icon--logo', 'jm-icon jm-icon--line'], $crawler->filter('.jm-subnav svg')->each(static fn(Crawler $svg): string => (string) $svg->attr('class')));
-        static::assertSame(['nav', 'p'], $crawler->filter('.jm-subbar')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame('web-1', $crawler->filter('.jm-subbar > p.jm-node strong')->text());
+        static::assertSame(['nav'], $crawler->filter('template[data-jm-slot-content="subnav"]')->children()->each(static fn(Crawler $child): string => $child->nodeName()), 'the web server that answered stays in the content');
+        static::assertSame('web-1', $crawler->filter('.jm-screen > p.jm-node strong')->text());
+        static::assertSame(['jm-tab-stack', 'jm-tab-stack%2Fphp', 'jm-tab-stack%2Fmemcached', 'jm-tab-requests', 'jm-tab-plain'], $items->each(static fn(Crawler $item): ?string => $item->attr('id')), 'the id of a card is made of the screen it leads to');
     }
 
     public function testGlobalsOfTheHostNamedLikeTheVariablesOfACardChangeNothing(): void
@@ -519,7 +519,7 @@ final class TemplatesTest extends TestCase
             new ComponentTile($h, $h, 'unknown', lines: [new ComponentLine($h, $h, 'unknown', $h)], reading: true),
         ], $h, [new AbsentComponent($h, $h)]))];
         yield 'absent components alone' => [Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent($h, $h)]))];
-        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000))];
+        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000, $h))];
         yield 'component checks' => [Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h), new ComponentCheck($h, $h, 'info', $h, $h)])];
         yield 'figure boxes' => [Block::figureBoxes([FigureBox::ofFigures($h, [new Figure($h, $h, $h, $mark, 42.0, true), new Figure($h, hint: $h)], $h, new BoxAge($h, 'warn', $h)), FigureBox::ofNames($h, [$h]), FigureBox::beingRead($h)])];
     }
@@ -555,7 +555,7 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->screen(
             Block::subnav(new SubNav('Stack', [new SubNavItem('PHP', 'stack/php', false, $warning)])),
             Block::notice(new Notice('bad', 'The stack could not be read')),
-            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['db.internal:3306', 'read 2 min ago'])),
+            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['read 2 min ago'], address: 'db.internal:3306')),
             Block::componentChecks([new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Raise it.', null, 'read 2 min ago')]),
             Block::figureBoxes([FigureBox::ofFigures('OPcache', [new Figure('Memory', '92.4 %', mark: $warning, share: 92.4)], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))]),
         ));
@@ -597,7 +597,7 @@ final class TemplatesTest extends TestCase
     {
         $html = $this->screen(Block::subnav(new SubNav('Stack', [new SubNavItem('Overview', 'stack', true)], 'web-1')));
         $without = $this->screen(Block::subnav(new SubNav('Stack', [new SubNavItem('Overview', 'stack', true)])));
-        $line = (new Crawler($html))->filter('.jm-subbar > p.jm-node');
+        $line = (new Crawler($html))->filter('.jm-screen > p.jm-node');
 
         static::assertStringContainsString('<nav class="jm-subnav" aria-label="Stack">', $html);
         static::assertStringContainsString('<p class="jm-node" data-jm-node="web-1" data-jm-node-changed hidden>Answered by <strong>web-1</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>', $html);
@@ -635,7 +635,7 @@ final class TemplatesTest extends TestCase
         ));
 
         static::assertSame(
-            ['/host/page/stack?menu=3', '/host/page/stack/php?menu=3', '/host/page/stack/php?menu=3'],
+            ['/host/page/stack/php?menu=3', '/host/page/stack?menu=3', '/host/page/stack/php?menu=3'],
             $crawler->filter('a[href]')->each(static fn(Crawler $a): string => (string) $a->attr('href')),
         );
         static::assertSame('page', $crawler->filter('.jm-subnav a')->eq(0)->attr('aria-current'));
@@ -890,76 +890,84 @@ final class TemplatesTest extends TestCase
         }
     }
 
-    public function testAStatusThatOpensThePageIsItsOnlyTitleWithoutPill(): void
+    public function testAScreenOpensOnItsNameAsItsOnlyFirstLevelTitle(): void
     {
-        $crawler = new Crawler($this->mapScreen(['overview'], Block::status(new Status('Overview')), Block::server('web-1'), Block::unavailable(Block::TABLE, BlockState::NoConnection)));
+        $crawler = new Crawler($this->mapScreen(['overview'], Block::server('web-1'), Block::tiles([new Tile('Requests', '12')])));
 
         static::assertSame(['Overview'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(0, $crawler->filter('.jm-heading'));
-        static::assertSame(['h1.jm-heading__title'], $crawler->filter('.jm-screen > .jm-status')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertSame(['jm-status', 'jm-server', 'jm-state jm-state--bad'], array_slice($crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $block): string => (string) $block->attr('class')), 0, 3));
+        static::assertSame(['h1.jm-heading__title'], $crawler->filter('.jm-screen > .jm-heading')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['jm-heading', 'jm-server', 'jm-tiles jm-tiles--compact'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertCount(0, $crawler->filter('h2, .jm-screen > .jm-visually-hidden, .jm-heading .jm-visually-hidden'));
     }
 
-    public function testAStatusThatDoesNotOpenThePageIsASecondLevelHeading(): void
+    public function testTheSentenceUnderTheNameOnlyTellsWhatAScreenThatShowsNothingIsAbout(): void
     {
-        $status = Block::status(new Status('Overview'));
-        $crawler = new Crawler($this->mapScreen(['overview'], Block::notice(new Notice('info', 'Note')), $status));
+        foreach ([
+            'a cause' => [Block::unavailable(Block::TABLE, BlockState::NoConnection)],
+            'a cause after the web server' => [Block::server('web-1'), Block::unavailable(Block::TABLE, BlockState::NoConnection)],
+            'an empty state' => [Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing yet', 'Why.')],
+            'a notice' => [Block::notice(new Notice('info', 'Note')), Block::tiles([new Tile('Requests', '12')])],
+            'no block' => [],
+        ] as $case => $blocks) {
+            static::assertSame('Stub heading, last hour.', (new Crawler($this->mapScreen(['overview'], ...$blocks)))->filter('.jm-heading > h1 + p.jm-heading__text')->text(), $case);
+        }
 
-        static::assertSame(['Overview'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('Overview', $crawler->filter('.jm-heading > h1')->text());
-        static::assertSame('Overview', $crawler->filter('.jm-status > h2.jm-heading__title')->text());
-
-        $section = new Crawler($this->composed(Block::section(new Section('commands', 'Commands', [$status]))));
-
-        static::assertSame(['Background'], $section->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('Overview', $section->filter('section#jm-commands .jm-status > h2')->text());
-    }
-
-    public function testTheStatusIsEscapedAndAHostGlobalDoesNotStandInForItsVariables(): void
-    {
-        $h = self::HOSTILE;
-        $html = $this->mapScreen(['overview'], Block::status(new Status($h)));
-
-        static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
-        static::assertStringNotContainsString('<b>', $html);
-        static::assertDoesNotMatchRegularExpression('/\sstyle=/', $html);
-
-        $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::status(new Status('Overview'))], Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview']];
-        $expected = $this->render('_screen.html.twig', $context);
-        foreach (['a string', ['overview'], new \ArrayObject(['title' => 'x', 'mark' => null]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['status', 'status_view', 'heading', 'mark', 'section', 'page_title', 'screens'], $global)));
+        foreach ([
+            'tiles' => [Block::tiles([new Tile('Requests', '12')])],
+            'the web server and tiles' => [Block::server('web-1'), Block::tiles([new Tile('Requests', '12')])],
+            'a table' => [Block::table(self::slimTable())],
+        ] as $case => $blocks) {
+            $html = $this->mapScreen(['overview'], ...$blocks);
+            static::assertStringNotContainsString('Stub heading', $html, $case);
+            static::assertCount(1, (new Crawler($html))->filter('.jm-heading > h1'), $case);
         }
     }
 
-    public function testTilesThatOpenThePageNameItWithTheLabelOfOneTile(): void
+    public function testUnderTheHeaderOfTheHostTheNameIsAHiddenSecondLevelTitleBeforeTheSentenceItKeeps(): void
+    {
+        $render = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), array_values($blocks), Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview'], 'host_header' => true]));
+
+        $tiles = $render(Block::server('web-1'), Block::tiles([new Tile('Requests', '12')]));
+        static::assertCount(0, $tiles->filter('h1, .jm-heading'));
+        static::assertSame(['h2.jm-visually-hidden Overview'], $tiles->filter('.jm-screen > h2')->each(static fn(Crawler $h2): string => $h2->nodeName() . '.' . $h2->attr('class') . ' ' . $h2->text()));
+        static::assertSame('h2', $tiles->filter('.jm-screen > :not(template)')->first()->nodeName());
+
+        $cause = $render(Block::unavailable(Block::TABLE, BlockState::NoConnection));
+        static::assertCount(0, $cause->filter('h1'));
+        static::assertSame(['h2.jm-visually-hidden Overview', 'p.jm-heading__text Stub heading, last hour.'], $cause->filter('.jm-screen > .jm-heading')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+
+        $head = $render(Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13')));
+        static::assertCount(0, $head->filter('h1, .jm-heading'));
+        static::assertSame(['h2.jm-chead__name jm-visually-hidden PHP'], $head->filter('h2')->each(static fn(Crawler $h2): string => $h2->nodeName() . '.' . $h2->attr('class') . ' ' . $h2->text()));
+    }
+
+    public function testAHostGlobalDoesNotStandInForTheVariablesOfTheNameOfTheScreen(): void
+    {
+        foreach ([[Block::server('web-1'), Block::tiles([new Tile('Requests', '12')])], [Block::unavailable(Block::TABLE, BlockState::NoConnection)]] as $blocks) {
+            foreach ([false, true] as $hostHeader) {
+                $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview'], 'host_header' => $hostHeader];
+                $expected = $this->render('_screen.html.twig', $context);
+                foreach (['a string', ['overview'], new \ArrayObject(['type' => 'notice', 'state' => 'error']), new \stdClass(), true, false, null] as $global) {
+                    static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['opening', 'explained', 'headed', 'framed', 'heading', 'host_header', 'screens'], $global)));
+                }
+            }
+        }
+    }
+
+    public function testATileNeverTitlesThePage(): void
     {
         $crawler = new Crawler($this->tilesPage([Block::tiles(self::requestTiles()), Block::table(self::slimTable())]));
 
-        static::assertSame(['Requests'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(0, $crawler->filter('.jm-heading'));
-        static::assertSame('Requests', $crawler->filter('.jm-screen > section.jm-tiles[aria-label="Summary"] > .jm-tile--series h1.jm-tile__label')->text());
-        static::assertCount(0, $crawler->filter('.jm-tiles h2'));
-        static::assertSame(['Average', 'Server errors', 'Slow requests', 'Failed'], $crawler->filter('.jm-tiles span.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-    }
-
-    public function testTilesThatDoNotOpenThePageLeaveItsTitleAndNameNothing(): void
-    {
-        $notice = Block::notice(new Notice('info', 'Note'));
-        $crawler = new Crawler($this->tilesPage([$notice, Block::tiles(self::requestTiles()), Block::table(self::slimTable())]));
-
         static::assertSame(['Stub'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('Stub heading, last hour.', $crawler->filter('.jm-heading > .jm-heading__text')->text());
-        static::assertSame('Requests', $crawler->filter('.jm-tiles h2.jm-tile__label')->text());
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-tiles h2'));
+        static::assertSame(['Requests', 'Average', 'Server errors', 'Slow requests', 'Failed'], $crawler->filter('.jm-tiles span.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
 
-        $unnamed = new Crawler($this->tilesPage([Block::tiles([new Tile('Average', '7 ms'), new Tile('p95', '12 ms')]), Block::table(self::slimTable())]));
+        $notice = new Crawler($this->tilesPage([Block::notice(new Notice('info', 'Note')), Block::tiles(self::requestTiles()), Block::table(self::slimTable())]));
 
-        static::assertSame(['Stub'], $unnamed->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(0, $unnamed->filter('.jm-tiles h1, .jm-tiles h2'));
-
-        $twice = new Crawler($this->tilesPage([Block::tiles([new Tile('Requests', '12', namesPage: true), new Tile('Runs', '3', namesPage: true)])]));
-
-        static::assertSame(['Requests'], $twice->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('Runs', $twice->filter('.jm-tiles h2.jm-tile__label')->text());
+        static::assertSame(['Stub'], $notice->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('Stub heading, last hour.', $notice->filter('.jm-heading > .jm-heading__text')->text());
+        static::assertCount(0, $notice->filter('.jm-tiles h1, .jm-tiles h2'));
     }
 
     public function testATileShowsItsLabelItsValueItsTagAndItsCurve(): void
@@ -1451,7 +1459,7 @@ final class TemplatesTest extends TestCase
         $table = new Table('routes', $h, [new Column('route', $h, false), new Column('p95', $h, definition: $h), new Column('split', $h, false, legend: true), new Column('problems', $h, false)], [
             new Row('k1', ['route' => Cell::route('GET ' . $h, definition: $h), 'problems' => Cell::tags([new Tag($h, 'bad', 'stub'), new Tag($h, 'warn')])]),
         ], 2, titled: false);
-        $html = $this->tilesPage([Block::tiles([new Tile($h, $h, $h, new Tag($h, 'bad'), [1, 2], 'problems', true), new Tile($h, '0', $h)]), Block::table($table)]);
+        $html = $this->tilesPage([Block::tiles([new Tile($h, $h, $h, new Tag($h, 'bad'), [1, 2], 'problems'), new Tile($h, '0', $h)]), Block::table($table)]);
 
         static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
         static::assertStringNotContainsString('<b>', $html);
@@ -1466,11 +1474,12 @@ final class TemplatesTest extends TestCase
         $context = ['page' => new Page(new StubScreen(), [Block::tiles(self::requestTiles()), Block::table(self::slimTable())], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'exceptions']];
         $expected = $this->render('_screen.html.twig', $context);
 
-        static::assertStringContainsString('<h1 class="jm-tile__label">Requests</h1>', $expected);
+        static::assertStringContainsString('<span class="jm-tile__label">Requests</span>', $expected);
+        static::assertStringContainsString('<h1 class="jm-heading__title">Stub</h1>', $expected);
         static::assertStringContainsString('href="/host/page/exceptions?menu=3&amp;period=1h"', $expected);
         static::assertStringContainsString('#jm-routes-wrap', $expected);
-        foreach (['a string', ['stub', 'exceptions', 'queries'], new \ArrayObject(['id' => 'x', 'path' => 'queries', 'sort' => 'name', 'tone' => 'bad', 'text' => 'x', 'legend' => true, 'definition' => 'x', 'namesPage' => true]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'column', 'title', 'label', 'chip', 'chip_linked', 'linked', 'element', 'heading', 'titled', 'target', 'period_query', 'part', 'word', 'section', 'page_title', 'screens'], $global)));
+        foreach (['a string', ['stub', 'exceptions', 'queries'], new \ArrayObject(['id' => 'x', 'path' => 'queries', 'sort' => 'name', 'tone' => 'bad', 'text' => 'x', 'legend' => true, 'definition' => 'x']), new \stdClass(), true, false, null] as $global) {
+            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'column', 'title', 'label', 'chip', 'chip_linked', 'linked', 'element', 'heading', 'target', 'period_query', 'part', 'word', 'section', 'screens'], $global)));
         }
     }
 
@@ -1506,36 +1515,32 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $crawler->filter('[href*="#jm-pools-wrap"]'));
     }
 
-    public function testAPageThatOpensOnATiledSectionNamesItselfWithAHiddenFirstLevelHeading(): void
+    public function testAPageThatOpensOnATiledSectionOpensOnItsNameWithoutSentence(): void
     {
         $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 1), self::tiledPart('http', 'HTTP', rows: 1)));
 
         static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'));
-        static::assertSame(['h1', 'section', 'section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__text'));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        static::assertSame(['div', 'section', 'section'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-visually-hidden'));
         static::assertSame(['Cache', 'HTTP'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
         static::assertCount(0, $crawler->filter('[aria-label="Summary"]'));
-        static::assertCount(1, (new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 0))))->filter('h1.jm-visually-hidden'));
+        static::assertCount(1, (new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 0))))->filter('h1.jm-heading__title'));
     }
 
-    public function testAPageThatDoesNotOpenOnATiledSectionKeepsItsVisibleTitleAndItsSubtitle(): void
+    public function testACauseBeforeTheSectionsBringsTheSentenceUnderTheName(): void
     {
-        foreach ([
-            'a cause first' => [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)],
-        ] as $case => $blocks) {
-            $crawler = new Crawler($this->composed(...$blocks));
+        $crawler = new Crawler($this->composed(Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)));
 
-            static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $case);
-            static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $case);
-            static::assertSame('Work done in the background, last hour.', $crawler->filter('.jm-heading > .jm-heading__text')->text(), $case);
-            static::assertCount(0, $crawler->filter('.jm-visually-hidden'), $case);
-        }
+        static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        static::assertSame('Work done in the background, last hour.', $crawler->filter('.jm-heading > .jm-heading__text')->text());
+        static::assertCount(0, $crawler->filter('.jm-visually-hidden'));
 
         $simple = new Crawler($this->tilesPage([Block::tiles([new Tile('Average', '7 ms')]), Block::table(self::slimTable())]));
 
         static::assertSame(['Stub'], $simple->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(1, $simple->filter('.jm-heading > .jm-heading__text'));
+        static::assertCount(0, $simple->filter('.jm-heading__text'));
         static::assertCount(1, $simple->filter('.jm-screen > section.jm-tiles[aria-label="Summary"]'));
         static::assertCount(0, $simple->filter('.jm-tiles--fit'));
     }
@@ -1607,18 +1612,18 @@ final class TemplatesTest extends TestCase
         static::assertSame('—', Tile::NO_VALUE);
     }
 
-    public function testAPageAtZeroIsNamedByTheLabelOfItsTileAndShowsItsTilesAlone(): void
+    public function testAPageAtZeroOpensOnItsNameAndShowsItsTilesAlone(): void
     {
         $html = $this->tilesPage([Block::tiles(self::zeroTiles())]);
         $crawler = new Crawler($html);
 
-        static::assertSame(['Exceptions'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-tile__label', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__title, .jm-heading__text, .jm-visually-hidden'));
+        static::assertSame(['Stub'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-visually-hidden'));
         static::assertStringNotContainsString('Stub heading', $html);
         static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-table-wrap, .jm-state'));
         static::assertSame('ready', $crawler->filter('.jm-screen')->attr('data-jm-state'));
-        static::assertSame(['section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['div', 'section'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => $child->nodeName()));
         $tiles = $crawler->filter('.jm-screen > section.jm-tiles[aria-label="Summary"] > .jm-tile');
         static::assertSame(['Exceptions 0', 'Classes 0', 'Last one —'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
         static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--zero'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
@@ -1629,7 +1634,7 @@ final class TemplatesTest extends TestCase
     public function testARowWithoutCurveOutsideASectionKeepsTheWidthOfItsContent(): void
     {
         $compact = new Crawler($this->tilesPage([Block::tiles([
-            new Tile('Users', '12', namesPage: true),
+            new Tile('Users', '12'),
             new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems'),
         ]), Block::table(self::slimTable())]));
 
@@ -1654,15 +1659,15 @@ final class TemplatesTest extends TestCase
     {
         foreach ([
             'at zero' => [Block::tiles(self::zeroTiles())],
-            'without curve' => [Block::tiles([new Tile('Users', '12', namesPage: true), new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems')]), Block::table(self::slimTable())],
+            'without curve' => [Block::tiles([new Tile('Users', '12'), new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems')]), Block::table(self::slimTable())],
         ] as $case => $blocks) {
             $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub']];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('<section class="jm-tiles jm-tiles--compact" aria-label="Summary">', $expected, $case);
-            static::assertStringContainsString('class="jm-tile__label">' . ($case === 'at zero' ? 'Exceptions' : 'Users') . '</h1>', $expected, $case);
-            foreach (['a string', ['stub', 'routes'], new \ArrayObject(['id' => 'x', 'series' => [1, 2], 'namesPage' => true, 'tiled' => true, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
-                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'row', 'fit', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'opening', 'lead_titles', 'page_title', 'screens'], $global)), $case);
+            static::assertStringContainsString('<span class="jm-tile__label">' . ($case === 'at zero' ? 'Exceptions' : 'Users') . '</span>', $expected, $case);
+            foreach (['a string', ['stub', 'routes'], new \ArrayObject(['id' => 'x', 'series' => [1, 2], 'tiled' => true, 'sort' => 'name', 'table' => 'missing', 'tone' => 'bad', 'text' => 'x']), new \stdClass(), true, false, null] as $global) {
+                static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'section', 'part', 'row', 'fit', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'opening', 'explained', 'screens'], $global)), $case);
             }
         }
     }
@@ -1855,12 +1860,12 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $tasks->filter('[data-jm-reading]'));
         static::assertSame(['jm-tile', 'jm-tile jm-tile--zero'], $crawler->filter('#jm-commands > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertCount(0, $crawler->filter('.jm-tiles--compact, .jm-section, .jm-section__empty, .jm-tiles .jm-tiles'));
-        static::assertSame(['Background'], $crawler->filter('h1.jm-visually-hidden')->each(static fn(Crawler $h1): string => $h1->text()));
+        static::assertSame(['Background'], $crawler->filter('h1.jm-heading__title')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(1, $crawler->filter('h1'));
         static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
     }
 
-    public function testAPageThatOpensOnASectionTiledWithoutTilesNamesItselfWithAHiddenHeadingUnlessACauseComesFirst(): void
+    public function testAPageThatOpensOnASectionTiledWithoutTilesOpensOnItsNameAndTellsItsSentenceAfterACause(): void
     {
         $tally = Block::tally(new Tally('Queues', [new TallyFigure('async', '3')], tag: 'now'));
         $bare = Block::section(new Section('messages', 'Messages', []));
@@ -1870,9 +1875,9 @@ final class TemplatesTest extends TestCase
             $crawler = new Crawler($this->composed($section));
 
             static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $case);
-            static::assertSame('jm-visually-hidden', $crawler->filter('h1')->attr('class'), $case);
-            static::assertSame(['h1', 'section'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => $child->nodeName()), $case);
-            static::assertCount(0, $crawler->filter('.jm-heading'), $case);
+            static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $case);
+            static::assertSame(['div', 'section'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => $child->nodeName()), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading__text'), $case);
             static::assertSame(['Messages'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
         }
         static::assertSame(['jm-part__title'], (new Crawler($this->composed($bare)))->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
@@ -1882,7 +1887,7 @@ final class TemplatesTest extends TestCase
 
             static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $cause->value);
             static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $cause->value);
-            static::assertSame(['jm-heading', 'jm-state jm-state--' . (\in_array($cause, [BlockState::RecordingDisabled], true) ? 'info' : 'bad'), 'jm-part'], $crawler->filter('.jm-screen')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
+            static::assertSame(['jm-heading', 'jm-state jm-state--' . (\in_array($cause, [BlockState::RecordingDisabled], true) ? 'info' : 'bad'), 'jm-part'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
             static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
             static::assertCount(1, $crawler->filter('#jm-messages .jm-tiles > .jm-tally'), $cause->value);
             static::assertCount(0, $crawler->filter('.jm-visually-hidden'), $cause->value);
@@ -2155,7 +2160,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(array_map('strval', range(1, 8)), $crawler->filter('[data-jm-figure="Connections"]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
     }
 
-    public function testAPageThatOpensOnTheTilesOfTheComponentsNamesItselfWithAHiddenHeadingUnlessANoticeComesFirst(): void
+    public function testAPageThatOpensOnTheTilesOfTheComponentsOpensOnItsNameWithoutSentenceUnlessNoTileIsShown(): void
     {
         $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack', true), new SubNavItem('PHP', 'stack/php')], 'web-1'));
         $tiles = Block::componentTiles(new ComponentTiles([new ComponentTile('php', 'PHP', 'ok', [new Vital('OPcache memory', '38.2 %')], path: 'stack/php')], absent: [new AbsentComponent('Redis', 'No Redis DSN found.')]));
@@ -2163,15 +2168,14 @@ final class TemplatesTest extends TestCase
         $absent = Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent('Symfony', 'No kernel')]));
         $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), array_values($blocks), null, '', '', []), 'path' => 'stack', 'badges' => []]));
 
-        foreach (['after the tabs' => $page($subnav, $tiles), 'reading' => $page($subnav, $tiles->withReading()), 'without tabs' => $page($tiles)] as $case => $crawler) {
-            static::assertSame(['jm-visually-hidden'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
+        foreach (['after the tabs' => $page($subnav, $tiles), 'reading' => $page($subnav, $tiles->withReading()), 'without tabs' => $page($tiles), 'another block first' => $page($subnav, Block::tiles([new Tile('Hits', '12')]), $tiles)] as $case => $crawler) {
+            static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
             static::assertSame('Stack', $crawler->filter('h1')->text(), $case);
-            static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__text'), $case);
-            static::assertSame('jm-ctiles', $crawler->filter('h1')->nextAll()->first()->attr('class'), $case);
-            static::assertSame(['PHP'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading__text, h1.jm-visually-hidden'), $case);
+            static::assertSame(['PHP'], $crawler->filter('.jm-ctiles h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
         }
 
-        foreach (['a notice first' => $page($subnav, $notice, $tiles), 'no component' => $page($subnav, $notice, $absent), 'a notice alone' => $page($subnav, $notice), 'the absent components alone' => $page($subnav, $absent), 'another block first' => $page($subnav, Block::tiles([new Tile('Hits', '12')]), $tiles)] as $case => $crawler) {
+        foreach (['a notice first' => $page($subnav, $notice, $tiles), 'no component' => $page($subnav, $notice, $absent), 'a notice alone' => $page($subnav, $notice), 'the absent components alone' => $page($subnav, $absent)] as $case => $crawler) {
             static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
             static::assertSame('Stack', $crawler->filter('.jm-heading > h1')->text(), $case);
             static::assertSame('Stub heading.', $crawler->filter('.jm-heading > p.jm-heading__text')->text(), $case);
@@ -2237,7 +2241,7 @@ final class TemplatesTest extends TestCase
 
     public function testTheHeadOfAComponentShowsItsNameItsVersionThenItsNotesOnOneLine(): void
     {
-        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000)));
+        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')));
         $crawler = new Crawler($html);
         $head = $crawler->filter('.jm-screen > div.jm-chead');
 
@@ -2275,18 +2279,53 @@ final class TemplatesTest extends TestCase
         static::assertSame(['bad', null], [$versioned->attr('data-jm-verdict'), $versioned->filter('.jm-chead__version')->attr('title')]);
     }
 
-    public function testTheNameOfAHeadIsTheTitleOfThePageOnlyWhenItsCallerSaysSo(): void
+    public function testTheNameOfAHeadIsTheTitleOfThePageOrAHiddenSecondLevelTitleUnderTheHeaderOfTheHost(): void
     {
         $block = Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13'));
-        $names = fn(bool $titles): array => (new Crawler($this->render('block/component_head.html.twig', ['block' => $block, 'page_title' => $titles])))
-            ->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
+        $names = fn(bool $titles, bool $hostHeader): array => (new Crawler($this->render('block/component_head.html.twig', ['block' => $block, 'page_title' => $titles, 'host_header' => $hostHeader])))
+            ->filter('.jm-chead__line > *, .jm-chead > h2')->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
 
-        static::assertSame(['h1.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(true));
-        static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false));
+        static::assertSame(['h1.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(true, false));
+        static::assertSame(['h2.jm-chead__name jm-visually-hidden PHP'], $names(true, true), 'under the header of the host, the version of a component is not shown');
+        static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false, false));
+        static::assertSame(['h2.jm-chead__name PHP', 'span.jm-chead__version 8.5.13'], $names(false, true));
 
-        $page = new Crawler($this->screen($block, $block));
-        static::assertSame(['PHP'], $page->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), 'only the first head titles the page');
+        $page = new Crawler($this->screen($block, Block::componentHead(new ComponentHead('php', 'PHP', 'ok', '8.5.13'))));
+        static::assertSame(['PHP'], $page->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), 'only the head that opens the page titles it');
         static::assertSame(['PHP'], $page->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+    }
+
+    public function testUnderTheHeaderOfTheHostAHeadOnlyShowsTheAgeTheNextTryOrReadingAndTakesNoRoomWithoutThem(): void
+    {
+        $render = fn(Block $head, bool $hostHeader): Crawler => (new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), [$head], null, '', '', []), 'path' => 'stack/mysql', 'badges' => [], 'host_header' => $hostHeader])))->filter('.jm-chead');
+        $older = ["read 2\u{00A0}min ago"];
+        $failed = ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"];
+
+        foreach ([
+            'read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3', null, [], false, 1800000000, 'db.internal:3306')), [], ''],
+            'an older value' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, $older, false, 1800000000, 'db.internal:3306')), $older, ''],
+            'a failed read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', null, $failed, false, 1800000000, 'db.internal:3306')), $failed, ''],
+            'never read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', reading: true, address: 'db.internal:3306'))->withReading(), [], 'Reading…'],
+        ] as $case => [$block, $notes, $reading]) {
+            $hosted = $render($block, true);
+            $own = $render($block, false);
+
+            static::assertSame(['mysql.main', $block->content->verdict], [$hosted->attr('data-jm-component'), $hosted->attr('data-jm-verdict')], $case);
+            static::assertSame([$own->attr('data-jm-read-at'), $own->attr('data-jm-reading')], [$hosted->attr('data-jm-read-at'), $hosted->attr('data-jm-reading')], $case);
+            static::assertSame(['MySQL · main'], $hosted->filter('h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $name): string => $name->text()), $case);
+            static::assertCount(0, $hosted->filter('.jm-chead__version, h1'), $case);
+            static::assertStringNotContainsString('db.internal:3306', $hosted->html(), $case);
+            static::assertSame($notes, $hosted->filter('.jm-chead__line > .jm-chead__note')->each(static fn(Crawler $note): string => $note->text()), $case);
+            static::assertSame($reading, $hosted->filter('.jm-chead__reading')->count() > 0 ? $hosted->filter('.jm-chead__reading')->text() : '', $case);
+            static::assertSame($notes === [] && $reading === '' ? 'jm-chead jm-chead--bare' : 'jm-chead', $hosted->attr('class'), $case);
+
+            static::assertSame('jm-chead', $own->attr('class'), $case);
+            static::assertSame(
+                ['h1.jm-chead__name MySQL · main', ...($block->content->version === null ? [] : ['span.jm-chead__version MySQL 8.4.3']), 'span.jm-chead__note db.internal:3306', ...array_map(static fn(string $note): string => 'span.jm-chead__note ' . $note, $notes)],
+                $own->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+                $case,
+            );
+        }
     }
 
     public function testAHeadNeverReadSaysReadingUnderItsLineAndMarksItself(): void
@@ -2311,7 +2350,7 @@ final class TemplatesTest extends TestCase
     {
         $name = str_pad('reporting_read_replica_with_a_very_long_name', 64, '_and_a_longer_one');
         $version = str_pad('PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64', 60, '-pc-linux-gnu');
-        $crawler = new Crawler($this->screen(Block::componentHead(new ComponentHead('postgresql.' . $name, $name, 'ok', $version, null, ['db.internal:5432']))));
+        $crawler = new Crawler($this->screen(Block::componentHead(new ComponentHead('postgresql.' . $name, $name, 'ok', $version, address: 'db.internal:5432'))));
 
         static::assertSame([64, 60], [\strlen($name), \strlen($version)]);
         static::assertSame([$name], $crawler->filter('.jm-chead__name')->each(static fn(Crawler $part): string => $part->text()));
@@ -2639,7 +2678,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-fboxes__row'], $figures->each(static fn(Crawler $row): string => (string) $row->attr('class')), 'no empty row');
     }
 
-    public function testAHeadThatComesAfterNoticesAndTheSelectorOnlyTitlesThePage(): void
+    public function testTheHeadOfAComponentIsTheOnlyTitleOfItsPage(): void
     {
         $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('MySQL', 'stack/mysql', true)], 'web-1'));
         $head = Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3'));
@@ -2652,13 +2691,14 @@ final class TemplatesTest extends TestCase
         foreach ([
             'alone' => $page($subnav, $head, $boxes, $table),
             'without tabs' => $page($head, $boxes),
-            'after the selector' => $page($subnav, $nav, $head, $boxes),
-            'after the notice of the cache' => $page($subnav, $notice, $head, $boxes),
-            'after both' => $page($subnav, $nav, $notice, $head, $boxes, $table),
+            'before the selector' => $page($subnav, $head, $nav, $boxes),
+            'before the notice of the cache' => $page($subnav, $head, $notice, $boxes),
+            'before both' => $page($subnav, $head, $nav, $notice, $boxes, $table),
             'reading' => $page($subnav, $head->withReading(), $boxes),
         ] as $case => $crawler) {
             static::assertSame(['h1.jm-chead__name MySQL · main'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()), $case);
-            static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__title, .jm-heading__text, h1.jm-visually-hidden'), $case);
+            static::assertSame('jm-chead', $crawler->filter('.jm-screen > :not(template):not(.jm-node)')->first()->attr('class'), $case);
+            static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__title, .jm-heading__text, .jm-visually-hidden'), $case);
             static::assertStringNotContainsString('Stub heading', $crawler->filter('.jm-screen')->text(), $case);
             static::assertCount(0, $crawler->filter('.jm-chead h2'), $case);
         }
@@ -2667,10 +2707,8 @@ final class TemplatesTest extends TestCase
             'after boxes' => $page($subnav, $boxes, $head),
             'after a table' => $page($subnav, $table, $head),
             'after a state' => $page($subnav, Block::unavailable(Block::TABLE, BlockState::Error), $head),
-            'after a notice that is not ready' => $page($subnav, Block::unavailable(Block::NOTICE, BlockState::Error), $head),
         ] as $case => $crawler) {
             static::assertSame(['h1.jm-heading__title Mysql'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()), $case);
-            static::assertSame('Stub heading.', $crawler->filter('.jm-heading > p.jm-heading__text')->text(), $case);
             static::assertSame(['MySQL · main'], $crawler->filter('.jm-chead h2.jm-chead__name')->each(static fn(Crawler $h2): string => $h2->text()), $case);
         }
 
@@ -2751,7 +2789,7 @@ final class TemplatesTest extends TestCase
     public function testAHostGlobalDoesNotStandInForAVariableOfTheBlocksOfADetail(): void
     {
         $blocks = [
-            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['db.internal:3306', 'read 2 min ago'], readAt: 1800000000))],
+            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
             'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
             'checks' => ['jm-cchecks', Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
@@ -2785,7 +2823,7 @@ final class TemplatesTest extends TestCase
     {
         $h = self::HOSTILE;
         $html = $this->screen(
-            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h, $h], true, 1800000000)),
+            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h], true, 1800000000, $h)),
             Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h)]),
             Block::figureBoxes([
                 FigureBox::ofFigures($h, [new Figure($h, $h, $h, new Mark('warn', $h), 50.0, true), new Figure($h, Tile::NO_VALUE, $h)], $h, new BoxAge($h, 'warn', $h)),
@@ -3071,7 +3109,7 @@ final class TemplatesTest extends TestCase
     private static function requestTiles(): array
     {
         return [
-            new Tile('Requests', '1,284', series: [1, 4, 2, 6], namesPage: true),
+            new Tile('Requests', '1,284', series: [1, 4, 2, 6]),
             new Tile('Average', '7 ms', 'The mean response time.'),
             new Tile('Server errors', '12', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems'),
             new Tile('Slow requests', '0', '1 s or more.', sort: 'problems'),
@@ -3083,7 +3121,7 @@ final class TemplatesTest extends TestCase
     private static function zeroTiles(): array
     {
         return [
-            new Tile('Exceptions', '0', 'Errors your code did not recover from.', namesPage: true),
+            new Tile('Exceptions', '0', 'Errors your code did not recover from.'),
             new Tile('Classes', '0', 'Distinct kinds of error.'),
             new Tile('Last one', Tile::NO_VALUE, 'When the most recent one was thrown.'),
         ];
@@ -3177,7 +3215,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'actions' => [], 'token' => null, 'screens' => ['stack']]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack']]);
     }
 
     private function page(ScreenView $view): Page

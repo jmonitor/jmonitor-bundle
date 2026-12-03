@@ -89,7 +89,7 @@ final class ExceptionsScreenTest extends TestCase
         static::assertNull($view->raised);
         static::assertSame('exceptions', $view->tables[0]->id);
         static::assertSame([], $view->tables[0]->rows);
-        static::assertSame([['Exceptions', '0', null, [], true], ['Classes', '0', null, [], false], ['Last one', '—', null, [], false]], self::tiles($view));
+        static::assertSame([['Exceptions', '0', null, []], ['Classes', '0', null, []], ['Last one', '—', null, []]], self::tiles($view));
         static::assertTrue($view->tiles[0]->isMuted());
         static::assertTrue($view->tiles[2]->isMuted());
         self::assertOnlyTilesAndTable($view);
@@ -273,7 +273,7 @@ final class ExceptionsScreenTest extends TestCase
             self::where('w2', 'GET app_save', \LogicException::class),
         ], whereKeyCount: 130, period: Period::OneDay);
 
-        static::assertSame([['Exceptions', '9', null, [1, 0, 8], true], ['Classes', '3+', null, [], false], ['Last one', '1 min ago', null, [], false]], self::tiles($view));
+        static::assertSame([['Exceptions', '9', null, [1, 0, 8]], ['Classes', '3+', null, []], ['Last one', '1 min ago', null, []]], self::tiles($view));
         static::assertSame(
             ['Errors your code did not recover from. The trace is in your logs.', 'Distinct kinds of error.', 'When the most recent one was thrown.'],
             array_map(static fn(Tile $tile): string => $tile->definition, $view->tiles),
@@ -342,10 +342,10 @@ final class ExceptionsScreenTest extends TestCase
         static::assertTrue(self::build([])->isEmpty());
     }
 
-    /** @return list<array{string, string, ?string, list<int>, bool}> label, value, tone of its tag, series, whether it names the page */
+    /** @return list<array{string, string, ?string, list<int>}> label, value, tone of its tag, series */
     private static function tiles(ScreenView $view): array
     {
-        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series, $tile->namesPage], $view->tiles);
+        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series], $view->tiles);
     }
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void

@@ -277,10 +277,10 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['Queries', '25', '', null, null, null, true, $series],
-                ['SQL time', '1.6 s', 'Time your code spent waiting for the database.', null, null, null, false, []],
-                ['Slow queries', '3', '250 ms or more.', ['Warning', 'warn'], 'problems', null, false, []],
-                ['Repeated queries', '1', 'The same SELECT 7 times or more in one request, command, message or task.', ['Warning', 'warn'], null, 'nplus1', false, []],
+                ['Queries', '25', '', null, null, null, $series],
+                ['SQL time', '1.6 s', 'Time your code spent waiting for the database.', null, null, null, []],
+                ['Slow queries', '3', '250 ms or more.', ['Warning', 'warn'], 'problems', null, []],
+                ['Repeated queries', '1', 'The same SELECT 7 times or more in one request, command, message or task.', ['Warning', 'warn'], null, 'nplus1', []],
             ],
             array_map(self::tile(...), $view->tiles),
         );
@@ -292,8 +292,8 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame(
             [
-                ['Slow queries', '0', '100 ms or more.', null, null, null, false, []],
-                ['Repeated queries', '0', 'The same SELECT 10 times or more in one request, command, message or task.', null, null, null, false, []],
+                ['Slow queries', '0', '100 ms or more.', null, null, null, []],
+                ['Repeated queries', '0', 'The same SELECT 10 times or more in one request, command, message or task.', null, null, null, []],
             ],
             array_map(self::tile(...), \array_slice($view->tiles, 2)),
         );
@@ -740,10 +740,10 @@ final class QueriesScreenTest extends TestCase
         };
     }
 
-    /** @return array{string, string, string, ?array{string, string}, ?string, ?string, bool, list<int>} */
+    /** @return array{string, string, string, ?array{string, string}, ?string, ?string, list<int>} */
     private static function tile(Tile $tile): array
     {
-        return [$tile->label, $tile->value, $tile->definition, $tile->tag === null ? null : [$tile->tag->text, $tile->tag->tone], $tile->sort, $tile->table, $tile->namesPage, $tile->series];
+        return [$tile->label, $tile->value, $tile->definition, $tile->tag === null ? null : [$tile->tag->text, $tile->tag->tone], $tile->sort, $tile->table, $tile->series];
     }
 
     private function table(ScreenView $view): Table

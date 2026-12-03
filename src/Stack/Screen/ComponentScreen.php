@@ -121,22 +121,22 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $blocks[] = Block::notice(new Notice('warn', sprintf('No connection named "%s" is read', self::cut((string) $asked)), 'It may have been renamed or left out of the configuration.'));
         }
 
+        $afterHead = [];
+
         if ($component !== null && count($component->instances) > 1) {
-            $blocks[] = Block::instances($this->instances($component, $instance, $health));
+            $afterHead[] = Block::instances($this->instances($component, $instance, $health));
         }
 
         if ($state->cache === CacheState::OutOfOrder) {
-            $blocks[] = Block::notice(StackScreenParts::cacheOutOfOrder());
+            $afterHead[] = Block::notice(StackScreenParts::cacheOutOfOrder());
         }
 
         if ($component === null) {
-            $blocks[] = Block::notice(new Notice('info', $this->label() . ' is not part of this stack', $state->notDetected[$this->component->value] ?? 'It is turned off, or was not found on this server.'));
-
-            return $blocks;
+            return [...$blocks, ...$afterHead, Block::notice(new Notice('info', $this->label() . ' is not part of this stack', $state->notDetected[$this->component->value] ?? 'It is turned off, or was not found on this server.'))];
         }
 
         if ($instance === null) {
-            return $blocks;
+            return [...$blocks, ...$afterHead];
         }
 
         $reading = $state->cache !== CacheState::OutOfOrder;
@@ -152,8 +152,9 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $this->cards->mentions($this->component, $instance),
             $card->reading,
             $card->readAt,
+            CardBuilder::address($instance),
         ));
-        $blocks[] = $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head;
+        $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
 
         if ($findings !== []) {
             $blocks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));

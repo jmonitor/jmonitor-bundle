@@ -163,8 +163,8 @@ route_row() {
     flat "$1" | sed 's/<tr[ >]/\n&/g' | grep "data-jm-route=\"$2\"" || true
 }
 
-status_of() {
-    flat "$1" | sed -n 's|.*<div class="jm-status">\(.*\)|\1|p' | sed 's|</div>.*||'
+heading_of() {
+    flat "$1" | sed -n 's|.*<div class="jm-heading">\(.*\)|\1|p' | sed 's|</div>.*||'
 }
 
 card_of() {
@@ -196,11 +196,19 @@ released_packages() {
 }
 
 expect_overview() {
-    status="$(status_of "$1")"
-    printf '%s\n' "$status" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $status"
-    if printf '%s\n' "$status" | grep -q '<span'; then
-        fail "$2 shows a pill beside its title: $status"
-    fi
+    case "$2" in
+        /admin/*)
+            flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring[ ]*</h1>' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
+            flat "$1" | grep -q '<h2 class="jm-visually-hidden">Overview</h2>' || fail "$2 does not name the Overview for a screen reader"
+            ;;
+        *)
+            heading="$(heading_of "$1")"
+            printf '%s\n' "$heading" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $heading"
+            if printf '%s\n' "$heading" | grep -q '<span'; then
+                fail "$2 shows a pill beside its title: $heading"
+            fi
+            ;;
+    esac
     requests="$(row_of "$(card_of "$1" application)" screen-requests)"
     [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
     for name in FrankenPHP PHP; do
@@ -665,7 +673,10 @@ for _ in $(seq 1 30); do
 done
 [ "$repeated" = 1 ] || fail 'the Queries screen did not list the N+1 of "GET app_n_plus_one" within 30 s'
 expect_tile /jmonitor/queries Queries 40 'the Queries tile of the Queries screen did not count 40 SQL queries'
-tile "$page" Queries | grep -q '<h1[ >]' || fail "the Queries tile does not title the Queries screen"
+printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Queries</h1>' || fail "the Queries screen does not open on its name"
+if tile "$page" Queries | grep -q '<h1[ >]'; then
+    fail "the Queries tile titles the Queries screen"
+fi
 repeated_tile="$(tile "$page" 'Repeated queries')"
 [ "$(tile_value "$repeated_tile")" = 1 ] || fail "the Repeated queries tile of the Queries screen does not count 1 repeated query: $repeated_tile"
 [ "$(tags_of "$repeated_tile")" = Warning ] || fail "the Repeated queries tile of the Queries screen is not tagged Warning: $repeated_tile"
@@ -675,7 +686,10 @@ printf '%s\n' "$page" | grep -Eq 'data-jm-nplus1="GET app_n_plus_one"[^>]*data-j
 # The first round runs in a worker that has already served the requests above, the second in a new one.
 captures_round 1
 expect_tile /jmonitor/requests Requests 40 'the Requests tile of the Requests screen did not count 40 requests'
-tile "$page" Requests | grep -q '<h1[ >]' || fail "the Requests tile does not title the Requests screen"
+printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Requests</h1>' || fail "the Requests screen does not open on its name"
+if tile "$page" Requests | grep -q '<h1[ >]'; then
+    fail "the Requests tile titles the Requests screen"
+fi
 server_errors="$(tile "$page" 'Server errors')"
 [ "$(tile_value "$server_errors")" = 2 ] || fail "the Server errors tile of the Requests screen does not count 2 server errors: $server_errors"
 [ "$(tags_of "$server_errors")" = Critical ] || fail "the Server errors tile of the Requests screen is not tagged Critical: $server_errors"
@@ -734,7 +748,7 @@ for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Ru
     [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
 done
 printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/requests?period=1h" aria-current="page">Application' || fail "the Background screen is not under the Application entry"
-printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
+printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" id="jm-tab-background" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
 if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
     fail "the Background screen shows a sentence or a line of check"
 fi

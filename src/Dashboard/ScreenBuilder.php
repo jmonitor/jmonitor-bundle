@@ -15,7 +15,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
-use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
@@ -163,17 +162,17 @@ final class ScreenBuilder
             $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $period, $fragment, $this->reader !== null));
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not display the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
-            $blocks = [Block::status(new Status($screen->label())), Block::unavailable(Block::TABLE, BlockState::Error)];
+            $blocks = [Block::unavailable(Block::TABLE, BlockState::Error)];
         }
 
         if ($cause !== null) {
-            $heading = 0;
+            $at = 0;
 
-            while (\in_array(($blocks[$heading] ?? null)?->type, [Block::STATUS, Block::SERVER], true)) {
-                ++$heading;
+            while (($blocks[$at] ?? null)?->type === Block::SERVER) {
+                ++$at;
             }
 
-            array_splice($blocks, $heading, 0, [Block::unavailable(Block::TABLE, $cause)]);
+            array_splice($blocks, $at, 0, [Block::unavailable(Block::TABLE, $cause)]);
         }
 
         return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised);
@@ -323,10 +322,6 @@ final class ScreenBuilder
     private static function figures(ScreenView $view): array
     {
         $blocks = [];
-
-        if ($view->status !== null) {
-            $blocks[] = Block::status($view->status);
-        }
 
         if ($view->server !== null) {
             $blocks[] = Block::server($view->server);
