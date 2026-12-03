@@ -2304,10 +2304,14 @@ body.jm .jm-table-wrap {
         padding: 40px 16px;
     }
 
+    body.jm .jm-header {
+        position: static;
+    }
+
     body.jm .jm-part,
     body.jm .jm-panel,
     body.jm .jm-table-wrap {
-        scroll-margin-top: 205px;
+        scroll-margin-top: 16px;
     }
 
     .jm-subnav {
@@ -2337,14 +2341,6 @@ body.jm .jm-table-wrap {
 
     .jm-instances__row::-webkit-scrollbar {
         display: none;
-    }
-}
-
-@media (max-width: 560px) {
-    body.jm .jm-part,
-    body.jm .jm-panel,
-    body.jm .jm-table-wrap {
-        scroll-margin-top: 249px;
     }
 }
 

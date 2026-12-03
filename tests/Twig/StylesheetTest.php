@@ -276,7 +276,7 @@ final class StylesheetTest extends TestCase
     public function testASectionReachedByItsAnchorKeepsItsTitleBelowTheStickyHeader(): void
     {
         $previous = 0;
-        foreach ([null, '@media (max-width: 1080px)', '@media (max-width: 720px)', '@media (max-width: 560px)'] as $at) {
+        foreach ([null, '@media (max-width: 1080px)'] as $at) {
             $margins = [];
             foreach (self::rules() as $rule) {
                 if ($rule['at'] === $at && \in_array('body.jm .jm-part', $rule['selectors'], true)) {
@@ -289,6 +289,14 @@ final class StylesheetTest extends TestCase
             static::assertGreaterThan($previous, (int) $margins[0][1], (string) $at);
             $previous = (int) $margins[0][1];
         }
+    }
+
+    public function testOnANarrowScreenTheHeaderScrollsAwayAndAnAnchorOnlyKeepsAGutterAboveItsTitle(): void
+    {
+        static::assertContains(['position', 'sticky'], self::declarationsOf('body.jm .jm-header', null));
+        static::assertSame([['position', 'static']], self::declarationsOf('body.jm .jm-header', '@media (max-width: 720px)'), 'the header would hide most of a phone');
+        static::assertSame([['scroll-margin-top', '16px']], self::declarationsOf('body.jm .jm-part', '@media (max-width: 720px)'));
+        static::assertSame([], self::declarationsOf('body.jm .jm-part', '@media (max-width: 560px)'), 'no header to stay clear of under 720 pixels');
     }
 
     public function testNothingInTheToolbarTakesABlockMarginFromTheHost(): void
@@ -825,7 +833,7 @@ final class StylesheetTest extends TestCase
             }
         }
 
-        static::assertCount(4, $steps);
+        static::assertCount(3, $steps);
         foreach ($steps as $at => $margin) {
             static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-table-wrap', $at === '' ? null : $at), $at);
             static::assertSame([['scroll-margin-top', $margin]], self::declarationsOf('body.jm .jm-panel', $at === '' ? null : $at), $at);
