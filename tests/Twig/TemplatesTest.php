@@ -19,8 +19,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
@@ -31,7 +29,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
@@ -42,16 +39,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\Map;
-use Jmonitor\JmonitorBundle\Dashboard\View\MapBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
-use Jmonitor\JmonitorBundle\Dashboard\View\Place;
-use Jmonitor\JmonitorBundle\Dashboard\View\Places;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
-use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
@@ -898,318 +890,19 @@ final class TemplatesTest extends TestCase
         }
     }
 
-    public function testABoxLinksToItsScreenAndItsSection(): void
+    public function testAStatusThatOpensThePageIsItsOnlyTitleWithoutPill(): void
     {
-        $map = new Map([
-            new MapBox('Requests', '1,284', path: 'requests', series: [1, 4, 2]),
-            new MapBox('Messages', '42', [new Tag('3 failed', 'bad')], 'background', 'messages', 'bad'),
-        ]);
-
-        $html = $this->mapScreen(['requests', 'background'], Block::map($map));
-        $boxes = (new Crawler($html))->filter('.jm-map .jm-box');
-
-        static::assertSame(['a', 'a'], $boxes->each(static fn(Crawler $box): string => $box->nodeName()));
-        static::assertSame(
-            ['/host/page/requests?menu=3&period=1h', '/host/page/background?menu=3&period=1h#jm-messages'],
-            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('href')),
-        );
-        static::assertSame('Requests 1,284', $boxes->eq(0)->text());
-        static::assertSame('Messages 3 failed 42', $boxes->eq(1)->text());
-        static::assertSame(['jm-box__name', 'jm-box__value'], $boxes->eq(1)->filter('.jm-box__line')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-box__label', 'jm-box__tags'], $boxes->eq(1)->filter('.jm-box__name')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-box__label'], $boxes->eq(0)->filter('.jm-box__name')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['span', 'svg'], $boxes->eq(0)->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame(['span'], $boxes->eq(1)->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertCount(2, (new Crawler($html))->filter('.jm-map a'));
-        static::assertCount(0, (new Crawler($html))->filter('.jm-box a, .jm-box p, .jm-box div, .jm-box ul, .jm-box li, .jm-box h2, .jm-box h3'));
-        static::assertSame([], (new Crawler($html))->filter('.jm-box *')->reduce(static fn(Crawler $node): bool => !\in_array($node->nodeName(), ['span', 'svg', 'polyline'], true))->each(static fn(Crawler $node): string => $node->nodeName()));
-    }
-
-    public function testABoxWithoutAnAvailableScreenIsNotALink(): void
-    {
-        $map = new Map([
-            new MapBox('Messages', '42', path: 'background', anchor: 'messages'),
-            new MapBox('Requests', '1,284'),
-        ]);
-
-        $crawler = new Crawler($this->mapScreen(['requests'], Block::map($map)));
-        $boxes = $crawler->filter('.jm-map .jm-box');
-
-        static::assertSame(['div', 'div'], $boxes->each(static fn(Crawler $box): string => $box->nodeName()));
-        static::assertCount(0, $crawler->filter('.jm-map a'));
-        static::assertSame('Messages 42', $boxes->eq(0)->text());
-    }
-
-    public function testABoxAtZeroShowsItsZeroMuted(): void
-    {
-        $map = new Map([
-            new MapBox('Messages', '0', path: 'background', anchor: 'messages'),
-            new MapBox('Commands', '0'),
-            new MapBox('Requests', '10'),
-            new MapBox('Cache', '1,000'),
-        ]);
-
-        $boxes = (new Crawler($this->mapScreen(['background'], Block::map($map))))->filter('.jm-map .jm-box');
-
-        static::assertSame(['jm-box jm-box--zero', 'jm-box jm-box--zero', 'jm-box', 'jm-box'], $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')));
-        static::assertSame('Messages 0', $boxes->eq(0)->text());
-        static::assertSame('0', $boxes->eq(0)->filter('.jm-box__value')->text());
-        static::assertSame('/host/page/background?menu=3&period=1h#jm-messages', $boxes->eq(0)->attr('href'));
-        static::assertCount(0, $boxes->filter('.jm-tag, svg'));
-    }
-
-    public function testAToneAlwaysComesWithATag(): void
-    {
-        $map = new Map([], outgoing: [
-            new MapBox('SQL queries', '3,402', [new Tag('12 slow', 'warn'), new Tag('N+1', 'warn')], tone: 'warn'),
-            new MapBox('Other sites and APIs', '84', [new Tag('2 no answer', 'bad'), new Tag('3 × 4xx', 'warn')], tone: 'bad'),
-            new MapBox('Cache', '1,200', tone: 'warn'),
-            new MapBox('Exceptions', '7', [new Tag('slow', 'warn')], tone: 'bad'),
-        ]);
-
-        $boxes = (new Crawler($this->mapScreen([], Block::map($map))))->filter('.jm-map .jm-box');
-
-        static::assertSame(['jm-box jm-box--warn', 'jm-box jm-box--bad', 'jm-box', 'jm-box'], $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')));
-        static::assertSame([['12 slow', 'N+1'], ['2 no answer', '3 × 4xx'], [], ['slow']], $boxes->each(static fn(Crawler $box): array => $box->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->text())));
-        static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn'], $boxes->eq(1)->filter('.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
-    }
-
-    public function testAColumnWithoutContentIsNotRendered(): void
-    {
-        $box = new MapBox('SQL queries', '3,402');
-        $titles = fn(Map $map): array => (new Crawler($this->mapScreen([], Block::map($map))))->filter('.jm-map > .jm-map__columns > .jm-map__column > h2')->each(static fn(Crawler $h2): string => $h2->text());
-        $arrows = fn(Map $map): int => (new Crawler($this->mapScreen([], Block::map($map))))->filter('.jm-map > .jm-map__columns > svg.jm-map__arrow[aria-hidden="true"]')->count();
-
-        $full = new Map([$box], [$box], new StackGlance(), [$box]);
-        $sides = new Map([$box], outgoing: [$box]);
-        $runsOn = new Map(runsOn: new StackGlance());
-        $inside = new Map(inside: [$box]);
-
-        static::assertSame(['What comes in', 'Your application', 'What it calls'], $titles($full));
-        static::assertSame(2, $arrows($full));
-        static::assertSame(['What comes in', 'What it calls'], $titles($sides));
-        static::assertSame(1, $arrows($sides));
-        static::assertSame([], $titles($runsOn));
-        static::assertSame(0, $arrows($runsOn));
-        static::assertSame([], $titles($inside));
-        static::assertSame(['jm-runs'], (new Crawler($this->mapScreen([], Block::map($runsOn))))->filter('.jm-map__column--app')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame([], (new Crawler($this->mapScreen([], Block::map(new Map(outgoing: [$box])))))->filter('.jm-map h2')->each(static fn(Crawler $h2): string => $h2->text()));
-        static::assertSame(['h2', 'ul'], (new Crawler($this->mapScreen([], Block::map($full))))->filter('.jm-map__column--incoming')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertCount(0, (new Crawler($this->mapScreen([], Block::map($full))))->filter('.jm-map__column > p, .jm-map .jm-split, .jm-map .jm-legend'));
-        static::assertSame(['jm-map__column jm-map__column--incoming', 'svg', 'jm-map__column jm-map__column--app', 'svg', 'jm-map__column jm-map__column--outgoing'], (new Crawler($this->mapScreen([], Block::map($full))))->filter('.jm-map > .jm-map__columns')->children()->each(static fn(Crawler $child): string => $child->nodeName() === 'svg' ? 'svg' : (string) $child->attr('class')));
-        static::assertCount(0, (new Crawler($this->mapScreen([], Block::map($runsOn))))->filter('.jm-map__boxes'));
-    }
-
-    public function testTheMiddleColumnReadsTheInsideBoxesThenRunsOn(): void
-    {
-        $map = new Map(
-            inside: [new MapBox('Exceptions', '7', path: 'exceptions'), new MapBox('User requests', '140')],
-            runsOn: new StackGlance([new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), [new Vital('OPcache memory', '42 %')], '8.4.1')]),
-        );
-
-        $app = (new Crawler($this->mapScreen(['exceptions'], Block::map($map))))->filter('.jm-map__column--app');
-
-        static::assertSame(['jm-map__boxes jm-map__boxes--inside', 'jm-runs'], $app->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-box', 'jm-box'], $app->filter('.jm-map__boxes--inside .jm-box')->each(static fn(Crawler $box): string => (string) $box->attr('class')));
-        static::assertSame(['Exceptions 7', 'User requests 140'], $app->filter('.jm-map__boxes--inside .jm-box')->each(static fn(Crawler $box): string => $box->text()));
-        static::assertSame('/host/page/exceptions?menu=3&period=1h', $app->filter('.jm-map__boxes--inside a.jm-box')->attr('href'));
-    }
-
-    public function testRunsOnShowsTheVersionAndTheVerdictOfEachCard(): void
-    {
-        $glance = new StackGlance([
-            new ComponentCard('server', 'Server', new Mark('ok', 'Healthy'), [new Vital('Load', '0.42'), new Vital('Memory', '41 %'), new Vital('Disk', '48 %')], 'Ubuntu 24.04 LTS', 'stack/server'),
-            new ComponentCard('php', 'PHP', new Mark('warn', 'Warning'), [new Vital('OPcache memory', '92 %')], '8.4.1', 'stack/php'),
-            new ComponentCard('mysql.default', 'MySQL · default', new Mark('bad', 'Critical'), [new Vital('Connections', '98 %'), new Vital('Slow queries', '12')], path: 'stack/mysql', query: ['connection' => 'default']),
-            new ComponentCard('redis', 'Redis', new Mark('ok', 'Healthy'), [new Vital('Memory', '12 %')]),
-        ], more: '2 more connections');
-
-        $crawler = new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: $glance))));
-        $runs = $crawler->filter('.jm-runs');
-        $lines = $runs->filter('.jm-runs__list > li > .jm-runs__line');
-
-        static::assertSame('Runs on now', $runs->filter('.jm-runs__title')->text());
-        static::assertSame(['strong', 'span'], $runs->filter('.jm-runs__title')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame('now', $runs->filter('.jm-runs__title > .jm-runs__now')->text());
-        static::assertSame(
-            ['Server Ubuntu 24.04 LTS Healthy', 'PHP 8.4.1 Warning', 'MySQL · default Critical', 'Redis Healthy'],
-            $lines->each(static fn(Crawler $line): string => $line->text()),
-        );
-        static::assertSame(['a', 'a', 'a', 'span'], $lines->each(static fn(Crawler $line): string => $line->nodeName()));
-        static::assertSame(['/host/page/stack/server?menu=3', '/host/page/stack/php?menu=3', '/host/page/stack/mysql?menu=3&connection=default'], $runs->filter('a.jm-runs__line')->each(static fn(Crawler $a): string => (string) $a->attr('href')));
-        static::assertSame(['jm-mark jm-mark--ok', 'jm-mark jm-mark--warn', 'jm-mark jm-mark--bad', 'jm-mark jm-mark--ok'], $lines->filter('.jm-mark')->each(static fn(Crawler $mark): string => (string) $mark->attr('class')));
-        static::assertSame(['MySQL · default', ''], [$lines->eq(2)->filter('.jm-runs__name')->text(), $lines->eq(2)->filter('.jm-runs__version')->text()]);
-        static::assertSame(['jm-runs__name', 'jm-runs__version', 'jm-mark jm-mark--ok'], $lines->eq(0)->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertStringNotContainsString('98', $runs->html());
-        static::assertSame('2 more connections', $runs->filter('.jm-runs__more')->text());
-        static::assertCount(0, $crawler->filter('.jm-runs__line p, .jm-runs__line div, .jm-runs__line a'));
-
-        $gone = new Crawler($this->mapScreen([], Block::map(new Map(runsOn: $glance))));
-
-        static::assertCount(0, $gone->filter('.jm-runs a'));
-        static::assertCount(4, $gone->filter('.jm-runs__line'));
-    }
-
-    public function testRunsOnShowsTheReasonOfACardThatCouldNotBeRead(): void
-    {
-        $glance = new StackGlance([
-            new ComponentCard('mysql', 'MySQL', new Mark('unknown', 'Unknown'), [new Vital('Connections', '98 %')], '8.0.36', 'stack/mysql', reason: 'Connection refused'),
-            new ComponentCard('symfony', 'Symfony', new Mark('unknown', 'Unknown'), [new Vital('Environment', 'prod'), new Vital('Debug', 'off')], '7.4.0', 'stack/symfony', reading: true),
-            new ComponentCard('redis', 'Redis', new Mark('unknown', 'Unknown'), reading: true),
-            new ComponentCard('frankenphp', 'FrankenPHP', new Mark('ok', 'Healthy'), version: '1.2'),
-        ]);
-
-        $lines = (new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: $glance)))))->filter('.jm-runs__line');
-
-        static::assertSame(['8.0.36', '7.4.0', '', '1.2'], $lines->filter('.jm-runs__version')->each(static fn(Crawler $version): string => $version->text()));
-        static::assertSame(['Connection refused', 'Reading…', 'Reading…', null], $lines->each(static fn(Crawler $line): ?string => $line->filter('.jm-runs__reason')->count() > 0 ? $line->filter('.jm-runs__reason')->text() : null));
-        static::assertSame(['jm-runs__name', 'jm-runs__version', 'jm-mark jm-mark--unknown', 'jm-runs__reason'], $lines->eq(0)->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-    }
-
-    public function testANoticeWithoutACardTakesThePlaceOfTheRunsOnLines(): void
-    {
-        $notice = new Notice('bad', 'The stack could not be read', 'Cannot reach redis://cache:6379: Connection refused');
-
-        $runs = (new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: new StackGlance(notice: $notice))))))->filter('.jm-runs');
-
-        static::assertSame(['p', 'div'], $runs->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame('Error The stack could not be read', $runs->filter('.jm-notice__title')->text());
-        static::assertSame('Cannot reach redis://cache:6379: Connection refused', $runs->filter('.jm-notice__text')->text());
-        static::assertCount(0, $runs->filter('.jm-runs__list, .jm-runs__more, .jm-runs__empty'));
-    }
-
-    public function testANoticeThatComesWithCardsShowsAboveTheirLines(): void
-    {
-        $card = new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), [new Vital('OPcache memory', '42 %')], '8.4.1', 'stack/php');
-        $notice = new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown.');
-
-        $runs = (new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: new StackGlance([$card], notice: $notice, more: '1 more connection'))))))->filter('.jm-runs');
-
-        static::assertSame(['p', 'div', 'ul', 'p'], $runs->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame('Warning The live stack needs a working cache', $runs->filter('.jm-notice__title')->text());
-        static::assertCount(1, $runs->filter('.jm-notice + .jm-runs__list'));
-        static::assertSame(['PHP'], $runs->filter('.jm-runs__list .jm-runs__name')->each(static fn(Crawler $name): string => $name->text()));
-        static::assertSame('1 more connection', $runs->filter('.jm-runs__list + .jm-runs__more')->text());
-        static::assertCount(0, $runs->filter('.jm-runs__empty'));
-    }
-
-    public function testCardsWithoutANoticeShowOnlyTheirLines(): void
-    {
-        $card = new ComponentCard('php', 'PHP', new Mark('ok', 'Healthy'), [new Vital('OPcache memory', '42 %')], '8.4.1', 'stack/php');
-
-        $runs = (new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: new StackGlance([$card]))))))->filter('.jm-runs');
-
-        static::assertSame(['p', 'ul'], $runs->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame(['PHP'], $runs->filter('.jm-runs__name')->each(static fn(Crawler $name): string => $name->text()));
-        static::assertCount(0, $runs->filter('.jm-notice, .jm-runs__more, .jm-runs__empty'));
-
-        $empty = (new Crawler($this->mapScreen(['stack'], Block::map(new Map(runsOn: new StackGlance())))))->filter('.jm-runs');
-
-        static::assertSame('No component of the stack is read.', $empty->filter('.jm-runs__empty')->text());
-        static::assertCount(0, $empty->filter('.jm-runs__list, .jm-notice'));
-    }
-
-    public function testAPlaceWithoutItsScreenIsLeftOut(): void
-    {
-        $places = new Places([
-            new Place('Overview', '', 'This page. What needs a look comes first.', 'Is everything fine?'),
-            new Place('Application', 'requests', 'Requests, SQL queries, cache, outgoing HTTP, exceptions, users, background work.', 'What is slow, and why?'),
-            new Place('Stack', 'stack', 'The server, PHP, Symfony, the web server, the databases and Redis.', 'Are the servers healthy right now?'),
-        ]);
-
-        $crawler = new Crawler($this->mapScreen(['overview', 'requests'], Block::places($places)));
-        $panel = $crawler->filter('section.jm-panel.jm-places[aria-label="What you will find here"]');
-        $rows = $panel->filter('.jm-places__list > li.jm-place');
-
-        static::assertSame('What you will find here', $panel->filter('.jm-panel__header > h2.jm-panel__title')->text());
-        static::assertSame(['Overview This page. What needs a look comes first. Is everything fine?', 'Application Requests, SQL queries, cache, outgoing HTTP, exceptions, users, background work. What is slow, and why?'], $rows->each(static fn(Crawler $row): string => $row->text()));
-        static::assertSame(['/host/page/?menu=3&period=1h', '/host/page/requests?menu=3&period=1h'], $rows->filter('a.jm-place__label')->each(static fn(Crawler $a): string => (string) $a->attr('href')));
-        static::assertSame(['Is everything fine?', 'What is slow, and why?'], $rows->filter('.jm-place__question')->each(static fn(Crawler $span): string => $span->text()));
-        static::assertCount(0, $rows->filter('p, div'));
-        static::assertStringNotContainsString('Are the servers healthy', $crawler->html());
-    }
-
-    public function testAHostGlobalDoesNotStandInForAVariableOfTheMapOrThePlaces(): void
-    {
-        $glance = new StackGlance([
-            new ComponentCard('php', 'PHP', new Mark('warn', 'Warning'), [new Vital('OPcache memory', '92 %')], '8.4.1', 'stack/php'),
-            new ComponentCard('redis', 'Redis', new Mark('ok', 'Healthy'), [new Vital('Memory', '12 %')], reason: 'Connection refused'),
-        ], more: '1 more connection');
-        $map = new Map(
-            [new MapBox('Requests', '1,284', [new Tag('3 × 5xx', 'bad')], 'requests', null, 'bad', [1, 4, 2]), new MapBox('Messages', '0', path: 'background', anchor: 'messages')],
-            [new MapBox('Exceptions', '7', path: 'exceptions')],
-            $glance,
-            [new MapBox('SQL queries', '3,402', [new Tag('N+1', 'warn')], 'queries', null, 'warn')],
-        );
-        $places = new Places([new Place('Overview', '', 'This page.', 'Is everything fine?'), new Place('Application', 'requests', 'Requests.', 'What is slow?')]);
-        $notice = Block::map(new Map(runsOn: new StackGlance([], notice: new Notice('bad', 'The stack could not be read', 'Refused.'))));
-        $page = new Page(new StubBlockScreen('overview'), [Block::map($map), $notice, Block::places($places)], Period::OneHour, '', '', []);
-        $context = ['page' => $page, 'path' => 'overview', 'badges' => [], 'screens' => ['overview', 'requests', 'background', 'stack']];
-        $expected = $this->render('_screen.html.twig', $context);
-
-        static::assertStringContainsString('/host/page/background?menu=3&amp;period=1h#jm-messages', $expected);
-        static::assertStringContainsString('/host/page/stack/php?menu=3', $expected);
-        static::assertStringContainsString('jm-box--zero', $expected);
-        static::assertStringContainsString('jm-sparkline', $expected);
-        static::assertStringNotContainsString('/host/page/exceptions', $expected);
-        foreach (['a string', ['overview', 'requests', 'exceptions', 'queries'], new \ArrayObject(['id' => 'x', 'path' => 'exceptions', 'label' => 'x', 'value' => null, 'tags' => [], 'cards' => [], 'notice' => null]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['map', 'map_view', 'ms', 'vitals', 'vital', 'box', 'boxes', 'places', 'place', 'card', 'line', 'notice', 'glance', 'runs', 'column', 'columns', 'heads', 'split', 'cell', 'words', 'average', 'small', 'href', 'link', 'query', 'period_query', 'shown', 'list', 'section', 'page_title', 'screens', 'segments', 'tone', 'mark'], $global)));
-        }
-    }
-
-    public function testTheMapAndThePlacesAreEscapedAndWriteNoStyleAttribute(): void
-    {
-        $h = self::HOSTILE;
-        $map = new Map(
-            [new MapBox($h, $h, [new Tag($h, 'bad')], 'requests', $h, 'bad', [1, 2]), new MapBox($h, '0', path: 'requests')],
-            [new MapBox($h, $h)],
-            new StackGlance([new ComponentCard($h, $h, new Mark('warn', $h), [new Vital($h, $h), new Vital($h, $h)], $h, 'stack/php', query: [$h => $h]), new ComponentCard($h, $h, new Mark('bad', $h), reason: $h)], more: $h),
-            [new MapBox($h, $h)],
-        );
-
-        foreach ([
-            $this->mapScreen(['requests', 'stack'], Block::map($map), Block::places(new Places([new Place($h, 'requests', $h, $h)]))),
-            $this->mapScreen(['stack'], Block::map(new Map(runsOn: new StackGlance(notice: new Notice('warn', $h, $h))))),
-        ] as $html) {
-            static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
-            static::assertStringNotContainsString('<b>', $html);
-            static::assertStringNotContainsString('&"x', $html);
-            static::assertDoesNotMatchRegularExpression('/\sstyle=/', $html);
-        }
-    }
-
-    public function testAStatusThatOpensThePageIsItsOnlyTitle(): void
-    {
-        $crawler = new Crawler($this->mapScreen(['overview'], Block::status(new Status('Overview', new Mark('ok', 'Answers normally'))), Block::unavailable(Block::TABLE, BlockState::NoConnection)));
+        $crawler = new Crawler($this->mapScreen(['overview'], Block::status(new Status('Overview')), Block::server('web-1'), Block::unavailable(Block::TABLE, BlockState::NoConnection)));
 
         static::assertSame(['Overview'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(0, $crawler->filter('.jm-heading'));
-        static::assertSame('Overview', $crawler->filter('.jm-screen > .jm-status > h1.jm-heading__title')->text());
-        static::assertSame('Answers normally', $crawler->filter('.jm-status__pill.jm-status__pill--ok')->text());
-        static::assertSame('true', $crawler->filter('.jm-status__pill > .jm-status__dot')->attr('aria-hidden'));
-        static::assertSame('', $crawler->filter('.jm-status__dot')->text());
-    }
-
-    public function testAStatusWithoutMarkShowsItsTitleAlone(): void
-    {
-        $crawler = new Crawler($this->mapScreen(['overview'], Block::status(new Status('Overview'))));
-
-        static::assertSame('Overview', $crawler->filter('h1')->text());
-        static::assertCount(0, $crawler->filter('.jm-status__pill'));
-    }
-
-    public function testEachToneOfTheStatusCarriesItsWord(): void
-    {
-        foreach (['ok' => 'Answers normally', 'bad' => '12 server errors', 'warn' => 'Slow', 'unknown' => 'No data yet'] as $tone => $word) {
-            $crawler = new Crawler($this->mapScreen(['overview'], Block::status(new Status('Overview', new Mark($tone, $word)))));
-
-            static::assertSame($word, $crawler->filter('.jm-status__pill--' . $tone)->text(), $tone);
-        }
+        static::assertSame(['h1.jm-heading__title'], $crawler->filter('.jm-screen > .jm-status')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['jm-status', 'jm-server', 'jm-state jm-state--bad'], array_slice($crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $block): string => (string) $block->attr('class')), 0, 3));
     }
 
     public function testAStatusThatDoesNotOpenThePageIsASecondLevelHeading(): void
     {
-        $status = Block::status(new Status('Overview', new Mark('ok', 'Answers normally')));
+        $status = Block::status(new Status('Overview'));
         $crawler = new Crawler($this->mapScreen(['overview'], Block::notice(new Notice('info', 'Note')), $status));
 
         static::assertSame(['Overview'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
@@ -1222,85 +915,19 @@ final class TemplatesTest extends TestCase
         static::assertSame('Overview', $section->filter('section#jm-commands .jm-status > h2')->text());
     }
 
-    public function testAnAlertLinksToItsScreenWhenItIsAvailable(): void
-    {
-        $alerts = Block::alerts(new Alerts([
-            new Alert('requests.server_errors', new Mark('bad', 'Critical'), '12 server errors', 'Requests', 'requests', ['period' => '6h']),
-            new Alert('stack.redis.memory', new Mark('warn', 'Warning'), 'Memory is nearly full', 'Redis', 'stack/redis', ['instance' => 'cache']),
-        ]));
-        $crawler = new Crawler($this->mapScreen(['requests', 'stack'], $alerts));
-        $cards = $crawler->filter('.jm-alerts .jm-alert');
-
-        static::assertSame('Worth a look', $crawler->filter('section.jm-alerts')->attr('aria-label'));
-        static::assertSame('Worth a look', $crawler->filter('section.jm-alerts > h2.jm-alerts__title')->text());
-        static::assertSame(['a', 'a'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
-        static::assertSame(['/host/page/requests?menu=3&period=6h', '/host/page/stack/redis?menu=3&instance=cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('href')));
-        static::assertSame(['requests.server_errors', 'stack.redis.memory'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-check')));
-        static::assertSame(['bad', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-severity')));
-        static::assertSame(['jm-alert jm-alert--bad', 'jm-alert jm-alert--warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
-        static::assertSame('Critical Requests → 12 server errors', $cards->eq(0)->text());
-        static::assertSame('Critical', $cards->eq(0)->filter('.jm-alert__top > .jm-mark.jm-mark--bad')->text());
-        static::assertSame('12 server errors', $cards->eq(0)->filter('.jm-alert__title')->text());
-        static::assertSame(['true', 'true'], $crawler->filter('.jm-alert__where > span')->each(static fn(Crawler $arrow): string => (string) $arrow->attr('aria-hidden')));
-        static::assertSame([], $crawler->filter('.jm-alert *')->reduce(static fn(Crawler $node): bool => $node->nodeName() !== 'span')->each(static fn(Crawler $node): string => $node->nodeName()));
-    }
-
-    public function testAnAlertWhoseScreenIsMissingKeepsItsTextWithoutLink(): void
-    {
-        $alerts = Block::alerts(new Alerts([
-            new Alert('messages.failed', new Mark('bad', 'Critical'), '3 messages failed', 'Background', 'background', ['period' => '1h']),
-            new Alert('stack.php.opcache', new Mark('warn', 'Warning'), 'OPcache is nearly full', 'PHP'),
-        ]));
-        $crawler = new Crawler($this->mapScreen(['requests'], $alerts));
-        $cards = $crawler->filter('.jm-alerts .jm-alert');
-
-        static::assertSame(['div', 'div'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
-        static::assertCount(0, $crawler->filter('.jm-alerts a'));
-        static::assertCount(0, $crawler->filter('.jm-alert__where > span'));
-        static::assertSame('Critical Background 3 messages failed', $cards->eq(0)->text());
-        static::assertSame(['messages.failed', 'stack.php.opcache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-check')));
-    }
-
-    public function testAnEmptyListOfAlertsRendersNothing(): void
-    {
-        $html = $this->mapScreen(['requests'], Block::alerts(new Alerts([])));
-
-        static::assertStringNotContainsString('jm-alert', $html);
-        static::assertStringNotContainsString('Worth a look', $html);
-    }
-
-    public function testTheStatusAndTheAlertsAreEscapedAndWriteNoStyleAttribute(): void
+    public function testTheStatusIsEscapedAndAHostGlobalDoesNotStandInForItsVariables(): void
     {
         $h = self::HOSTILE;
-        $html = $this->mapScreen(
-            ['requests'],
-            Block::status(new Status($h, new Mark('bad', $h))),
-            Block::alerts(new Alerts([new Alert($h, new Mark('warn', $h), $h, $h, 'requests', [$h => $h]), new Alert($h, new Mark('bad', $h), $h, $h)])),
-        );
+        $html = $this->mapScreen(['overview'], Block::status(new Status($h)));
 
         static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
         static::assertStringNotContainsString('<b>', $html);
-        static::assertStringNotContainsString('&"x', $html);
         static::assertDoesNotMatchRegularExpression('/\sstyle=/', $html);
-    }
 
-    public function testAHostGlobalDoesNotStandInForAVariableOfTheStatusOrTheAlerts(): void
-    {
-        $blocks = [
-            Block::status(new Status('Overview', new Mark('bad', '12 server errors'))),
-            Block::alerts(new Alerts([
-                new Alert('requests.server_errors', new Mark('bad', 'Critical'), '12 server errors', 'Requests', 'requests', ['period' => '1h']),
-                new Alert('cache.low_hit_rate', new Mark('warn', 'Warning'), 'Low cache hit rate', 'Cache & HTTP', 'cache-http', ['period' => '1h']),
-            ])),
-        ];
-        $page = new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []);
-        $context = ['page' => $page, 'path' => 'overview', 'badges' => [], 'screens' => ['overview', 'requests']];
+        $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::status(new Status('Overview'))], Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview']];
         $expected = $this->render('_screen.html.twig', $context);
-
-        static::assertStringContainsString('/host/page/requests?menu=3&amp;period=1h', $expected);
-        static::assertStringNotContainsString('/host/page/cache-http', $expected);
-        foreach (['a string', ['overview', 'requests', 'cache-http'], new \ArrayObject(['title' => 'x', 'mark' => null, 'alerts' => [], 'path' => 'cache-http', 'query' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['status', 'status_view', 'alerts', 'alert', 'alert_list', 'linked', 'heading', 'map', 'box', 'mark', 'section', 'page_title', 'screens'], $global)));
+        foreach (['a string', ['overview'], new \ArrayObject(['title' => 'x', 'mark' => null]), new \stdClass(), true, false, null] as $global) {
+            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['status', 'status_view', 'heading', 'mark', 'section', 'page_title', 'screens'], $global)));
         }
     }
 

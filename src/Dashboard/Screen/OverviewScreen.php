@@ -4,38 +4,37 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
-use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
-use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
-use Jmonitor\JmonitorBundle\Dashboard\View\Map;
-use Jmonitor\JmonitorBundle\Dashboard\View\MapBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
-use Jmonitor\JmonitorBundle\Dashboard\View\Place;
-use Jmonitor\JmonitorBundle\Dashboard\View\Places;
+use Jmonitor\JmonitorBundle\Dashboard\View\Card;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
-use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 
 final class OverviewScreen implements RecordedScreenInterface
 {
-    private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
-    private const HTTP_4XX = Metric::HTTP_STATUS_PREFIX . '4xx';
-    private const HTTP_5XX = Metric::HTTP_STATUS_PREFIX . '5xx';
+    /** the screens of the application, in the order of their tabs, and the types their row adds up */
+    private const ROWS = [
+        'requests' => [Metric::REQUEST_DURATION],
+        'queries' => [Metric::QUERY_DURATION],
+        'cache-http' => [Metric::HTTP_DURATION],
+        'exceptions' => [Metric::EXCEPTION_COUNT],
+        'users' => [Metric::USER_DURATION],
+        'background' => [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION],
+    ];
 
-    /** the types the boxes read beside those of the checks */
+    /** the types read beside those of the checks, which tell whether the period is empty too */
     private const MORE = [
         Metric::REQUEST_DURATION,
         Metric::MESSAGE_DURATION,
@@ -48,42 +47,21 @@ final class OverviewScreen implements RecordedScreenInterface
         Metric::HTTP_DURATION,
     ];
 
-    /** the checks in the order of the boxes that tell them */
-    private const CHECKS = [
-        'requests.server_errors',
-        'requests.slow',
-        'messages.failed',
-        'tasks.failed',
-        'commands.failed',
-        'queries.slow',
-        'queries.repeated',
-        'cache.low_hit_rate',
-        'http.failures',
-        'http.errors',
-    ];
-
-    /** @var array<string, SectionInterface> by id */
-    private readonly array $sections;
+    private const NO_COMPONENT = 'No component of the stack is read.';
 
     /** @var array<string, ScreenInterface> by id */
     private readonly array $screens;
 
     /**
-     * @param iterable<SectionInterface> $sections those a box leads to
-     * @param iterable<ScreenInterface>  $screens  those a box leads to
+     * @param iterable<ScreenInterface> $screens those of the application that have a row
      */
     public function __construct(
         private readonly ApplicationChecks $checks,
-        iterable $sections,
         iterable $screens,
+        private readonly PackageVersions $versions,
+        private readonly OverviewSettings $settings,
         private readonly ?StackGlanceInterface $stack = null,
     ) {
-        $byId = [];
-        foreach ($sections as $section) {
-            $byId[$section->id()] = $section;
-        }
-        $this->sections = $byId;
-
         $byId = [];
         foreach ($screens as $screen) {
             $byId[$screen->id()] = $screen;
@@ -103,7 +81,7 @@ final class OverviewScreen implements RecordedScreenInterface
 
     public function heading(): string
     {
-        return 'What needs a look, then the map of your application';
+        return 'The components, the application, the versions and the settings';
     }
 
     public function isAvailable(): bool
@@ -120,7 +98,6 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         return new OverviewRead(
             $this->checks->raised($reader, $period, $now, self::MORE),
-            $reader->read(new ReportQuery($period, $now, Family::Request, seriesMetric: Metric::REQUEST_DURATION, metrics: [Metric::REQUEST_DURATION])),
             [...self::MORE, Metric::CACHE_HIT, Metric::CACHE_MISS],
         );
     }
@@ -130,245 +107,61 @@ final class OverviewScreen implements RecordedScreenInterface
         return $this->stack?->glance();
     }
 
-    /** @param ?OverviewRead $read null when the application could not be read */
-    public function view(?OverviewRead $read, ?StackGlance $stack, Period $period): ScreenView
+    /**
+     * @param ?OverviewRead $read  null when the application could not be read: its card is left out
+     * @param bool          $fetch whether the releases may be asked for, beyond those in the cache
+     */
+    public function view(?OverviewRead $read, ?StackGlance $stack, Period $period, bool $fetch = false): ScreenView
     {
-        if ($read === null) {
-            return new ScreenView(
-                map: $stack === null ? null : new Map(runsOn: $stack),
-                places: self::places(),
-                status: new Status($this->label()),
-                alerts: self::alerts([], $stack->alerts ?? []),
+        return new ScreenView(
+            raised: $read?->raised,
+            status: new Status($this->label()),
+            server: $stack?->node,
+            cards: new Cards(
+                array_values(array_filter([
+                    $stack === null ? null : self::components($stack),
+                    $read === null ? null : $this->application($read, $period),
+                ])),
+                [
+                    Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
+                    Card::ofSettings('configuration', 'Configuration', $this->settings->settings(), 'config/packages/jmonitor.yaml', true),
+                ],
+            ),
+        );
+    }
+
+    private static function components(StackGlance $stack): Card
+    {
+        $more = $stack->rows === [] && $stack->notice === null ? self::NO_COMPONENT : $stack->more;
+
+        return Card::ofRows('components', 'Components', $stack->rows, 'read now', $stack->notice, $more);
+    }
+
+    private function application(OverviewRead $read, Period $period): Card
+    {
+        $rows = [];
+
+        foreach (self::ROWS as $id => $types) {
+            $screen = $this->screens[$id] ?? null;
+
+            if ($screen === null || !$screen->isAvailable()) {
+                continue;
+            }
+
+            $messages = $this->checks->messages($read->raised, $id);
+            $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
+
+            $rows[] = new CardRow(
+                'screen-' . $id,
+                $screen->label(),
+                \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : 'ok'),
+                value: Format::number(array_sum(array_map($read->count(...), $types))),
+                messages: $messages,
+                path: $id,
+                query: ['period' => $period->label()],
             );
         }
 
-        $empty = $read->isEmpty();
-
-        return new ScreenView(
-            raised: $read->raised,
-            map: new Map(
-                array_values(array_filter([
-                    $this->requestsBox($read),
-                    $this->messagesBox($read),
-                    $this->tasksBox($read),
-                    $this->commandsBox($read),
-                ])),
-                array_values(array_filter([
-                    $this->exceptionsBox($read),
-                    $this->usersBox($read),
-                ])),
-                $stack,
-                array_values(array_filter([
-                    $this->queriesBox($read),
-                    $this->cacheBox($read),
-                    $this->httpBox($read),
-                ])),
-            ),
-            places: $empty ? self::places() : null,
-            status: new Status($this->label(), self::pill($read, $empty)),
-            alerts: self::alerts($this->checks->alerts($read->raised, self::CHECKS, $period), $stack->alerts ?? []),
-        );
-    }
-
-    /**
-     * @param list<Alert> $application
-     * @param list<Alert> $stack
-     *
-     * @return ?Alerts critical, then warning, the application before the stack at each level
-     */
-    private static function alerts(array $application, array $stack): ?Alerts
-    {
-        $rank = static fn(Alert $alert): int => match ($alert->mark->tone) {
-            'bad' => 0,
-            'warn' => 1,
-            default => 2,
-        };
-        $alerts = [];
-
-        foreach ([0, 1] as $level) {
-            foreach ([$application, $stack] as $source) {
-                foreach ($source as $alert) {
-                    if ($rank($alert) === $level) {
-                        $alerts[] = $alert;
-                    }
-                }
-            }
-        }
-
-        return $alerts === [] ? null : new Alerts($alerts);
-    }
-
-    private static function pill(OverviewRead $read, bool $empty): Mark
-    {
-        $errors = $read->count(self::SERVER_ERRORS);
-
-        return match (true) {
-            $errors > 0 => new Mark('bad', $errors === 1 ? '1 server error' : Format::number($errors) . ' server errors'),
-            $read->count(Metric::REQUEST_DURATION) > 0 => new Mark('ok', 'Answers normally'),
-            !$empty => new Mark('unknown', 'No request'),
-            default => new Mark('unknown', 'No data yet'),
-        };
-    }
-
-    private static function places(): Places
-    {
-        return new Places([
-            new Place('Overview', '', 'This page. What needs a look comes first.', 'Is everything fine?'),
-            new Place('Application', 'requests', 'Requests, SQL queries, cache, outgoing HTTP, exceptions, users, background work.', 'What is slow, and why?'),
-            new Place('Stack', 'stack', 'The server, PHP, Symfony, the web server, the databases and Redis.', 'Are the servers healthy right now?'),
-        ]);
-    }
-
-    private function requestsBox(OverviewRead $read): MapBox
-    {
-        $errors = $read->count(self::SERVER_ERRORS);
-        $slow = $read->count(Metric::REQUEST_SLOW);
-
-        return self::box(
-            'Requests',
-            $read->count(Metric::REQUEST_DURATION),
-            [
-                ...($errors > 0 ? [new Tag(Format::number($errors) . ' × 5xx', 'bad')] : []),
-                ...($slow > 0 ? [new Tag(Format::number($slow) . ' slow', 'warn')] : []),
-            ],
-            'requests',
-            series: $read->requests->series,
-        );
-    }
-
-    private function messagesBox(OverviewRead $read): ?MapBox
-    {
-        $messages = $this->sections['messages'] ?? null;
-
-        if (!$messages instanceof MessagesSection || !$messages->recordsMessages()) {
-            return null;
-        }
-
-        return self::box('Messages', $read->count(Metric::MESSAGE_DURATION), self::failed($read->count(Metric::MESSAGE_FAILED)), 'background', 'messages');
-    }
-
-    private function tasksBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasSection('tasks')) {
-            return null;
-        }
-
-        return self::box('Scheduled tasks', $read->count(Metric::TASK_DURATION), self::failed($read->count(Metric::TASK_FAILED)), 'background', 'tasks');
-    }
-
-    private function commandsBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasSection('commands')) {
-            return null;
-        }
-
-        return self::box('Commands', $read->count(Metric::COMMAND_DURATION), self::failed($read->count(Metric::COMMAND_FAILED)), 'background', 'commands');
-    }
-
-    private function exceptionsBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasScreen('exceptions')) {
-            return null;
-        }
-
-        return self::box('Exceptions', $read->count(Metric::EXCEPTION_COUNT), [], 'exceptions');
-    }
-
-    private function usersBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasScreen('users')) {
-            return null;
-        }
-
-        return self::box('User requests', $read->count(Metric::USER_DURATION), [], 'users');
-    }
-
-    private function queriesBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasScreen('queries')) {
-            return null;
-        }
-
-        $slow = $read->count(Metric::QUERY_SLOW);
-
-        return self::box(
-            'SQL queries',
-            $read->count(Metric::QUERY_DURATION),
-            [
-                ...($slow > 0 ? [new Tag(Format::number($slow) . ' slow', 'warn')] : []),
-                ...($read->raised->has('queries.repeated') ? [new Tag('N+1', 'warn')] : []),
-            ],
-            'queries',
-        );
-    }
-
-    private function cacheBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasSection('cache')) {
-            return null;
-        }
-
-        return self::box(
-            'Cache',
-            $read->count(Metric::CACHE_HIT) + $read->count(Metric::CACHE_MISS),
-            $read->raised->has('cache.low_hit_rate') ? [new Tag('low hit rate', 'warn')] : [],
-            'cache-http',
-            'cache',
-        );
-    }
-
-    private function httpBox(OverviewRead $read): ?MapBox
-    {
-        if (!$this->hasSection('http')) {
-            return null;
-        }
-
-        $failed = $read->count(Metric::HTTP_FAILED);
-        $server = $read->count(self::HTTP_5XX);
-        $client = $read->count(self::HTTP_4XX);
-
-        return self::box(
-            'Other sites and APIs',
-            $read->count(Metric::HTTP_DURATION),
-            [
-                ...($failed > 0 ? [new Tag(Format::number($failed) . ' no answer', 'bad')] : []),
-                ...($server > 0 ? [new Tag(Format::number($server) . ' × 5xx', 'warn')] : []),
-                ...($client > 0 ? [new Tag(Format::number($client) . ' × 4xx', 'warn')] : []),
-            ],
-            'cache-http',
-            'http',
-        );
-    }
-
-    /**
-     * @param list<Tag> $tags
-     * @param list<int> $series
-     */
-    private static function box(string $label, int $count, array $tags, string $path, ?string $anchor = null, array $series = []): MapBox
-    {
-        if ($count <= 0) {
-            return new MapBox($label, '0', path: $path, anchor: $anchor);
-        }
-
-        $tones = array_map(static fn(Tag $tag): string => $tag->tone, $tags);
-        $tone = \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : null);
-
-        return new MapBox($label, Format::number($count), $tags, $path, $anchor, $tone, $series);
-    }
-
-    /** @return list<Tag> */
-    private static function failed(int $count): array
-    {
-        return $count > 0 ? [new Tag(Format::number($count) . ' failed', 'bad')] : [];
-    }
-
-    private function hasSection(string $id): bool
-    {
-        return isset($this->sections[$id]) && $this->sections[$id]->isAvailable();
-    }
-
-    private function hasScreen(string $id): bool
-    {
-        return isset($this->screens[$id]) && $this->screens[$id]->isAvailable();
+        return Card::ofRows('application', 'Application', $rows, lcfirst(Format::period($period)));
     }
 }

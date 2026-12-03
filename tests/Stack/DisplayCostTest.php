@@ -15,7 +15,8 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
 use Jmonitor\JmonitorBundle\Stack\Collector\CollectorRunner;
@@ -37,6 +38,7 @@ use Jmonitor\JmonitorBundle\Stack\Detection\PostgresqlDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\QueuesInstance;
 use Jmonitor\JmonitorBundle\Stack\Detection\RedisDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\RedisDsns;
+use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
@@ -273,9 +275,9 @@ final class DisplayCostTest extends TestCase
         $glance = $this->glance($this->stackServices($cache))->glance();
 
         self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
-        self::assertCount(count(Component::cases()), $glance->cards);
+        self::assertCount(count(Component::cases()), $glance->rows);
         self::assertSame(1, $cache->calls['save'] ?? 0, 'the summary is written');
-        self::assertLessThanOrEqual(count($glance->cards) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
     public function testAGlanceAfterTheStackScreenCostsAtMostThreeRoundTripsPlusOnePerCard(): void
@@ -289,8 +291,8 @@ final class DisplayCostTest extends TestCase
         $glance = $this->glance($this->stackServices($cache))->glance();
 
         self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
-        self::assertCount(count(Component::cases()), $glance->cards);
-        self::assertLessThanOrEqual(count($glance->cards) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertCount(count(Component::cases()), $glance->rows);
+        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
     public function testAWarmGlanceAtEightConnectionsCostsAtMostThreeRoundTripsPlusOnePerCard(): void
@@ -309,8 +311,8 @@ final class DisplayCostTest extends TestCase
 
         $glance = $this->glance($this->stackServices($cache, $reader))->glance();
 
-        self::assertCount(8, $glance->cards);
-        self::assertLessThanOrEqual(count($glance->cards) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertCount(8, $glance->rows);
+        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
     public function testTheStackBadgeOfADisplayFollowsItsGlance(): void
@@ -330,11 +332,11 @@ final class DisplayCostTest extends TestCase
         $system->setData($full);
         $services = $this->stackServices($cache);
 
-        $alerts = $this->glance($services)->glance()->alerts;
+        $rows = $this->glance($services)->glance()->rows;
         $cache->reset();
         $badge = (new StackScreen($services, new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge();
 
-        self::assertSame(['system.disk'], array_map(static fn(Alert $alert): string => $alert->id, $alerts));
+        self::assertSame([['Disk is 90' . Figures::NBSP . '% full']], array_map(static fn(CardRow $row): array => array_map(static fn(CardMessage $message): string => $message->text, $row->messages), $rows));
         self::assertEquals(NavBadge::of(0, 1, 'at the last read of the stack, just now'), $badge);
         self::assertSame(0, $cache->roundTrips(), 'the badge reads what the glance wrote');
         self::assertEquals($badge, (new StackScreen($this->stackServices($cache), new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge(), 'the next display');

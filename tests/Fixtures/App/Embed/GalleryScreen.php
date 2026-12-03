@@ -10,8 +10,6 @@ use Jmonitor\JmonitorBundle\Dashboard\NavBadgeScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
@@ -21,7 +19,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
@@ -32,14 +29,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\Map;
-use Jmonitor\JmonitorBundle\Dashboard\View\MapBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
-use Jmonitor\JmonitorBundle\Dashboard\View\Place;
-use Jmonitor\JmonitorBundle\Dashboard\View\Places;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
-use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Status;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
@@ -51,10 +43,9 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The blocks of the live stack in every state, the tiles of the components in each of theirs, the head, the checks and the boxes of figures of a
- * component in each of theirs, a status in each tone and
- * cards of checks worth a look, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a table
- * without its count whose tags lead to other tables, then the map of an application and what to find where, the web server that
- * answered, and cards of rows, of settings and of versions in two columns. Each request
+ * component in each of theirs, a title, tiles, a row of tiles without a curve, a tally in each state and a table without its line of title, a
+ * table without its count whose tags lead to other tables, then the web server that answered, and cards of rows, of settings and of versions
+ * in two columns. Each request
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
@@ -227,32 +218,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 FigureBox::ofFigures('Nothing to show', []),
                 FigureBox::beingRead('More figures'),
             ]),
-            Block::status(new Status('Overview', new Mark('ok', 'Answers normally'))),
-            Block::status(new Status('Overview', new Mark('bad', '12 server errors'))),
-            Block::status(new Status('Overview', new Mark('warn', '1 slow request'))),
-            Block::status(new Status('Overview', new Mark('unknown', 'No data yet'))),
             Block::status(new Status('Overview')),
-            Block::alerts(new Alerts([
-                new Alert('requests.slow', $warning, '1 slow request', 'Requests', 'gallery', ['period' => '1h']),
-            ])),
-            Block::alerts(new Alerts([
-                new Alert('requests.server_errors', $critical, '12 server errors', 'Requests', 'gallery', ['period' => '1h']),
-                new Alert('messages.failed', $critical, '3 messages failed', 'Background', 'missing', ['period' => '1h']),
-                new Alert('stack.redis.memory', $critical, self::LONG, 'Redis', 'gallery', ['instance' => 'cache']),
-                new Alert('queries.repeated', $warning, 'Repeated queries (N+1)', 'Queries', 'gallery', ['period' => '1h']),
-            ])),
-            Block::alerts(new Alerts([
-                new Alert('requests.server_errors', $critical, '1,234 server errors', 'Requests', 'gallery', ['period' => '1h']),
-                new Alert('messages.failed', $critical, '1 message failed', 'Background', 'gallery', ['period' => '1h']),
-                new Alert('tasks.failed', $critical, '2 scheduled runs failed', 'Background', 'gallery', ['period' => '1h']),
-                new Alert('commands.failed', $critical, '1 command run failed', 'Background', 'gallery', ['period' => '1h']),
-                new Alert('http.failures', $critical, '4 calls without an answer', 'Cache & HTTP', 'gallery', ['period' => '1h']),
-                new Alert('requests.slow', $warning, '38 slow requests', 'Requests', 'gallery', ['period' => '1h']),
-                new Alert('queries.slow', $warning, '1 slow query', 'Queries', 'gallery', ['period' => '1h']),
-                new Alert('queries.repeated', $warning, 'Repeated queries (N+1)', 'Queries', 'gallery', ['period' => '1h']),
-                new Alert('cache.low_hit_rate', $warning, 'Low cache hit rate', 'Cache & HTTP', 'gallery', ['period' => '1h']),
-                new Alert('http.errors', $warning, '7 error responses', 'Cache & HTTP', 'gallery', ['period' => '1h']),
-            ])),
             Block::table(new Table('gallery-routes', 'Routes', [
                 new Column('route', 'Route', false),
                 new Column('total', 'Total time'),
@@ -314,49 +280,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             ], [
                 new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
             ], noun: 'query', pluralNoun: 'queries', hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
-            Block::map(new Map(
-                [
-                    new MapBox('Requests', '1,284', [new Tag('12 × 5xx', 'bad'), new Tag('38 slow', 'warn')], 'gallery', 'full', 'bad', [12, 18, 15, 22, 40, 64, 31, 20, 18, 25, 19, 16]),
-                    new MapBox('Messages', '42', [new Tag('3 failed', 'bad')], 'gallery', 'quiet', 'bad'),
-                    new MapBox('Scheduled tasks', '0', path: 'gallery'),
-                    new MapBox('Commands', '12', path: 'missing'),
-                ],
-                [
-                    new MapBox('Exceptions', '1,234,567', path: 'gallery'),
-                    new MapBox('User requests', '140'),
-                ],
-                new StackGlance([
-                    new ComponentCard('server', 'Server', $healthy, [new Vital('Load', '0.42'), new Vital('Memory', '61 %'), new Vital('Disk', '48 %')], 'Ubuntu 24.04 LTS', 'gallery'),
-                    new ComponentCard('php', 'PHP', $warning, [new Vital('OPcache memory', '92 %'), new Vital('OPcache hit rate', '99.8 %'), new Vital('FPM workers', '3 / 8')], '8.2.29', 'gallery'),
-                    new ComponentCard('postgresql.reporting_read_replica_with_a_long_name', 'PostgreSQL · reporting_read_replica_with_a_long_name', $critical, [new Vital('Connections', '98 %')], '16.4', 'gallery', reason: 'SQLSTATE[08006] could not connect to server: Connection refused while reading ' . self::HOST),
-                    new ComponentCard('redis', 'Redis', $unknown, [new Vital('Memory', '12 %')], reading: true),
-                ], more: '1 more connection'),
-                [
-                    new MapBox('SQL queries', '3,402', [new Tag('12 slow', 'warn'), new Tag('N+1', 'warn')], 'gallery', 'full', 'warn'),
-                    new MapBox('Cache', '0', path: 'gallery'),
-                    new MapBox('Other sites and APIs', '84', [new Tag('2 no answer', 'bad'), new Tag('3 × 4xx', 'warn')], 'gallery', null, 'bad'),
-                ],
-            )),
-            Block::map(new Map(
-                [new MapBox('Requests', '0', path: 'gallery'), new MapBox('Messages', '0', path: 'gallery'), new MapBox('Scheduled tasks', '0', path: 'gallery'), new MapBox('Commands', '0', path: 'gallery')],
-                [new MapBox('Exceptions', '0', path: 'gallery'), new MapBox('User requests', '0', path: 'gallery')],
-                null,
-                [new MapBox('SQL queries', '0', path: 'gallery'), new MapBox('Cache', '0', path: 'gallery'), new MapBox('Other sites and APIs', '0', path: 'gallery')],
-            )),
-            Block::map(new Map(runsOn: new StackGlance([
-                new ComponentCard('php', 'PHP', $healthy, [new Vital('OPcache memory', '42 %')], '8.4.1', 'gallery'),
-                new ComponentCard('symfony', 'Symfony', $info, [new Vital('Environment', 'prod'), new Vital('Debug', 'off')], '7.4.0', 'gallery'),
-            ]))),
-            Block::map(new Map(runsOn: new StackGlance([
-                new ComponentCard('php', 'PHP', $healthy, [new Vital('OPcache memory', '42 %')], '8.4.1', 'gallery'),
-            ], notice: new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.')))),
-            Block::map(new Map(runsOn: new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Cannot reach redis://cache:6379: Connection refused')))),
-            Block::places(new Places([
-                new Place('Overview', '', 'This page. What needs a look comes first.', 'Is everything fine?'),
-                new Place('Application', 'gallery', 'Requests, SQL queries, cache, outgoing HTTP, exceptions, users.', 'What is slow, and why?'),
-                new Place('Background', 'missing', 'Messenger messages, scheduled tasks and console commands.', 'Did the work behind the scenes run?'),
-                new Place('Stack', 'gallery', 'The server, PHP, Symfony, the web server, the databases and Redis.', 'Are the servers healthy right now?'),
-            ])),
             Block::server('2b5cc2234b69'),
             Block::cards(new Cards([
                 Card::ofRows('gallery-components', 'Components', [

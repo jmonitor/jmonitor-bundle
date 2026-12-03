@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\View;
 
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
@@ -314,25 +312,25 @@ final class BlockTest extends TestCase
         static::assertFalse(Block::section(new Section('messages', 'Messages', [], tallies: [Block::tally(new Tally('Queues', status: 'Counting…'))]))->reading);
     }
 
-    public function testAStatusAndAlertsAreReadyWithTheirContentAndNameTheirTemplate(): void
-    {
-        $status = new Status('Overview', new Mark('ok', 'Answers normally'));
-        $alerts = new Alerts([new Alert('requests.server_errors', new Mark('bad', 'Critical'), '12 server errors', 'Requests', 'requests', ['period' => '1h'])]);
-
-        foreach ([[Block::STATUS, Block::status($status), $status], [Block::ALERTS, Block::alerts($alerts), $alerts]] as [$type, $block, $content]) {
-            static::assertSame([$type, BlockState::Ready, $content, false], [$block->type, $block->state, $block->content, $block->reading]);
-            static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/' . $type . '.html.twig');
-        }
-
-        static::assertSame(['status', 'alerts'], [Block::STATUS, Block::ALERTS]);
-    }
-
-    public function testAStatusMayGoWithoutMark(): void
+    public function testAStatusIsReadyWithItsTitleAndNamesItsTemplate(): void
     {
         $status = new Status('Overview');
+        $block = Block::status($status);
 
-        static::assertSame('Overview', $status->title);
-        static::assertNull($status->mark);
+        static::assertSame([Block::STATUS, BlockState::Ready, $status, false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame(['status', 'Overview'], [Block::STATUS, $status->title]);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/status.html.twig');
+    }
+
+    public function testNoBlockIsLeftForTheMapThePlacesOrTheAlerts(): void
+    {
+        foreach (['MAP', 'PLACES', 'ALERTS'] as $constant) {
+            static::assertFalse(\defined(Block::class . '::' . $constant), $constant);
+        }
+        foreach (['map', 'places', 'alerts'] as $type) {
+            static::assertFileDoesNotExist(__DIR__ . '/../../../templates/dashboard/block/' . $type . '.html.twig');
+        }
+        static::assertFileDoesNotExist(__DIR__ . '/../../../templates/dashboard/_box.html.twig');
     }
 
     public function testCardsAreReadyWithTheirColumnsAndNameTheirTemplate(): void

@@ -16,10 +16,7 @@ final class Block
     public const FIGURE_BOXES = 'figure_boxes';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
-    public const MAP = 'map';
-    public const PLACES = 'places';
     public const STATUS = 'status';
-    public const ALERTS = 'alerts';
     public const TALLY = 'tally';
     public const CARDS = 'cards';
     public const SERVER = 'server';
@@ -83,24 +80,9 @@ final class Block
         return new self(self::INSTANCES, BlockState::Ready, $nav);
     }
 
-    public static function map(Map $map): self
-    {
-        return new self(self::MAP, BlockState::Ready, $map);
-    }
-
-    public static function places(Places $places): self
-    {
-        return new self(self::PLACES, BlockState::Ready, $places);
-    }
-
     public static function status(Status $status): self
     {
         return new self(self::STATUS, BlockState::Ready, $status);
-    }
-
-    public static function alerts(Alerts $alerts): self
-    {
-        return new self(self::ALERTS, BlockState::Ready, $alerts);
     }
 
     public static function tally(Tally $tally): self

@@ -20,8 +20,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -285,7 +284,7 @@ final class ApplicationChecksTest extends TestCase
         static::assertSame($headline, $check->headline($totals));
     }
 
-    public function testAnAlertTellsTheSeverityTheHeadlineAndTheScreenWithThePeriod(): void
+    public function testTheMessagesOfAScreenAreTheHeadlinesOfItsRaisedChecksInTheirTone(): void
     {
         $checks = self::allChecks();
         $raised = $checks->raised(new FixedReader(totals: [
@@ -293,13 +292,13 @@ final class ApplicationChecksTest extends TestCase
             Metric::QUERY_SLOW => new MetricValue(1, 0.0, 0.0),
         ]), Period::SixHours, self::NOW);
 
-        static::assertEquals([
-            new Alert('requests.server_errors', new Mark('bad', 'Critical'), '12 server errors', 'Requests', 'requests', ['period' => '6h']),
-            new Alert('queries.slow', new Mark('warn', 'Warning'), '1 slow query', 'Queries', 'queries', ['period' => '6h']),
-        ], $checks->alerts($raised, ['queries.slow', 'requests.server_errors'], Period::SixHours));
+        static::assertEquals([new CardMessage('12 server errors', 'bad')], $checks->messages($raised, 'requests'));
+        static::assertEquals([new CardMessage('1 slow query', 'warn')], $checks->messages($raised, 'queries'));
+        static::assertSame([], $checks->messages($raised, 'background'));
+        static::assertSame([], $checks->messages($raised, 'unknown'));
     }
 
-    public function testAlertsComeCriticalFirstThenInTheAskedOrder(): void
+    public function testTheMessagesOfAScreenComeCriticalFirstThenInTheOrderOfTheChecks(): void
     {
         $checks = self::allChecks();
         $raised = $checks->raised(new FixedReader(totals: array_fill_keys([
@@ -316,30 +315,23 @@ final class ApplicationChecksTest extends TestCase
             Metric::CACHE_HIT => [md5('cache.users') => new MetricValue(1, 0.0, 0.0)],
             Metric::CACHE_MISS => [md5('cache.users') => new MetricValue(40, 0.0, 0.0)],
         ]), Period::OneHour, self::NOW);
+        $tones = static fn(string $screen): array => array_map(static fn(CardMessage $message): string => $message->tone, $checks->messages($raised, $screen));
 
-        $alerts = $checks->alerts($raised, ['queries.repeated', 'requests.slow', 'messages.failed', 'http.errors', 'requests.server_errors', 'cache.low_hit_rate', 'queries.slow', 'tasks.failed', 'http.failures', 'commands.failed'], Period::OneHour);
-
-        static::assertSame(
-            ['messages.failed', 'requests.server_errors', 'tasks.failed', 'http.failures', 'commands.failed', 'queries.repeated', 'requests.slow', 'http.errors', 'cache.low_hit_rate', 'queries.slow'],
-            array_map(static fn(Alert $alert): string => $alert->id, $alerts),
-        );
-        static::assertSame(
-            ['bad', 'bad', 'bad', 'bad', 'bad', 'warn', 'warn', 'warn', 'warn', 'warn'],
-            array_map(static fn(Alert $alert): string => $alert->mark->tone, $alerts),
-        );
+        static::assertSame(['bad', 'warn'], $tones('requests'));
+        static::assertSame(['bad', 'warn', 'warn'], $tones('cache-http'));
+        static::assertSame(['bad', 'bad', 'bad'], $tones('background'));
+        static::assertSame(['warn', 'warn'], $tones('queries'));
+        static::assertSame(10, array_sum(array_map(static fn(string $screen): int => \count($checks->messages($raised, $screen)), ['requests', 'queries', 'cache-http', 'exceptions', 'users', 'background'])));
     }
 
-    public function testAnAlertIsOnlyGivenForARaisedKnownCheckAndOnce(): void
+    public function testNoMessageWithoutARaisedCheck(): void
     {
-        $checks = self::checks();
-        $raised = $checks->raised(new FixedReader(totals: [Metric::REQUEST_SLOW => new MetricValue(3, 0.0, 0.0)]), Period::OneHour, self::NOW);
+        $checks = self::allChecks();
+        $raised = $checks->raised(new FixedReader(), Period::OneHour, self::NOW);
 
-        $alerts = $checks->alerts($raised, ['requests.server_errors', 'unknown', 'cache.low_hit_rate', 'requests.slow', 'requests.slow'], Period::OneHour);
-
-        static::assertSame(['requests.slow'], array_map(static fn(Alert $alert): string => $alert->id, $alerts));
-        static::assertSame('3 slow requests', $alerts[0]->title);
-        static::assertSame([], $checks->alerts($raised, [], Period::OneHour));
-        static::assertSame([], $checks->alerts($checks->raised(new FixedReader(), Period::OneHour, self::NOW), array_values(self::RAISED_BY), Period::OneHour));
+        foreach (['requests', 'queries', 'cache-http', 'background'] as $screen) {
+            static::assertSame([], $checks->messages($raised, $screen), $screen);
+        }
     }
 
     private static function checks(): ApplicationChecks

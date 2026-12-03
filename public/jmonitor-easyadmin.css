@@ -56,7 +56,6 @@
 .jm--easyadmin .jm-segmented__item,
 .jm--easyadmin .jm-button,
 .jm--easyadmin .jm-tile__label,
-.jm--easyadmin .jm-alerts__title,
 .jm--easyadmin .jm-panel__title,
 .jm--easyadmin .jm-table thead th,
 .jm--easyadmin .jm-tag {
@@ -95,8 +94,7 @@
     color: var(--button-default-outline-color);
 }
 
-.jm--easyadmin .jm-tile__label,
-.jm--easyadmin .jm-alerts__title {
+.jm--easyadmin .jm-tile__label {
     color: var(--text-muted);
     font-size: var(--font-size-sm);
     letter-spacing: normal;

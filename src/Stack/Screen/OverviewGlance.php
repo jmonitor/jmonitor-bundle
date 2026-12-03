@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
-use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
+use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
+use Jmonitor\JmonitorBundle\Stack\Component;
+use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
@@ -38,59 +41,73 @@ final class OverviewGlance implements StackGlanceInterface
         $state = $this->parts->reader()->overview(ReadMode::Page);
 
         if ($state->error !== null) {
-            return new StackGlance(notice: StackScreenParts::engineFailure($state->error));
+            return new StackGlance(notice: StackScreenParts::engineFailure($state->error), node: $state->node);
         }
 
         $health = $this->parts->health($state);
         $this->parts->summary()->remember($state, $health);
 
         if ($state->components === []) {
-            return new StackGlance();
+            return new StackGlance(node: $state->node);
         }
 
         $working = $state->cache !== CacheState::OutOfOrder;
-        $cards = [];
+        $rows = [];
 
         foreach ($state->components as $component) {
             foreach ($component->instances as $instance) {
-                if ($instance->snapshot !== null) {
-                    $cards[] = $this->cards->card($component->component, $instance, $health, StackScreenParts::path($component->component), $working);
+                if (StackScreenParts::tells($instance)) {
+                    $rows[] = $this->row($component->component, $instance, $health, $working);
                 }
             }
         }
 
         return new StackGlance(
-            $cards,
-            self::alerts($health->findings),
+            $rows,
             $working ? null : StackScreenParts::cacheOutOfOrder(),
-            StackScreenParts::more($state),
+            StackScreenParts::more($state, true),
+            $state->node,
         );
     }
 
     /**
-     * @param list<Finding> $findings
-     *
-     * @return list<Alert> the critical and warning ones, in the order of $findings
+     * Under its name, the critical and warning points of the instance; without any, why it could not be read, or that
+     * it is being read.
      */
-    private static function alerts(array $findings): array
+    private function row(Component $component, InstanceState $instance, StackHealth $health, bool $working): CardRow
     {
-        $alerts = [];
+        $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
+        $messages = [];
 
-        foreach ($findings as $finding) {
-            if ($finding->severity === Severity::Info) {
-                continue;
+        foreach ($health->of($component, $instance->id) as $finding) {
+            if ($finding->severity !== Severity::Info) {
+                $messages[] = new CardMessage($finding->headline, $finding->severity === Severity::Critical ? 'bad' : 'warn');
             }
-
-            $alerts[] = new Alert(
-                $finding->id,
-                Marks::severity($finding->severity),
-                $finding->headline,
-                $finding->component->label(),
-                StackScreenParts::path($finding->component),
-                $finding->instance === null ? [] : [ScreenRequest::INSTANCE => $finding->instance],
-            );
         }
 
-        return $alerts;
+        if ($messages === [] && $card->reason !== null) {
+            $messages[] = new CardMessage($card->reason, 'unknown');
+        } elseif ($messages === [] && $card->reading) {
+            $messages[] = new CardMessage(Vital::READING, 'unknown');
+        }
+
+        return new CardRow(
+            'component-' . $card->id,
+            $component->label(),
+            $card->mark->tone === 'info' ? 'unknown' : $card->mark->tone,
+            $instance->id,
+            self::version($component, $card->version),
+            $messages,
+            $card->path,
+            $card->query,
+        );
+    }
+
+    /** Such as "8.4.3" for "MySQL 8.4.3" on the row of MySQL; another product keeps its name, such as "MariaDB 11.4.2". */
+    private static function version(Component $component, ?string $version): ?string
+    {
+        $prefix = $component->label() . ' ';
+
+        return $version !== null && str_starts_with($version, $prefix) ? substr($version, \strlen($prefix)) : $version;
     }
 }
