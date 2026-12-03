@@ -18,6 +18,8 @@ final class StylesheetTest extends TestCase
     private const COLOUR = '/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i';
     private const STANDALONE_LAYOUT_TAGS = ['html', 'head', 'meta', 'title', 'link', 'script', 'body'];
     private const DRAWING_TAGS = ['svg', 'defs', 'linearGradient', 'stop', 'rect', 'line', 'polyline', 'circle', 'path'];
+    private const BADGE = '/\\.jm-(?:tag|mark|nav__badge|method)(?:--[a-z]+)?(?![a-z0-9_-])/';
+    private const BADGE_SIZING = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
     private const TAGS_WITHOUT_BOX_DEFAULTS = ['template', 'section', 'article', 'nav', 'form', 'label', 'strong'];
 
     public function testTheParserReadsTopLevelMediaAndKeyframeRules(): void
@@ -1513,11 +1515,8 @@ final class StylesheetTest extends TestCase
 
     public function testNoRuleButTheShapeOfABadgeSizesOneAndNoneIsAPill(): void
     {
-        $sizing = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
-        $badge = '/\\.jm-(?:tag|mark|nav__badge|method)(?![a-z0-9_-])/';
-
         foreach (self::rules() as $rule) {
-            $named = array_filter($rule['selectors'], static fn(string $selector): bool => preg_match($badge, $selector) === 1);
+            $named = array_filter($rule['selectors'], static fn(string $selector): bool => preg_match(self::BADGE, $selector) === 1);
             if ($named === []) {
                 continue;
             }
@@ -1526,7 +1525,7 @@ final class StylesheetTest extends TestCase
                 if ($rule['selectors'] === ['.jm-tag', '.jm-mark', '.jm-nav__badge'] || $rule['selectors'] === ['.jm-method']) {
                     continue;
                 }
-                static::assertNotContains($property, $sizing, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
+                static::assertNotContains($property, self::BADGE_SIZING, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
             }
         }
     }
@@ -1546,8 +1545,10 @@ final class StylesheetTest extends TestCase
             }
             if ($rule !== $shape[0]) {
                 foreach ($rule['selectors'] as $selector) {
-                    if (preg_match('/\\.jm-(?:tag|mark|nav__badge|method)(?![a-z0-9_-])/', $selector) === 1) {
-                        static::assertNotContains('font-weight', array_column($rule['declarations'], 0), $selector);
+                    if (preg_match(self::BADGE, $selector) === 1) {
+                        foreach (array_column($rule['declarations'], 0) as $property) {
+                            static::assertNotContains($property, self::BADGE_SIZING, $selector . ' { ' . $property . ' }');
+                        }
                     }
                 }
             }
