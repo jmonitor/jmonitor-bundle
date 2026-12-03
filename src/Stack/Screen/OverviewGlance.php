@@ -72,7 +72,7 @@ final class OverviewGlance implements StackGlanceInterface
 
     /**
      * Under its name, the critical and warning points of the instance; without any, why it could not be read, or that
-     * it is being read.
+     * it is being read. Its dot takes the tone of its worst point, the verdict without one.
      */
     private function row(Component $component, InstanceState $instance, StackHealth $health, bool $working): CardRow
     {
@@ -91,10 +91,17 @@ final class OverviewGlance implements StackGlanceInterface
             $messages[] = new CardMessage(Vital::READING, 'unknown');
         }
 
+        $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
+
         return new CardRow(
             'component-' . $card->id,
             $component->label(),
-            $card->mark->tone === 'info' ? 'unknown' : $card->mark->tone,
+            match (true) {
+                \in_array('bad', $tones, true) => 'bad',
+                \in_array('warn', $tones, true) => 'warn',
+                $card->mark->tone === 'info' => 'unknown',
+                default => $card->mark->tone,
+            },
             $instance->id,
             self::version($component, $card->version),
             $messages,

@@ -36,6 +36,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
@@ -1359,6 +1360,28 @@ final class ScreenBuilderTest extends TestCase
         static::assertTrue($page->raised->has('requests.server_errors'));
         static::assertCount(1, $reader->totalRequests);
         static::assertSame([], $reader->queries);
+    }
+
+    public function testWithoutConnectionTheConfigurationSaysThereIsNoStorage(): void
+    {
+        $storage = static function (Page $page): ?string {
+            foreach ($page->blocks as $block) {
+                if ($block->content instanceof Cards) {
+                    foreach ($block->content->side[1]->rows as $setting) {
+                        if ($setting instanceof CardSetting && $setting->label === 'Storage') {
+                            return $setting->value;
+                        }
+                    }
+                }
+            }
+
+            return null;
+        };
+
+        static::assertSame('none', $storage($this->builder(null)->create(self::overview(null), null, null, null)));
+        static::assertSame('default', $storage($this->builder()->create(self::overview(null), null, null, null)));
+        static::assertSame('default', $storage($this->builder()->create(self::overview(null), null, null, null, true)), 'a failed flush has a storage');
+        static::assertSame('default', $storage($this->builder(recordingEnabled: false)->create(self::overview(null), null, null, null)));
     }
 
     public function testOnlyARefreshOfTheOverviewMayReadTheReleases(): void

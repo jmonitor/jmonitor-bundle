@@ -48,6 +48,15 @@ final class OverviewSettingsTest extends TestCase
         ], $settings);
     }
 
+    public function testWithoutAConnectionToStoreTheMetricsTheStorageIsNone(): void
+    {
+        $settings = new OverviewSettings(true, 10, 604800, 'monitoring', 1000, 100, 10, null, null, []);
+        $storage = static fn(array $rows): array => array_values(array_filter($rows, static fn(CardSetting $setting): bool => $setting->label === 'Storage'));
+
+        static::assertEquals([new CardSetting('Storage', 'none', 'jmonitor.storage.connection')], $storage($settings->settings(false)));
+        static::assertEquals([new CardSetting('Storage', 'monitoring', 'jmonitor.storage.connection')], $storage($settings->settings()));
+    }
+
     /**
      * @return iterable<string, array{int, string}>
      */

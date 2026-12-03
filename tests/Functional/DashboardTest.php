@@ -374,6 +374,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['jm-status', 'jm-server', 'jm-state', 'jm-columns'], self::blocksOf($crawler));
         static::assertSame([['Components'], ['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
         static::assertGreaterThan(0, $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__row')->count());
+        static::assertSame('Storage none', $crawler->filter('section[aria-labelledby="jm-card-configuration"] .jm-card__setting[title="jmonitor.storage.connection"]')->text());
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide'));
     }
 

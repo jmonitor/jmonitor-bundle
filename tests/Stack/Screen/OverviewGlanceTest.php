@@ -104,6 +104,45 @@ final class OverviewGlanceTest extends TestCase
         );
     }
 
+    public function testAnInstanceWithACriticalAndAWarningPointWritesBothInTheOrderOfTheHealthUnderARedDot(): void
+    {
+        $system = Snapshots::system();
+        $system['ram']['available'] = 200_000_000;
+        $system['disk']['free'] = 10_000_000_000;
+        $state = Snapshots::stack(Snapshots::of(Component::System, ['system' => $system]));
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+
+        $row = $this->glance(new FakeStackReader($state))->glance()->rows[0];
+
+        self::assertSame(
+            [['system.memory', 'bad'], ['system.disk', 'warn']],
+            array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity === Severity::Critical ? 'bad' : 'warn'], $health->of(Component::System)),
+        );
+        self::assertSame(
+            array_map(static fn(Finding $finding): array => [$finding->headline, $finding->severity === Severity::Critical ? 'bad' : 'warn'], $health->of(Component::System)),
+            self::messages($row),
+        );
+        self::assertSame('bad', $row->tone);
+    }
+
+    public function testTheDotOfARowTakesTheToneOfItsWorstPointRatherThanAnUnknownVerdict(): void
+    {
+        $state = Snapshots::state(['redis' => [new InstanceState('ghost', null, 'Unknown Redis DSN "ghost".', null)]]);
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+
+        $row = $this->glance(new FakeStackReader($state))->glance()->rows[0];
+
+        self::assertSame('Unknown', $health->verdict(Component::Redis, 'ghost')->label());
+        self::assertSame(['warn', [['Redis is not available', 'warn']]], [$row->tone, self::messages($row)]);
+
+        $failed = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, new ComponentSnapshot(Component::Mysql, [
+            'mysql' => new CollectorResult('mysql', [], ResultState::Failed, 'SQLSTATE[HY000] [2002]: Connection refused', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+        ]), new Server('db1:3306', 'db1:3306'))]]);
+        $ignored = $this->glance(new FakeStackReader($failed), ['mysql.failed'])->glance()->rows[0];
+
+        self::assertSame(['unknown', [['SQLSTATE[HY000] [2002]: Connection refused', 'unknown']]], [$ignored->tone, self::messages($ignored)], 'without a point, the dot is the verdict');
+    }
+
     public function testAFailureToldByAPointWritesItsHeadlineNotItsCauseAndTheRowKeepsItsVersion(): void
     {
         $php = Snapshots::php();

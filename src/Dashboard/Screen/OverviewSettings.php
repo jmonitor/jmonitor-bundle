@@ -37,16 +37,18 @@ final class OverviewSettings
      * The permission is the one of the host that shows the page: the standalone page or EasyAdmin; another host
      * checks its own.
      *
+     * @param bool $storage false when there is no connection to store the metrics in
+     *
      * @return list<CardSetting>
      */
-    public function settings(): array
+    public function settings(bool $storage = true): array
     {
         $ignored = \count($this->ignoredChecks);
 
         return array_values(array_filter([
             new CardSetting('Recording', $this->recording ? 'on, flushed every ' . Format::number($this->flushInterval) . ' s' : 'off', 'jmonitor.recording.enabled, jmonitor.recording.flush_interval'),
             new CardSetting('Kept for', self::retention($this->retention), 'jmonitor.storage.retention'),
-            new CardSetting('Storage', $this->connection, 'jmonitor.storage.connection'),
+            new CardSetting('Storage', $storage ? $this->connection : 'none', 'jmonitor.storage.connection'),
             new CardSetting('Slow request', 'from ' . Format::number($this->slowRequest) . ' ms', 'jmonitor.recording.slow_threshold'),
             new CardSetting('Slow query', 'from ' . Format::number($this->slowQuery) . ' ms', 'jmonitor.recording.sql.slow_threshold'),
             new CardSetting('N+1', 'from ' . Format::number($this->nPlusOne) . ' runs', 'jmonitor.recording.sql.n_plus_one_threshold'),

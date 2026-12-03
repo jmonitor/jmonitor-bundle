@@ -108,10 +108,11 @@ final class OverviewScreen implements RecordedScreenInterface
     }
 
     /**
-     * @param ?OverviewRead $read  null when the application could not be read: its card is left out
-     * @param bool          $fetch whether the releases may be asked for, beyond those in the cache
+     * @param ?OverviewRead $read    null when the application could not be read: its card is left out
+     * @param bool          $fetch   whether the releases may be asked for, beyond those in the cache
+     * @param bool          $storage false when there is no connection to store the metrics in
      */
-    public function view(?OverviewRead $read, ?StackGlance $stack, Period $period, bool $fetch = false): ScreenView
+    public function view(?OverviewRead $read, ?StackGlance $stack, Period $period, bool $fetch = false, bool $storage = true): ScreenView
     {
         return new ScreenView(
             raised: $read?->raised,
@@ -124,7 +125,7 @@ final class OverviewScreen implements RecordedScreenInterface
                 ])),
                 [
                     Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
-                    Card::ofSettings('configuration', 'Configuration', $this->settings->settings(), 'config/packages/jmonitor.yaml', true),
+                    Card::ofSettings('configuration', 'Configuration', $this->settings->settings($storage), 'config/packages/jmonitor.yaml', true),
                 ],
             ),
         );

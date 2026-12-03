@@ -352,6 +352,7 @@ final class OverviewScreenTest extends TestCase
         $card = self::configuration($this->view(new FixedReader()));
 
         static::assertEquals(self::settings()->settings(), $card->rows);
+        static::assertEquals(self::settings()->settings(false), self::configuration($this->screen()->view(null, null, Period::OneHour, storage: false))->rows, 'without a connection to store the metrics in');
     }
 
     /**
