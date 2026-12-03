@@ -369,8 +369,8 @@ final class EasyAdminPageTest extends WebTestCase
                 $cards->each(static fn(Crawler $card): array => $card->filter('.jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title'))),
             ),
         );
-        static::assertSame('/admin/jmonitor/background?period=1h', $cards->eq(5)->attr('href'));
-        static::assertSame([1, 1, 1, 1, 1, 1, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-icon[aria-hidden="true"]')->count()));
+        static::assertSame('/admin/jmonitor/background?period=1h', $cards->eq(6)->attr('href'));
+        static::assertSame([1, 1, 1, 1, 1, 1, 1, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-icon[aria-hidden="true"]')->count()));
 
         $background = $client->request('GET', '/admin/jmonitor/background');
         static::assertResponseIsSuccessful();
