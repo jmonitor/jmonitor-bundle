@@ -677,9 +677,7 @@ body.jm .jm-header {
 }
 
 .jm-tally__head .jm-tag {
-    padding: 0 6px;
-    font-size: 11px;
-    line-height: 1.3;
+    margin: -2px 0;
 }
 
 .jm-tally__figures {
@@ -821,8 +819,6 @@ body.jm .jm-header {
 
 .jm-ctile__line .jm-tag {
     flex: none;
-    padding: 0 7px;
-    font-size: 11px;
 }
 
 .jm-ctile__title {
@@ -915,12 +911,6 @@ body.jm .jm-header {
 .jm-ccheck > .jm-tag,
 .jm-fbox .jm-tag {
     flex: none;
-    padding: 0 7px;
-    font-size: 11px;
-}
-
-.jm-ccheck > .jm-tag {
-    margin-top: 2px;
 }
 
 .jm-ccheck__body {
@@ -1156,8 +1146,6 @@ body.jm .jm-header {
 .jm .jm-panel__age {
     flex: none;
     margin-right: auto;
-    padding: 0 7px;
-    font-size: 11px;
 }
 
 .jm-panel__footer {
@@ -1375,14 +1363,14 @@ body.jm .jm-table-wrap {
     min-width: 54px;
     margin-right: 10px;
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--jm-method-bg);
     color: var(--jm-method-text);
     font-family: var(--jm-font-mono);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: .04em;
-    line-height: 1.5;
+    line-height: 16px;
     text-align: center;
     vertical-align: 1px;
 }
@@ -1623,14 +1611,19 @@ body.jm .jm-table-wrap {
     white-space: normal;
 }
 
-.jm-tag {
-    display: inline-block;
-    padding: 1px 8px;
+.jm-tag,
+.jm-mark,
+.jm-nav__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 6px;
     border: 1px solid var(--jm-border);
     border-radius: 6px;
     font-size: 12px;
-    font-weight: 600;
-    line-height: 1.5;
+    font-weight: 500;
+    letter-spacing: normal;
+    line-height: 16px;
     white-space: nowrap;
 }
 
@@ -1744,21 +1737,13 @@ body.jm .jm-table-wrap {
 
 .jm-nav__badge {
     position: relative;
-    display: inline-block;
-    min-width: 18px;
-    padding: 0 5px;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
+    min-width: 20px;
     font-variant-numeric: tabular-nums;
-    line-height: 16px;
-    text-align: center;
 }
 
 .jm-nav__badge--warn {
-    border-color: var(--jm-warn);
-    background: transparent;
+    border-color: var(--jm-warn-border);
+    background: var(--jm-warn-bg);
     color: var(--jm-warn);
 }
 
@@ -1793,19 +1778,9 @@ body.jm .jm-table-wrap {
 }
 
 .jm-mark {
-    display: inline-flex;
     flex: none;
-    align-items: center;
-    padding: 0 8px;
-    border: 1px solid var(--jm-border);
-    border-radius: 999px;
     background: var(--jm-surface-strong);
     color: var(--jm-muted);
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: .02em;
-    line-height: 18px;
-    white-space: nowrap;
 }
 
 .jm-mark--ok {
@@ -2252,10 +2227,6 @@ body.jm .jm-table-wrap {
 
 .jm .jm-card__mark {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-weight: 500;
-    line-height: 16px;
 }
 
 .jm-card--versions .jm-card__mark {

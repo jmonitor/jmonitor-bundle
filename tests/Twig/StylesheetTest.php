@@ -222,7 +222,7 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheTwoTonesOfTheNavigationBadgeDifferByMoreThanColour(): void
+    public function testTheTwoTonesOfTheNavigationBadgeAreTintedAndForcedColoursFillTheCriticalOne(): void
     {
         $declarations = static function (string $selector, ?string $at): array {
             $found = [];
@@ -235,7 +235,7 @@ final class StylesheetTest extends TestCase
             return $found;
         };
 
-        static::assertContains(['background', 'transparent'], $declarations('.jm-nav__badge--warn', null));
+        static::assertSame([['border-color', 'var(--jm-warn-border)'], ['background', 'var(--jm-warn-bg)'], ['color', 'var(--jm-warn)']], $declarations('.jm-nav__badge--warn', null));
         static::assertSame([['border-color', 'var(--jm-bad-border)'], ['background', 'var(--jm-bad-bg)'], ['color', 'var(--jm-bad)']], $declarations('.jm-nav__badge--bad', null));
         static::assertContains(['background', 'Highlight'], $declarations('.jm-nav__badge--bad', '@media (forced-colors: active)'));
         static::assertContains(['border-color', 'CanvasText'], $declarations('.jm-nav__badge', '@media (forced-colors: active)'));
@@ -757,9 +757,8 @@ final class StylesheetTest extends TestCase
         static::assertSame([['display', 'flex'], ['align-items', 'center'], ['gap', '8px']], self::declarationsOf('.jm-tally__head', null));
 
         $label = array_column(self::declarationsOf('.jm .jm-tile__label', null), 1, 0);
-        $small = array_column(self::declarationsOf('.jm-tally__head .jm-tag', null), 1, 0);
-        static::assertSame(['padding' => '0 6px', 'font-size' => '11px', 'line-height' => '1.3'], $small);
-        static::assertLessThanOrEqual((float) $label['font-size'] * (float) $label['line-height'], (float) $small['font-size'] * (float) $small['line-height'] + 2, 'the tag beside the label, borders included, does not make the tally taller than a tile');
+        static::assertSame([['margin', '-2px 0']], self::declarationsOf('.jm-tally__head .jm-tag', null));
+        static::assertLessThanOrEqual((float) $label['font-size'] * (float) $label['line-height'], self::badgeHeight() - 4, 'the tag beside the label, borders included, does not make the tally taller than a tile');
     }
 
     public function testASortedNumericColumnOfALegendTableInATiledSectionKeepsRoomForItsArrow(): void
@@ -929,7 +928,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['margin', '0'], ['font-size', '20px'], ['overflow-wrap', 'anywhere'], ['white-space', 'normal']], self::declarationsOf('.jm .jm-ctile__value', null));
         static::assertSame([['display', 'flex'], ['align-items', 'baseline'], ['gap', '8px'], ['max-width', '400px'], ['font-size', '13px']], self::declarationsOf('.jm .jm-ctile__line', null));
         static::assertSame([], self::declarationsOf('.jm-ctile__line', null), 'it sits on a paragraph: its rules go through .jm');
-        static::assertSame([['flex', 'none'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm-ctile__line .jm-tag', null));
+        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-ctile__line .jm-tag', null));
         static::assertSame([['min-width', '0'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ctile__title', null));
 
         $all = self::selectorsIn(self::rules(), null);
@@ -1114,7 +1113,7 @@ final class StylesheetTest extends TestCase
         );
         static::assertSame([['flex', 'none'], ['align-items', 'flex-start'], ['gap', '12px'], ['min-width', '0']], self::declarationsOf('.jm .jm-ccheck', null));
         static::assertSame([], self::declarationsOf('.jm-ccheck', null), 'a rule of the tile it also is must not win over its own');
-        static::assertSame([['flex', 'none'], ['padding', '0 7px'], ['font-size', '11px'], ['margin-top', '2px']], self::declarationsOf('.jm-ccheck > .jm-tag', null));
+        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-ccheck > .jm-tag', null), 'a badge is as tall as the first line of the head beside it');
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '4px'], ['min-width', '0']], self::declarationsOf('.jm-ccheck__body', null));
         static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '2px 10px'], ['font-size', '14px']], self::declarationsOf('.jm .jm-ccheck__head', null));
         static::assertSame([['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-weight', '600'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ccheck__title', null));
@@ -1135,15 +1134,11 @@ final class StylesheetTest extends TestCase
         static::assertContains(['min-width', '0'], self::declarationsOf('.jm-ccheck__body', null), 'the column of the texts gives way before the card grows');
     }
 
-    public function testTheAgeOfATableSitsBesideItsTitleInTheSizeOfTheAgeOfABox(): void
+    public function testTheAgeOfATableSitsBesideItsTitle(): void
     {
-        static::assertSame([['flex', 'none'], ['margin-right', 'auto'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm .jm-panel__age', null));
+        static::assertSame([['flex', 'none'], ['margin-right', 'auto']], self::declarationsOf('.jm .jm-panel__age', null));
         static::assertSame([], self::declarationsOf('.jm-panel__age', null), 'a rule of the tag it also is must not win over its own');
         static::assertContains(['justify-content', 'space-between'], self::declarationsOf('.jm-panel__header', null), 'without its margin, the age would be pushed away from the title');
-        static::assertSame(
-            array_slice(self::declarationsOf('.jm-fbox .jm-tag', null), 1),
-            array_slice(self::declarationsOf('.jm .jm-panel__age', null), 2),
-        );
         static::assertStringContainsString('class="jm-tag jm-panel__age{{', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/table.html.twig'));
     }
 
@@ -1161,7 +1156,7 @@ final class StylesheetTest extends TestCase
             self::declarationsOf('.jm .jm-fbox__title', null),
         );
         static::assertSame([], self::declarationsOf('.jm-fbox__title', null), 'it sits on a heading: its rules go through .jm');
-        static::assertSame([['flex', 'none'], ['padding', '0 7px'], ['font-size', '11px']], self::declarationsOf('.jm-fbox .jm-tag', null));
+        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-fbox .jm-tag', null));
     }
 
     public function testAFigureOfABoxStacksItsLabelOverItsValueAndBreaksALongOne(): void
@@ -1432,7 +1427,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['margin-left', 'auto'], ['text-align', 'right']], self::declarationsOf('.jm-card--settings .jm-card__data', null));
         static::assertSame([['font-weight', '500'], ['font-variant-numeric', 'tabular-nums']], self::declarationsOf('.jm-card--versions .jm-card__data', null));
         static::assertSame([['margin-left', 'auto']], self::declarationsOf('.jm-card--versions .jm-card__mark', null));
-        static::assertSame([['flex', 'none'], ['padding', '1px 6px'], ['border-radius', '4px'], ['font-weight', '500'], ['line-height', '16px']], self::declarationsOf('.jm .jm-card__mark', null));
+        static::assertSame([['flex', 'none']], self::declarationsOf('.jm .jm-card__mark', null));
         static::assertSame([], self::declarationsOf('.jm-card__mark', null), 'it may sit on a link: its rules go through .jm');
         static::assertSame([['border-color', 'var(--jm-ok-border)'], ['background', 'var(--jm-ok-bg)'], ['color', 'var(--jm-ok-text)']], self::declarationsOf('.jm-tag--ok', null));
         static::assertSame(self::declarationsOf('.jm-tag--ok', null), self::declarationsOf('.jm a.jm-tag--ok', null));
@@ -1484,9 +1479,119 @@ final class StylesheetTest extends TestCase
         static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-server'));
         static::assertContains(['--jm-card-dot-warn', 'var(--badge-warning-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertContains(['--jm-card-dot-bad', 'var(--badge-danger-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
-        static::assertSame([['border-radius', 'var(--badge-border-radius)']], $easyAdmin('.jm--easyadmin .jm-card__mark'));
+        static::assertSame([], $easyAdmin('.jm--easyadmin .jm-card__mark'), 'it is a tag: it takes the shape of every badge');
         static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
         static::assertSame([['border-color', 'color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-tag.jm-tag--ok'));
+    }
+
+    public function testEveryBadgeHasTheShapeOfABadgeOfEasyAdminTwentyPixelsHigh(): void
+    {
+        $shape = [['display', 'inline-flex'], ['align-items', 'center'], ['justify-content', 'center'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['font-size', '12px'], ['font-weight', '500'], ['letter-spacing', 'normal'], ['line-height', '16px'], ['white-space', 'nowrap']];
+        foreach (['.jm-tag', '.jm-mark', '.jm-nav__badge'] as $badge) {
+            static::assertSame($shape, \array_slice(self::declarationsOf($badge, null), 0, \count($shape)), $badge);
+        }
+        static::assertSame(20.0, self::badgeHeight());
+
+        static::assertSame([['flex', 'none'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)']], \array_slice(self::declarationsOf('.jm-mark', null), \count($shape)));
+        static::assertSame([['position', 'relative'], ['min-width', '20px'], ['font-variant-numeric', 'tabular-nums']], \array_slice(self::declarationsOf('.jm-nav__badge', null), \count($shape)));
+        static::assertSame($shape, self::declarationsOf('.jm-tag', null));
+
+        $method = array_column(self::declarationsOf('.jm-method', null), 1, 0);
+        static::assertSame('6px', $method['border-radius']);
+        static::assertSame('16px', $method['line-height']);
+        static::assertSame('var(--jm-font-mono)', $method['font-family']);
+        static::assertSame('700', $method['font-weight']);
+        static::assertArrayNotHasKey('border', $method);
+        static::assertSame(20.0, 2 * (float) explode(' ', $method['padding'])[0] + (float) $method['line-height'], 'a method is as high as a badge');
+    }
+
+    public function testNoRuleButTheShapeOfABadgeSizesOneAndNoneIsAPill(): void
+    {
+        $sizing = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
+        $badge = '/\\.jm-(?:tag|mark|nav__badge|method)(?![a-z0-9_-])/';
+
+        foreach (self::rules() as $rule) {
+            $named = array_filter($rule['selectors'], static fn(string $selector): bool => preg_match($badge, $selector) === 1);
+            if ($named === []) {
+                continue;
+            }
+            foreach ($rule['declarations'] as [$property, $value]) {
+                static::assertStringNotContainsString('999px', $value, implode(', ', $rule['selectors']));
+                if ($rule['selectors'] === ['.jm-tag', '.jm-mark', '.jm-nav__badge'] || $rule['selectors'] === ['.jm-method']) {
+                    continue;
+                }
+                static::assertNotContains($property, $sizing, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
+            }
+        }
+    }
+
+    public function testUnderEasyAdminEveryBadgeTakesTheRadiusTheSizeAndTheWeightOfItsBadges(): void
+    {
+        $easyAdmin = self::rules('jmonitor-easyadmin.css');
+        $shape = array_values(array_filter($easyAdmin, static fn(array $rule): bool => \in_array('.jm--easyadmin .jm-nav__badge', $rule['selectors'], true)));
+
+        static::assertCount(1, $shape);
+        static::assertSame(['.jm--easyadmin .jm-tag', '.jm--easyadmin .jm-mark', '.jm--easyadmin .jm-nav__badge', '.jm--easyadmin .jm-method'], $shape[0]['selectors']);
+        static::assertSame([['border-radius', 'var(--badge-border-radius)'], ['font-size', 'var(--font-size-xs)'], ['font-weight', 'var(--font-weight-medium)']], $shape[0]['declarations']);
+
+        foreach ($easyAdmin as $rule) {
+            foreach ($rule['declarations'] as [, $value]) {
+                static::assertStringNotContainsString('999px', $value, implode(', ', $rule['selectors']));
+            }
+            if ($rule !== $shape[0]) {
+                foreach ($rule['selectors'] as $selector) {
+                    if (preg_match('/\\.jm-(?:tag|mark|nav__badge|method)(?![a-z0-9_-])/', $selector) === 1) {
+                        static::assertNotContains('font-weight', array_column($rule['declarations'], 0), $selector);
+                    }
+                }
+            }
+        }
+    }
+
+    public function testUnderEasyAdminTheCountersOfTheNavigationTintTheirBorderThroughTheirTokenSoThatForcedColoursStillFillTheCriticalOne(): void
+    {
+        $easyAdmin = static function (string $selector): array {
+            $declarations = [];
+            foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+                if (\in_array($selector, $rule['selectors'], true)) {
+                    array_push($declarations, ...$rule['declarations']);
+                }
+            }
+
+            return $declarations;
+        };
+
+        static::assertSame([['--jm-warn-border', 'color-mix(in srgb, var(--badge-warning-tone) var(--badge-warning-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-nav__badge--warn'));
+        static::assertSame([['--jm-bad-border', 'color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-nav__badge--bad'));
+        static::assertContains(['border-color', 'var(--jm-bad-border)'], self::declarationsOf('.jm-nav__badge--bad', null));
+        static::assertContains(['border-color', 'var(--jm-warn-border)'], self::declarationsOf('.jm-nav__badge--warn', null));
+        foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (str_contains($selector, '.jm-nav__badge')) {
+                    static::assertNotContains('border-color', array_column($rule['declarations'], 0), $selector);
+                }
+            }
+        }
+    }
+
+    public function testTheTintOfTheCounterOfTheWarningsKeepsItsTextReadable(): void
+    {
+        foreach ([self::DARK, self::LIGHT] as $selectors) {
+            $theme = self::theme($selectors);
+            $header = self::over(self::colour($theme['--jm-header-bg'] ?? ''), self::colour($theme['--jm-bg'] ?? ''));
+            $tint = self::over(self::colour($theme['--jm-warn-bg'] ?? ''), $header);
+
+            static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme['--jm-warn'] ?? ''), $tint), implode(', ', $selectors));
+        }
+    }
+
+    private static function badgeHeight(): float
+    {
+        $shape = array_column(self::declarationsOf('.jm-nav__badge', null), 1, 0);
+        $padding = (float) explode(' ', $shape['padding'])[0];
+        $border = (float) explode(' ', $shape['border'])[0];
+
+        return 2 * $padding + 2 * $border + (float) $shape['line-height'];
     }
 
     private static function withoutHostAncestor(string $selector): string

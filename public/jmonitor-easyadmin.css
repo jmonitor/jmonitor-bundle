@@ -57,8 +57,7 @@
 .jm--easyadmin .jm-button,
 .jm--easyadmin .jm-tile__label,
 .jm--easyadmin .jm-panel__title,
-.jm--easyadmin .jm-table thead th,
-.jm--easyadmin .jm-tag {
+.jm--easyadmin .jm-table thead th {
     font-weight: var(--font-weight-medium);
 }
 
@@ -112,8 +111,13 @@
     text-transform: none;
 }
 
-.jm--easyadmin .jm-tag {
+.jm--easyadmin .jm-tag,
+.jm--easyadmin .jm-mark,
+.jm--easyadmin .jm-nav__badge,
+.jm--easyadmin .jm-method {
     border-radius: var(--badge-border-radius);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
 }
 
 .jm--easyadmin .jm-tag.jm-tag--warn,
@@ -124,6 +128,14 @@
 .jm--easyadmin .jm-tag.jm-tag--bad,
 .jm--easyadmin .jm-mark.jm-mark--bad {
     border-color: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
+}
+
+.jm--easyadmin .jm-nav__badge--warn {
+    --jm-warn-border: color-mix(in srgb, var(--badge-warning-tone) var(--badge-warning-tint-border-amount), transparent);
+}
+
+.jm--easyadmin .jm-nav__badge--bad {
+    --jm-bad-border: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
 }
 
 .jm--easyadmin .jm-mark.jm-mark--ok {
@@ -175,10 +187,6 @@
 
 .jm--easyadmin .jm-card__body {
     padding: var(--ea-sp-6) var(--ea-sp-8);
-}
-
-.jm--easyadmin .jm-card__mark {
-    border-radius: var(--badge-border-radius);
 }
 
 .jm--easyadmin .jm-tag.jm-tag--ok {
