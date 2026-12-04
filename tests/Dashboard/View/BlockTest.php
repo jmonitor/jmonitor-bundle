@@ -142,15 +142,15 @@ final class BlockTest extends TestCase
         static::assertNull((new ComponentLine('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full'))->cause);
     }
 
-    public function testAComponentTileIsFramedByTheToneOfItsFirstLine(): void
+    public function testTheDotOfAComponentTileTakesTheToneOfItsFirstLineElseOfItsVerdict(): void
     {
         $warning = new ComponentLine('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full');
         $critical = new ComponentLine('php.end_of_life', 'Critical', 'bad', 'PHP 8.1 has reached its end of life');
         $unknown = new ComponentLine('php.failed', 'Unknown', 'unknown', 'PHP could not be read');
-        $tone = static fn(string $verdict, ComponentLine ...$lines): ?string => (new ComponentTile('php', 'PHP', $verdict, lines: array_values($lines)))->tone();
+        $tone = static fn(string $verdict, ComponentLine ...$lines): string => (new ComponentTile('php', 'PHP', $verdict, lines: array_values($lines)))->tone();
 
-        static::assertNull($tone('ok'));
-        static::assertNull($tone('bad'), 'the verdict alone frames nothing');
+        static::assertSame('ok', $tone('ok'));
+        static::assertSame('bad', $tone('bad'), 'without a line, the verdict colours the dot');
         static::assertSame('bad', $tone('bad', $critical, $warning));
         static::assertSame('warn', $tone('bad', $warning, $critical), 'the lines come sorted: the first one decides');
         static::assertSame('unknown', $tone('unknown', $unknown));

@@ -32,12 +32,12 @@ final class ComponentTile
     ) {}
 
     /**
-     * The tone of its frame: the one of its first line.
+     * The tone of its dot: the one of its first line, else its verdict.
      *
-     * @return 'bad'|'warn'|'unknown'|null
+     * @return 'ok'|'warn'|'bad'|'unknown'
      */
-    public function tone(): ?string
+    public function tone(): string
     {
-        return ($this->lines[0] ?? null)?->tone;
+        return $this->lines[0]->tone ?? $this->verdict;
     }
 }

@@ -101,7 +101,7 @@ final class StackScreenTest extends TestCase
         self::assertSame(['system', 'php', 'symfony'], array_map(static fn(ComponentTile $tile): string => $tile->id, $tiles->tiles));
         self::assertSame(['stack/system', 'stack/php', 'stack/symfony'], array_map(static fn(ComponentTile $tile): ?string => $tile->path, $tiles->tiles));
         self::assertSame(['warn', 'ok', 'bad'], array_map(static fn(ComponentTile $tile): string => $tile->verdict, $tiles->tiles));
-        self::assertSame(['warn', null, 'bad'], array_map(static fn(ComponentTile $tile): ?string => $tile->tone(), $tiles->tiles));
+        self::assertSame(['warn', 'ok', 'bad'], array_map(static fn(ComponentTile $tile): string => $tile->tone(), $tiles->tiles));
         self::assertSame([['system.disk', 'Warning', 'warn', "Disk is 90\u{00A0}% full", null]], self::lines($tiles->tiles[0]));
         self::assertSame([], self::lines($tiles->tiles[1]), 'the Info check on PHP-FPM stays on the detail');
         self::assertSame([['symfony.debug_in_prod', 'Critical', 'bad', 'Debug mode is on in the prod environment', null]], self::lines($tiles->tiles[2]));
@@ -147,12 +147,12 @@ final class StackScreenTest extends TestCase
         self::assertSame(Block::NOTICE, $opening(new StackState('web-1', Snapshots::NOW, CacheState::Working, [], [], 'Cannot reach the cache.')));
     }
 
-    public function testAHealthyTileShowsItsFiguresWithoutLineNorFrame(): void
+    public function testAHealthyTileShowsItsFiguresWithoutLineAndAHealthyDot(): void
     {
         $tiles = $this->tiles(self::healthy());
 
         foreach ($tiles->tiles as $tile) {
-            self::assertSame([[], null, 'ok', false, Snapshots::NOW], [$tile->lines, $tile->tone(), $tile->verdict, $tile->reading, $tile->readAt], $tile->id);
+            self::assertSame([[], 'ok', 'ok', false, Snapshots::NOW], [$tile->lines, $tile->tone(), $tile->verdict, $tile->reading, $tile->readAt], $tile->id);
             self::assertNotSame([], $tile->figures, $tile->id);
         }
 
@@ -214,7 +214,7 @@ final class StackScreenTest extends TestCase
         );
         self::assertSame('bad', $tiles->tiles[0]->tone());
         self::assertSame([Severity::Info], array_map(static fn(Finding $finding): Severity => $finding->severity, $health->of(Component::Php)));
-        self::assertSame([[], null, 'ok'], [$tiles->tiles[1]->lines, $tiles->tiles[1]->tone(), $tiles->tiles[1]->verdict]);
+        self::assertSame([[], 'ok', 'ok'], [$tiles->tiles[1]->lines, $tiles->tiles[1]->tone(), $tiles->tiles[1]->verdict]);
     }
 
     public function testTwoInstancesOfAComponentKeepTheirOwnLines(): void
@@ -234,7 +234,7 @@ final class StackScreenTest extends TestCase
         self::assertSame([], self::lines($tiles->tiles[0]));
         self::assertSame(['mysql.connections'], array_column(self::lines($tiles->tiles[1]), 0));
         self::assertSame([['mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Nothing answers on db3:3306.']], self::lines($tiles->tiles[2]));
-        self::assertSame([null, self::lines($tiles->tiles[1])[0][2], 'bad'], array_map(static fn(ComponentTile $tile): ?string => $tile->tone(), $tiles->tiles));
+        self::assertSame([$tiles->tiles[0]->verdict, self::lines($tiles->tiles[1])[0][2], 'bad'], array_map(static fn(ComponentTile $tile): string => $tile->tone(), $tiles->tiles));
         self::assertSame([['connection' => 'main'], ['connection' => 'reports'], ['connection' => 'archive']], array_map(static fn(ComponentTile $tile): array => $tile->query, $tiles->tiles));
         self::assertSame(['stack/mysql'], array_values(array_unique(array_map(static fn(ComponentTile $tile): ?string => $tile->path, $tiles->tiles))));
     }

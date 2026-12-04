@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exceptions, Users and Background screens: their key figures at zero when nothing was recorded in the period.
 - Background screen: a Messages, a Scheduled tasks and a Commands part, each with its key figures and its table; a failure shows on its figure and on the tag of its row.
 - Background screen: a `failed` tag leads to Exceptions.
-- Stack screen: its tabs, then one card per component with its version and its key figures; a critical or warning check shows as a line on the card of its component.
+- Stack screen: its tabs, then a grid of cards, one per component, with a dot for its state, its version and its key figures; a critical or warning check is written under its head, in its colour.
 - Stack screen: a component that cannot be read says why on its card, with the technical reason on hover.
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.

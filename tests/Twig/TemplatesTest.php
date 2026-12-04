@@ -1936,7 +1936,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('Components', $row->attr('aria-label'));
         static::assertSame(['section'], $crawler->filter('.jm-ctiles')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         static::assertSame(['a', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame(['jm-tile jm-ctile', 'jm-tile jm-ctile'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
+        static::assertSame(['jm-card jm-ctile', 'jm-card jm-ctile'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
         static::assertSame(
             ['jm-component-mysql.main', '/host/page/stack/mysql?menu=3&instance=main', 'db.internal:3306 · 2 connections', 'mysql.main', 'ok', '1800000000', null],
             array_map($tiles->eq(0)->attr(...), ['id', 'href', 'title', 'data-jm-component', 'data-jm-verdict', 'data-jm-read-at', 'data-jm-reading']),
@@ -1951,7 +1951,7 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString(' style=', $html);
     }
 
-    public function testAComponentTileShowsItsNameThenItsVersionThenItsFiguresThenItsLines(): void
+    public function testAComponentTileShowsItsDotItsNameAndItsVersionInItsHeadThenItsLinesThenItsFigures(): void
     {
         $crawler = new Crawler($this->screen(Block::componentTiles(new ComponentTiles([
             new ComponentTile('redis.cache', 'Redis · cache', 'bad', [new Vital('Memory', '38.2 MB', 'of 256 MB')], [new ComponentLine('redis.end_of_life', 'Critical', 'bad', 'Redis 8.4.0 has reached its end of life')], 'Redis 8.4.0', 'stack/redis'),
@@ -1960,11 +1960,17 @@ final class TemplatesTest extends TestCase
         $tile = $crawler->filter('[data-jm-component="redis.cache"]');
         $bare = $crawler->filter('[data-jm-component="symfony"]');
 
-        static::assertSame(['div.jm-ctile__head', 'dl.jm-ctile__figures', 'p.jm-ctile__line'], $tile->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertSame(['h2.jm-ctile__name Redis · cache', 'span.jm-ctile__version Redis 8.4.0'], $tile->filter('.jm-ctile__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
-        static::assertSame('Redis · cache Redis 8.4.0 Memory 38.2 MB Critical Redis 8.4.0 has reached its end of life', $tile->text());
-        static::assertSame(['div.jm-ctile__head'], $bare->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertSame(['h2.jm-ctile__name Symfony'], $bare->filter('.jm-ctile__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame(['div.jm-card__head jm-ctile__head', 'div.jm-card__body jm-ctile__body'], $tile->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(
+            ['span.jm-visually-hidden Critical', 'h2.jm-card__title jm-ctile__name Redis · cache', 'span.jm-card__mention jm-ctile__version Redis 8.4.0'],
+            $tile->filter('.jm-ctile__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+        );
+        static::assertSame(['span.jm-card__dot jm-card__dot--bad jm-ctile__dot true'], $tile->filter('h2')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->attr('aria-hidden')));
+        static::assertSame(['p.jm-card__message jm-card__message--bad jm-ctile__line', 'dl.jm-ctile__figures'], $tile->filter('.jm-ctile__body')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame('Critical Redis · cache Redis 8.4.0 Critical Redis 8.4.0 has reached its end of life Memory 38.2 MB', $tile->text());
+        static::assertSame(['div.jm-card__head jm-ctile__head'], $bare->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['span.jm-visually-hidden Healthy', 'h2.jm-card__title jm-ctile__name Symfony'], $bare->filter('.jm-ctile__head')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+        static::assertSame('jm-card__dot jm-card__dot--ok jm-ctile__dot', $bare->filter('.jm-card__dot')->attr('class'));
         static::assertSame(['Redis · cache', 'Symfony'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
     }
 
@@ -1973,19 +1979,19 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->screen(Block::componentTiles(new ComponentTiles([
             new ComponentTile('mysql.main', 'MySQL · main', 'ok', [new Vital('Connections', '9 / 151'), new Vital('Queries', '8.4 q/s', 'over the last 14 s'), new Vital('Buffer pool hit rate', '99.9 %', 'since the server started')], path: 'stack/mysql', hint: 'db.internal:3306'),
         ]))));
-        $figures = $crawler->filter('[data-jm-component="mysql.main"] > dl.jm-ctile__figures > div');
+        $figures = $crawler->filter('[data-jm-component="mysql.main"] > .jm-ctile__body > dl.jm-ctile__figures > div');
 
-        static::assertSame(['jm-ctile__figure', 'jm-ctile__figure', 'jm-ctile__figure'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame(['jm-card__setting jm-ctile__figure', 'jm-card__setting jm-ctile__figure', 'jm-card__setting jm-ctile__figure'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
         static::assertSame(
             [['Connections', '9 / 151', null], ['Queries', '8.4 q/s', 'over the last 14 s'], ['Buffer pool hit rate', '99.9 %', 'since the server started']],
             $figures->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]),
         );
         static::assertSame(
-            [['dt.jm-tile__label Connections', 'dd.jm-tile__value jm-ctile__value 9 / 151'], ['dt.jm-tile__label Queries', 'dd.jm-tile__value jm-ctile__value 8.4 q/s'], ['dt.jm-tile__label Buffer pool hit rate', 'dd.jm-tile__value jm-ctile__value 99.9 %']],
+            [['dt.jm-card__label jm-ctile__label Connections', 'dd.jm-card__data jm-ctile__value 9 / 151'], ['dt.jm-card__label jm-ctile__label Queries', 'dd.jm-card__data jm-ctile__value 8.4 q/s'], ['dt.jm-card__label jm-ctile__label Buffer pool hit rate', 'dd.jm-card__data jm-ctile__value 99.9 %']],
             $figures->each(static fn(Crawler $figure): array => $figure->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text())),
         );
         static::assertSame('db.internal:3306', $crawler->filter('[data-jm-component="mysql.main"]')->attr('title'));
-        static::assertCount(0, $crawler->filter('.jm-ctile .jm-visually-hidden, .jm-ctile [aria-hidden], .jm-ctile__figure--zero, .jm-ctile__reading, .jm-ctile__line'));
+        static::assertCount(0, $crawler->filter('.jm-ctile__figures .jm-visually-hidden, .jm-ctile__figures [aria-hidden], .jm-ctile__figure--zero, .jm-ctile__reading, .jm-ctile__line'));
         static::assertStringNotContainsString('over the last 14 s', $crawler->filter('.jm-ctiles')->text(), 'a hint is only read on hover');
     }
 
@@ -2003,7 +2009,7 @@ final class TemplatesTest extends TestCase
         $figures = $crawler->filter('[data-jm-component="frankenphp"] dl > div');
 
         static::assertSame(
-            ['jm-ctile__figure', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero', 'jm-ctile__figure jm-ctile__figure--zero jm-ctile__figure--reading'],
+            ['jm-card__setting jm-ctile__figure', 'jm-card__setting jm-ctile__figure jm-ctile__figure--zero', 'jm-card__setting jm-ctile__figure jm-ctile__figure--zero', 'jm-card__setting jm-ctile__figure jm-ctile__figure--zero', 'jm-card__setting jm-ctile__figure jm-ctile__figure--zero jm-ctile__figure--reading'],
             $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')),
         );
         static::assertSame(
@@ -2017,7 +2023,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('— at the next refresh', $missing->text());
         static::assertCount(0, $figures->eq(3)->filter('dd')->children());
         static::assertSame(['0', '—', 'Reading…'], [$figures->eq(1)->filter('dd')->text(), $figures->eq(3)->filter('dd')->text(), $figures->eq(4)->filter('dd')->text()]);
-        static::assertCount(1, $crawler->filter('.jm-ctile [aria-hidden]'));
+        static::assertCount(1, $crawler->filter('.jm-ctile__figures [aria-hidden]'));
         static::assertNull($crawler->filter('[data-jm-component="frankenphp"]')->attr('data-jm-reading'), 'one figure being read does not make the tile a tile never read');
     }
 
@@ -2032,19 +2038,19 @@ final class TemplatesTest extends TestCase
         $figured = $crawler->filter('[data-jm-component="redis"]');
 
         static::assertSame(['', 'unknown', null], [$waiting->attr('data-jm-reading'), $waiting->attr('data-jm-verdict'), $waiting->attr('data-jm-read-at')]);
-        static::assertSame(['div.jm-ctile__head', 'p.jm-ctile__reading'], $waiting->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertSame('MySQL · main Reading…', $waiting->text());
+        static::assertSame(['p.jm-ctile__reading'], $waiting->filter('.jm-ctile__body')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame('Unknown MySQL · main Reading…', $waiting->text());
         static::assertSame('', $figured->attr('data-jm-reading'));
-        static::assertSame(['div.jm-ctile__head', 'dl.jm-ctile__figures'], $figured->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['dl.jm-ctile__figures'], $figured->filter('.jm-ctile__body')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
         static::assertCount(2, $figured->filter('.jm-ctile__figure--zero.jm-ctile__figure--reading'));
-        static::assertSame('PHP', $crawler->filter('[data-jm-component="php"]')->text(), 'a tile without figures that is not being read says nothing in their place');
+        static::assertSame(['Unknown PHP', 0], [$crawler->filter('[data-jm-component="php"]')->text(), $crawler->filter('[data-jm-component="php"] .jm-ctile__body')->count()], 'a tile without figures that is not being read says nothing in their place');
         static::assertCount(2, $crawler->filter('.jm-ctile[data-jm-reading]'));
         static::assertCount(1, $crawler->filter('.jm-ctile__reading'));
         static::assertNull($crawler->filter('.jm-screen')->attr('data-jm-reading'), 'the page only asks for its rest when the block says so');
         static::assertSame('', (new Crawler($this->screen(Block::componentTiles(new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')]))->withReading())))->filter('.jm-screen')->attr('data-jm-reading'));
     }
 
-    public function testEachLineOfAComponentTileCarriesItsWordAndTheFirstOneFramesTheTile(): void
+    public function testEachLineOfAComponentTileCarriesItsWordAndTheFirstOneColoursTheDot(): void
     {
         $refused = 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused';
         $crawler = new Crawler($this->screen(Block::componentTiles(new ComponentTiles([
@@ -2057,27 +2063,35 @@ final class TemplatesTest extends TestCase
             new ComponentTile('frankenphp', 'FrankenPHP', 'unknown', lines: [new ComponentLine('frankenphp.failed', 'Unknown', 'unknown', 'FrankenPHP could not be read', 'It answered HTTP 404.')]),
             new ComponentTile('redis', 'Redis', 'bad', [new Vital('Memory', '38.2 MB')]),
         ]))));
-        $class = static fn(string $id): ?string => $crawler->filter('[data-jm-component="' . $id . '"]')->attr('class');
-        $lines = static fn(string $id): array => $crawler->filter('[data-jm-component="' . $id . '"] > p.jm-ctile__line')->each(static fn(Crawler $line): array => [
+        $dot = static fn(string $id): array => [$crawler->filter('[data-jm-component="' . $id . '"] .jm-card__dot')->attr('class'), $crawler->filter('[data-jm-component="' . $id . '"] > .jm-ctile__head > .jm-visually-hidden')->text()];
+        $lines = static fn(string $id): array => $crawler->filter('[data-jm-component="' . $id . '"] > .jm-ctile__body > p.jm-ctile__line')->each(static fn(Crawler $line): array => [
+            $line->attr('class'),
             $line->attr('data-jm-check'),
             $line->attr('data-jm-severity'),
             $line->attr('title'),
             $line->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
         ]);
 
-        static::assertSame(['jm-tile jm-ctile jm-tile--bad', 'jm-tile jm-ctile jm-tile--warn', 'jm-tile jm-ctile jm-tile--bad', 'jm-tile jm-ctile jm-tile--unknown', 'jm-tile jm-ctile'], array_map($class, ['php', 'symfony', 'mysql.main', 'frankenphp', 'redis']));
         static::assertSame([
-            ['php.end_of_life', 'bad', null, ['span.jm-tag jm-tag--bad Critical', 'span.jm-ctile__title PHP 8.1.2 has reached its end of life']],
-            ['php.opcache_memory', 'warn', null, ['span.jm-tag jm-tag--warn Warning', 'span.jm-ctile__title OPcache memory is 92.4 % full']],
+            ['jm-card__dot jm-card__dot--bad jm-ctile__dot', 'Critical'],
+            ['jm-card__dot jm-card__dot--warn jm-ctile__dot', 'Warning'],
+            ['jm-card__dot jm-card__dot--bad jm-ctile__dot', 'Critical'],
+            ['jm-card__dot jm-card__dot--unknown jm-ctile__dot', 'Unknown'],
+            ['jm-card__dot jm-card__dot--bad jm-ctile__dot', 'Critical'],
+        ], array_map($dot, ['php', 'symfony', 'mysql.main', 'frankenphp', 'redis']));
+        static::assertSame(['jm-card jm-ctile'], array_values(array_unique($crawler->filter('.jm-ctile')->each(static fn(Crawler $tile): string => (string) $tile->attr('class')))), 'no tone frames a card');
+        static::assertSame([
+            ['jm-card__message jm-card__message--bad jm-ctile__line', 'php.end_of_life', 'bad', null, ['span.jm-visually-hidden Critical', 'span.jm-ctile__title PHP 8.1.2 has reached its end of life']],
+            ['jm-card__message jm-card__message--warn jm-ctile__line', 'php.opcache_memory', 'warn', null, ['span.jm-visually-hidden Warning', 'span.jm-ctile__title OPcache memory is 92.4 % full']],
         ], $lines('php'));
-        static::assertSame([['mysql.failed', 'bad', $refused, ['span.jm-tag jm-tag--bad Critical', 'span.jm-ctile__title MySQL cannot be reached', 'span.jm-visually-hidden ' . $refused]]], $lines('mysql.main'));
-        static::assertSame([['frankenphp.failed', 'unknown', 'It answered HTTP 404.', ['span.jm-tag jm-tag--unknown Unknown', 'span.jm-ctile__title FrankenPHP could not be read', 'span.jm-visually-hidden It answered HTTP 404.']]], $lines('frankenphp'));
-        static::assertSame([], $lines('redis'), 'a verdict without a line frames nothing');
+        static::assertSame([['jm-card__message jm-card__message--bad jm-ctile__line', 'mysql.failed', 'bad', $refused, ['span.jm-visually-hidden Critical', 'span.jm-ctile__title MySQL cannot be reached', 'span.jm-visually-hidden ' . $refused]]], $lines('mysql.main'));
+        static::assertSame([['jm-card__message jm-card__message--unknown jm-ctile__line', 'frankenphp.failed', 'unknown', 'It answered HTTP 404.', ['span.jm-visually-hidden Unknown', 'span.jm-ctile__title FrankenPHP could not be read', 'span.jm-visually-hidden It answered HTTP 404.']]], $lines('frankenphp'));
+        static::assertSame([], $lines('redis'), 'without a line, the verdict colours the dot');
         static::assertSame('bad', $crawler->filter('[data-jm-component="redis"]')->attr('data-jm-verdict'));
-        static::assertSame('MySQL · main Critical MySQL cannot be reached ' . $refused, $crawler->filter('[data-jm-component="mysql.main"]')->text());
+        static::assertSame('Critical MySQL · main Critical MySQL cannot be reached ' . $refused, $crawler->filter('[data-jm-component="mysql.main"]')->text());
         static::assertSame('db.internal:3306', $crawler->filter('[data-jm-component="mysql.main"]')->attr('title'));
         static::assertCount(5, $crawler->filter('.jm-ctile__line'));
-        static::assertSame(5, $crawler->filter('.jm-ctile__line > .jm-tag')->reduce(static fn(Crawler $tag): bool => trim($tag->text()) !== '')->count(), 'a tone is never told by its colour alone');
+        static::assertSame(5, $crawler->filter('.jm-ctile__line > .jm-visually-hidden:first-child')->reduce(static fn(Crawler $word): bool => trim($word->text()) !== '')->count(), 'a tone is never told by its colour alone');
         static::assertCount(0, $crawler->filter('.jm-ctile .jm-mark, .jm-ctile code, .jm-ctile a'));
     }
 
