@@ -620,19 +620,24 @@ final class StackScreenTest extends WebTestCase
         $database = trim((string) parse_url((string) getenv(self::MYSQL_URL), \PHP_URL_PATH), '/');
 
         $client->request('GET', '/jmonitor/stack/mysql?connection=reports');
-        $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', 'section.jm-fbox[aria-label="Database · ' . $database . '"]');
+        $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', 'section.jm-dcard[aria-label="Database · ' . $database . '"]');
+        $product = str_starts_with((string) $crawler->filter('#jm-detail-version')->attr('aria-label'), 'MariaDB') ? 'MariaDB' : 'MySQL';
+        $url = (string) getenv(self::MYSQL_URL);
 
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — MySQL', $crawler->filter('title')->text());
         static::assertCount(1, $crawler->filter('[data-jm-component="mysql.reports"]'));
-        static::assertCount(1, $crawler->filter('section.jm-fbox[aria-label="Database · ' . $database . '"]'));
-        static::assertSame(['Usage', 'Traffic', 'InnoDB', 'Temporary tables and locks', 'Settings', 'Database · ' . $database], $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(
+            [$product . ' version', 'Settings', $product . ' information', 'Traffic and pressure', 'InnoDB engine', 'Efficiency and friction', 'Database · ' . $database],
+            $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')),
+        );
+        static::assertCount(0, $crawler->filter('.jm-fbox'));
         static::assertSame(['MySQL · reports'], $crawler->filter('h1.jm-chead__name')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertMatchesRegularExpression('/^(MySQL|MariaDB) \d+\.\d+/', $crawler->filter('.jm-chead__version')->text());
-        static::assertSame(['Connections'], \array_slice($crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')), 0, 1));
-        static::assertMatchesRegularExpression('#^\d+\x{00A0}/\x{00A0}\d+$#u', $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure="Connections"] .jm-fbox__value')->text('', false));
-        static::assertCount(1, $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure="Connections"] svg.jm-fbox__bar'));
-        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertCount(0, $crawler->filter('.jm-chead__version, .jm-chead__note'), 'the version and the address are in the cards');
+        static::assertMatchesRegularExpression('/^\d+\.\d+/', (string) $crawler->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
+        static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 3306), $crawler->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
+        static::assertMatchesRegularExpression('#^\d+\x{00A0}/\x{00A0}\d+$#u', $crawler->filter('#jm-detail-traffic figure[data-jm-figure="Connection usage"] .jm-dgauge__detail')->text('', false));
+        static::assertCount(1, $crawler->filter('#jm-detail-traffic figure[data-jm-figure="Connection usage"] .jm-dgauge__fill'));
         static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-notice, .jm-heading'), 'neither an empty state nor a notice stands for the slowest queries');
 
         $selector = $crawler->filter('.jm-chead + [data-jm-instances]');
@@ -697,7 +702,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('Critical MySQL cannot be reached', $check->filter('.jm-ccheck__title')->text());
         static::assertStringContainsString('Connection refused', $check->filter('p.jm-ccheck__cause')->text(), 'the cause is in view');
         static::assertCount(1, $crawler->filter('[data-jm-check]'));
-        static::assertCount(0, $crawler->filter('.jm-fbox, .jm-screen table, .jm-notice, .jm-screen .jm-state, .jm-heading'), 'the head and the card of the check, nothing else');
+        static::assertCount(0, $crawler->filter('.jm-fbox, .jm-dcard, .jm-screen table, .jm-notice, .jm-screen .jm-state, .jm-heading'), 'the head and the card of the check, nothing else');
         static::assertFalse($client->getKernel()->getContainer()->initialized('doctrine.dbal.dead_connection'));
     }
 
@@ -819,7 +824,7 @@ final class StackScreenTest extends WebTestCase
         $client = $this->client(['connections' => ['shop' => ['url' => '%env(' . self::PGSQL_URL . ')%', 'server_version' => '17']]]);
 
         $client->request('GET', '/jmonitor/stack/postgresql?connection=shop');
-        self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', 'section.jm-fbox[aria-label="Tables"]');
+        self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', 'section.jm-dcard[aria-label="Tables"]');
         $crawler = self::requestUntil($client, '/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm-screen:not([data-jm-reading])');
 
         static::assertResponseStatusCodeSame(200);
@@ -827,13 +832,17 @@ final class StackScreenTest extends WebTestCase
         $card = $crawler->filter('[data-jm-component="postgresql.shop"]');
         static::assertCount(1, $card);
         static::assertSame('PostgreSQL · shop', $card->filter('h1.jm-chead__name')->text());
-        static::assertMatchesRegularExpression('/^PostgreSQL \d+\.\d+$/', $card->filter('.jm-chead__version')->text());
+        static::assertCount(0, $card->filter('.jm-chead__version, .jm-chead__note'), 'the version and the address are in the cards');
         $url = (string) getenv(self::PGSQL_URL);
-        static::assertSame([parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432)], $card->filter('.jm-chead__note')->each(static fn(Crawler $note): string => $note->text()));
-        static::assertSame(['Usage', 'Traffic', 'Cache', 'Sessions', 'Tables', 'Settings'], $crawler->filter('.jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['Server connections', 'Database connections'], $crawler->filter('section.jm-fbox[aria-label="Usage"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
-        static::assertNotContains('Version', $crawler->filter('.jm-fbox dt')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-fbox__reading, .jm-heading'));
+        static::assertMatchesRegularExpression('/^\d+\.\d+$/', (string) $crawler->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
+        static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432), $crawler->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
+        static::assertSame(
+            ['PostgreSQL version', 'Shared buffers', 'Settings', 'PostgreSQL information', 'Connections and activity', 'Cache and I/O', 'Sessions and locks', 'Tables'],
+            $crawler->filter('section.jm-dcard')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')),
+        );
+        static::assertSame(['Connection usage', 'This database', 'Active', 'Transactions', 'Rollbacks'], $crawler->filter('#jm-detail-activity [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertCount(0, $crawler->filter('.jm-fbox'));
+        static::assertCount(0, $crawler->filter('.jm-screen .jm-state, .jm-heading'));
         static::assertCount(0, $crawler->filter('[data-jm-instances]'));
     }
 

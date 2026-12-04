@@ -5,24 +5,38 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
-use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\MysqlChecks;
+use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
+use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\MysqlReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\MysqlSlowQuery;
+use Jmonitor\JmonitorBundle\Stack\Reading\Values;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 
-final class MysqlDetail implements DetailInterface, VersionCommentInterface
+final class MysqlDetail implements DetailInterface
 {
     private const SINCE_START = 'since the server started';
+    private const CONNECTION_WORDS = ['Available capacity', 'High usage', 'Connection limit risk'];
+
+    public function __construct(
+        private readonly StackChecks $checks,
+    ) {}
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
     {
@@ -34,8 +48,8 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
 
         $mysql = MysqlReading::of($snapshot, new \DateTimeImmutable('@' . $now));
         $sections = [
-            ...Sections::of($snapshot, 'mysql', $now, $reading, static fn(): array => self::status($mysql, $snapshot, $findings)),
-            ...Sections::of($snapshot, 'mysql.variables', $now, $reading, static fn(): array => [self::settings($mysql)]),
+            ...Sections::of($snapshot, 'mysql.variables', $now, $reading, static fn(): array => [self::server($mysql, $instance, $snapshot, $now)]),
+            ...Sections::of($snapshot, 'mysql', $now, $reading, fn(): array => $this->status($mysql, $snapshot, $findings)),
         ];
 
         if ($instance->detail === null || $instance->detail === '') {
@@ -47,13 +61,6 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
             ...Sections::of($snapshot, 'mysql.sizes', $now, $reading, static fn(): array => [self::database($mysql, $instance->detail)]),
             ...Sections::of($snapshot, 'mysql.slow_queries', $now, $reading, static fn(): array => self::slowQueries($mysql)),
         ];
-    }
-
-    public function versionComment(InstanceState $instance, int $now): ?string
-    {
-        $snapshot = $instance->snapshot;
-
-        return $snapshot === null ? null : MysqlReading::of($snapshot, new \DateTimeImmutable('@' . $now))->versionComment;
     }
 
     /**
@@ -73,71 +80,153 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
         return $mysql->maxConnections === null ? (string) $mysql->connections : Sections::fraction($mysql->connections, $mysql->maxConnections);
     }
 
-    /**
-     * @param list<Finding> $findings
-     *
-     * @return list<FigureBox>
-     */
-    private static function status(MysqlReading $mysql, ComponentSnapshot $snapshot, array $findings): array
+    private static function server(MysqlReading $mysql, InstanceState $instance, ComponentSnapshot $snapshot, int $now): DetailRow
     {
-        $mark = Sections::mark($findings, 'mysql.connections');
-
-        return [
-            FigureBox::ofFigures('Usage', [
-                $mysql->maxConnections === null
-                    ? new Figure('Connections', Sections::value(self::count($mysql->connections)), 'connection limit unknown', $mark)
-                    : Sections::counted('Connections', self::connections($mysql), $mysql->connectionsPercent, $mark),
-                Sections::percentage('Buffer pool', $mysql->bufferPoolUsedPercent, hint: $mysql->bufferPoolSize === null ? null : 'of ' . Figures::bytes($mysql->bufferPoolSize)),
-            ]),
-            FigureBox::ofFigures('Traffic', [
-                self::rate('Queries', Sections::rate($mysql->queriesPerSecond), $mysql->queriesPerSecond, $snapshot),
-                new Figure('Running threads', Sections::value(self::count($mysql->running))),
-                new Figure('Peak connections', Sections::value(self::count($mysql->maxUsedConnections)), $mysql->maxUsedConnections === null ? null : self::SINCE_START),
-                new Figure('Slow queries', Sections::value(self::count($mysql->slowQueriesSinceStart)), $mysql->slowQueriesSinceStart === null ? null : self::slowQueriesHint($mysql)),
-            ]),
-            FigureBox::ofFigures('InnoDB', [
-                self::rate('Buffer pool hit rate', self::percent($mysql->bufferPoolHitRate), $mysql->bufferPoolHitRate, $snapshot, Sections::mark($findings, 'mysql.buffer_pool_hit_rate')),
-                self::rate('Disk reads', Sections::rate($mysql->innodbReadsPerSecond), $mysql->innodbReadsPerSecond, $snapshot),
-                self::rate('Disk writes', Sections::rate($mysql->innodbWritesPerSecond), $mysql->innodbWritesPerSecond, $snapshot),
-            ]),
-            FigureBox::ofFigures('Temporary tables and locks', [
-                self::rate('Temporary tables on disk', self::percent($mysql->diskTemporaryTables), $mysql->diskTemporaryTables, $snapshot, Sections::mark($findings, 'mysql.disk_temporary_tables')),
-                self::rate('Table lock waits', self::percent($mysql->tableLockWaits), $mysql->tableLockWaits, $snapshot, Sections::mark($findings, 'mysql.table_lock_waits')),
-            ]),
-        ];
-    }
-
-    private static function settings(MysqlReading $mysql): FigureBox
-    {
-        $setting = static fn(string $name): ?string => $mysql->settings[$name] ?? null;
-        $waitTimeout = $setting('wait_timeout');
-        $timeZone = $mysql->timeZone === 'SYSTEM' && $mysql->systemTimeZone !== null ? 'SYSTEM (' . $mysql->systemTimeZone . ')' : $mysql->timeZone;
-
-        return FigureBox::ofFigures('Settings', [
-            new Figure('max_connections', Sections::value(self::count($mysql->maxConnections)), setting: true),
-            new Figure('innodb_buffer_pool_size', $mysql->bufferPoolSize === null ? Sections::MISSING : Figures::bytes($mysql->bufferPoolSize), setting: true),
-            new Figure('wait_timeout', $waitTimeout === null || !ctype_digit($waitTimeout) ? Sections::value($waitTimeout) : Sections::duration((int) $waitTimeout), setting: true),
-            new Figure('slow_query_log', match ($mysql->slowQueryLog) {
-                true => 'on',
-                false => 'off',
-                null => Sections::MISSING,
-            }, setting: true),
-            new Figure('long_query_time', $mysql->longQueryTime === null ? Sections::MISSING : self::seconds($mysql->longQueryTime), setting: true),
-            new Figure('Character set', Sections::value($setting('character_set_server')), $setting('collation_server')),
-            new Figure('Time zone', Sections::value($timeZone)),
+        $product = $mysql->product ?? 'MySQL';
+        $support = Sections::support(
+            $mysql->support,
+            EndOfLife::dates($snapshot->data($product === 'MariaDB' ? 'eol.mariadb' : 'eol.mysql'), $mysql->version),
+            $now,
+        );
+        $readAt = $snapshot->result('mysql.variables')?->collectedAt;
+        $time = $mysql->time === null ? null : $mysql->time + ($readAt === null ? 0 : max(0, $now - $readAt));
+        $information = [
+            ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
+            new Figure('Server time', $time === null ? Sections::MISSING : gmdate('Y-m-d H:i', $time) . Sections::NBSP . 'UTC'),
+            new Figure('Time zone', Sections::value($mysql->timeZone)),
+            new Figure('System time zone', Sections::value($mysql->systemTimeZone)),
             new Figure('Uptime', $mysql->uptime === null || $mysql->uptime < 0 ? Sections::MISSING : Sections::duration($mysql->uptime)),
+        ];
+
+        return new DetailRow([
+            new DetailCard(DetailCard::VERSION, $product . ' version', [new DetailZone([new BigValue('Version', Sections::value($mysql->version), $mysql->versionComment)])], badges: $support === null ? [] : [$support], weight: 2),
+            new DetailCard('settings', 'Settings', tabs: [
+                new DetailTab('Memory', [new FigureList([
+                    self::bytes($mysql, 'innodb_buffer_pool_size'),
+                    self::bytes($mysql, 'tmp_table_size'),
+                    self::bytes($mysql, 'max_heap_table_size'),
+                    self::bytes($mysql, 'join_buffer_size'),
+                    self::bytes($mysql, 'sort_buffer_size'),
+                    self::count($mysql, 'table_open_cache'),
+                ])]),
+                new DetailTab('Connections', [new FigureList([
+                    new Figure('max_connections', $mysql->maxConnections === null ? Sections::MISSING : Figures::count($mysql->maxConnections), setting: true),
+                    self::waitTimeout($mysql),
+                    self::count($mysql, 'thread_cache_size'),
+                ])]),
+                new DetailTab('Logs & charset', [new FigureList([
+                    self::slowQueryLog($mysql),
+                    self::longQueryTime($mysql),
+                    new Figure('log_bin', self::onOff(Values::bool($mysql->settings['log_bin'] ?? null)), setting: true),
+                    new Figure('character_set_server', Sections::value($mysql->settings['character_set_server'] ?? null), setting: true),
+                    new Figure('collation_server', Sections::value($mysql->settings['collation_server'] ?? null), setting: true),
+                ])]),
+            ], bounded: true, weight: 3),
+            new DetailCard('information', $product . ' information', [new DetailZone([new FigureList($information)])], bounded: true, weight: 3),
         ]);
     }
 
-    private static function database(MysqlReading $mysql, string $database): FigureBox
+    /**
+     * @param list<Finding> $findings
+     *
+     * @return list<DetailRow>
+     */
+    private function status(MysqlReading $mysql, ComponentSnapshot $snapshot, array $findings): array
+    {
+        $elapsed = $snapshot->delta('mysql')?->elapsed;
+        $hitRate = $mysql->bufferPoolHitRate;
+        $temporary = $mysql->diskTemporaryTables;
+        $locks = $mysql->tableLockWaits;
+        $threads = Values::percent($mysql->threadsCreated, $mysql->connectionAttempts);
+
+        return [
+            new DetailRow([new DetailCard('traffic', 'Traffic and pressure', [
+                new DetailZone([
+                    Sections::gauge(
+                        'Connection usage',
+                        $mysql->connectionsPercent,
+                        $this->checks->judges('mysql.connections'),
+                        Sections::mark($findings, 'mysql.connections'),
+                        self::CONNECTION_WORDS,
+                        self::connections($mysql),
+                        $mysql->connections !== null && $mysql->maxConnections === null ? 'connection limit unknown' : null,
+                    ),
+                    new FigureList([
+                        new Figure('Running', Sections::value(self::number($mysql->running))),
+                        new Figure('Peak', Sections::value(match (true) {
+                            $mysql->maxUsedConnections === null => null,
+                            $mysql->maxConnections === null => self::number($mysql->maxUsedConnections),
+                            default => Sections::fraction($mysql->maxUsedConnections, $mysql->maxConnections),
+                        }), $mysql->maxUsedConnections === null ? null : self::SINCE_START),
+                        new Figure('Aborted', Sections::value(self::number($mysql->abortedConnects)), $mysql->abortedConnects === null ? null : 'failed connection attempts ' . self::SINCE_START),
+                    ]),
+                ], 3),
+                new DetailZone([new BigValue('Queries', Sections::value(Sections::rate($mysql->queriesPerSecond)), labelled: true, hint: Sections::span($mysql->queriesPerSecond, $snapshot, 'mysql'))], 2),
+                new DetailZone([new FigureList([
+                    new Figure('Count', Sections::value(self::number($mysql->slowQueriesSinceStart)), $mysql->slowQueriesSinceStart === null ? null : self::slowQueriesHint($mysql), badge: match ($mysql->slowQueriesSinceStart) {
+                        null => null,
+                        0 => 'ok',
+                        default => 'warn',
+                    }),
+                    self::slowQueryLog($mysql),
+                    self::longQueryTime($mysql),
+                ], 'Slow queries')], 3),
+            ])]),
+            new DetailRow([new DetailCard('innodb', 'InnoDB engine', [
+                new DetailZone([self::information('Buffer pool usage', $mysql->bufferPoolUsedPercent, Sections::usedOf($mysql->bufferPoolData, $mysql->bufferPoolSize))]),
+                new DetailZone([Sections::gauge(
+                    'Buffer pool hit rate',
+                    $hitRate->value,
+                    $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
+                    Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
+                    ['Optimal', 'Suboptimal', 'Suboptimal'],
+                    hint: Sections::span($hitRate, $snapshot, 'mysql'),
+                )]),
+                new DetailZone([new FigureList([
+                    new Figure('Reads', Sections::value(Sections::rate($mysql->innodbReadsPerSecond)), Sections::span($mysql->innodbReadsPerSecond, $snapshot, 'mysql')),
+                    new Figure('Writes', Sections::value(Sections::rate($mysql->innodbWritesPerSecond)), Sections::span($mysql->innodbWritesPerSecond, $snapshot, 'mysql')),
+                ], 'Disk operations')]),
+            ])]),
+            new DetailRow([new DetailCard('efficiency', 'Efficiency and friction', [
+                new DetailZone([Sections::gauge(
+                    'Temporary tables on disk',
+                    $temporary->value,
+                    $this->checks->judges('mysql.disk_temporary_tables') && MysqlChecks::judgesDiskTemporaryTables($mysql),
+                    Sections::mark($findings, 'mysql.disk_temporary_tables'),
+                    ['Mostly in memory', 'Disk-heavy queries', 'Disk-heavy queries'],
+                    self::counts($temporary),
+                    Sections::span($temporary, $snapshot, 'mysql'),
+                )]),
+                new DetailZone([Sections::gauge(
+                    'Table lock waits',
+                    $locks->value,
+                    $this->checks->judges('mysql.table_lock_waits') && MysqlChecks::judgesTableLockWaits($mysql, $elapsed),
+                    Sections::mark($findings, 'mysql.table_lock_waits'),
+                    ['Minimal contention', 'Lock contention', 'Lock contention'],
+                    self::counts($locks),
+                    Sections::span($locks, $snapshot, 'mysql'),
+                )]),
+                new DetailZone([self::information(
+                    'Thread cache misses',
+                    $threads,
+                    $threads === null ? null : Figures::count((int) $mysql->threadsCreated) . Sections::NBSP . '/' . Sections::NBSP . Figures::count((int) $mysql->connectionAttempts),
+                    $threads === null ? null : 'threads created for new connections ' . self::SINCE_START,
+                )]),
+            ])]),
+        ];
+    }
+
+    private static function database(MysqlReading $mysql, string $database): DetailRow
     {
         $total = $mysql->dataLength === null || $mysql->indexLength === null ? null : $mysql->dataLength + $mysql->indexLength;
+        $hint = $mysql->sizesCached ? 'as cached by MySQL, up to a day old' : null;
+        $size = static fn(string $label, ?int $bytes): Figure => new Figure($label, $bytes === null ? Sections::MISSING : Figures::bytes($bytes), $bytes === null ? null : $hint);
 
-        return FigureBox::ofFigures('Database · ' . $database, [
-            new Figure('Data', $mysql->dataLength === null ? Sections::MISSING : Figures::bytes($mysql->dataLength)),
-            new Figure('Indexes', $mysql->indexLength === null ? Sections::MISSING : Figures::bytes($mysql->indexLength)),
-            new Figure('Total', $total === null ? Sections::MISSING : Figures::bytes($total)),
-        ], $mysql->sizesCached ? 'As cached by MySQL, up to a day old' : null);
+        return new DetailRow([new DetailCard('database', 'Database · ' . $database, [new DetailZone([new FigureList([
+            $size('Data', $mysql->dataLength),
+            $size('Indexes', $mysql->indexLength),
+            $size('Total', $total),
+        ], tiles: true)])])]);
     }
 
     /**
@@ -174,14 +263,57 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
         )];
     }
 
-    private static function rate(string $label, ?string $value, Rate $rate, ComponentSnapshot $snapshot, ?Mark $mark = null): Figure
+    /**
+     * A share no check judges.
+     */
+    private static function information(string $label, ?float $percent, ?string $detail, ?string $hint = null): Gauge
     {
-        return new Figure($label, Sections::value($value), Sections::span($rate, $snapshot, 'mysql'), $mark);
+        return new Gauge($label, $percent === null ? Sections::MISSING : Figures::percent($percent), $percent, 'info', detail: $detail, hint: $hint);
     }
 
-    private static function percent(Rate $rate): ?string
+    private static function slowQueryLog(MysqlReading $mysql): Figure
     {
-        return $rate->value === null ? null : Figures::percent($rate->value);
+        return new Figure('slow_query_log', self::onOff($mysql->slowQueryLog), setting: true, badge: match ($mysql->slowQueryLog) {
+            true => 'ok',
+            false => 'warn',
+            null => null,
+        });
+    }
+
+    private static function longQueryTime(MysqlReading $mysql): Figure
+    {
+        return new Figure('long_query_time', $mysql->longQueryTime === null ? Sections::MISSING : self::seconds($mysql->longQueryTime), setting: true);
+    }
+
+    private static function waitTimeout(MysqlReading $mysql): Figure
+    {
+        $timeout = $mysql->settings['wait_timeout'] ?? null;
+
+        return new Figure('wait_timeout', $timeout === null || !ctype_digit($timeout) ? Sections::value($timeout) : Sections::duration((int) $timeout), setting: true);
+    }
+
+    private static function bytes(MysqlReading $mysql, string $name): Figure
+    {
+        $value = $mysql->settings[$name] ?? null;
+
+        return new Figure($name, $value === null || !ctype_digit($value) ? Sections::value($value) : Figures::bytes((int) $value), setting: true);
+    }
+
+    private static function count(MysqlReading $mysql, string $name): Figure
+    {
+        $value = $mysql->settings[$name] ?? null;
+
+        return new Figure($name, $value === null || !ctype_digit($value) ? Sections::value($value) : Figures::count((int) $value), setting: true);
+    }
+
+    /**
+     * Such as "20 / 150", the counters behind a ratio.
+     */
+    private static function counts(Rate $rate): ?string
+    {
+        return $rate->value === null || $rate->part === null || $rate->total === null
+            ? null
+            : Figures::count((int) $rate->part) . Sections::NBSP . '/' . Sections::NBSP . Figures::count((int) $rate->total);
     }
 
     private static function slowQueriesHint(MysqlReading $mysql): string
@@ -194,8 +326,17 @@ final class MysqlDetail implements DetailInterface, VersionCommentInterface
         return Sections::unbroken(Sections::decimal($seconds, 6) . ' s');
     }
 
-    private static function count(?int $count): ?string
+    private static function number(?int $count): ?string
     {
-        return $count === null ? null : (string) $count;
+        return $count === null ? null : Figures::count($count);
+    }
+
+    private static function onOff(?bool $value): string
+    {
+        return match ($value) {
+            true => 'on',
+            false => 'off',
+            null => Sections::MISSING,
+        };
     }
 }

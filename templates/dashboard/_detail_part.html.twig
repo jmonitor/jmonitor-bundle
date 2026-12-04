@@ -41,8 +41,14 @@
 </ul>
 {% endif %}
 {% else %}
-<div class="jm-bigvalue" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.value == '—' ? '' : part.value }}">
-    <p class="jm-bigvalue__value">{{ part.value }}</p>
+<div class="jm-bigvalue{{ part.labelled ? ' jm-bigvalue--labelled' }}" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.missing ? '' : part.value }}"{% if part.hint is not null %} title="{{ part.hint }}"{% endif %}>
+    <p class="jm-bigvalue__value">{% if part.missing and part.hint is not null %}<span aria-hidden="true">{{ part.value }}</span> <span class="jm-visually-hidden">{{ part.hint }}</span>{% else %}{{ part.value }}{% endif %}</p>
+{% if part.labelled %}
+    <p class="jm-bigvalue__label">{{ part.label }}</p>
+{% endif %}
+{% if part.mark is not null %}
+    <span class="jm-tag jm-tag--{{ part.mark.tone }} jm-bigvalue__mark">{{ part.mark.label }}</span>
+{% endif %}
 {% if part.note is not null %}
     <p class="jm-bigvalue__note">{{ part.note }}</p>
 {% endif %}

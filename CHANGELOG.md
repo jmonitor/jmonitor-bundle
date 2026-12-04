@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` header: the tabs are set apart from the content, every screen opens on its name, and inside EasyAdmin the page uses the EasyAdmin header and badges.
 - Application screens: each table in a card under its name, tighter rows, and a narrower page; on Background, one card per part.
 - Server and PHP details: gauges, settings, and the INI files and extensions of PHP, in cards; the checks of a component in one card.
+- MySQL and PostgreSQL details: version, settings, gauges and figures in cards; the MySQL character set and server time zones, the PostgreSQL build, rows written and deadlocks.
 
 ### Changed
 - Requires PHP 8.2.

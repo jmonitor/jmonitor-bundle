@@ -12,6 +12,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -30,7 +32,6 @@ use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
-use Jmonitor\JmonitorBundle\Stack\Screen\Detail\VersionCommentInterface;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
@@ -151,11 +152,10 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $card->name,
             $card->mark->tone,
             $carded ? null : $card->version,
-            !$carded && $this->detail instanceof VersionCommentInterface ? $this->detail->versionComment($instance, $now) : null,
             $this->cards->mentions($this->component, $instance),
             $card->reading,
             $card->readAt,
-            CardBuilder::address($instance),
+            self::showsItsVersion($sections) ? null : CardBuilder::address($instance),
         ));
         $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
         $checks = [];
@@ -231,6 +231,24 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             ...($boxes === [] ? [] : [Block::figureBoxes($boxes)]),
             ...$tables,
         ];
+    }
+
+    /**
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
+     */
+    private static function showsItsVersion(array $sections): bool
+    {
+        foreach ($sections as $section) {
+            foreach ($section instanceof DetailRow ? $section->items : [] as $item) {
+                foreach ($item instanceof DetailColumn ? $item->cards : [$item] as $card) {
+                    if ($card->key === DetailCard::VERSION) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private static function shown(ComponentState $component, ?string $id): ?InstanceState

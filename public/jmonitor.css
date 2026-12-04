@@ -2503,6 +2503,12 @@ body.jm .jm-table-wrap {
     align-self: flex-start;
 }
 
+@container jm-dcard (width < 520px) {
+    .jm-dzone > .jm-dgauge + .jm-dlist {
+        flex-basis: 100%;
+    }
+}
+
 .jm .jm-dlist__title {
     margin: 0 0 4px;
     color: var(--jm-muted);
@@ -2608,6 +2614,29 @@ body.jm .jm-table-wrap {
     color: var(--jm-muted);
     font-size: 13px;
     overflow-wrap: anywhere;
+}
+
+.jm-bigvalue--labelled {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.jm .jm-bigvalue--labelled .jm-bigvalue__value {
+    font-size: 24px;
+    line-height: 32px;
+}
+
+.jm .jm-bigvalue__label {
+    margin: 0;
+    color: var(--jm-text);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.jm .jm-bigvalue__mark {
+    margin-top: 4px;
 }
 
 .jm .jm-names {

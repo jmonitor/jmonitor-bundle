@@ -157,7 +157,7 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new AbsentComponent('Nginx', 'SERVER_SOFTWARE does not name it'),
                 new AbsentComponent('Valkey', self::HOST . ' did not answer'),
             ])),
-            Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')),
+            Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')),
             Block::componentHead(new ComponentHead('redis.cache', 'Redis · redis:6379', 'unknown', reading: true)),
             Block::componentHead(new ComponentHead('postgresql.' . self::INSTANCE, self::INSTANCE, 'warn', self::VERSION, readAt: 1800000000, address: self::HOST)),
             Block::componentChecks([

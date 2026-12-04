@@ -16,7 +16,7 @@
     <div class="jm-chead__line">
         <{{ heading }} class="jm-chead__name">{{ head.name }}</{{ heading }}>
 {% if head.version is not null %}
-        <span class="jm-chead__version"{% if head.versionHint is not null %} title="{{ head.versionHint }}"{% endif %}>{{ head.version }}</span>
+        <span class="jm-chead__version">{{ head.version }}</span>
 {% endif %}
 {% if head.address is not null %}
         <span class="jm-chead__note">{{ head.address }}</span>

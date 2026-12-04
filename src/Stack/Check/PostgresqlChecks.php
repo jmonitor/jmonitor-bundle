@@ -45,13 +45,8 @@ final class PostgresqlChecks
         }
 
         $hitRate = $postgresql->cacheHitRate;
-        $judged = $postgresql->cacheBlocks !== null && match ($hitRate->source) {
-            RateSource::Delta => $postgresql->cacheBlocks >= PostgresqlReading::CACHE_BLOCKS,
-            RateSource::SinceStart => $postgresql->cacheBlocks >= self::CACHE_BLOCKS_SINCE_RESET,
-            default => false,
-        };
 
-        if ($judged && $hitRate->value !== null && $hitRate->value < 95) {
+        if (self::judgesCacheHitRate($postgresql) && $hitRate->value !== null && $hitRate->value < 95) {
             $findings[] = $raise(
                 'postgresql.cache_hit_rate',
                 Severity::Warning,
@@ -63,7 +58,7 @@ final class PostgresqlChecks
 
         $rollbacks = $postgresql->rollbackRate;
 
-        if ($rollbacks->source === RateSource::Delta && $rollbacks->value !== null && $rollbacks->value >= 10 && $postgresql->transactions !== null && $postgresql->transactions >= self::TRANSACTIONS && $elapsed !== null) {
+        if (self::judgesRollbacks($postgresql, $elapsed) && $rollbacks->value !== null && $rollbacks->value >= 10) {
             $findings[] = $raise(
                 'postgresql.rollbacks',
                 Severity::Warning,
@@ -142,5 +137,25 @@ final class PostgresqlChecks
         }
 
         return $findings;
+    }
+
+    /**
+     * Whether the cache hit rate counts enough blocks to be judged.
+     */
+    public static function judgesCacheHitRate(PostgresqlReading $postgresql): bool
+    {
+        return $postgresql->cacheBlocks !== null && match ($postgresql->cacheHitRate->source) {
+            RateSource::Delta => $postgresql->cacheBlocks >= PostgresqlReading::CACHE_BLOCKS,
+            RateSource::SinceStart => $postgresql->cacheBlocks >= self::CACHE_BLOCKS_SINCE_RESET,
+            default => false,
+        };
+    }
+
+    /**
+     * Whether the rollbacks of the last two samples count enough transactions to be judged.
+     */
+    public static function judgesRollbacks(PostgresqlReading $postgresql, ?int $elapsed): bool
+    {
+        return $postgresql->rollbackRate->source === RateSource::Delta && $postgresql->transactions !== null && $postgresql->transactions >= self::TRANSACTIONS && $elapsed !== null;
     }
 }

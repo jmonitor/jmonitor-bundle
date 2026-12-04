@@ -212,7 +212,7 @@ function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInt
             Component::System->value => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
             Component::Php->value => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
             Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(),
-            Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(),
+            Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(new StackChecks([], false, $clock)),
         ])),
         new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),
     ];

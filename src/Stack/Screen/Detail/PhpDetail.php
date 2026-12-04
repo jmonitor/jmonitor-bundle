@@ -56,7 +56,7 @@ final class PhpDetail implements DetailInterface
             return [
                 new DetailRow([
                     new DetailColumn([
-                        new DetailCard('version', 'PHP version', [new DetailZone([new BigValue('Version', Sections::value($php->version))])], badges: self::support($php, $snapshot, $now)),
+                        new DetailCard(DetailCard::VERSION, 'PHP version', [new DetailZone([new BigValue('Version', Sections::value($php->version))])], badges: self::support($php, $snapshot, $now)),
                         new DetailCard('sapi', 'Execution mode (SAPI)', [new DetailZone([new BigValue('SAPI', Sections::value($php->sapi))])]),
                     ], 2),
                     new DetailCard('config', 'Config', [new DetailZone([new FigureList($this->config($php, $data, $findings))])], bounded: true, weight: 3),
