@@ -84,7 +84,7 @@ final class CommandRecordingTest extends KernelTestCase
         static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
-        $tiles = $crawler->filter('section#jm-commands > .jm-tiles > .jm-tile');
+        $tiles = $crawler->filter('section#jm-commands > .jm-part__body > .jm-tiles > .jm-tile');
         static::assertSame(['Runs 1', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
         static::assertSame(['div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame(['jm-tile', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));

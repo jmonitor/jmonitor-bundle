@@ -253,7 +253,7 @@ final class TemplatesTest extends TestCase
         $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]);
         $escaped = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$hostile])), 'block' => Block::table($hostile)]);
 
-        static::assertStringContainsString('<section class="jm-panel" id="jm-stubs-wrap" ', $html);
+        static::assertStringContainsString('<section class="jm-card jm-panel" id="jm-stubs-wrap" ', $html);
         static::assertStringContainsString('<div class="jm-table-wrap" id="jm-stubs-scroll" role="region"', $html);
         static::assertStringContainsString('id="jm-&quot;&gt;&lt;i&gt;-wrap"', $escaped);
         static::assertStringContainsString('id="jm-&quot;&gt;&lt;i&gt;-scroll"', $escaped);
@@ -1116,8 +1116,8 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
 
         $panel = $crawler->filter('#jm-nplus1-wrap');
-        static::assertSame(['section', 'jm-panel', 'jm-nplus1-title'], [$panel->nodeName(), $panel->attr('class'), $panel->attr('aria-labelledby')]);
-        static::assertSame('Repeated queries', $panel->filter('.jm-panel__header > h2')->text());
+        static::assertSame(['section', 'jm-card jm-panel', 'jm-nplus1-title'], [$panel->nodeName(), $panel->attr('class'), $panel->attr('aria-labelledby')]);
+        static::assertSame('Repeated queries', $panel->filter('.jm-card__head > h2')->text());
         static::assertSame(['jm-nplus1-scroll', 'region', 'jm-nplus1-title'], [$panel->filter('.jm-table-wrap')->attr('id'), $panel->filter('.jm-table-wrap')->attr('role'), $panel->filter('.jm-table-wrap')->attr('aria-labelledby')]);
 
         $untitled = $crawler->filter('#jm-routes-wrap');
@@ -1232,7 +1232,7 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString('href="/host/page/stub?menu=3&amp;period=1h&amp;sort=count&amp;dir=desc#jm-nplus1-wrap"', $expected);
         static::assertStringContainsString('href="/host/page/stub?menu=3&amp;period=1h&amp;sort=problems&amp;dir=desc#jm-nplus1-wrap"', $expected);
         static::assertStringContainsString('href="/host/page/queries?menu=3&amp;period=1h#jm-nplus1-wrap"', $expected);
-        static::assertStringContainsString('<h2 class="jm-panel__title" id="jm-nplus1-title">Repeated queries</h2>', $expected);
+        static::assertStringContainsString('<h2 class="jm-card__title jm-panel__title" id="jm-nplus1-title">Repeated queries</h2>', $expected);
         foreach (['a string', ['stub', 'queries', 'nplus1'], new \ArrayObject(['id' => 'missing', 'path' => 'queries', 'table' => 'missing', 'sort' => 'name', 'tone' => 'bad', 'text' => 'x', 'counted' => true, 'titled' => true]), new \stdClass(), true, false, null] as $global) {
             static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['tile', 'tag', 'table', 'target', 'chip', 'chip_linked', 'chip_here', 'chip_query', 'here', 'anchor', 'tile_query', 'linked', 'element', 'heading', 'titled', 'section', 'page_title', 'screens'], $global)));
         }
@@ -1490,11 +1490,11 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($html);
         $part = $crawler->filter('.jm-screen > section#jm-cache');
 
-        static::assertSame('jm-part', $part->attr('class'));
+        static::assertSame('jm-part jm-card', $part->attr('class'));
         static::assertSame('jm-section-cache-title', $part->attr('aria-labelledby'));
-        static::assertSame(['h2', 'div', 'div'], $part->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $part->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame('Cache', $part->filter('h2#jm-section-cache-title')->text());
+        static::assertSame(['jm-card__head', 'jm-card__body jm-part__body'], $part->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit', 'jm-panel'], $part->filter('.jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame('Cache', $part->filter('.jm-card__head > h2#jm-section-cache-title')->text());
         static::assertStringNotContainsString('What the cache part shows.', $html);
         static::assertCount(0, $crawler->filter('.jm-section, .jm-section__header, .jm-section__summary, .jm-section__empty, .jm-panel__header'));
         static::assertSame(['Reads 1,204', 'Hit rate 92 %', 'Pools under 50 % 1 Warning'], $part->filter('.jm-tiles > .jm-tile')->each(static fn(Crawler $tile): string => $tile->text()));
@@ -1510,7 +1510,7 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 0)));
         $part = $crawler->filter('.jm-screen > section#jm-cache');
 
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $part->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit'], $part->filter('.jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-section__empty'));
         static::assertSame(['div', 'div', 'div'], $part->filter('.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertCount(0, $crawler->filter('[href*="#jm-pools-wrap"]'));
@@ -1652,7 +1652,7 @@ final class TemplatesTest extends TestCase
 
         $part = new Crawler($this->composed(self::tiledPart('cache', 'Cache', rows: 1)));
 
-        static::assertSame('jm-tiles jm-tiles--fit', $part->filter('#jm-cache > .jm-tiles')->attr('class'));
+        static::assertSame('jm-tiles jm-tiles--fit', $part->filter('#jm-cache > .jm-part__body > .jm-tiles')->attr('class'));
         static::assertCount(0, $part->filter('.jm-tiles--compact'));
     }
 
@@ -1850,16 +1850,16 @@ final class TemplatesTest extends TestCase
         ));
 
         $messages = $crawler->filter('.jm-screen > section#jm-messages');
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $messages->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit', 'jm-panel'], $messages->filter('.jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $messages->filter('.jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame('', $messages->filter('.jm-tally')->attr('data-jm-reading'));
         static::assertSame('div', $messages->filter('.jm-tiles')->nodeName());
         static::assertNull($messages->filter('.jm-tiles')->attr('aria-label'));
         $tasks = $crawler->filter('.jm-screen > section#jm-tasks');
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $tasks->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit'], $tasks->filter('.jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame(['jm-tile jm-tally', 'jm-tile jm-tally'], $tasks->filter('.jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertCount(0, $tasks->filter('[data-jm-reading]'));
-        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero'], $crawler->filter('#jm-commands > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero'], $crawler->filter('#jm-commands > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertCount(0, $crawler->filter('.jm-tiles--compact, .jm-section, .jm-section__empty, .jm-tiles .jm-tiles'));
         static::assertSame(['Background'], $crawler->filter('h1.jm-heading__title')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(1, $crawler->filter('h1'));
@@ -1881,15 +1881,15 @@ final class TemplatesTest extends TestCase
             static::assertCount(0, $crawler->filter('.jm-heading__text'), $case);
             static::assertSame(['Messages'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()), $case);
         }
-        static::assertSame(['jm-part__title'], (new Crawler($this->composed($bare)))->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-card__head'], (new Crawler($this->composed($bare)))->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
 
         foreach ([BlockState::NoConnection, BlockState::StorageError, BlockState::RecordingDisabled, BlockState::BufferUnavailable] as $cause) {
             $crawler = new Crawler($this->composed(Block::unavailable(Block::TABLE, $cause), $alone));
 
             static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()), $cause->value);
             static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'), $cause->value);
-            static::assertSame(['jm-heading', 'jm-state jm-state--' . (\in_array($cause, [BlockState::RecordingDisabled], true) ? 'info' : 'bad'), 'jm-part'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
-            static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-messages')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
+            static::assertSame(['jm-heading', 'jm-state jm-state--' . (\in_array($cause, [BlockState::RecordingDisabled], true) ? 'info' : 'bad'), 'jm-part jm-card'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
+            static::assertSame(['jm-tiles jm-tiles--fit'], $crawler->filter('#jm-messages > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $cause->value);
             static::assertCount(1, $crawler->filter('#jm-messages .jm-tiles > .jm-tally'), $cause->value);
             static::assertCount(0, $crawler->filter('.jm-visually-hidden'), $cause->value);
         }
@@ -2732,8 +2732,8 @@ final class TemplatesTest extends TestCase
 
         static::assertSame(['Slowest queries', self::HOSTILE], [$hinted->filter('h2.jm-panel__title')->text(), $hinted->filter('h2.jm-panel__title')->attr('title')]);
         static::assertStringNotContainsString('<b>', $render($table(self::HOSTILE)));
-        static::assertSame(['div.jm-panel__header', 'div.jm-table-wrap'], $hinted->filter('section.jm-panel')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
-        static::assertStringContainsString('<h2 class="jm-panel__title" id="jm-slow-title">Slowest queries</h2>', $render($table(null)), 'a table without a hint is rendered as before');
+        static::assertSame(['div.jm-card__head jm-panel__header', 'div.jm-table-wrap'], $hinted->filter('section.jm-panel')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertStringContainsString('<h2 class="jm-card__title jm-panel__title" id="jm-slow-title">Slowest queries</h2>', $render($table(null)), 'a table without a hint is rendered as before');
     }
 
     public function testATableOfOlderValuesSaysItsAgeBesideItsTitleAndItsReasonOnHoverAndToAScreenReader(): void
@@ -2744,10 +2744,10 @@ final class TemplatesTest extends TestCase
         $header = fn(Table $shown): array => (new Crawler($render($shown)))->filter('section.jm-panel > .jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
         $reason = 'Could not be read again: Access denied. (next try in 30 s)';
 
-        static::assertSame(['h2.jm-panel__title Slowest queries'], $header($table));
-        static::assertSame(['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age read 2 min ago'], $header($table->withAge(new BoxAge('read 2 min ago'))));
+        static::assertSame(['h2.jm-card__title jm-panel__title Slowest queries'], $header($table));
+        static::assertSame(['h2.jm-card__title jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age read 2 min ago'], $header($table->withAge(new BoxAge('read 2 min ago'))));
         static::assertSame(
-            ['h2.jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age jm-tag--warn read 12 min ago', 'span.jm-visually-hidden ' . $reason],
+            ['h2.jm-card__title jm-panel__title Slowest queries', 'span.jm-tag jm-panel__age jm-tag--warn read 12 min ago', 'span.jm-visually-hidden ' . $reason],
             $header($table->withAge(new BoxAge('read 12 min ago', 'warn', $reason))),
         );
 
@@ -2760,7 +2760,7 @@ final class TemplatesTest extends TestCase
         $plain = static fn(?BoxAge $age): Table => new Table('routes', 'Routes', [new Column('query', 'Query', false)], $rows, 2, 'route', age: $age);
         static::assertStringNotContainsString('jm-panel__age', $render($plain(null)), 'a table without an age writes nothing of it');
         static::assertSame(
-            ['h2.jm-panel__title', 'span.jm-tag jm-panel__age'],
+            ['h2.jm-card__title jm-panel__title', 'span.jm-tag jm-panel__age'],
             (new Crawler($render($plain(new BoxAge('read 2 min ago')))))->filter('.jm-panel__header')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
             'the age follows the title',
         );

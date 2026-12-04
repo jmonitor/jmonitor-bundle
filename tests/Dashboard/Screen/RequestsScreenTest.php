@@ -96,7 +96,7 @@ final class RequestsScreenTest extends TestCase
         );
         static::assertSame('routes', $table->id);
         static::assertSame('Routes', $table->title);
-        static::assertFalse($table->titled);
+        static::assertTrue($table->titled);
     }
 
     public function testEverySortKey(): void

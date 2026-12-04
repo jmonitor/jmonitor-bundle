@@ -79,7 +79,7 @@ final class CacheScreenTest extends TestCase
         $table = $this->build([self::pool('h1', 'cache.app', 30, 10, 4, 2)])->tables[0];
         $row = $table->rows[0];
 
-        static::assertSame(['pools', 'Pools', 'pool', false], [$table->id, $table->title, $table->noun, $table->titled]);
+        static::assertSame(['pools', 'Pools', 'pool', true], [$table->id, $table->title, $table->noun, $table->titled]);
         static::assertSame(
             [
                 ['pool', 'Pool', false, 'pool', null],

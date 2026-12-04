@@ -1,10 +1,16 @@
 {% autoescape 'html' %}
 {% set section = block.content %}
 {% set title_id = 'jm-section-' ~ section.id ~ '-title' %}
-<section class="jm-part" id="jm-{{ section.id }}" aria-labelledby="{{ title_id }}">
-    <h2 class="jm-part__title" id="{{ title_id }}">{{ section.title }}</h2>
+<section class="jm-part jm-card" id="jm-{{ section.id }}" aria-labelledby="{{ title_id }}">
+    <div class="jm-card__head">
+        <h2 class="jm-card__title jm-part__title" id="{{ title_id }}">{{ section.title }}</h2>
+    </div>
+{% if section.blocks is not empty %}
+    <div class="jm-card__body jm-part__body">
 {% for inner in section.blocks %}
     {{ include('@Jmonitor/dashboard/block/' ~ (inner.state.value == 'ready' ? inner.type : 'state') ~ '.html.twig', {block: inner, section: section, page_title: false}) }}
 {% endfor %}
+    </div>
+{% endif %}
 </section>
 {% endautoescape %}

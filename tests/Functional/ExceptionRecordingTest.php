@@ -90,12 +90,12 @@ final class ExceptionRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/exceptions', 'tr.jm-row--nested[data-jm-exception="RuntimeException"][data-jm-place="request GET app_boom"][data-jm-count="2"]');
 
         static::assertSame(
-            ['jm-heading', 'jm-tiles', 'jm-panel'],
+            ['jm-heading', 'jm-tiles', 'jm-card'],
             $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
         );
         static::assertSame(['Exceptions'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__header, .jm-panel__footnote'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__footnote'));
 
         $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
         static::assertSame('jm-tiles', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
@@ -107,7 +107,7 @@ final class ExceptionRecordingTest extends WebTestCase
         static::assertSame('Errors your code did not recover from. The trace is in your logs.', $tiles->eq(0)->attr('title'));
 
         $table = $crawler->filter('#jm-exceptions-wrap');
-        static::assertSame('Exceptions by class', $table->attr('aria-label'));
+        static::assertSame('Exceptions by class', $table->filter('.jm-card__head > h2')->text());
         static::assertSame([null, 'jm-row--nested'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('class')));
         static::assertSame(['RuntimeException', 'RuntimeException'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-exception')));
         static::assertSame(['2', '2'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-count')));

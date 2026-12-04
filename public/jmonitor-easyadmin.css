@@ -161,10 +161,7 @@
 
 .jm--easyadmin .jm-subnav__item,
 .jm--easyadmin .jm-segmented__item,
-.jm--easyadmin .jm-button,
-.jm--easyadmin .jm-tile__label,
-.jm--easyadmin .jm-panel__title,
-.jm--easyadmin .jm-table thead th {
+.jm--easyadmin .jm-button {
     font-weight: var(--font-weight-medium);
 }
 
@@ -202,19 +199,11 @@
 .jm--easyadmin .jm-tile__label {
     color: var(--text-muted);
     font-size: var(--font-size-sm);
-    letter-spacing: normal;
-    text-transform: none;
-}
-
-.jm--easyadmin .jm-panel__title {
-    font-size: var(--font-size-lg);
 }
 
 .jm--easyadmin .jm-table thead th {
     color: var(--table-thead-color);
     font-size: var(--font-size-sm);
-    letter-spacing: normal;
-    text-transform: none;
 }
 
 .jm--easyadmin .jm-tag,

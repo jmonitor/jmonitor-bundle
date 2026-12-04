@@ -78,7 +78,7 @@ final class CacheScreen implements StorageScreenInterface
         }
 
         return new ScreenView(
-            tables: [new Table('pools', 'Pools', self::columns(), $poolRows, max(0, \count($rows) - self::LIMIT), 'pool', titled: false)],
+            tables: [new Table('pools', 'Pools', self::columns(), $poolRows, max(0, \count($rows) - self::LIMIT), 'pool')],
             tiles: $this->tiles($report),
         );
     }

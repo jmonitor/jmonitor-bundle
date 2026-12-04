@@ -152,7 +152,7 @@ final class QueriesScreen implements StorageScreenInterface
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('max', 'Max', sort: 'max'),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'query', 'queries', titled: false);
+        ], $rows, $remaining, 'query', 'queries');
     }
 
     /**

@@ -88,7 +88,7 @@ final class HttpScreen implements StorageScreenInterface
         $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
 
         return new ScreenView(
-            tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host', titled: false)],
+            tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host')],
             tiles: $this->tiles($report),
         );
     }

@@ -142,7 +142,7 @@ tags_of() {
 }
 
 part_tiles() {
-    flat "$1" | sed -n "s|.*<section class=\"jm-part\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
+    flat "$1" | sed -n "s|.*<section class=\"jm-part jm-card\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
 }
 
 part_tile() {
