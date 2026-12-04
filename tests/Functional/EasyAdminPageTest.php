@@ -530,7 +530,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="nginx"]'));
         static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/admin/jmonitor/stack/nginx', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertContains('Connections', $crawler->filter('.jm .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertContains('Connections', $crawler->filter('.jm section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
         static::assertSame(['Nginx'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $crawler->filter('.jm h1'));
         static::assertCount(0, $crawler->filter('.jm .jm-heading'));
@@ -597,14 +597,14 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK + ['redis' => ['connections' => ['cache' => (string) getenv('JMONITOR_TEST_REDIS_URL')]]]]]);
 
         $client->request('GET', '/admin/jmonitor/stack/redis?connection=cache');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm section.jm-fbox[aria-label="Server"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm section.jm-dcard[aria-label="Performance"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="redis.cache"]'));
         static::assertCount(0, $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-chead__version, .jm [data-jm-component="redis.cache"] .jm-chead__line'), 'under EasyAdmin, a component read just now shows neither its version nor its address');
         static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="redis.cache"]')->attr('class'));
-        static::assertSame(['Usage', 'Traffic', 'Memory', 'Persistence', 'Server'], array_values(array_diff($crawler->filter('.jm .jm-fbox__title')->each(static fn(Crawler $title): string => $title->text()), ['Keyspace'])));
+        static::assertSame(['Persistence', 'Memory', 'Performance'], \array_slice($crawler->filter('.jm section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')), 3));
         static::assertSame('/admin/jmonitor/stack/redis', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('cache', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {

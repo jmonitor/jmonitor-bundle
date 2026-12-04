@@ -138,8 +138,8 @@ final class ComponentScreenTest extends TestCase
     {
         $blocks = $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]))), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::FIGURE_BOXES], self::types($blocks));
-        self::assertEquals(new ComponentHead('symfony', 'Symfony', 'ok', '7.4.2', readAt: Snapshots::NOW), $blocks[1]->content);
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW], self::types($blocks));
+        self::assertEquals(new ComponentHead('symfony', 'Symfony', 'ok', readAt: Snapshots::NOW), $blocks[1]->content);
     }
 
     public function testTheChecksComeInTheOrderOfTheHealthWithTheirCauseAndTheirAge(): void
@@ -309,11 +309,12 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::NOTICE, Block::FIGURE_BOXES], self::types($blocks), 'the head titles the page, the notice follows it');
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::NOTICE, Block::DETAIL_ROW], self::types($blocks), 'the head titles the page, the notice follows it');
         self::assertEquals(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.'), $blocks[2]->content);
         self::assertSame([false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
         self::assertFalse(self::head($blocks)->reading);
-        self::assertSame(['Application', 'Bundles'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)), 'no box stays in reading');
+        self::assertSame(['version', 'environment', 'application'], self::cardKeys($blocks), 'no box stays in reading');
+        self::assertSame([], self::boxes($blocks));
 
         $never = new StackState('web-1', Snapshots::NOW, CacheState::OutOfOrder, Snapshots::stack(Snapshots::of(Component::Symfony, [], ['symfony' => ResultState::Pending, 'symfony.flex' => ResultState::Pending]))->components, []);
         $blocks = $this->screen(new FakeStackReader($never), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
@@ -329,10 +330,10 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader(self::stack($snapshot)), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::FIGURE_BOXES], self::types($blocks));
-        self::assertSame([false, true, true], array_map(static fn(Block $block): bool => $block->reading, $blocks));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks));
+        self::assertSame([false, true, false, true], array_map(static fn(Block $block): bool => $block->reading, $blocks));
         self::assertFalse(self::head($blocks)->reading, 'the component itself was read');
-        self::assertSame([['Application', false], ['Bundles', false], ['More figures', true]], array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], self::boxes($blocks)));
+        self::assertSame([['More figures', true]], array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], self::boxes($blocks)));
 
         $mysql = Snapshots::of(
             Component::Mysql,
@@ -526,25 +527,25 @@ final class ComponentScreenTest extends TestCase
         self::assertNotContains(Block::NOTICE, self::types($this->screen(new FakeStackReader($quiet), Component::Php, ['php.failed'])->blocks(new ScreenRequest(Snapshots::NOW))));
     }
 
-    public function testASecondaryReadingThatFailsLeavesItsBoxOutAndItsCauseToAnInfoCheck(): void
+    public function testASecondaryReadingThatFailsLeavesItsCardsOutAndItsCauseToAnInfoCheck(): void
     {
         $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus()], ['nginx.config' => ResultState::Failed]);
 
         $blocks = $this->screen(new FakeStackReader(self::stack($snapshot)), Component::Nginx)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::FIGURE_BOXES], self::types($blocks), 'no notice');
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS], self::types($blocks), 'no notice');
         self::assertSame(
             [['nginx.config.failed', 'Info', 'info', 'The Nginx settings could not be read', Snapshots::FAILURE]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone, $check->title, $check->cause], self::checks($blocks)),
         );
-        self::assertSame(['Usage', 'Connections', 'Traffic'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)));
+        self::assertSame(['connections'], self::cardKeys($blocks));
 
         $ignored = $this->screen(new FakeStackReader(self::stack($snapshot)), Component::Nginx, ['nginx.config.failed'])->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::FIGURE_BOXES], self::types($ignored), 'an ignored check leaves no trace');
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW], self::types($ignored), 'an ignored check leaves no trace');
     }
 
-    public function testOlderValuesOfASecondaryReadingSayTheirAgeBesideTheTitleOfTheirBox(): void
+    public function testOlderValuesOfASecondaryReadingSayTheirAgeInTheHeadOfTheirCard(): void
     {
         $flex = ['up_to_date' => false, 'outdated_recipes' => ['symfony/flex']];
         $failed = new ComponentSnapshot(Component::Symfony, [
@@ -558,8 +559,8 @@ final class ComponentScreenTest extends TestCase
         self::assertNotContains(Block::NOTICE, self::types($blocks));
         self::assertSame([], self::head($blocks)->notes, 'the main value is fresh');
         self::assertSame(
-            ['Application' => null, 'Bundles' => null, 'Flex' => $age, 'Outdated recipes' => $age],
-            array_column(array_map(static fn(FigureBox $box): array => [$box->title, $box->age === null ? null : [$box->age->text, $box->age->tone, $box->age->reason]], self::boxes($blocks)), 1, 0),
+            ['version' => null, 'environment' => null, 'application' => null, 'flex' => $age],
+            array_column(array_map(static fn(DetailCard $card): array => [$card->key, $card->age === null ? null : [$card->age->text, $card->age->tone, $card->age->reason]], self::cards($blocks)), 1, 0),
         );
     }
 
@@ -964,13 +965,13 @@ final class ComponentScreenTest extends TestCase
         $detail = match ($component) {
             Component::System => new ServerDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Php => new PhpDetail(new StackChecks($ignored, false, $this->clock)),
-            Component::Symfony => new SymfonyDetail(),
-            Component::FrankenPhp => new FrankenPhpDetail(),
-            Component::Apache => new ApacheDetail(),
-            Component::Nginx => new NginxDetail(),
+            Component::Symfony => new SymfonyDetail(new StackChecks($ignored, false, $this->clock)),
+            Component::FrankenPhp => new FrankenPhpDetail(new StackChecks($ignored, false, $this->clock)),
+            Component::Apache => new ApacheDetail(new StackChecks($ignored, false, $this->clock)),
+            Component::Nginx => new NginxDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Mysql => new MysqlDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Postgresql => new PostgresqlDetail(new StackChecks($ignored, false, $this->clock)),
-            Component::Redis => new RedisDetail(),
+            Component::Redis => new RedisDetail(new StackChecks($ignored, false, $this->clock)),
         };
 
         return new ComponentScreen($component, $detail, new ServiceLocator([

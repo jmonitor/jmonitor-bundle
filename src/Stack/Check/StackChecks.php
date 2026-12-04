@@ -26,7 +26,9 @@ use Psr\Clock\ClockInterface;
 
 final class StackChecks
 {
-    private const REALPATH_CACHE_SIZE = 4_096_000;
+    /** what Symfony recommends */
+    public const REALPATH_CACHE_SIZE = 4_096_000;
+    public const REALPATH_CACHE_TTL = 600;
     private const NOT_IN_DEBUG = ['php.opcache_hit_rate', 'php.display_errors'];
 
     /**
@@ -416,6 +418,16 @@ final class StackChecks
                 Severity::Info,
                 sprintf('realpath_cache_size is %s', Figures::bytes($php->realpathCacheSize)),
                 'When this cache is too small for the files of a Symfony application, PHP resolves the same paths again on every request. Set realpath_cache_size=4096K.',
+                'php',
+            );
+        }
+
+        if ($php->realpathCacheTtl !== null && $php->realpathCacheTtl < self::REALPATH_CACHE_TTL) {
+            $findings[] = $raise(
+                'php.realpath_cache_ttl',
+                Severity::Info,
+                sprintf('realpath_cache_ttl is %d' . Figures::NBSP . 's', $php->realpathCacheTtl),
+                'PHP forgets the paths it resolved after this delay, and resolves them again. The files of a deployed application do not move: set realpath_cache_ttl=600.',
                 'php',
             );
         }

@@ -40,12 +40,15 @@ final class RedisReadingTest extends TestCase
         self::assertSame(SupportStatus::SecurityOnly, $reading->support);
         self::assertSame(360_000, $reading->uptime);
         self::assertSame('standalone', $reading->mode);
+        self::assertSame(6379, $reading->port);
         self::assertSame('master', $reading->role);
+        self::assertSame(0, $reading->connectedReplicas);
 
         self::assertSame(1_500_000_000, $reading->usedMemory);
         self::assertSame(self::LIMIT, $reading->maxMemory);
         self::assertSame(1_500_000_000 / self::LIMIT * 100, $reading->memoryPercent);
         self::assertSame(1_600_000_000, $reading->peakMemory);
+        self::assertSame(1_550_000_000, $reading->rssMemory);
         self::assertSame('allkeys-lru', $reading->policy);
         self::assertTrue($reading->evicts);
 
@@ -59,6 +62,7 @@ final class RedisReadingTest extends TestCase
         self::assertSame(7, $reading->evictedKeys);
         self::assertSame(0, $reading->rejectedLately);
         self::assertSame(0, $reading->rejectedConnections);
+        self::assertSame(3, $reading->errorReplies);
 
         self::assertSame('ok', $reading->rdbStatus);
         self::assertFalse($reading->rdbInProgress);
@@ -67,10 +71,11 @@ final class RedisReadingTest extends TestCase
         self::assertFalse($reading->aofEnabled);
         self::assertSame('ok', $reading->aofStatus);
         self::assertFalse($reading->aofInProgress);
+        self::assertNull($reading->aofSize, 'the AOF is off');
 
         self::assertSame([
-            ['name' => 'db0', 'keys' => 1_500, 'expires' => 1_200],
-            ['name' => 'db1', 'keys' => 10, 'expires' => 0],
+            ['name' => 'db0', 'keys' => 1_500, 'expires' => 1_200, 'averageTtl' => 3_600_000],
+            ['name' => 'db1', 'keys' => 10, 'expires' => 0, 'averageTtl' => 0],
         ], $reading->databases);
     }
 
@@ -253,6 +258,7 @@ final class RedisReadingTest extends TestCase
             'aof_enabled' => 1,
             'aof_rewrite_in_progress' => 1,
             'aof_last_bgrewrite_status' => 'err',
+            'aof_current_size' => 52_000,
         ]])), self::today());
 
         self::assertTrue($reading->rdbInProgress);
@@ -260,6 +266,7 @@ final class RedisReadingTest extends TestCase
         self::assertTrue($reading->aofEnabled);
         self::assertTrue($reading->aofInProgress);
         self::assertSame('err', $reading->aofStatus);
+        self::assertSame(52_000, $reading->aofSize);
     }
 
     private static function assertEmptyReading(RedisReading $reading): void
@@ -269,11 +276,14 @@ final class RedisReadingTest extends TestCase
         self::assertNull($reading->support);
         self::assertNull($reading->uptime);
         self::assertNull($reading->mode);
+        self::assertNull($reading->port);
         self::assertNull($reading->role);
+        self::assertNull($reading->connectedReplicas);
         self::assertNull($reading->usedMemory);
         self::assertNull($reading->maxMemory);
         self::assertNull($reading->memoryPercent);
         self::assertNull($reading->peakMemory);
+        self::assertNull($reading->rssMemory);
         self::assertNull($reading->policy);
         self::assertFalse($reading->evicts);
         self::assertFalse($reading->refusesWrites);
@@ -286,6 +296,7 @@ final class RedisReadingTest extends TestCase
         self::assertNull($reading->evictedKeys);
         self::assertNull($reading->rejectedLately);
         self::assertNull($reading->rejectedConnections);
+        self::assertNull($reading->errorReplies);
         self::assertNull($reading->rdbStatus);
         self::assertFalse($reading->rdbInProgress);
         self::assertNull($reading->lastSaveAt);
@@ -293,6 +304,7 @@ final class RedisReadingTest extends TestCase
         self::assertFalse($reading->aofEnabled);
         self::assertNull($reading->aofStatus);
         self::assertFalse($reading->aofInProgress);
+        self::assertNull($reading->aofSize);
         self::assertSame([], $reading->databases);
     }
 

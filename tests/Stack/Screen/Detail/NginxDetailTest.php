@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\NginxDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
@@ -13,12 +15,16 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\WebServerPayloads;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class NginxDetailTest extends TestCase
 {
     use DescribesSections;
 
-    public function testNginxShowsItsConnectionsTrafficAndSettings(): void
+    private const ROWS = ['cards: version, max-connections, core, performance', 'cards: connections'];
+    private const NO_SETTINGS = ['notice', 'info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.'];
+
+    public function testNginxShowsItsVersionSettingsAndConnections(): void
     {
         $snapshot = Snapshots::of(Component::Nginx, [
             'nginx' => WebServerPayloads::nginxStatus(),
@@ -26,67 +32,81 @@ final class NginxDetailTest extends TestCase
             'eol.nginx' => WebServerPayloads::cycles(),
         ]);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
+        self::assertSame(self::ROWS, self::titles($sections));
         self::assertSame([
-            ['box', 'Usage', ['Connections' => self::nb('12 / 3072')]],
-            ['box', 'Connections', ['Reading' => '1', 'Writing' => '3', 'Waiting' => '8', 'Refused' => '0']],
-            ['box', 'Traffic', ['Requests' => '—', 'Requests per connection' => '2.2']],
-            ['box', 'Settings', [
+            DetailCard::VERSION => ['Nginx version', ['End of life {bad}'], ['Version' => '1.26.2']],
+            'max-connections' => ['Max connections', [], ['Max connections' => '3,072 (auto (4 CPUs) × 768)']],
+            'core' => ['Config: core & system', [], [
+                'Configuration file' => '/etc/nginx/nginx.conf',
+                'user' => 'www-data',
                 'worker_processes' => 'auto (4 CPUs)',
                 'worker_connections' => '768',
-                'keepalive_timeout' => self::nb('65 s'),
-                'gzip' => 'on',
-                'server_tokens' => 'off',
-                'ssl_protocols' => 'TLSv1.2 TLSv1.3',
-                'Configuration file' => '/etc/nginx/nginx.conf',
+                'access_log' => '/var/log/nginx/access.log',
+                'error_log' => '/var/log/nginx/error.log',
+                'Log level' => 'warn',
             ]],
-        ], self::describe($blocks));
+            'performance' => ['Config: performance & security', [], [
+                'sendfile' => 'on {ok}',
+                'tcp_nopush' => 'on {ok}',
+                'tcp_nodelay' => '—',
+                'keepalive_timeout' => self::nb('65 s'),
+                'gzip' => 'on {ok}',
+                'ssl_protocols' => 'TLSv1.2 TLSv1.3',
+                'ssl_prefer_server_ciphers' => 'off',
+                'server_tokens' => 'off {ok}',
+            ]],
+            'connections' => ['Connections', [], [
+                'Active connections' => self::nb('0.3 %') . ' (ok, Available capacity, ' . self::nb('12 / 3072') . ')',
+                'Reading' => '1',
+                'Writing' => '3',
+                'Waiting' => '8',
+                'Requests per second' => '—',
+                'Requests per connection' => '2.2',
+                'Recently refused' => '—',
+                'Refused connections' => '0 {ok}',
+                'Accepted' => '18,450',
+                'Handled' => '18,450',
+                'Requests' => '41,200',
+            ]],
+        ], self::cards($sections));
 
-        $hints = self::hints($blocks);
-        self::assertSame(self::nb('0.3 %'), $hints['Usage / Connections']);
-        self::assertSame('since Nginx started', $hints['Connections / Refused']);
-        self::assertSame('at the next refresh', $hints['Traffic / Requests']);
-        self::assertSame(
-            ['Settings / worker_processes', 'Settings / worker_connections', 'Settings / keepalive_timeout', 'Settings / gzip', 'Settings / server_tokens', 'Settings / ssl_protocols'],
-            self::settings($blocks),
-        );
+        $hints = self::cardHints($sections);
+        self::assertSame('worker_processes × worker_connections', $hints['max-connections / Max connections']);
+        self::assertSame('at the next refresh', $hints['connections / Requests per second']);
+        self::assertSame('since Nginx started', $hints['connections / Requests per connection']);
         self::assertContains('nginx.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, self::findings($snapshot)), 'the end of life is left to its check');
-        self::assertSame('since Nginx started', $hints['Traffic / Requests per connection']);
     }
 
-    public function testTheConnectionsShowTheirCountAgainstTheLimitAndDrawTheirShare(): void
-    {
-        $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()]);
-
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
-
-        self::assertSame(['Connections' => self::nb('12 / 3072')], self::describe($blocks)[0][2]);
-        self::assertSame(['Usage / Connections'], array_keys(self::shares($blocks)));
-        self::assertEqualsWithDelta(0.39, self::shares($blocks)['Usage / Connections'], 0.01);
-    }
-
-    public function testRefusalsBetweenTheLastSamplesAreWhatItsCheckJudges(): void
+    public function testRefusalsCarryTheTagOfTheirCheck(): void
     {
         $status = WebServerPayloads::nginxStatus(18_460, 18_455, 41_260);
         $delta = Snapshots::delta(WebServerPayloads::nginxStatus(), $status);
         $snapshot = Snapshots::of(Component::Nginx, ['nginx' => $status, 'nginx.config' => WebServerPayloads::nginxConfig()], deltas: ['nginx' => $delta]);
         $findings = self::findings($snapshot);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), $findings, Snapshots::NOW);
+        $connections = self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['connections'][2];
 
-        self::assertSame('5 [Warning]', self::describe($blocks)[1][2]['Refused']);
-        self::assertSame('over the last ' . self::nb('60 s'), self::hints($blocks)['Connections / Refused']);
+        self::assertSame(['5 [Warning]', '5'], [$connections['Recently refused'], $connections['Refused connections']]);
+        self::assertSame('over the last ' . self::nb('60 s'), self::cardHints(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['connections / Recently refused']);
+        self::assertSame([self::nb('1.0 req/s'), '12.0'], [$connections['Requests per second'], $connections['Requests per connection']]);
         self::assertSame(
             'Nginx refused 5 connections over the last ' . self::nb('60 s'),
             array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'nginx.refused'))[0]->sentence,
         );
-        self::assertSame(['Requests' => self::nb('1.0 req/s'), 'Requests per connection' => '12.0'], self::describe($blocks)[2][2]);
-        self::assertSame('over the last ' . self::nb('60 s'), self::hints($blocks)['Traffic / Requests per connection']);
 
         $earlier = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(18_460, 18_455)]);
 
-        self::assertSame('5 [Info]', self::describe((new NginxDetail())->sections(self::instance($earlier), self::findings($earlier), Snapshots::NOW))[1][2]['Refused']);
+        self::assertSame('5 [Info]', self::cards(self::detail()->sections(self::instance($earlier), self::findings($earlier), Snapshots::NOW))['connections'][2]['Refused connections']);
+    }
+
+    public function testRefusalsLeftOutOfTheChecksAreNotSaidToBeFine(): void
+    {
+        $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()]);
+        $detail = new NginxDetail(new StackChecks(['nginx.refused'], false, new MockClock('@' . Snapshots::NOW)));
+
+        self::assertSame('0', self::cards($detail->sections(self::instance($snapshot), [], Snapshots::NOW))['connections'][2]['Refused connections']);
     }
 
     public function testAShareAndItsCheckShowTheSameFigure(): void
@@ -94,14 +114,21 @@ final class NginxDetailTest extends TestCase
         $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(active: 2_766), 'nginx.config' => WebServerPayloads::nginxConfig()]);
         $findings = self::findings($snapshot);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), $findings, Snapshots::NOW);
+        $connections = self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['connections'][2];
 
-        self::assertSame(['Connections' => self::nb('2766 / 3072') . ' [Warning]'], self::describe($blocks)[0][2]);
-        self::assertSame(self::nb('90 %'), self::hints($blocks)['Usage / Connections']);
+        self::assertSame(self::nb('90 %') . ' (warn, High load, ' . self::nb('2766 / 3072') . ')', $connections['Active connections']);
         self::assertSame(
             'Nginx holds ' . self::nb('90 %') . ' of its connections (2766 of 3072)',
             array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'nginx.connections'))[0]->sentence,
         );
+    }
+
+    public function testAGaugeLeftOutOfTheChecksIsNotSaidToBeFine(): void
+    {
+        $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()]);
+        $detail = new NginxDetail(new StackChecks(['nginx.connections'], false, new MockClock('@' . Snapshots::NOW)));
+
+        self::assertSame(self::nb('0.3 %') . ' (info, ' . self::nb('12 / 3072') . ')', self::cards($detail->sections(self::instance($snapshot), [], Snapshots::NOW))['connections'][2]['Active connections']);
     }
 
     public function testWithoutConfigurationTheSettingsSayWhy(): void
@@ -112,12 +139,13 @@ final class NginxDetailTest extends TestCase
             'eol.nginx' => WebServerPayloads::cycles(),
         ]);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertSame(['box', 'Usage', ['Connections' => '12']], self::describe($blocks)[0]);
-        self::assertSame('connection limit unknown', self::hints($blocks)['Usage / Connections']);
-        self::assertSame([], self::shares($blocks), 'no bar without a limit');
-        self::assertSame([['notice', 'info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.']], array_slice(self::describe($blocks), 3), 'a box left without a figure is not rendered');
+        self::assertSame(['cards: version, max-connections', 'notice: The Nginx settings could not be read', 'cards: connections'], self::titles($sections));
+        self::assertSame([self::NO_SETTINGS], self::describe([$sections[1]]));
+        self::assertSame(['Max connections' => '—'], self::cards($sections)['max-connections'][2]);
+        self::assertSame('— (info, 12)', self::cards($sections)['connections'][2]['Active connections']);
+        self::assertSame('connection limit unknown', self::cardHints($sections)['connections / Active connections']);
     }
 
     public function testSettingsThatCouldNotBeReadLeaveTheirReasonToTheirCheck(): void
@@ -125,10 +153,7 @@ final class NginxDetailTest extends TestCase
         $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus()], ['nginx.config' => ResultState::Failed]);
         $findings = self::findings($snapshot);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), $findings, Snapshots::NOW);
-
-        self::assertSame(['box', 'Usage', ['Connections' => '12']], self::describe($blocks)[0]);
-        self::assertSame(['Usage', 'Connections', 'Traffic'], self::titles($blocks), 'neither box nor notice');
+        self::assertSame(['cards: connections'], self::titles(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW)), 'neither card nor notice');
         self::assertSame(
             [['nginx.config.failed', 'Info', 'The Nginx settings could not be read', Snapshots::FAILURE]],
             array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], $findings),
@@ -139,87 +164,91 @@ final class NginxDetailTest extends TestCase
     {
         $snapshot = Snapshots::of(Component::Nginx, ['nginx.config' => WebServerPayloads::nginxConfig()], ['nginx' => ResultState::Failed]);
 
-        self::assertSame(['Settings'], self::titles((new NginxDetail())->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)));
+        self::assertSame([self::ROWS[0]], self::titles(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)));
     }
 
     public function testABoxSaysReadingWhileItsCollectorWasNeverRead(): void
     {
         $snapshot = Snapshots::of(Component::Nginx, [], ['nginx' => ResultState::Pending, 'nginx.config' => ResultState::Pending, 'eol.nginx' => ResultState::Pending]);
 
-        self::assertSame([['reading', 'More figures'], ['reading', 'More figures']], self::describe((new NginxDetail())->sections(self::instance($snapshot), [], Snapshots::NOW)), 'one per collector: the screen keeps a single one');
-        self::assertSame([], (new NginxDetail())->sections(self::instance($snapshot), [], Snapshots::NOW, false));
+        self::assertSame([['reading', 'More figures'], ['reading', 'More figures']], self::describe(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW)), 'one per collector: the screen keeps a single one');
+        self::assertSame([], self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW, false));
     }
 
     public function testAnOutdatedMainValueLeavesItsAgeToTheHeadOfThePage(): void
     {
         $snapshot = Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()], ['nginx' => ResultState::Stale]);
 
-        $blocks = (new NginxDetail())->sections(self::instance($snapshot), [], Snapshots::NOW);
+        $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['Usage', 'Connections', 'Traffic', 'Settings'], self::titles($blocks));
-        self::assertSame([], self::ages($blocks));
+        self::assertSame(self::ROWS, self::titles($sections));
+        self::assertSame([], self::ages($sections));
     }
 
-    public function testOutdatedSettingsSayTheirAgeOnTheirBoxAndWhyTheyCouldNotBeReadAgain(): void
+    public function testOutdatedSettingsSayTheirAgeOnTheirCardsAndWhyTheyCouldNotBeReadAgain(): void
     {
         $payloads = ['nginx' => WebServerPayloads::nginxStatus(), 'nginx.config' => WebServerPayloads::nginxConfig()];
         $outdated = Snapshots::of(Component::Nginx, $payloads, ['nginx.config' => ResultState::Stale]);
+        $age = ['read ' . self::nb('1 h') . ' ago', null, null];
 
-        self::assertSame(['Settings' => ['read ' . self::nb('1 h') . ' ago', null, null]], self::ages((new NginxDetail())->sections(self::instance($outdated), [], Snapshots::NOW)));
+        self::assertSame(
+            [DetailCard::VERSION => $age, 'max-connections' => $age, 'core' => $age, 'performance' => $age],
+            self::ages(self::detail()->sections(self::instance($outdated), [], Snapshots::NOW)),
+        );
 
         $failed = new ComponentSnapshot(Component::Nginx, [
             ...$outdated->results,
             'nginx.config' => new CollectorResult('nginx.config', WebServerPayloads::nginxConfig(), ResultState::Stale, 'nginx -T timed out', Snapshots::NOW - 720, expiresAt: Snapshots::NOW + 30),
         ]);
-        $blocks = (new NginxDetail())->sections(self::instance($failed), [], Snapshots::NOW);
+        $sections = self::detail()->sections(self::instance($failed), [], Snapshots::NOW);
 
         self::assertSame(
-            ['Settings' => ['read ' . self::nb('12 min') . ' ago', 'warn', 'Could not be read again: nginx -T timed out (next try in ' . self::nb('30 s') . ')']],
-            self::ages($blocks),
+            ['read ' . self::nb('12 min') . ' ago', 'warn', 'Could not be read again: nginx -T timed out (next try in ' . self::nb('30 s') . ')'],
+            self::ages($sections)['core'],
         );
-        self::assertSame(['Usage', 'Connections', 'Traffic', 'Settings'], self::titles($blocks), 'no notice tells it twice');
-
-        $unscheduled = new ComponentSnapshot(Component::Nginx, [
-            ...$outdated->results,
-            'nginx.config' => new CollectorResult('nginx.config', WebServerPayloads::nginxConfig(), ResultState::Stale, 'nginx -T timed out'),
-        ]);
-
-        self::assertSame(
-            ['Settings' => ['read earlier', 'warn', 'Could not be read again: nginx -T timed out']],
-            self::ages((new NginxDetail())->sections(self::instance($unscheduled), [], Snapshots::NOW)),
-        );
+        self::assertSame(self::ROWS, self::titles($sections), 'no notice tells it twice');
     }
 
     public function testAnEmptySnapshotRendersWithoutWarning(): void
     {
         [$empty, $odd] = self::withoutWarnings(static fn(): array => [
-            (new NginxDetail())->sections(self::instance(Snapshots::of(Component::Nginx, ['nginx' => [], 'nginx.config' => []])), [], Snapshots::NOW),
-            (new NginxDetail())->sections(self::instance(Snapshots::of(Component::Nginx, [
+            self::detail()->sections(self::instance(Snapshots::of(Component::Nginx, ['nginx' => [], 'nginx.config' => []])), [], Snapshots::NOW),
+            self::detail()->sections(self::instance(Snapshots::of(Component::Nginx, [
                 'nginx' => ['status' => ['active' => 'many', 'accepts' => [1], 'reading' => null]],
-                'nginx.config' => ['version' => ['1.26'], 'cpu_count' => 'four', 'config' => ['worker_processes' => 'auto', 'worker_connections' => 'lots', 'config_path' => '/etc/nginx/nginx.conf', 'gzip' => ['on']]],
+                'nginx.config' => ['version' => ['1.26'], 'cpu_count' => 'four', 'config' => ['worker_processes' => 'auto', 'worker_connections' => 'lots', 'config_path' => '/etc/nginx/nginx.conf', 'gzip' => ['on'], 'error_log' => ['x'], 'sendfile' => 'maybe']],
                 'eol.nginx' => ['cycles' => 'soon'],
             ])), [], Snapshots::NOW),
         ]);
 
+        self::assertSame(['cards: version, max-connections', 'notice: The Nginx settings could not be read', 'cards: connections'], self::titles($empty));
         self::assertSame([
-            ['box', 'Usage', ['Connections' => '—']],
-            ['box', 'Connections', ['Reading' => '—', 'Writing' => '—', 'Waiting' => '—', 'Refused' => '—']],
-            ['box', 'Traffic', ['Requests' => '—', 'Requests per connection' => '—']],
-            ['notice', 'info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.'],
-        ], self::describe($empty));
+            'Active connections' => '— (info)',
+            'Reading' => '—',
+            'Writing' => '—',
+            'Waiting' => '—',
+            'Requests per second' => '—',
+            'Requests per connection' => '—',
+            'Recently refused' => '—',
+            'Refused connections' => '—',
+            'Accepted' => '—',
+            'Handled' => '—',
+            'Requests' => '—',
+        ], self::cards($empty)['connections'][2]);
+        self::assertSame(self::ROWS, self::titles($odd));
         self::assertSame([
-            ['box', 'Usage', ['Connections' => '—']],
-            ['box', 'Connections', ['Reading' => '—', 'Writing' => '—', 'Waiting' => '—', 'Refused' => '—']],
-            ['box', 'Traffic', ['Requests' => '—', 'Requests per connection' => '—']],
-            ['box', 'Settings', [
-                'worker_processes' => 'auto',
-                'worker_connections' => '—',
-                'keepalive_timeout' => '—',
-                'gzip' => '—',
-                'server_tokens' => '—',
-                'ssl_protocols' => '—',
-                'Configuration file' => '/etc/nginx/nginx.conf',
-            ]],
-        ], self::describe($odd));
+            'Configuration file' => '/etc/nginx/nginx.conf',
+            'user' => '—',
+            'worker_processes' => 'auto',
+            'worker_connections' => '—',
+            'access_log' => '—',
+            'error_log' => '—',
+            'Log level' => '—',
+        ], self::cards($odd)['core'][2]);
+        self::assertSame('maybe', self::cards($odd)['performance'][2]['sendfile'], 'no badge for a value that is neither on nor off');
+    }
+
+    private static function detail(): NginxDetail
+    {
+        return new NginxDetail(new StackChecks([], false, new MockClock('@' . Snapshots::NOW)));
     }
 }

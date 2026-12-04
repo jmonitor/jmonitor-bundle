@@ -90,6 +90,8 @@ final class StackChecksTest extends TestCase
 
         yield 'realpath_cache_size 4,095,999' => [Component::Php, ['php' => self::php(['realpath_cache_size' => '4095999'])], [], 'php.realpath_cache_size', Severity::Info];
         yield 'realpath_cache_size 4,096,000' => [Component::Php, ['php' => self::php(['realpath_cache_size' => '4096000'])], [], 'php.realpath_cache_size', null];
+        yield 'realpath_cache_ttl 599' => [Component::Php, ['php' => self::php(['realpath_cache_ttl' => 599])], [], 'php.realpath_cache_ttl', Severity::Info];
+        yield 'realpath_cache_ttl 600' => [Component::Php, ['php' => self::php(['realpath_cache_ttl' => 600])], [], 'php.realpath_cache_ttl', null];
 
         yield 'PHP supported' => [Component::Php, ['php' => self::php(['version' => '8.4.1']), 'eol.php' => Snapshots::cycles()], [], 'php.security_only', null];
         yield 'PHP security fixes only' => [Component::Php, ['php' => self::php(['version' => '8.2.1']), 'eol.php' => Snapshots::cycles()], [], 'php.security_only', Severity::Warning];
