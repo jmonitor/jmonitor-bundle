@@ -25,6 +25,27 @@ composer lint:fix
 
 `composer phpunit` lifts the memory limit, which the full suite needs, and Composer's time limit on scripts; a direct call of `vendor/bin/phpunit` on the whole suite needs `-d memory_limit=-1`.
 
+## Working on this repository
+
+- What has to last from one session to the next is written in the repositories, never in the memory of Claude: work goes on from several machines. The rules about this code go here; the tracking of the JMonitor 2.0 work and its method go in the private application repository (`jmonitor/jmonitor`, checked out next to this one), under `docs/v2/`. Read `docs/v2/methode.md` there before working on `3.x`.
+- PHP, Composer and the tests run in the `jmonitor-dev-app` image, never on the host: `docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app --entrypoint php jmonitor-dev-app vendor/bin/phpunit tests/Twig`. Without `--user`, PHPUnit runs as root and the tests of file permissions fail. The image only has PHP 8.4: PHP 8.2 and 8.3 are covered by the CI.
+- The test servers are those of `tests/compose.yaml` (MySQL on 33306, PostgreSQL on 35432, Redis on 36379, user `jmonitor`, password `jmonitor`), reached from the container with `--add-host host.docker.internal:host-gateway`. They hold one shared database: never two MySQL or PostgreSQL suites at once.
+- Locally, only the tests a change touches run: `tests/Twig`, the folders of the classes changed, the functional tests of the screens changed. The CI of the pull request runs the whole suite on every combination. No file changes while a suite runs: it reads the templates and the stylesheets as they are.
+- The CI also runs phpstan under DBAL 3 (PHP 8.2 with Symfony 6.4, PHP 8.3 with Symfony 7.4). An error that only shows there is reproduced in a throwaway copy (`git ls-files -z | tar -c --null -T - | tar -x -C <copy>`; `git archive` leaves out `tests/` and `phpstan.neon`) with `doctrine/dbal:^3.8`, Symfony Flex installed so that `SYMFONY_REQUIRE` applies.
+- The CI is read job by job, in one call: `gh api repos/jmonitor/jmonitor-bundle/commits/<sha>/check-runs --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion)"'`. `gh pr checks --watch | tail` returns 0 even when a job fails. The job without EasyAdmin and the end-to-end runs do not pin Symfony: a new minor version can turn them red alone, which the `Locking symfony/*` lines of two runs tell.
+- Tests that fail without a defect on a loaded machine or under WSL2, whose clock jumps: `DbalLinkTest::testAQueryLongerThanTheTimeoutOnAConnectionTheLinkOpenedWaitsOnce`, the delays of `ProcessRunnerTest`, `Functional/StackScreenTest` and `MessagesQueuesTest` once the load exceeds the cores, `StackEngineTest::testDetectingRedisOpensNoConnection` and `testASecondReadThroughTheContainerReusesTheFirst`, the end-to-end check of the PHP card read again within a second. One is run again alone before looking for a cause.
+- In a test, no `:has()` in a selector of the Crawler (css-selector only reads it from Symfony 8.1), and an attribute with a capital letter (`viewBox`) is read in the markup: the Crawler gives `null` under Symfony 6.4. A test never writes the version of an installed package: a copy gives `1.0.0+no-version-set`, the CI `dev-<sha>`.
+- A test that displays the Overview or the header reads the stack of the machine it runs on: it asserts nothing the machine decides (see Live stack).
+- A wait of a functional test (`requestUntil()`) carries the final count the test checks, never the mere presence of a row.
+- `symfony/polyfill-mbstring` does not provide `mb_strcut`, and the bundle does not require `ext-mbstring`: a new `mb_*` function is looked up in the polyfill first.
+- `Report::$keyCount` does not count the `(other)` row, and a period may only have that row: a text that counts keys plans for it.
+- What a page says of one fact in two places comes from one read: two reads a few milliseconds apart can disagree after a flush or a purge.
+- `tests/Benchmark/*.php` is read neither by the suite nor by phpstan: a change of constructor is carried there by hand. `tests/Benchmark/overhead.php` measures the reads of each screen on the three databases, from the change that writes the screen; a budget of SQL queries does not see a read that is slow.
+- A screen is looked at in a browser at 1280 and 400 px, on the standalone page and under EasyAdmin, whose content box is about 965 px wide at 1280 px (measured, never assumed): no text nor box wider than its parent (`scrollWidth` against `clientWidth`), keyboard focus kept across a refresh, forced colours. A contrast is measured on the painted pixels.
+- In the stylesheet, a rule of one class on an `h1`, an `h2`, a `p`, or on an element that already carries a styled class, loses to `.jm h2` or to that other rule: it is written `.jm .class`. Under EasyAdmin, a `dt` turns bold and what follows a `<p>` gets the spacing of its prose: the weight goes on the class of the label, and no `<p>` sits beside a button or a form.
+- `dev/` holds a local dev environment (the test application with EasyAdmin, its databases and traffic), excluded by `.git/info/exclude` with `.playwright-mcp/` and `docs/superpowers/`; its source is kept in the private application repository. Nothing local is committed to this public repository.
+- In a worktree, after a merge, `git checkout --detach origin/3.x`: a `checkout -B 3.x` there moves the branch checked out in the main folder.
+
 ## EasyAdmin integration
 
 The `jmonitor.easyadmin` option shows the screens under every EasyAdmin dashboard. EasyAdmin is only a development dependency (`require-dev` and `suggest`), so:
@@ -177,7 +198,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 
 ## CHANGELOG
 
-Record changes under `## [Unreleased]`, creating the section if absent.
+Record changes under `## [Unreleased]`, creating the section if absent: one short line per change, as the user sees it, without class names nor mechanism; the technical explanation goes in the commit message or the pull request.
 
 Never write a version number or a date in `CHANGELOG.md`, even when the task names a target version. Only the `release` skill assigns one, by renaming `## [Unreleased]` to `## [X.Y.Z] - DATE`.
 
