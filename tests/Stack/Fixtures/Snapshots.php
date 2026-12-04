@@ -198,6 +198,7 @@ final class Snapshots
             'debug' => false,
             'version' => '7.4.2',
             'bundles' => ['FrameworkBundle', 'TwigBundle', 'JmonitorBundle'],
+            'php' => ['opcache' => true, 'apcu' => false, 'realpath_cache_size' => '4096K', 'realpath_cache_ttl' => '120'],
         ];
     }
 

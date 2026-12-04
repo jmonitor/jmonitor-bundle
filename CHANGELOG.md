@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Application screens: each table in a card under its name, tighter rows, and a narrower page; on Background, one card per part.
 - Server and PHP details: gauges, settings, and the INI files and extensions of PHP, in cards; the checks of a component in one card.
 - MySQL and PostgreSQL details: version, settings, gauges and figures in cards; the MySQL character set and server time zones, the PostgreSQL build, rows written and deadlocks.
+- FrankenPHP and Apache details in cards: version, threads or workers in gauges, the totals of the FrankenPHP workers, the Apache traffic and scoreboard.
+- Nginx, Redis and Symfony details in cards: more Nginx settings and its counters since start, the Redis port, replicas, RSS, error replies, AOF file size and average TTL per database, the PHP settings Symfony recommends and the state of the Flex recipes.
+- `php.realpath_cache_ttl` check: `realpath_cache_ttl` below 600 seconds.
 
 ### Changed
 - Requires PHP 8.2.

@@ -15,7 +15,10 @@ use Jmonitor\Utils\UrlFetcher;
  */
 final readonly class NginxConfigCollector implements CollectorInterface
 {
-    private const SETTINGS = ['config_path', 'worker_processes', 'worker_connections', 'keepalive_timeout', 'gzip', 'server_tokens', 'ssl_protocols'];
+    private const SETTINGS = [
+        'config_path', 'user', 'worker_processes', 'worker_connections', 'access_log', 'error_log', 'sendfile', 'tcp_nopush',
+        'tcp_nodelay', 'keepalive_timeout', 'gzip', 'server_tokens', 'ssl_protocols', 'ssl_prefer_server_ciphers',
+    ];
 
     public function __construct(
         private StackShell $shell,

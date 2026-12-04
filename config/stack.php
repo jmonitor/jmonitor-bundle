@@ -223,14 +223,18 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(PhpDetail::class)
         ->args([service(StackChecks::class)]);
     $services->set(SymfonyDetail::class);
-    $services->set(FrankenPhpDetail::class);
-    $services->set(ApacheDetail::class);
-    $services->set(NginxDetail::class);
+    $services->set(FrankenPhpDetail::class)
+        ->args([service(StackChecks::class)]);
+    $services->set(ApacheDetail::class)
+        ->args([service(StackChecks::class)]);
+    $services->set(NginxDetail::class)
+        ->args([service(StackChecks::class)]);
     $services->set(MysqlDetail::class)
         ->args([service(StackChecks::class)]);
     $services->set(PostgresqlDetail::class)
         ->args([service(StackChecks::class)]);
-    $services->set(RedisDetail::class);
+    $services->set(RedisDetail::class)
+        ->args([service(StackChecks::class)]);
 
     $screenServices = service_locator([
         StackReaderInterface::class => service(StackReaderInterface::class),

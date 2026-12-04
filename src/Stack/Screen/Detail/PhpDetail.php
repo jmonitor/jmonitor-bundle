@@ -111,6 +111,12 @@ final class PhpDetail implements DetailInterface
                 mark: Sections::mark($findings, 'php.realpath_cache_size'),
                 setting: true,
             ),
+            new Figure(
+                'realpath_cache_ttl',
+                $php->realpathCacheTtl === null ? Sections::MISSING : Sections::unbroken($php->realpathCacheTtl . ' s'),
+                mark: Sections::mark($findings, 'php.realpath_cache_ttl'),
+                setting: true,
+            ),
         ];
     }
 

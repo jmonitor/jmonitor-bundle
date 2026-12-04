@@ -501,7 +501,7 @@ final class StackScreenTest extends TestCase
     public function testAWebServerHasItsDetailOnceWired(): void
     {
         $screen = $this->screen(new FakeStackReader(self::healthy()), [
-            'nginx' => static fn(): NginxDetail => new NginxDetail(),
+            'nginx' => fn(): NginxDetail => new NginxDetail(new StackChecks([], false, $this->clock)),
         ]);
 
         $child = $screen->child('nginx');

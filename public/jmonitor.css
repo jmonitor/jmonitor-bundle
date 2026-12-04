@@ -2253,6 +2253,10 @@ body.jm .jm-table-wrap {
     flex-grow: 3;
 }
 
+.jm-drow > .jm-dcard--bare {
+    align-self: flex-start;
+}
+
 .jm-dcolumn {
     display: flex;
     flex-direction: column;
@@ -2518,6 +2522,13 @@ body.jm .jm-table-wrap {
 
 .jm-dzone > .jm-dlist + .jm-dlist {
     flex-basis: 100%;
+}
+
+.jm-dzone > .jm-dlist + .jm-dlist:not(.jm-dlist--tiles),
+.jm-dcard__pane > .jm-dlist + .jm-dlist {
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--jm-border-subtle);
 }
 
 .jm-dlist__figures {

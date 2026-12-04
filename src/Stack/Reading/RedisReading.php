@@ -29,7 +29,8 @@ final readonly class RedisReading
      * @param ?int                                                   $lookups       hits and misses between the last two samples
      * @param ?int                                                   $evictedLately between the last two samples
      * @param ?int                                                   $lastSaveAt    Unix timestamp of the last RDB snapshot that succeeded, or of the start of a server that never saved
-     * @param list<array{name: string, keys: int, expires: ?int}> $databases
+     * @param ?int                                                   $aofSize       null while the AOF is off
+     * @param list<array{name: string, keys: int, expires: ?int, averageTtl: ?int}> $databases     averageTtl in milliseconds, 0 when no key has an expiry
      */
     private function __construct(
         public ?string $product,
@@ -37,11 +38,14 @@ final readonly class RedisReading
         public ?SupportStatus $support,
         public ?int $uptime,
         public ?string $mode,
+        public ?int $port,
         public ?string $role,
+        public ?int $connectedReplicas,
         public ?int $usedMemory,
         public ?int $maxMemory,
         public ?float $memoryPercent,
         public ?int $peakMemory,
+        public ?int $rssMemory,
         public ?string $policy,
         public bool $evicts,
         public bool $refusesWrites,
@@ -53,6 +57,7 @@ final readonly class RedisReading
         public ?int $evictedKeys,
         public ?int $rejectedLately,
         public ?int $rejectedConnections,
+        public ?int $errorReplies,
         public ?string $rdbStatus,
         public bool $rdbInProgress,
         public ?int $lastSaveAt,
@@ -60,6 +65,7 @@ final readonly class RedisReading
         public bool $aofEnabled,
         public ?string $aofStatus,
         public bool $aofInProgress,
+        public ?int $aofSize,
         public array $databases,
     ) {}
 
@@ -71,6 +77,8 @@ final readonly class RedisReading
         $memory = self::array($data['memory'] ?? null);
         $persistence = self::array($data['persistence'] ?? null);
         $stats = self::array($data['stats'] ?? null);
+        $replication = self::array($data['replication'] ?? null);
+        $aofEnabled = Values::bool($persistence['aof_enabled'] ?? null) === true;
 
         $redisVersion = Values::string($server['version'] ?? null);
         $valkeyVersion = is_string($server['valkey_version'] ?? null) ? Values::string($server['valkey_version']) : null;
@@ -98,11 +106,14 @@ final readonly class RedisReading
             $product === null ? null : EndOfLife::status($snapshot->data($product === self::VALKEY ? 'eol.valkey' : 'eol.redis'), $version, $today),
             Values::int($server['uptime'] ?? null),
             self::text($server['mode'] ?? null),
-            self::text(self::array($data['replication'] ?? null)['role'] ?? null),
+            Values::int($server['port'] ?? null),
+            self::text($replication['role'] ?? null),
+            Values::int($replication['connected_slaves'] ?? null),
             $used,
             $maxMemory,
             Values::percent($used, $maxMemory),
             Values::int($memory['used_peak'] ?? null),
+            Values::int($memory['used_rss'] ?? null),
             $policy,
             $maxMemory !== null && $policy !== null && $policy !== 'noeviction',
             $maxMemory !== null && match (true) {
@@ -120,19 +131,21 @@ final readonly class RedisReading
             Values::int($stats['evicted_keys'] ?? null),
             self::variation($delta, 'stats.rejected_connections'),
             Values::int($stats['rejected_connections'] ?? null),
+            Values::int($stats['total_error_replies'] ?? null),
             self::text($persistence['rdb_last_bgsave_status'] ?? null),
             Values::bool($persistence['rdb_bgsave_in_progress'] ?? null) === true,
             Values::int($persistence['rdb_last_save_time'] ?? null),
             Values::int($persistence['rdb_changes_since_last_save'] ?? null),
-            Values::bool($persistence['aof_enabled'] ?? null) === true,
+            $aofEnabled,
             self::text($persistence['aof_last_bgrewrite_status'] ?? null),
             Values::bool($persistence['aof_rewrite_in_progress'] ?? null) === true,
+            $aofEnabled ? Values::int($persistence['aof_current_size'] ?? null) : null,
             $databases,
         );
     }
 
     /**
-     * @param list<array{name: string, keys: int, expires: ?int}> $databases
+     * @param list<array{name: string, keys: int, expires: ?int, averageTtl: ?int}> $databases
      */
     private static function noKeyExpires(array $databases): bool
     {
@@ -170,7 +183,7 @@ final readonly class RedisReading
     }
 
     /**
-     * @return list<array{name: string, keys: int, expires: ?int}>
+     * @return list<array{name: string, keys: int, expires: ?int, averageTtl: ?int}>
      */
     private static function databases(mixed $databases): array
     {
@@ -180,7 +193,7 @@ final readonly class RedisReading
             $keys = is_array($database) ? Values::int($database['keys'] ?? null) : null;
 
             if ($keys !== null) {
-                $kept[] = ['name' => (string) $name, 'keys' => $keys, 'expires' => Values::int($database['expires'] ?? null)];
+                $kept[] = ['name' => (string) $name, 'keys' => $keys, 'expires' => Values::int($database['expires'] ?? null), 'averageTtl' => Values::int($database['avg_ttl'] ?? null)];
             }
         }
 

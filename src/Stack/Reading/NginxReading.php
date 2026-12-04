@@ -19,6 +19,7 @@ final readonly class NginxReading
      * @param ?int    $refused         connections accepted and not handled, since Nginx started
      * @param ?int    $refusedRecently between the last two samples
      * @param ?string $workerProcesses "auto" followed by the CPU count it stands for, when known
+     * @param ?string $errorLogLevel   the level given after the file of error_log, or "error", the level Nginx takes without one
      */
     private function __construct(
         public ?string $version,
@@ -33,6 +34,9 @@ final readonly class NginxReading
         public Rate $requestsPerConnection,
         public ?int $refused,
         public ?int $refusedRecently,
+        public ?int $accepted,
+        public ?int $handled,
+        public ?int $requests,
         public ?string $workerProcesses,
         public ?int $workerConnections,
         public ?int $keepaliveTimeout,
@@ -40,6 +44,14 @@ final readonly class NginxReading
         public ?string $serverTokens,
         public ?string $sslProtocols,
         public ?string $configPath,
+        public ?string $user,
+        public ?string $accessLog,
+        public ?string $errorLog,
+        public ?string $errorLogLevel,
+        public ?string $sendfile,
+        public ?string $tcpNopush,
+        public ?string $tcpNodelay,
+        public ?string $sslPreferServerCiphers,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -61,6 +73,8 @@ final readonly class NginxReading
         $accepts = Values::int($status['accepts'] ?? null);
         $handled = Values::int($status['handled'] ?? null);
         $requests = Values::int($status['requests'] ?? null);
+        $errorLog = Values::string($config['error_log'] ?? null);
+        $errorLogParts = $errorLog === null ? [] : preg_split('/\s+/', $errorLog, 2);
         $acceptedLately = $delta?->getValue('status.accepts');
         $handledLately = $delta?->getValue('status.handled');
 
@@ -77,6 +91,9 @@ final readonly class NginxReading
             Ratios::average($delta, 'status.requests', 'status.handled', $requests, $handled, '', self::SINCE_START),
             $accepts === null || $handled === null ? null : Values::int(max(0, $accepts - $handled)),
             $acceptedLately === null || $handledLately === null ? null : Values::int(max(0, $acceptedLately - $handledLately)),
+            $accepts,
+            $handled,
+            $requests,
             $processes === 'auto' && $cpus !== null ? sprintf('auto (%d %s)', $cpus, $cpus === 1 ? 'CPU' : 'CPUs') : $processes,
             $workerConnections,
             Values::int($config['keepalive_timeout'] ?? null),
@@ -84,6 +101,14 @@ final readonly class NginxReading
             Values::string($config['server_tokens'] ?? null),
             Values::string($config['ssl_protocols'] ?? null),
             Values::string($config['config_path'] ?? null),
+            Values::string($config['user'] ?? null),
+            Values::string($config['access_log'] ?? null),
+            $errorLogParts === false || $errorLogParts === [] ? null : $errorLogParts[0],
+            $errorLogParts === false || $errorLogParts === [] ? null : $errorLogParts[1] ?? 'error',
+            Values::string($config['sendfile'] ?? null),
+            Values::string($config['tcp_nopush'] ?? null),
+            Values::string($config['tcp_nodelay'] ?? null),
+            Values::string($config['ssl_prefer_server_ciphers'] ?? null),
         );
     }
 }

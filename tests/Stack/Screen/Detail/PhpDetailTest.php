@@ -42,6 +42,7 @@ final class PhpDetailTest extends TestCase
                 'upload_max_filesize' => '2 MB',
                 'date.timezone' => 'UTC',
                 'realpath_cache_size' => '4 MB',
+                'realpath_cache_ttl' => '600 s',
             ]],
             'inventory' => ['INI files and extensions', [], [
                 'INI files (2)' => ['/etc/php/8.4/fpm/php.ini', 'conf.d/10-opcache.ini'],
@@ -116,6 +117,7 @@ final class PhpDetailTest extends TestCase
         $php = Snapshots::php();
         $php['display_errors'] = '1';
         $php['realpath_cache_size'] = '16K';
+        $php['realpath_cache_ttl'] = 120;
         $php['opcache']['status']['memory_usage'] = ['used_memory' => 92_000_000, 'free_memory' => 3_000_000, 'wasted_memory' => 5_000_000];
         $php['opcache']['status']['opcache_statistics']['hits'] = 500;
         $php['opcache']['status']['opcache_statistics']['misses'] = 600;
@@ -127,6 +129,7 @@ final class PhpDetailTest extends TestCase
 
         self::assertSame('on [Warning]', $cards['config'][2]['display_errors']);
         self::assertSame('16 KB [Info]', $cards['config'][2]['realpath_cache_size']);
+        self::assertSame('120 s [Info]', $cards['config'][2]['realpath_cache_ttl']);
         self::assertSame('97 % (warn, Almost full, 93 MB / 95 MB)', $cards['opcache'][2]['Memory usage']);
         self::assertSame('45.4 % (warn, Inefficient)', $cards['opcache'][2]['Hit rate']);
         self::assertSame('97 % (warn, Almost full, 31 MB / 32 MB)', $cards['apcu'][2]['Memory usage']);
@@ -220,6 +223,12 @@ final class PhpDetailTest extends TestCase
 
         self::assertSame(self::nb('20 KB') . ' [Info]', $shown);
         self::assertSame('realpath_cache_size is ' . self::nb('20 KB'), $sentence);
+
+        $snapshot = Snapshots::of(Component::Php, ['php' => ['realpath_cache_ttl' => 120] + Snapshots::php()]);
+        $findings = self::findings($snapshot);
+
+        self::assertSame(self::nb('120 s') . ' [Info]', self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['config'][2]['realpath_cache_ttl']);
+        self::assertSame('realpath_cache_ttl is ' . self::nb('120 s'), array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.realpath_cache_ttl'))[0]->sentence);
     }
 
     public function testAGaugeNeverShowsAThresholdItDidNotReach(): void
@@ -372,6 +381,7 @@ final class PhpDetailTest extends TestCase
             'upload_max_filesize' => '—',
             'date.timezone' => '—',
             'realpath_cache_size' => '—',
+            'realpath_cache_ttl' => '—',
         ];
 
         self::assertSame([

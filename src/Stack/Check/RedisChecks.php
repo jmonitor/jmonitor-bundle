@@ -22,7 +22,7 @@ final class RedisChecks
         $product = $redis->product ?? 'Redis';
         $elapsed = $snapshot->delta('redis')?->elapsed;
 
-        if ($redis->refusesWrites && $redis->memoryPercent !== null && $redis->memoryPercent >= 90) {
+        if (self::judgesMemory($redis) && $redis->memoryPercent !== null && $redis->memoryPercent >= 90) {
             $findings[] = $raise(
                 'redis.memory',
                 $redis->memoryPercent >= 98 ? Severity::Critical : Severity::Warning,
@@ -76,7 +76,7 @@ final class RedisChecks
 
         $hitRate = $redis->hitRate;
 
-        if ($hitRate->source === RateSource::Delta && $hitRate->value !== null && $hitRate->value < 80 && $elapsed !== null) {
+        if (self::judgesHitRate($redis, $elapsed) && $hitRate->value !== null && $hitRate->value < 80) {
             $findings[] = $raise(
                 'redis.hit_rate',
                 Severity::Info,
@@ -87,5 +87,21 @@ final class RedisChecks
         }
 
         return $findings;
+    }
+
+    /**
+     * Only a server that refuses writes at its limit is in danger when it reaches it.
+     */
+    public static function judgesMemory(RedisReading $redis): bool
+    {
+        return $redis->refusesWrites;
+    }
+
+    /**
+     * Only the lookups between the last two samples tell the current rate.
+     */
+    public static function judgesHitRate(RedisReading $redis, ?int $elapsed): bool
+    {
+        return $redis->hitRate->source === RateSource::Delta && $elapsed !== null;
     }
 }

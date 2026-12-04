@@ -14,6 +14,7 @@ final readonly class SymfonyReading
      * @param list<string> $bundles
      * @param ?bool        $recipesUpToDate null until the recipes are read, or when their check is turned off
      * @param list<string> $outdatedRecipes
+     * @param ?bool        $opcacheEnabled  of the PHP that runs the application, as are the three after it
      */
     private function __construct(
         public ?string $version,
@@ -23,6 +24,10 @@ final readonly class SymfonyReading
         public array $bundles,
         public ?bool $recipesUpToDate,
         public array $outdatedRecipes,
+        public ?bool $opcacheEnabled,
+        public ?bool $apcuEnabled,
+        public ?int $realpathCacheSize,
+        public ?int $realpathCacheTtl,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -30,6 +35,8 @@ final readonly class SymfonyReading
         $data = $snapshot->data('symfony');
         $flex = $snapshot->has('symfony.flex') ? $snapshot->data('symfony.flex') : [];
         $version = Values::string($data['version'] ?? null);
+        $php = is_array($data['php'] ?? null) ? $data['php'] : [];
+        $realpathCacheSize = Values::iniBytes($php['realpath_cache_size'] ?? null);
 
         return new self(
             $version,
@@ -39,6 +46,10 @@ final readonly class SymfonyReading
             self::strings($data['bundles'] ?? null),
             Values::bool($flex['up_to_date'] ?? null),
             self::strings($flex['outdated_recipes'] ?? null),
+            Values::bool($php['opcache'] ?? null),
+            Values::bool($php['apcu'] ?? null),
+            is_int($realpathCacheSize) ? $realpathCacheSize : null,
+            Values::int($php['realpath_cache_ttl'] ?? null),
         );
     }
 
