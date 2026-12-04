@@ -1036,7 +1036,7 @@ final class StylesheetTest extends TestCase
     public static function blocksOfADetail(): iterable
     {
         yield 'head' => ['component_head', '/jm-chead(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-chead', 'jm-chead--bare', 'jm-chead__line', 'jm-chead__name', 'jm-chead__note', 'jm-chead__reading', 'jm-chead__version'], []];
-        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks'], []];
+        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks'], ['jm-ccheck--bad', 'jm-ccheck--warn']];
         yield 'boxes' => [
             'figure_boxes',
             '/jm-fbox(?:es)?(?:__[a-z]+)?(?:--[a-z]+)?/',
@@ -1122,18 +1122,16 @@ final class StylesheetTest extends TestCase
         static::assertSame([], self::declarationsOf('.jm-chead__reading', null), 'it sits on a paragraph: its rules go through .jm');
     }
 
-    public function testTheChecksOfAComponentAreAColumnOfCardsNoWiderThan780Pixels(): void
+    public function testTheChecksOfAComponentAreOneCardWithALinePerCheck(): void
     {
-        static::assertSame(
-            [['display', 'flex'], ['flex-direction', 'column'], ['gap', '8px'], ['max-width', '780px'], ['margin', '0 0 16px'], ['padding', '0'], ['list-style', 'none']],
-            self::declarationsOf('.jm-cchecks', null),
-        );
-        static::assertSame([['flex', 'none'], ['align-items', 'flex-start'], ['gap', '12px'], ['min-width', '0']], self::declarationsOf('.jm .jm-ccheck', null));
-        static::assertSame([], self::declarationsOf('.jm-ccheck', null), 'a rule of the tile it also is must not win over its own');
-        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-ccheck > .jm-tag', null), 'a badge is as tall as the first line of the head beside it');
-        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '4px'], ['min-width', '0']], self::declarationsOf('.jm-ccheck__body', null));
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '2px 10px'], ['font-size', '14px']], self::declarationsOf('.jm .jm-ccheck__head', null));
-        static::assertSame([['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-weight', '600'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ccheck__title', null));
+        static::assertSame([['margin-bottom', '20px']], self::declarationsOf('.jm-cchecks', null));
+        static::assertSame([['display', 'grid'], ['grid-template-columns', '14px minmax(0, 1fr)'], ['column-gap', '12px'], ['padding', '5px 0']], self::declarationsOf('.jm .jm-ccheck', null), 'the dot keeps its column, as on the cards of the Overview');
+        static::assertSame([], self::declarationsOf('.jm-ccheck', null));
+        static::assertSame([['grid-area', '1 / 2'], ['display', 'flex'], ['flex-direction', 'column'], ['gap', '2px'], ['min-width', '0']], self::declarationsOf('.jm-ccheck__body', null));
+        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '2px 10px'], ['font-size', '14px'], ['line-height', '20px']], self::declarationsOf('.jm .jm-ccheck__head', null));
+        static::assertSame([['flex', '1 1 auto'], ['min-width', '0'], ['color', 'var(--jm-text)'], ['font-weight', '400'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ccheck__title', null));
+        static::assertSame([['color', 'var(--jm-warn)']], self::declarationsOf('.jm-ccheck--warn .jm-ccheck__title', null), 'its headline takes the colour of its tone');
+        static::assertSame([['color', 'var(--jm-bad-strong)']], self::declarationsOf('.jm-ccheck--bad .jm-ccheck__title', null));
     }
 
     public function testTheIdTheCauseAndTheExplanationOfACheckBreakAnywhereAndTheCauseIsInFixedWidth(): void

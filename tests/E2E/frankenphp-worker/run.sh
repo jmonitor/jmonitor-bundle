@@ -328,8 +328,11 @@ detail_of() {
     [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
     head="$(detail_head "$1" "$2")"
     printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
-    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|>Healthy<'; then
-        fail "the $3 screen shows a \"Worth a look\" block, \"Nothing to flag\" or the word Healthy"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
+        fail "the $3 screen shows a \"Worth a look\" block or \"Nothing to flag\""
+    fi
+    if printf '%s\n' "$1" | grep '>Healthy<' | grep -vq 'jm-dgauge__word'; then
+        fail "the $3 screen shows the word Healthy elsewhere than under a gauge"
     fi
     verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
     serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
@@ -505,7 +508,7 @@ printf '%s\n' "$head" | grep -Eq '>read [^<]* ago<' || fail "the head of the MyS
 failure="$(check_card "$page" mysql.failed)"
 [ "$(printf '%s\n' "$failure" | grep -c .)" = 1 ] || fail "the MySQL detail does not show one card of mysql.failed with a stopped server"
 printf '%s\n' "$failure" | grep -q 'data-jm-severity="bad"' || fail "the card of mysql.failed on the MySQL detail is not critical: $failure"
-printf '%s\n' "$failure" | grep -q '>Critical<' || fail "the card of mysql.failed on the MySQL detail does not say Critical: $failure"
+printf '%s\n' "$failure" | grep -Eq '>Critical ?<' || fail "the card of mysql.failed on the MySQL detail does not say Critical: $failure"
 printf '%s\n' "$failure" | grep -q '>MySQL cannot be reached<' || fail "the card of mysql.failed on the MySQL detail does not say that MySQL cannot be reached: $failure"
 in_view "$failure" | grep -q 'SQLSTATE' || fail "the card of mysql.failed on the MySQL detail does not show the error of the driver in view: $(in_view "$failure")"
 figure "$(box "$page" Usage)" Connections | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the Usage box of the MySQL detail does not keep the connections it last read with a stopped server: $(box "$page" Usage)"

@@ -1,0 +1,6 @@
+{% autoescape 'html' %}
+{% if age is not null %}
+        <span class="jm-tag jm-dcard__age{{ age.tone is not null ? ' jm-tag--' ~ age.tone }}"{% if age.reason is not null %} title="{{ age.reason }}"{% endif %}>{{ age.text }}</span>{% if age.reason is not null %}<span class="jm-visually-hidden"> {{ age.reason }}</span>{% endif %}
+
+{% endif %}
+{% endautoescape %}

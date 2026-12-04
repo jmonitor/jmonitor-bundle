@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+/**
+ * A share drawn as a half circle, its value in the middle and its label under it.
+ */
+final class Gauge
+{
+    /**
+     * @param ?float                   $percent drawn between 0 and 100
+     * @param 'ok'|'warn'|'bad'|'info' $tone    ok when a check judges it and lets it pass, info when no check judges it
+     * @param ?string                  $word    what its tone means, under a judged gauge
+     * @param ?string                  $detail  such as "55 MB / 128 MB"
+     * @param ?string                  $hint    read on hover
+     */
+    public function __construct(
+        public readonly string $label,
+        public readonly string $value,
+        public readonly ?float $percent,
+        public readonly string $tone,
+        public readonly ?string $word = null,
+        public readonly ?string $detail = null,
+        public readonly ?string $hint = null,
+    ) {}
+
+    public function isMissing(): bool
+    {
+        return $this->value === Tile::NO_VALUE;
+    }
+}

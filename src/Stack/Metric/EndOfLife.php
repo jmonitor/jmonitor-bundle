@@ -15,24 +15,7 @@ final class EndOfLife
      */
     public static function status(array $collected, ?string $version, \DateTimeImmutable $today): ?SupportStatus
     {
-        if ($version === null || preg_match('/^v?(\d+)(?:\.(\d+))?/', $version, $matches) !== 1) {
-            return null;
-        }
-
-        $cycles = $collected['cycles'] ?? null;
-
-        if (!is_array($cycles) || !self::areCycles($cycles)) {
-            return null;
-        }
-
-        $cycle = null;
-
-        foreach (isset($matches[2]) ? [$matches[1] . '.' . $matches[2], $matches[1]] : [$matches[1]] as $candidate) {
-            if (isset($cycles[$candidate])) {
-                $cycle = $cycles[$candidate];
-                break;
-            }
-        }
+        $cycle = self::cycle($collected, $version);
 
         if ($cycle === null) {
             return null;
@@ -52,6 +35,49 @@ final class EndOfLife
             $supported => SupportStatus::Active,
             default => SupportStatus::SecurityOnly,
         };
+    }
+
+    /**
+     * The last day of the active support of the version and of its security fixes, each null when no date is known.
+     *
+     * @param array<mixed> $collected the data of an EndOfLifeCollector, with its "cycles" key
+     *
+     * @return array{?string, ?string}
+     */
+    public static function dates(array $collected, ?string $version): array
+    {
+        $cycle = self::cycle($collected, $version);
+
+        return [
+            is_string($cycle['support'] ?? null) ? $cycle['support'] : null,
+            is_string($cycle['eol'] ?? null) ? $cycle['eol'] : null,
+        ];
+    }
+
+    /**
+     * @param array<mixed> $collected
+     *
+     * @return ?array{eol: bool|string, support: bool|string|null}
+     */
+    private static function cycle(array $collected, ?string $version): ?array
+    {
+        if ($version === null || preg_match('/^v?(\d+)(?:\.(\d+))?/', $version, $matches) !== 1) {
+            return null;
+        }
+
+        $cycles = $collected['cycles'] ?? null;
+
+        if (!is_array($cycles) || !self::areCycles($cycles)) {
+            return null;
+        }
+
+        foreach (isset($matches[2]) ? [$matches[1] . '.' . $matches[2], $matches[1]] : [$matches[1]] as $candidate) {
+            if (isset($cycles[$candidate])) {
+                return $cycles[$candidate];
+            }
+        }
+
+        return null;
     }
 
     /**

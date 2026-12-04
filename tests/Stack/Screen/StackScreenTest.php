@@ -1091,8 +1091,8 @@ final class StackScreenTest extends TestCase
 
             return $service;
         }, $services)), new CardBuilder($this->clock), $this->clock, new ServiceLocator([
-            'system' => static fn(): ServerDetail => new ServerDetail(),
-            'php' => static fn(): PhpDetail => new PhpDetail(),
+            'system' => fn(): ServerDetail => new ServerDetail(new StackChecks($ignored, false, $this->clock)),
+            'php' => fn(): PhpDetail => new PhpDetail(new StackChecks($ignored, false, $this->clock)),
             'symfony' => static fn(): SymfonyDetail => new SymfonyDetail(),
             ...$details,
         ]));

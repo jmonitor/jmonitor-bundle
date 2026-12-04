@@ -27,6 +27,7 @@ use Psr\Clock\ClockInterface;
 final class StackChecks
 {
     private const REALPATH_CACHE_SIZE = 4_096_000;
+    private const NOT_IN_DEBUG = ['php.opcache_hit_rate', 'php.display_errors'];
 
     /**
      * @param list<string> $ignored ids of the findings to leave out
@@ -36,6 +37,14 @@ final class StackChecks
         private readonly bool $debug,
         private readonly ClockInterface $clock,
     ) {}
+
+    /**
+     * Whether the check can be raised here: it is not ignored, nor left out by the debug mode.
+     */
+    public function judges(string $check): bool
+    {
+        return !in_array($check, $this->ignored, true) && !($this->debug && in_array($check, self::NOT_IN_DEBUG, true));
+    }
 
     public function health(StackState $state): StackHealth
     {
@@ -341,7 +350,7 @@ final class StackChecks
 
         $hitRate = $php->opcacheHitRate;
 
-        if (!$this->debug && $php->opcacheEnabled && $hitRate->value !== null && $hitRate->total >= PhpReading::OPCACHE_HIT_RATE_LOOKUPS && $hitRate->value < 85) {
+        if ($this->judges('php.opcache_hit_rate') && $php->opcacheEnabled && $hitRate->value !== null && $hitRate->total >= PhpReading::OPCACHE_HIT_RATE_LOOKUPS && $hitRate->value < 85) {
             $findings[] = $raise(
                 'php.opcache_hit_rate',
                 Severity::Warning,
@@ -391,7 +400,7 @@ final class StackChecks
             );
         }
 
-        if ($php->displayErrors === true && !$this->debug) {
+        if ($php->displayErrors === true && $this->judges('php.display_errors')) {
             $findings[] = $raise(
                 'php.display_errors',
                 Severity::Warning,

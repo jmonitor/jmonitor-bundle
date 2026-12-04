@@ -8,6 +8,9 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
@@ -88,7 +91,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([], $reader->calls);
     }
 
-    public function testTheDetailShowsTheNavigationTheHeadTheChecksThenTheBoxes(): void
+    public function testTheDetailShowsTheNavigationTheHeadItsFirstCardsTheChecksThenItsOtherCards(): void
     {
         $php = Snapshots::php();
         $php['display_errors'] = '1';
@@ -96,16 +99,17 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::FIGURE_BOXES], self::types($blocks));
-        self::assertEquals(new ComponentHead('php', 'PHP', 'warn', '8.4.23', readAt: Snapshots::NOW), $blocks[1]->content);
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
+        self::assertEquals(new ComponentHead('php', 'PHP', 'warn', readAt: Snapshots::NOW), $blocks[1]->content, 'the version is in its card');
         self::assertSame(
             [['php.display_errors', 'Warning', 'warn'], ['php.fpm_max_children', 'Info', 'info']],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone], self::checks($blocks)),
         );
-        self::assertSame(['OPcache', 'APCu', 'PHP-FPM', 'Runtime'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)));
-        self::assertEquals(new Mark('warn', 'Warning'), self::boxes($blocks)[3]->figures[3]->mark);
-        self::assertSame('warn', self::boxes($blocks)[3]->tone());
-        self::assertSame([false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
+        self::assertInstanceOf(DetailRow::class, $blocks[2]->content);
+        self::assertInstanceOf(DetailColumn::class, $blocks[2]->content->items[0]);
+        self::assertSame(['version', 'sapi'], array_map(static fn(DetailCard $card): string => $card->key, $blocks[2]->content->items[0]->cards));
+        self::assertSame(['opcache', 'apcu', 'fpm'], array_map(static fn(Block $block): string => $block->content->items[0]->key, array_slice($blocks, 4)));
+        self::assertSame([false, false, false, false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
     }
 
     public function testTheNoticesOfADetailComeBeforeItsBoxesAndItsTablesAfterThem(): void
@@ -210,7 +214,7 @@ final class ComponentScreenTest extends TestCase
         $container['cgroup'] = ['memory_limit' => 2_147_483_648, 'cpu_quota' => 1.5];
         $host = $head(Component::System, new InstanceState(null, null, null, Snapshots::of(Component::System, ['system' => $container])));
 
-        self::assertSame(['system', 'Server', 'Debian GNU/Linux 12 (bookworm)', []], [$host->id, $host->name, $host->version, $host->notes], 'where the load is measured is read on hover of the load');
+        self::assertSame(['system', 'Server', null, []], [$host->id, $host->name, $host->version, $host->notes], 'the OS is in the card of the system, and where the load is measured is read on hover of the load');
     }
 
     public function testTheDetailOnlyReadsItsComponent(): void
@@ -643,7 +647,7 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen($reader, Component::Php)->blocks(new ScreenRequest(Snapshots::NOW, instance: 'reports'));
 
         self::assertSame([null], $reader->instances);
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS], array_slice(self::types($blocks), 0, 3));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS], array_slice(self::types($blocks), 0, 4));
     }
 
     public function testALongUnknownConnectionNameIsCut(): void
@@ -918,8 +922,8 @@ final class ComponentScreenTest extends TestCase
     {
         $summary = $this->summary();
         $detail = match ($component) {
-            Component::System => new ServerDetail(),
-            Component::Php => new PhpDetail(),
+            Component::System => new ServerDetail(new StackChecks($ignored, false, $this->clock)),
+            Component::Php => new PhpDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Symfony => new SymfonyDetail(),
             Component::FrankenPhp => new FrankenPhpDetail(),
             Component::Apache => new ApacheDetail(),

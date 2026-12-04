@@ -38,6 +38,52 @@
         }
     }
 
+    function selectTab(tab) {
+        var list = tab.closest('[role="tablist"]');
+        var tabs = list ? list.querySelectorAll('[role="tab"]') : [tab];
+
+        for (var t = 0; t < tabs.length; t++) {
+            var selected = tabs[t] === tab;
+            var pane = document.getElementById(tabs[t].getAttribute('aria-controls'));
+            tabs[t].setAttribute('aria-selected', selected ? 'true' : 'false');
+            tabs[t].tabIndex = selected ? 0 : -1;
+
+            if (pane) {
+                pane.hidden = !selected;
+            }
+        }
+    }
+
+    document.addEventListener('click', function (event) {
+        var tab = event.target.closest ? event.target.closest('.jm [data-jm-tab]') : null;
+
+        if (tab) {
+            selectTab(tab);
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        var tab = event.target.closest ? event.target.closest('.jm [data-jm-tab]') : null;
+        var keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
+        if (!tab || keys.indexOf(event.key) === -1) {
+            return;
+        }
+
+        var tabs = Array.prototype.slice.call(tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]'));
+        var at = tabs.indexOf(tab);
+        var next = {
+            ArrowLeft: tabs[(at - 1 + tabs.length) % tabs.length],
+            ArrowRight: tabs[(at + 1) % tabs.length],
+            Home: tabs[0],
+            End: tabs[tabs.length - 1],
+        }[event.key];
+
+        event.preventDefault();
+        selectTab(next);
+        next.focus();
+    });
+
     if (!root) {
         return;
     }
@@ -265,6 +311,16 @@
         for (var w = 0; w < wraps.length; w++) {
             scrollLefts[wraps[w].id] = wraps[w].scrollLeft;
         }
+        var bodies = content.querySelectorAll('.jm-dcard__body[id]');
+        var scrollTops = {};
+        for (var b = 0; b < bodies.length; b++) {
+            scrollTops[bodies[b].id] = bodies[b].scrollTop;
+        }
+        var selectedTabs = content.querySelectorAll('[data-jm-tab][aria-selected="true"]');
+        var tabIds = [];
+        for (var s = 0; s < selectedTabs.length; s++) {
+            tabIds.push(selectedTabs[s].id);
+        }
         var focused = focusedIdentity();
         var row = focusedRow();
         var opened = openKeys();
@@ -272,6 +328,20 @@
 
         content.innerHTML = html;
         reopen(opened);
+
+        for (s = 0; s < tabIds.length; s++) {
+            var tab = findIn(content, '[data-jm-tab]', 'id', tabIds[s]);
+            if (tab) {
+                selectTab(tab);
+            }
+        }
+
+        bodies = content.querySelectorAll('.jm-dcard__body[id]');
+        for (b = 0; b < bodies.length; b++) {
+            if (Object.prototype.hasOwnProperty.call(scrollTops, bodies[b].id)) {
+                bodies[b].scrollTop = scrollTops[bodies[b].id];
+            }
+        }
 
         wraps = content.querySelectorAll('.jm-table-wrap[id]');
         for (w = 0; w < wraps.length; w++) {
