@@ -1757,7 +1757,7 @@ final class PageRendererTest extends TestCase
         ]), new CardBuilder($clock), $clock, new ServiceLocator([
             'system' => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
             'php' => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
-            'symfony' => static fn(): SymfonyDetail => new SymfonyDetail(),
+            'symfony' => static fn(): SymfonyDetail => new SymfonyDetail(new StackChecks([], false, $clock)),
         ]));
     }
 

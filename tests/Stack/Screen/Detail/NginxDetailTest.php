@@ -64,6 +64,7 @@ final class NginxDetailTest extends TestCase
                 'Waiting' => '8',
                 'Requests per second' => '—',
                 'Requests per connection' => '2.2',
+                'Recently refused' => '—',
                 'Refused connections' => '0 {ok}',
                 'Accepted' => '18,450',
                 'Handled' => '18,450',
@@ -87,7 +88,8 @@ final class NginxDetailTest extends TestCase
 
         $connections = self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['connections'][2];
 
-        self::assertSame('5 [Warning]', $connections['Refused connections']);
+        self::assertSame(['5 [Warning]', '5'], [$connections['Recently refused'], $connections['Refused connections']]);
+        self::assertSame('over the last ' . self::nb('60 s'), self::cardHints(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['connections / Recently refused']);
         self::assertSame([self::nb('1.0 req/s'), '12.0'], [$connections['Requests per second'], $connections['Requests per connection']]);
         self::assertSame(
             'Nginx refused 5 connections over the last ' . self::nb('60 s'),
@@ -226,6 +228,7 @@ final class NginxDetailTest extends TestCase
             'Waiting' => '—',
             'Requests per second' => '—',
             'Requests per connection' => '—',
+            'Recently refused' => '—',
             'Refused connections' => '—',
             'Accepted' => '—',
             'Handled' => '—',

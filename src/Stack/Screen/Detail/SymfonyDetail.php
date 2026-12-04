@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
+use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
@@ -18,10 +19,12 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
+use Jmonitor\JmonitorBundle\Stack\Screen\Marks;
 use Jmonitor\JmonitorBundle\Stack\Reading\SymfonyReading;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
@@ -29,6 +32,10 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 final class SymfonyDetail implements DetailInterface
 {
     private const FLEX = 'symfony.flex';
+
+    public function __construct(
+        private readonly StackChecks $checks,
+    ) {}
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
     {
@@ -39,7 +46,7 @@ final class SymfonyDetail implements DetailInterface
         }
 
         $symfony = SymfonyReading::of($snapshot, new \DateTimeImmutable('@' . $now));
-        $application = Sections::of($snapshot, 'symfony', $now, $reading, static fn(): array => [self::application($symfony, $snapshot, $findings, $now)]);
+        $application = Sections::of($snapshot, 'symfony', $now, $reading, fn(): array => [$this->application($symfony, $snapshot, $findings, $now)]);
         $recipes = match ($snapshot->result(self::FLEX)?->state) {
             null => [],
             ResultState::Failed => [new DetailRow([new DetailCard('flex', 'Flex recipes', badges: [new ValueBadge('Not checked')], weight: 3)])],
@@ -52,7 +59,7 @@ final class SymfonyDetail implements DetailInterface
     /**
      * @param list<Finding> $findings
      */
-    private static function application(SymfonyReading $symfony, ComponentSnapshot $snapshot, array $findings, int $now): DetailRow
+    private function application(SymfonyReading $symfony, ComponentSnapshot $snapshot, array $findings, int $now): DetailRow
     {
         $support = Sections::support($symfony->support, EndOfLife::dates($snapshot->data('eol.symfony'), $symfony->version), $now);
         $debug = match ($symfony->debug) {
@@ -73,19 +80,19 @@ final class SymfonyDetail implements DetailInterface
                         self::enabled('APCu', $symfony->apcuEnabled, 'warn'),
                     ]),
                     new FigureList([
-                        self::recommended(
+                        $this->recommended(
                             'realpath_cache_size',
                             $symfony->realpathCacheSize,
                             StackChecks::REALPATH_CACHE_SIZE,
                             static fn(int $bytes): string => Figures::bytes($bytes),
-                            'Symfony recommends 4096K or more',
+                            'at least ' . Format::number(StackChecks::REALPATH_CACHE_SIZE) . ' bytes, as Symfony recommends',
                         ),
-                        self::recommended(
+                        $this->recommended(
                             'realpath_cache_ttl',
                             $symfony->realpathCacheTtl,
                             StackChecks::REALPATH_CACHE_TTL,
                             static fn(int $seconds): string => Sections::unbroken($seconds . ' s'),
-                            'Symfony recommends ' . StackChecks::REALPATH_CACHE_TTL . ' s or more',
+                            'at least ' . Sections::unbroken(StackChecks::REALPATH_CACHE_TTL . ' s') . ', as Symfony recommends',
                         ),
                     ], 'php.ini'),
                 ]),
@@ -145,12 +152,25 @@ final class SymfonyDetail implements DetailInterface
     }
 
     /**
+     * A setting of PHP that a check of PHP judges: in the tag of that check below its threshold.
+     *
      * @param \Closure(int): string $written
      */
-    private static function recommended(string $name, ?int $value, int $least, \Closure $written, string $hint): Figure
+    private function recommended(string $name, ?int $value, int $least, \Closure $written, string $hint): Figure
     {
-        return $value === null
-            ? new Figure($name, setting: true)
-            : new Figure($name, $written($value), $hint, setting: true, badge: $value >= $least ? 'ok' : 'warn');
+        if ($value === null) {
+            return new Figure($name, setting: true);
+        }
+
+        $judged = $this->checks->judges('php.' . $name);
+
+        return new Figure(
+            $name,
+            $written($value),
+            $hint,
+            $judged && $value < $least ? Marks::severity(Severity::Info) : null,
+            setting: true,
+            badge: $judged && $value >= $least ? 'ok' : null,
+        );
     }
 }

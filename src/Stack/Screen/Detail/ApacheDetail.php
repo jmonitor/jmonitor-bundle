@@ -51,14 +51,7 @@ final class ApacheDetail implements DetailInterface
                         ])])]),
                     ], 2),
                     new DetailCard('workers', 'Workers', [
-                        new DetailZone([Sections::gauge(
-                            'Busy workers',
-                            $busyPercent,
-                            false,
-                            Sections::mark($findings, 'apache.idle_workers'),
-                            self::SLOT_WORDS,
-                            self::workers($apache),
-                        )]),
+                        new DetailZone([Sections::unjudged('Busy workers', $busyPercent, self::workers($apache))]),
                         new DetailZone([Sections::gauge(
                             'Used slots',
                             $apache->slotsPercent,

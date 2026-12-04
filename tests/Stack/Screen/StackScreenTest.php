@@ -1093,7 +1093,7 @@ final class StackScreenTest extends TestCase
         }, $services)), new CardBuilder($this->clock), $this->clock, new ServiceLocator([
             'system' => fn(): ServerDetail => new ServerDetail(new StackChecks($ignored, false, $this->clock)),
             'php' => fn(): PhpDetail => new PhpDetail(new StackChecks($ignored, false, $this->clock)),
-            'symfony' => static fn(): SymfonyDetail => new SymfonyDetail(),
+            'symfony' => fn(): SymfonyDetail => new SymfonyDetail(new StackChecks($ignored, false, $this->clock)),
             ...$details,
         ]));
     }

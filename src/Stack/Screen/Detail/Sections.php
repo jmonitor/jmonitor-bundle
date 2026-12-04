@@ -120,6 +120,14 @@ final class Sections
     }
 
     /**
+     * A share that no check judges: a blue gauge, without a word.
+     */
+    public static function unjudged(string $label, ?float $percent, ?string $detail = null, ?string $hint = null): Gauge
+    {
+        return new Gauge($label, $percent === null ? self::MISSING : Figures::percent($percent), $percent, 'info', null, $detail, $hint);
+    }
+
+    /**
      * The support of a version, its dates read on hover.
      *
      * @param array{?string, ?string} $dates the last day of its active support and of its security fixes

@@ -965,7 +965,7 @@ final class ComponentScreenTest extends TestCase
         $detail = match ($component) {
             Component::System => new ServerDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Php => new PhpDetail(new StackChecks($ignored, false, $this->clock)),
-            Component::Symfony => new SymfonyDetail(),
+            Component::Symfony => new SymfonyDetail(new StackChecks($ignored, false, $this->clock)),
             Component::FrankenPhp => new FrankenPhpDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Apache => new ApacheDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Nginx => new NginxDetail(new StackChecks($ignored, false, $this->clock)),

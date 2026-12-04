@@ -170,11 +170,7 @@ final class RedisDetail implements DetailInterface
                 new Figure('Clients connected', self::count($redis->clients)),
                 self::lately('Evicted keys', $redis->evictedLately, $redis->evictedKeys, $elapsed, $pending, $evictions, $this->checks->judges('redis.evictions')),
                 self::lately('Refused connections', $redis->rejectedLately, $redis->rejectedConnections, $elapsed, $pending, $rejections, $this->checks->judges('redis.rejected_connections')),
-                new Figure('Error replies', self::count($redis->errorReplies), $redis->errorReplies === null ? null : RedisReading::SINCE_START, badge: match ($redis->errorReplies) {
-                    null => null,
-                    0 => 'ok',
-                    default => 'warn',
-                }),
+                new Figure('Error replies', self::count($redis->errorReplies), $redis->errorReplies === null ? null : RedisReading::SINCE_START),
             ])], 2),
         ]);
     }

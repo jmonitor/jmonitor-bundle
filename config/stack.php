@@ -222,7 +222,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([service(StackChecks::class)]);
     $services->set(PhpDetail::class)
         ->args([service(StackChecks::class)]);
-    $services->set(SymfonyDetail::class);
+    $services->set(SymfonyDetail::class)
+        ->args([service(StackChecks::class)]);
     $services->set(FrankenPhpDetail::class)
         ->args([service(StackChecks::class)]);
     $services->set(ApacheDetail::class)

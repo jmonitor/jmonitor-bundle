@@ -88,7 +88,7 @@ final class RedisDetailTest extends TestCase
                 'Clients connected' => '12',
                 'Evicted keys' => '3 [Info]',
                 'Refused connections' => '0 {ok}',
-                'Error replies' => '3 {warn}',
+                'Error replies' => '3',
             ]],
         ], self::cards($sections));
 

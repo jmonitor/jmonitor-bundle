@@ -13,9 +13,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
+use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\NginxReading;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
@@ -105,7 +107,10 @@ final class NginxDetail implements DetailInterface
      */
     private function status(NginxReading $nginx, ComponentSnapshot $snapshot, array $findings): DetailRow
     {
-        $refused = Sections::mark($findings, 'nginx.refused');
+        $mark = Sections::mark($findings, 'nginx.refused');
+        $recent = Sections::finding($findings, 'nginx.refused')?->severity === Severity::Warning;
+        $judged = $this->checks->judges('nginx.refused');
+        $elapsed = $snapshot->delta('nginx')?->elapsed;
         $count = static fn(?int $count): string => $count === null ? Sections::MISSING : Figures::count($count);
 
         return new DetailRow([new DetailCard('connections', 'Connections', [
@@ -129,12 +134,21 @@ final class NginxDetail implements DetailInterface
                 new BigValue('Requests per second', Sections::value(Sections::rate($nginx->requestsPerSecond)), labelled: true, hint: Sections::span($nginx->requestsPerSecond, $snapshot, 'nginx')),
                 new BigValue('Requests per connection', Sections::value(Sections::rate($nginx->requestsPerConnection)), labelled: true, hint: Sections::span($nginx->requestsPerConnection, $snapshot, 'nginx')),
             ], 2),
-            new DetailZone([new FigureList([
-                new Figure('Refused connections', $count($nginx->refused), mark: $refused, badge: $refused === null && $nginx->refused === 0 && $this->checks->judges('nginx.refused') ? 'ok' : null),
-                new Figure('Accepted', $count($nginx->accepted)),
-                new Figure('Handled', $count($nginx->handled)),
-                new Figure('Requests', $count($nginx->requests)),
-            ], 'Since Nginx started')], 2),
+            new DetailZone([
+                new FigureList([new Figure(
+                    'Recently refused',
+                    $elapsed === null ? Sections::MISSING : $count($nginx->refusedRecently),
+                    $elapsed === null ? Sections::span(Rate::pending(), $snapshot, 'nginx') : Figures::lastSeconds($elapsed),
+                    $recent ? $mark : null,
+                    badge: !$recent && $judged && $elapsed !== null && $nginx->refusedRecently === 0 ? 'ok' : null,
+                )]),
+                new FigureList([
+                    new Figure('Refused connections', $count($nginx->refused), mark: $recent ? null : $mark, badge: $mark === null && $judged && $nginx->refused === 0 ? 'ok' : null),
+                    new Figure('Accepted', $count($nginx->accepted)),
+                    new Figure('Handled', $count($nginx->handled)),
+                    new Figure('Requests', $count($nginx->requests)),
+                ], 'Since Nginx started'),
+            ], 2),
         ])]);
     }
 

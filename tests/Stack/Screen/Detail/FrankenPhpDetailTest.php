@@ -43,6 +43,7 @@ final class FrankenPhpDetailTest extends TestCase
                 'Scripts' => '2',
                 'Queue' => '2 [Warning]',
                 'Ready workers' => self::nb('12 / 12'),
+                'Recent crashes' => '—',
                 'Crashes' => '1 [Info]',
                 'Restarts' => '3',
             ]],
@@ -51,7 +52,7 @@ final class FrankenPhpDetailTest extends TestCase
         $hints = self::cardHints($blocks);
         self::assertSame('12 threads run the workers', $hints['threads / Busy request threads']);
         self::assertSame('at the next refresh', $hints['workers / Requests per second']);
-        self::assertSame(['since FrankenPHP started', 'since FrankenPHP started'], [$hints['workers / Crashes'], $hints['workers / Restarts']]);
+        self::assertSame('at the next refresh', $hints['workers / Recent crashes']);
 
         self::assertSame(['table', 'Workers', [
             '/app/public/index.php | 2 | 8 | — | ' . self::nb('12.6 ms') . ' | 0 | 1 | 3',
@@ -124,7 +125,7 @@ final class FrankenPhpDetailTest extends TestCase
 
         $blocks = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
-        self::assertSame(['Version' => '—'], self::cards($blocks)[DetailCard::VERSION][2]);
+        self::assertSame(['cards: mode, threads'], self::titles($blocks), 'a version that could not be read has no card');
         self::assertSame(['frankenphp.version.failed'], array_map(static fn(Finding $finding): string => $finding->id, $findings), 'its check tells the failure');
     }
 
@@ -138,7 +139,7 @@ final class FrankenPhpDetailTest extends TestCase
 
     public function testAnOutdatedMainValueLeavesItsAgeToTheHeadOfThePage(): void
     {
-        $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpWorker()], ['frankenphp' => ResultState::Stale]);
+        $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpWorker(), 'frankenphp.version' => ['version' => '1.13.0']], ['frankenphp' => ResultState::Stale]);
 
         $blocks = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
@@ -150,13 +151,47 @@ final class FrankenPhpDetailTest extends TestCase
     {
         $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp.version' => ['version' => '1.13.0']], ['frankenphp' => ResultState::Failed]);
 
-        self::assertSame([], self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW));
+        self::assertSame(['cards: version'], self::titles(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)), 'the version read apart keeps its card');
+    }
+
+    public function testAVersionNeverReadSaysReadingOnceAfterTheRow(): void
+    {
+        $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpClassic()], ['frankenphp.version' => ResultState::Pending]);
+
+        self::assertSame(['cards: mode, threads', 'reading'], self::titles(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW)));
+        self::assertSame(['cards: mode, threads'], self::titles(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW, false)));
+    }
+
+    public function testAnOutdatedVersionSaysItsAgeOnItsCard(): void
+    {
+        $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpClassic(), 'frankenphp.version' => ['version' => '1.13.0']], ['frankenphp.version' => ResultState::Stale]);
+
+        self::assertSame(['version'], array_keys(self::ages(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW))));
+    }
+
+    public function testRecentCrashesCarryTheWarningAndTheTotalItsInfo(): void
+    {
+        $previous = WebServerPayloads::frankenphpWorker();
+        $previous['workers'][0]['worker_crashes'] = 0;
+        $delta = Snapshots::delta($previous, WebServerPayloads::frankenphpWorker());
+        $snapshot = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpWorker()], deltas: ['frankenphp' => $delta]);
+
+        $blocks = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $workers = self::cards($blocks)['workers'][2];
+
+        self::assertSame(['1 [Warning]', '1'], [$workers['Recent crashes'], $workers['Crashes']]);
+        self::assertSame('over the last ' . self::nb('60 s'), self::cardHints($blocks)['workers / Recent crashes']);
+
+        $steady = Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpWorker()], deltas: ['frankenphp' => Snapshots::delta(WebServerPayloads::frankenphpWorker(), WebServerPayloads::frankenphpWorker())]);
+        $workers = self::cards(self::detail()->sections(self::instance($steady), self::findings($steady), Snapshots::NOW))['workers'][2];
+
+        self::assertSame(['0 {ok}', '1 [Info]'], [$workers['Recent crashes'], $workers['Crashes']]);
     }
 
     public function testAnEmptySnapshotRendersWithoutWarning(): void
     {
         [$empty, $odd] = self::withoutWarnings(static fn(): array => [
-            self::detail()->sections(self::instance(Snapshots::of(Component::FrankenPhp, ['frankenphp' => []])), [], Snapshots::NOW),
+            self::detail()->sections(self::instance(Snapshots::of(Component::FrankenPhp, ['frankenphp' => [], 'frankenphp.version' => []])), [], Snapshots::NOW),
             self::detail()->sections(self::instance(Snapshots::of(Component::FrankenPhp, [
                 'frankenphp' => ['mode' => 'worker', 'busy_threads' => 'many', 'total_threads' => [16], 'queue_depth' => null, 'workers' => [
                     'nope',
@@ -178,13 +213,14 @@ final class FrankenPhpDetailTest extends TestCase
                 'Scripts' => '1',
                 'Queue' => '—',
                 'Ready workers' => '—',
+                'Recent crashes' => '—',
                 'Crashes' => '—',
                 'Restarts' => '—',
             ]],
         ], array_slice(self::cards($odd), 2));
         self::assertSame(['table', 'Workers', [' | — | — | — | — | — | — | —']], self::describe([$odd[1]])[0]);
 
-        $idle = self::detail()->sections(self::instance(Snapshots::of(Component::FrankenPhp, ['frankenphp' => ['workers' => []] + WebServerPayloads::frankenphpWorker()])), [], Snapshots::NOW);
+        $idle = self::detail()->sections(self::instance(Snapshots::of(Component::FrankenPhp, ['frankenphp' => ['workers' => []] + WebServerPayloads::frankenphpWorker(), 'frankenphp.version' => ['version' => '1.13.0']])), [], Snapshots::NOW);
         self::assertSame(['cards: version, mode, threads'], self::titles($idle), 'a worker mode without a worker has neither card nor table of workers');
     }
 
