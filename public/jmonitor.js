@@ -54,11 +54,21 @@
         }
     }
 
+    function scrollTabsToTop(tab) {
+        var card = tab.closest('.jm-dcard');
+        var body = card ? card.querySelector('.jm-dcard__body') : null;
+
+        if (body) {
+            body.scrollTop = 0;
+        }
+    }
+
     document.addEventListener('click', function (event) {
         var tab = event.target.closest ? event.target.closest('.jm [data-jm-tab]') : null;
 
         if (tab) {
             selectTab(tab);
+            scrollTabsToTop(tab);
         }
     });
 
@@ -81,6 +91,7 @@
 
         event.preventDefault();
         selectTab(next);
+        scrollTabsToTop(next);
         next.focus();
     });
 

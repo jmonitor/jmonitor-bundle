@@ -10,7 +10,7 @@
         </div>
         {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
     </div>
-    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} tabindex="0" aria-label="{{ card.title }}"{% endif %}>
+    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} role="region" tabindex="0" aria-label="{{ card.title }}"{% endif %}>
 {% for tab in card.tabs %}
         <div class="jm-dcard__pane" role="tabpanel" id="{{ id }}-pane-{{ loop.index }}" aria-labelledby="{{ id }}-tab-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
 {% for part in tab.parts %}
@@ -33,7 +33,7 @@
         {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
     </div>
 {% if card.zones is not empty %}
-    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} tabindex="0" aria-label="{{ card.title }}"{% endif %}>
+    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} role="region" tabindex="0" aria-label="{{ card.title }}"{% endif %}>
 {% if card.zones|length > 1 %}
         <div class="jm-dzones">
 {% for zone in card.zones %}

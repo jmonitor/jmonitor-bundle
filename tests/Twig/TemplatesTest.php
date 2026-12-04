@@ -591,7 +591,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['PHP version', 'Config', 'INI files and extensions', 'OPcache', 'PHP-FPM'], $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
 
         $body = $crawler->filter('#jm-detail-config-body');
-        static::assertSame(['0', 'Config'], [$body->attr('tabindex'), $body->attr('aria-label')], 'a bounded card scrolls from the keyboard');
+        static::assertSame(['region', '0', 'Config'], [$body->attr('role'), $body->attr('tabindex'), $body->attr('aria-label')], 'a bounded card scrolls from the keyboard, under its name');
         static::assertNull($crawler->filter('#jm-detail-opcache-body')->attr('tabindex'));
         static::assertSame(
             ['128 MB', 'on Warning', 'off', 'Disabled', '— the log of the web server'],
