@@ -921,89 +921,69 @@ final class StylesheetTest extends TestCase
         sort($styled);
 
         static::assertSame(
-            ['jm-ctile', 'jm-ctile__figure', 'jm-ctile__figure--reading', 'jm-ctile__figure--zero', 'jm-ctile__figures', 'jm-ctile__head', 'jm-ctile__line', 'jm-ctile__name', 'jm-ctile__reading', 'jm-ctile__title', 'jm-ctile__value', 'jm-ctile__version', 'jm-ctiles', 'jm-ctiles__absent', 'jm-ctiles__foot', 'jm-ctiles__label', 'jm-ctiles__more', 'jm-ctiles__row'],
+            ['jm-ctile', 'jm-ctile__body', 'jm-ctile__dot', 'jm-ctile__figure', 'jm-ctile__figure--reading', 'jm-ctile__figure--zero', 'jm-ctile__figures', 'jm-ctile__head', 'jm-ctile__label', 'jm-ctile__line', 'jm-ctile__name', 'jm-ctile__reading', 'jm-ctile__title', 'jm-ctile__value', 'jm-ctile__version', 'jm-ctiles', 'jm-ctiles__absent', 'jm-ctiles__foot', 'jm-ctiles__label', 'jm-ctiles__more', 'jm-ctiles__row'],
             $used,
         );
-        static::assertSame($used, $styled);
+        static::assertSame([], array_values(array_diff($styled, $used)), 'no rule styles a class the template does not write');
+        static::assertSame(
+            ['jm-ctile__body', 'jm-ctile__figure', 'jm-ctile__figure--reading', 'jm-ctile__head', 'jm-ctile__line', 'jm-ctile__title'],
+            array_values(array_diff($used, $styled)),
+            'what the classes of a card already style, named for the tests and the end-to-end scripts',
+        );
 
         preg_match_all('/class="([^"{]*)/', $template, $written);
         foreach (array_unique(preg_split('/\s+/', implode(' ', $written[1]), -1, \PREG_SPLIT_NO_EMPTY) ?: []) as $class) {
-            static::assertMatchesRegularExpression('/^jm-(?:ctiles?(?:__[a-z]+)?|tile|tile__label|tile__value|tag|tag--|visually-hidden)$/', $class, 'every other class of the template is one the tiles already style');
+            static::assertMatchesRegularExpression('/^jm-(?:ctiles?(?:__[a-z]+)?|card|card__(?:head|title|mention|body|setting|label|data|dot|dot--|message|message--)|visually-hidden)$/', $class, 'every other class of the template is one the cards of the Overview already style');
+        }
+        foreach (['ok', 'bad', 'warn', 'unknown'] as $tone) {
+            static::assertNotSame([], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
         }
         foreach (['bad', 'warn', 'unknown'] as $tone) {
-            static::assertNotSame([], self::declarationsOf('.jm-tile--' . $tone, null), $tone);
-            static::assertNotSame([], self::declarationsOf('.jm-tag--' . $tone, null), $tone);
+            static::assertNotSame([], self::declarationsOf('.jm-card__message--' . $tone, null), $tone);
         }
     }
 
-    public function testTheComponentTilesWrapEachAtTheWidthOfItsContentAndGiveWayBeforeThePageGrows(): void
+    public function testTheComponentCardsShareTheWidthOfAGridAndLeadToTheirDetailAsAWhole(): void
     {
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '14px'], ['margin-bottom', '20px']], self::declarationsOf('.jm-ctiles', null));
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '12px']], self::declarationsOf('.jm-ctiles__row', null), 'left aligned, and stretched to the height of their row');
-        static::assertSame([['flex', '0 1 auto'], ['flex-direction', 'column'], ['align-items', 'stretch'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm .jm-ctile', null));
-        static::assertSame([], self::declarationsOf('.jm-ctile', null), 'it sits on a link: its rules go through .jm, which also outweighs the width a tone gives a tile');
-        static::assertContains(['display', 'flex'], self::declarationsOf('.jm-tile', null));
-        static::assertContains(['padding', '12px 16px'], self::declarationsOf('.jm-tile', null));
-        static::assertContains(['background', 'var(--jm-surface-strong)'], self::declarationsOf('.jm-tile[href]:hover', null));
-        static::assertSame([['border-radius', 'var(--jm-radius)']], self::declarationsOf('.jm .jm-ctile:focus-visible', null), 'the focus ring keeps the corners of the tile');
-        static::assertContains(['border-radius', 'var(--jm-radius)'], self::declarationsOf('.jm-tile', null));
+        static::assertSame([['display', 'grid'], ['grid-template-columns', 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))'], ['gap', '20px']], self::declarationsOf('.jm-ctiles__row', null), 'cards of one width, never wider than the page');
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['color', 'inherit'], ['text-decoration', 'none']], self::declarationsOf('.jm .jm-ctile', null));
+        static::assertSame([], self::declarationsOf('.jm-ctile', null), 'it sits on a link: its rules go through .jm');
+        static::assertSame([['border-color', 'var(--jm-muted)'], ['color', 'inherit'], ['text-decoration', 'none']], self::declarationsOf('.jm a.jm-ctile:hover', null));
+        static::assertSame([['text-decoration', 'underline']], self::declarationsOf('.jm a.jm-ctile:hover .jm-ctile__name', null));
+        static::assertSame([['border-radius', 'var(--jm-radius-sm)']], self::declarationsOf('.jm .jm-ctile:focus-visible', null), 'the focus ring keeps the corners of the card');
+        static::assertContains(['border-radius', 'var(--jm-radius-sm)'], self::declarationsOf('.jm-card', null));
 
         $all = self::selectorsIn(self::rules(), null);
         static::assertGreaterThan(array_search('.jm :focus-visible', $all, true), array_search('.jm .jm-ctile:focus-visible', $all, true));
     }
 
-    public function testALongNameVersionValueOrSentenceOfAComponentTileBreaksInsteadOfWideningThePage(): void
+    public function testALongNameVersionValueOrSentenceOfAComponentCardBreaksInsteadOfWideningThePage(): void
     {
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'baseline'], ['gap', '0 8px']], self::declarationsOf('.jm-ctile__head', null));
-        static::assertSame([['min-width', '0'], ['color', 'var(--jm-text-strong)'], ['font-size', '15px'], ['font-weight', '600'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm .jm-ctile__name', null));
-        static::assertSame([], self::declarationsOf('.jm-ctile__name', null), 'it sits on a heading: its rules go through .jm');
-        static::assertSame([['min-width', '0'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ctile__version', null));
-        static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '4px 24px'], ['margin', '0']], self::declarationsOf('.jm-ctile__figures', null));
-        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '2px'], ['min-width', '0']], self::declarationsOf('.jm-ctile__figure', null));
-        static::assertSame([['margin', '0'], ['font-size', '20px'], ['overflow-wrap', 'anywhere'], ['white-space', 'normal']], self::declarationsOf('.jm .jm-ctile__value', null));
-        static::assertSame([['display', 'flex'], ['align-items', 'baseline'], ['gap', '8px'], ['max-width', '400px'], ['font-size', '13px']], self::declarationsOf('.jm .jm-ctile__line', null));
-        static::assertSame([], self::declarationsOf('.jm-ctile__line', null), 'it sits on a paragraph: its rules go through .jm');
-        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-ctile__line .jm-tag', null));
-        static::assertSame([['min-width', '0'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-ctile__title', null));
-
-        $all = self::selectorsIn(self::rules(), null);
-        static::assertGreaterThan(array_search('.jm .jm-tile__value', $all, true), array_search('.jm .jm-ctile__value', $all, true), 'at the same weight, the later rule sets the size of a figure of a component');
+        foreach (['.jm .jm-card__title', '.jm .jm-card__mention', '.jm-card__label, .jm-card__data', '.jm-card__message'] as $selector) {
+            $declarations = [];
+            foreach (explode(', ', $selector) as $one) {
+                $declarations = [...$declarations, ...self::declarationsOf($one, null)];
+            }
+            static::assertContains(['overflow-wrap', 'anywhere'], $declarations, $selector);
+        }
+        static::assertSame([['display', 'inline-block'], ['margin', '0 10px 1px 0'], ['vertical-align', 'middle']], self::declarationsOf('.jm .jm-ctile__dot', null), 'the dot stays on the line of the name');
+        static::assertSame([['flex', '0 1 auto'], ['text-align', 'right']], self::declarationsOf('.jm .jm-ctile__version', null));
+        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['margin', '0']], self::declarationsOf('.jm .jm-ctile__figures', null));
+        static::assertSame([['margin', '0 0 0 auto'], ['font-variant-numeric', 'tabular-nums'], ['text-align', 'right']], self::declarationsOf('.jm .jm-ctile__value', null));
+        static::assertSame([['color', 'var(--jm-muted)'], ['font-weight', '400']], self::declarationsOf('.jm .jm-ctile__label', null), 'a host that sets its terms in bold keeps them plain');
     }
 
-    public function testAMutedFigureAndTheWordReadingOfAComponentTileAreInTheMutedColour(): void
+    public function testAMutedFigureAndTheWordReadingOfAComponentCardAreInTheMutedColourAtTheHeightOfAFigure(): void
     {
-        static::assertSame(self::declarationsOf('.jm-tile--zero .jm-tile__value', null), self::declarationsOf('.jm-ctile__figure--zero .jm-ctile__value', null));
+        static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm-ctile__figure--zero .jm-ctile__value', null));
 
-        $all = self::selectorsIn(self::rules(), null);
-        static::assertGreaterThan(array_search('.jm .jm-tile__value', $all, true), array_search('.jm-ctile__figure--zero .jm-ctile__value', $all, true));
-
-        $reading = self::declarationsOf('.jm .jm-ctile__reading', null);
-        $label = array_column(self::declarationsOf('.jm .jm-tile__label', null), 1, 0);
-        $value = array_column(self::declarationsOf('.jm .jm-tile__value', null), 1, 0);
-        $figure = array_column(self::declarationsOf('.jm-ctile__figure', null), 1, 0);
-        $size = array_column(self::declarationsOf('.jm .jm-ctile__value', null), 1, 0);
+        $reading = array_column(self::declarationsOf('.jm .jm-ctile__reading', null), 1, 0);
+        $figure = array_column(self::declarationsOf('.jm-card__setting', null), 1, 0);
 
         static::assertSame([], self::declarationsOf('.jm-ctile__reading', null), 'it sits on a paragraph: its rules go through .jm');
-        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '46.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $reading);
-        static::assertSame(46.5, (float) $label['font-size'] * (float) $label['line-height'] + (float) $figure['gap'] + (float) $size['font-size'] * (float) $value['line-height'], 'the word takes the height of a row of figures');
-    }
-
-    public function testAFigureBeingReadTakesTheLookOfTheWordReadingWithoutChangingTheHeightOfItsRow(): void
-    {
-        $figure = array_column(self::declarationsOf('.jm-ctile__figure--reading .jm-ctile__value', null), 1, 0);
-        $word = array_column(self::declarationsOf('.jm .jm-ctile__reading', null), 1, 0);
-        $value = array_column(self::declarationsOf('.jm .jm-tile__value', null), 1, 0);
-        $size = array_column(self::declarationsOf('.jm .jm-ctile__value', null), 1, 0);
-        $base = array_column(self::declarationsOf('.jm', null), 1, 0);
-
-        static::assertSame(['display' => 'flex', 'align-items' => 'center', 'min-height' => '25px', 'font-size' => '14px', 'font-weight' => '400', 'line-height' => '1.5'], $figure);
-        static::assertSame([$word['font-size'], $base['font-weight'], $base['line-height']], [$figure['font-size'], $figure['font-weight'], $figure['line-height']], 'the size, the weight and the line of the word alone, which takes those of the page');
-        static::assertSame((float) $size['font-size'] * (float) $value['line-height'], (float) $figure['min-height'], 'the height of a value');
-        static::assertLessThanOrEqual((float) $figure['min-height'], (float) $figure['font-size'] * (float) $figure['line-height']);
-        static::assertSame($word['color'], array_column(self::declarationsOf('.jm-ctile__figure--zero .jm-ctile__value', null), 1, 0)['color']);
-
-        $all = self::selectorsIn(self::rules(), null);
-        static::assertGreaterThan(array_search('.jm .jm-ctile__value', $all, true), array_search('.jm-ctile__figure--reading .jm-ctile__value', $all, true));
+        static::assertSame('var(--jm-muted)', $reading['color']);
+        static::assertSame([$figure['font-size'], $figure['line-height']], [$reading['font-size'], $reading['line-height']]);
     }
 
     public function testTheLineOfTheNodeStaysHiddenWhateverTheHostSaysOfAParagraph(): void
