@@ -813,6 +813,8 @@ public function configureMenuItems(): iterable
 }
 ```
 
+The link stays selected on every JMonitor screen. A link to one screen, such as `['path' => 'stack']` as route parameters, is selected instead on that screen and the ones under it.
+
 When you turn the option off, remove the link too: EasyAdmin fails on a link to a route that no longer exists.
 
 The pages live under the path of each dashboard: `/admin/jmonitor`, `/admin/jmonitor/queries`… for a dashboard at `/admin`. Their route is named after the route of the dashboard followed by `_jmonitor_index`: `admin_jmonitor_index` for a dashboard whose route is `admin`. A dashboard at `/` puts these pages at `/jmonitor`, the address of the standalone page: the first of the two declared wins, so give the `/jmonitor` route import another prefix, or leave it out. The screens follow the light or dark theme of the back office, even when it is switched.

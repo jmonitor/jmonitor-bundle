@@ -229,6 +229,19 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $client->getCrawler()->filter('.jm .jm-screen'));
     }
 
+    public function testTheMenuItemStaysSelectedOnEveryScreen(): void
+    {
+        $client = $this->client(['jmonitor' => ['stack' => self::STACK]]);
+
+        foreach (['/admin/jmonitor', '/admin/jmonitor?period=1h', '/admin/jmonitor/requests', '/admin/jmonitor/stack/php'] as $url) {
+            $crawler = $client->request('GET', $url);
+            static::assertResponseIsSuccessful($url);
+
+            $selected = $crawler->filter('.sidebar-wrapper a[aria-current="page"]');
+            static::assertSame(['http://localhost/admin/jmonitor'], $selected->each(static fn(Crawler $node): string => (string) $node->attr('href')), $url);
+        }
+    }
+
     public function testEveryDashboardHasItsOwnPage(): void
     {
         $client = $this->client();
