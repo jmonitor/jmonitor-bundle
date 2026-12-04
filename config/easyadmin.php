@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use EasyCorp\Bundle\EasyAdminBundle\Contracts\Menu\MenuItemMatcherInterface;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\EasyAdmin\Access;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
+use Jmonitor\JmonitorBundle\EasyAdmin\MenuItemMatcher;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -35,4 +37,11 @@ return static function (ContainerConfigurator $container): void {
         ])
         ->tag('controller.service_arguments')
         ->tag(EasyAdminBundle::TAG_ADMIN_ROUTE_CONTROLLER);
+
+    $services->set(MenuItemMatcher::class)
+        ->decorate(MenuItemMatcherInterface::class)
+        ->args([
+            service('.inner'),
+            service('router'),
+        ]);
 };
