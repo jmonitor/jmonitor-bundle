@@ -473,7 +473,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-tiles > .jm-tally[data-jm-reading]'));
+        static::assertCount(1, $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-part__body > .jm-tiles > .jm-tally[data-jm-reading]'));
         static::assertSame('Counting…', $crawler->filter('.jm section#jm-messages .jm-tally__status')->text());
         $rest = (string) $crawler->filter('.jm a[data-jm-rest]')->attr('href');
         static::assertStringStartsWith('/admin/jmonitor/background?', $rest);
@@ -483,7 +483,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $crawler = $client->request('GET', '/admin/jmonitor/background');
 
-        static::assertSame('Queues', $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-tiles > .jm-tally .jm-tile__label')->text());
+        static::assertSame('Queues', $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-part__body > .jm-tiles > .jm-tally .jm-tile__label')->text());
         static::assertSame([['async', '12']], $crawler->filter('.jm .jm-tally [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertCount(0, $crawler->filter('.jm [data-jm-reading]'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {

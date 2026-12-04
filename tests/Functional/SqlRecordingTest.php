@@ -83,7 +83,7 @@ final class SqlRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $queries = self::requestUntil($client, '/jmonitor/queries', 'tr[data-jm-nplus1="GET app_n_plus_one"][data-jm-repeats-max="12"]');
 
-        static::assertSame(['jm-heading', 'jm-tiles', 'jm-panel', 'jm-panel'], $queries->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
+        static::assertSame(['jm-heading', 'jm-tiles', 'jm-card', 'jm-card'], $queries->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
         static::assertSame(['Queries'], $queries->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(1, $queries->filter('.jm-screen > .jm-heading > h1'));
         static::assertCount(0, $queries->filter('.jm-tiles h1, .jm-lead, .jm-checks, .jm-guide, .jm-cards, [data-jm-check], .jm-heading__text'));

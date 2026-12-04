@@ -110,7 +110,7 @@ final class UsersScreen implements StorageScreenInterface
             new Column('requests', 'Requests', sort: 'requests'),
             new Column('avg', 'Avg', sort: 'avg', definition: 'The mean response time of their requests.'),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'user', titled: false);
+        ], $rows, $remaining, 'user');
     }
 
     /**

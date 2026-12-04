@@ -3,10 +3,10 @@
 {% set section = section ?? null %}
 {% set title_id = section ? 'jm-section-' ~ section.id ~ '-title' : 'jm-' ~ table.id ~ '-title' %}
 {% set panel = section or not table.titled ? 'div' : 'section' %}
-<{{ panel }} class="jm-panel"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
+<{{ panel }} class="{{ section ? 'jm-panel' : 'jm-card jm-panel' }}"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
 {% if table.titled and not section %}
-    <div class="jm-panel__header">
-        <h2 class="jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
+    <div class="jm-card__head jm-panel__header">
+        <h2 class="jm-card__title jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
 {% if table.age is not null %}
         <span class="jm-tag jm-panel__age{{ table.age.tone is not null ? ' jm-tag--' ~ table.age.tone }}"{% if table.age.reason is not null %} title="{{ table.age.reason }}"{% endif %}>{{ table.age.text }}</span>{% if table.age.reason is not null %} <span class="jm-visually-hidden">{{ table.age.reason }}</span>{% endif %}
 

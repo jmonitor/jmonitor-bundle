@@ -113,12 +113,12 @@ final class UserRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/users', 'tr[data-jm-user="user"][data-jm-requests="1"]');
 
         static::assertSame(
-            ['jm-heading', 'jm-tiles', 'jm-panel'],
+            ['jm-heading', 'jm-tiles', 'jm-card'],
             $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
         );
         static::assertSame(['Users'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__header, .jm-panel__footnote, svg.jm-sparkline'));
+        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__footnote, svg.jm-sparkline'));
 
         static::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
         $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
@@ -130,7 +130,7 @@ final class UserRecordingTest extends WebTestCase
         static::assertSame('Requests of signed-in users. 80 % of all the requests.', $tiles->eq(1)->attr('title'));
 
         $table = $crawler->filter('#jm-users-wrap');
-        static::assertSame('Users', $table->attr('aria-label'));
+        static::assertSame('Users', $table->filter('.jm-card__head > h2')->text());
         static::assertSame(['User', 'Requests ↓', 'Avg ↕', 'Problems ↕'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
         static::assertSame('The mean response time of their requests.', $table->filter('thead th')->eq(2)->attr('title'));
         static::assertSame(['3', '1'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));

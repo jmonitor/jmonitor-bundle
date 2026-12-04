@@ -112,7 +112,6 @@ final class ExceptionsScreen implements StorageScreenInterface
             $remaining,
             'class',
             'classes',
-            titled: false,
         );
     }
 

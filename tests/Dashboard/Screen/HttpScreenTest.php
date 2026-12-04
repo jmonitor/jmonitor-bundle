@@ -98,7 +98,7 @@ final class HttpScreenTest extends TestCase
         $table = $this->build([self::host('h1', 'api.example.com:8443', 12, 3000.0, 900.0, 2, 1, 3)])->tables[0];
         $row = $table->rows[0];
 
-        static::assertSame(['hosts', 'Hosts', 'host', false], [$table->id, $table->title, $table->noun, $table->titled]);
+        static::assertSame(['hosts', 'Hosts', 'host', true], [$table->id, $table->title, $table->noun, $table->titled]);
         static::assertSame(
             [
                 ['host', 'Host', false, null, null],
@@ -169,7 +169,7 @@ final class HttpScreenTest extends TestCase
         static::assertSame(73, $table->remaining);
     }
 
-    public function testTheTableHasNeitherHeaderNorNotes(): void
+    public function testTheTableShowsItsLineOfTitleWhateverTheSort(): void
     {
         $rows = [self::host('h1', 'a.example')];
 
@@ -177,7 +177,7 @@ final class HttpScreenTest extends TestCase
             [$sort, $direction] = explode(' ', $order);
             $table = $this->build($rows, sort: $sort, direction: $direction)->tables[0];
 
-            static::assertFalse($table->titled, $order);
+            static::assertTrue($table->titled, $order);
         }
     }
 

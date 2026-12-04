@@ -455,13 +455,13 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame(['Gallery tiled'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-uploads.jm-part', 'section#jm-webhooks.jm-part'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        static::assertSame(['section#jm-uploads.jm-part jm-card', 'section#jm-webhooks.jm-part jm-card'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
         static::assertCount(0, $crawler->filter('.jm-screen > .jm-lead, .jm-screen > .jm-checks, .jm-screen > .jm-guide, .jm-screen > .jm-cards'));
-        static::assertSame(['h2', 'div', 'div'], $crawler->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['div', 'div'], $crawler->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         static::assertSame(['a'], $crawler->filter('#jm-uploads a.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
         static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $crawler->filter('#jm-uploads a.jm-tile')->attr('href'));
         static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'], $crawler->filter('#jm-uploads .jm-tile')->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame(['h2', 'div'], $crawler->filter('#jm-webhooks')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['div', 'div'], $crawler->filter('#jm-webhooks')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         static::assertCount(0, $crawler->filter('#jm-webhooks a, #jm-webhooks table'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
         static::assertCount(0, $crawler->filter('[aria-label="Summary"], .jm-section, .jm-section__summary'));
@@ -558,7 +558,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(0, $cards->eq(1)->filter('.jm-ccheck__cause, .jm-ccheck__age'));
         static::assertStringContainsString('(opcache.memory_consumption, opcache.max_accelerated_files)', $cards->eq(2)->filter('.jm-ccheck__text')->text());
         $aged = $crawler->filter('#jm-gallery-aged-wrap > .jm-panel__header');
-        static::assertSame(['h2.jm-panel__title', 'span.jm-tag jm-panel__age jm-tag--warn', 'span.jm-visually-hidden'], $aged->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
+        static::assertSame(['h2.jm-card__title jm-panel__title', 'span.jm-tag jm-panel__age jm-tag--warn', 'span.jm-visually-hidden'], $aged->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')));
         static::assertSame(['read 12 min ago', 'Could not be read again: Access denied. (next try in 30 s)'], [$aged->filter('.jm-panel__age')->text(), $aged->filter('.jm-panel__age')->attr('title')]);
         static::assertCount(1, $crawler->filter('.jm-panel__age'));
 
@@ -598,14 +598,14 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame(['Gallery tallied'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-transfers.jm-part', 'section#jm-backlog.jm-part', 'section#jm-exports.jm-part'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('#jm-transfers')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-transfers > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-backlog')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-backlog > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['section#jm-transfers.jm-part jm-card', 'section#jm-backlog.jm-part jm-card', 'section#jm-exports.jm-part jm-card'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('#jm-transfers > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-transfers > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit'], $crawler->filter('#jm-backlog > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-backlog > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertCount(GalleryTalliedSection::MANY, $crawler->filter('#jm-backlog .jm-tally [data-jm-figure]'));
-        static::assertSame(['jm-part__title', 'jm-tiles jm-tiles--fit'], $crawler->filter('#jm-exports')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile jm-tally jm-tile--warn'], $crawler->filter('#jm-exports > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tiles jm-tiles--fit'], $crawler->filter('#jm-exports > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['jm-tile jm-tally jm-tile--warn'], $crawler->filter('#jm-exports > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
         static::assertCount(0, $crawler->filter('.jm-section, .jm-section__empty, .jm-state, .jm-heading__text, .jm-tiles--compact, [data-jm-reading]'));
     }

@@ -133,7 +133,7 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame('queries', $table->id);
         static::assertSame('Queries', $table->title);
-        static::assertFalse($table->titled);
+        static::assertTrue($table->titled);
         static::assertSame('query', $table->noun);
         static::assertSame('queries', $table->nounFor(2));
         static::assertSame(
@@ -201,14 +201,14 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(0, $table->remaining);
     }
 
-    public function testTheTableOfQueriesHasNoLineOfTitleWhateverTheSort(): void
+    public function testTheTableOfQueriesShowsItsLineOfTitleWhateverTheSort(): void
     {
         $rows = [$this->query('h1', 'SELECT 1')];
 
         foreach ([['total', 'desc'], ['total', 'asc'], ['count', 'desc'], ['problems', 'desc']] as [$sort, $direction]) {
             $table = $this->table($this->build($rows, $sort, $direction));
 
-            static::assertFalse($table->titled, $sort . ' ' . $direction);
+            static::assertTrue($table->titled, $sort . ' ' . $direction);
         }
     }
 

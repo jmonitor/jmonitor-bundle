@@ -102,7 +102,7 @@ final class ExceptionsScreenTest extends TestCase
 
         static::assertSame('exceptions', $table->id);
         static::assertSame('Exceptions by class', $table->title);
-        static::assertFalse($table->titled);
+        static::assertTrue($table->titled);
         static::assertSame(
             [['exception', 'Exception', false, 'class'], ['count', 'Count', true, 'count'], ['last', 'Last seen', true, 'last']],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),

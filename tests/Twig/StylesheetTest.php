@@ -554,7 +554,7 @@ final class StylesheetTest extends TestCase
     {
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm-table tbody .jm-row--nested > *', null));
         static::assertSame([['background', 'var(--jm-surface-hover)']], self::declarationsOf('.jm-table tbody tr:hover > *', null), 'A hovered nested row changes its background.');
-        static::assertSame([['padding-left', '38px']], self::declarationsOf('.jm-table tbody .jm-row--nested > :first-child', null));
+        static::assertSame([['padding-left', '36px']], self::declarationsOf('.jm-table tbody .jm-row--nested > :first-child', null));
     }
 
     public function testALongNameOfASectionTableWrapsInsteadOfWideningItsColumn(): void
@@ -570,7 +570,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['padding-left', '10px']], self::declarationsOf('.jm-table:has(.jm-split) :is(th, td):not(:first-child)', null));
         static::assertSame([['padding-right', '10px']], self::declarationsOf('.jm-table:has(.jm-split) :is(th, td):not(:last-child)', null));
         static::assertSame([['min-width', '220px'], ['white-space', 'nowrap']], self::declarationsOf('.jm-table:has(.jm-split) .jm-col-route', null));
-        static::assertContains(['padding', '10px 12px'], self::declarationsOf('.jm-table td', null));
+        static::assertContains(['padding', '7px 12px'], self::declarationsOf('.jm-table td', null));
         static::assertContains(['min-width', '280px'], self::declarationsOf('.jm-col-route', null));
     }
 
@@ -690,27 +690,34 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testATiledSectionStacksItsTitleItsTilesAndItsTablesWithoutFrame(): void
+    public function testATiledSectionIsOneCardWhoseTilesAndTablesHaveNoFrameOfTheirOwn(): void
     {
-        static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['gap', '12px']], self::declarationsOf('.jm-part', null));
-        static::assertSame([['margin-top', '36px']], self::declarationsOf('.jm-part + .jm-part', null));
+        static::assertSame([['margin-top', '20px']], self::declarationsOf('.jm-part + .jm-part', null));
         static::assertSame([], self::declarationsOf('.jm-section + .jm-part', null), 'no screen shows both kinds of section');
         static::assertSame([], self::declarationsOf('.jm-part + .jm-section', null));
-        static::assertSame([['color', 'var(--jm-text-strong)'], ['font-size', '15px'], ['font-weight', '600']], self::declarationsOf('.jm .jm-part__title', null));
-        static::assertSame([], self::declarationsOf('.jm-part__title', null), 'a title loses its rules to the reset of the headings unless they go through .jm');
-        static::assertSame([['border', '1px solid var(--jm-border)'], ['border-radius', 'var(--jm-radius)'], ['background', 'var(--jm-surface)'], ['overflow', 'hidden']], self::declarationsOf('.jm-panel', null), 'the table of a tiled section is an ordinary panel');
+        static::assertSame([], self::declarationsOf('.jm-part', null), 'it takes the rules of the card it also is');
+        static::assertSame([], self::declarationsOf('.jm-part__title', null), 'it takes the rules of the title of a card');
+        static::assertSame([['gap', '0'], ['padding', '0']], self::declarationsOf('.jm .jm-part > .jm-part__body', null), 'its tiles and its tables reach the edges of the card');
+        static::assertSame([['margin', '12px 16px']], self::declarationsOf('.jm-part__body > :not(.jm-tiles, .jm-panel)', null), 'another block keeps the margins of the body of a card');
+        static::assertSame([['gap', '0'], ['margin', '0'], ['padding', '12px 0']], self::declarationsOf('.jm .jm-part .jm-tiles', null));
+        static::assertSame([['min-width', '0'], ['padding', '0 24px 0 16px'], ['border', '0'], ['border-radius', '0'], ['background', 'none']], self::declarationsOf('.jm .jm-part .jm-tile', null));
+        static::assertSame([['border-left', '1px solid var(--jm-border-subtle)']], self::declarationsOf('.jm .jm-part .jm-tile + .jm-tile', null));
+        static::assertSame([['border-top', '1px solid var(--jm-border)']], self::declarationsOf('.jm-part__body > * + .jm-panel', null), 'a table that opens the body leans on the line under the head');
+        static::assertSame([], self::declarationsOf('.jm-panel', null), 'outside a section, a table takes the rules of the card it also is');
     }
 
-    public function testTheLabelOfATileIsInMutedSmallCapitalsAndItsValueInTabularFigures(): void
+    public function testTheLabelOfATileIsInMutedNormalCaseAndItsValueInTabularFigures(): void
     {
         $label = self::declarationsOf('.jm .jm-tile__label', null);
         $value = self::declarationsOf('.jm .jm-tile__value', null);
 
         static::assertContains(['color', 'var(--jm-muted)'], $label);
-        static::assertContains(['font-size', '11px'], $label);
-        static::assertContains(['text-transform', 'uppercase'], $label);
+        static::assertContains(['font-size', '13px'], $label);
+        static::assertContains(['font-weight', '400'], $label);
+        static::assertNotContains('text-transform', array_column($label, 0));
         static::assertContains(['color', 'var(--jm-text-strong)'], $value);
-        static::assertContains(['font-size', '22px'], $value);
+        static::assertContains(['font-size', '20px'], $value);
+        static::assertContains(['font-weight', '500'], $value);
         static::assertContains(['font-variant-numeric', 'tabular-nums'], $value);
         static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm-tile--zero .jm-tile__value', null));
         foreach (['.jm-tile__label', '.jm-tile__value'] as $class) {
@@ -780,8 +787,8 @@ final class StylesheetTest extends TestCase
         $value = array_column(self::declarationsOf('.jm .jm-tile__value', null), 1, 0);
 
         static::assertSame([], self::declarationsOf('.jm-tally__status', null), 'it sits on a paragraph: its rules go through .jm');
-        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '27.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $status);
-        static::assertSame(27.5, (float) $value['font-size'] * (float) $value['line-height']);
+        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '25px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $status);
+        static::assertSame(25.0, (float) $value['font-size'] * (float) $value['line-height']);
         static::assertSame([['display', 'flex'], ['align-items', 'center'], ['gap', '8px']], self::declarationsOf('.jm-tally__head', null));
 
         $label = array_column(self::declarationsOf('.jm .jm-tile__label', null), 1, 0);
@@ -977,8 +984,8 @@ final class StylesheetTest extends TestCase
         $size = array_column(self::declarationsOf('.jm .jm-ctile__value', null), 1, 0);
 
         static::assertSame([], self::declarationsOf('.jm-ctile__reading', null), 'it sits on a paragraph: its rules go through .jm');
-        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '43.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $reading);
-        static::assertSame(43.5, (float) $label['font-size'] * (float) $label['line-height'] + (float) $figure['gap'] + (float) $size['font-size'] * (float) $value['line-height'], 'the word takes the height of a row of figures');
+        static::assertSame([['display', 'flex'], ['align-items', 'center'], ['min-height', '46.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']], $reading);
+        static::assertSame(46.5, (float) $label['font-size'] * (float) $label['line-height'] + (float) $figure['gap'] + (float) $size['font-size'] * (float) $value['line-height'], 'the word takes the height of a row of figures');
     }
 
     public function testAFigureBeingReadTakesTheLookOfTheWordReadingWithoutChangingTheHeightOfItsRow(): void
@@ -1166,9 +1173,9 @@ final class StylesheetTest extends TestCase
 
     public function testTheAgeOfATableSitsBesideItsTitle(): void
     {
-        static::assertSame([['flex', 'none'], ['margin-right', 'auto']], self::declarationsOf('.jm .jm-panel__age', null));
+        static::assertSame([['flex', 'none']], self::declarationsOf('.jm .jm-panel__age', null));
         static::assertSame([], self::declarationsOf('.jm-panel__age', null), 'a rule of the tag it also is must not win over its own');
-        static::assertContains(['justify-content', 'space-between'], self::declarationsOf('.jm-panel__header', null), 'without its margin, the age would be pushed away from the title');
+        static::assertNotContains('justify-content', array_column(self::declarationsOf('.jm-card__head', null), 0), 'the age follows the title');
         static::assertStringContainsString('class="jm-tag jm-panel__age{{', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/table.html.twig'));
     }
 

@@ -94,7 +94,7 @@ final class HttpClientRecordingTest extends WebTestCase
         self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
         $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="2"]');
 
-        static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card'));
+        static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card:not(.jm-panel)'));
         static::assertSame(['HTTP'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         $tiles = $crawler->filter('.jm-tiles > .jm-tile');
         static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $tiles->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));

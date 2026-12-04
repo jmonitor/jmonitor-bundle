@@ -130,7 +130,7 @@ final class RequestsScreen implements StorageScreenInterface
             new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
             new Column('split', 'Where the average goes', false, legend: true),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'route', titled: false);
+        ], $rows, $remaining, 'route');
     }
 
     /**
