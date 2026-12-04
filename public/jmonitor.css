@@ -2503,6 +2503,12 @@ body.jm .jm-table-wrap {
     align-self: flex-start;
 }
 
+@container jm-dcard (width < 520px) {
+    .jm-dzone > .jm-dgauge + .jm-dlist {
+        flex-basis: 100%;
+    }
+}
+
 .jm .jm-dlist__title {
     margin: 0 0 4px;
     color: var(--jm-muted);
