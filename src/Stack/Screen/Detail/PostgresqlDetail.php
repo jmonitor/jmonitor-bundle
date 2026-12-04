@@ -88,7 +88,7 @@ final class PostgresqlDetail implements DetailInterface
 
         return new DetailRow([
             new DetailColumn([
-                new DetailCard('version', 'PostgreSQL version', [new DetailZone([new BigValue('Version', Sections::value($postgresql->version), $postgresql->build)])], badges: $support === null ? [] : [$support]),
+                new DetailCard(DetailCard::VERSION, 'PostgreSQL version', [new DetailZone([new BigValue('Version', Sections::value($postgresql->version), $postgresql->build)])], badges: $support === null ? [] : [$support]),
                 new DetailCard('shared-buffers', 'Shared buffers', [new DetailZone([new BigValue('shared_buffers', self::bytes($postgresql, 'shared_buffers'))])]),
             ], 2),
             new DetailCard('settings', 'Settings', tabs: [
@@ -155,7 +155,7 @@ final class PostgresqlDetail implements DetailInterface
                     ),
                     new FigureList([
                         new Figure('This database', Sections::value(self::count($postgresql->databaseConnections)), self::states($postgresql)),
-                        new Figure('Active', Sections::value(self::count($postgresql->databaseConnections === null ? null : $postgresql->connectionsByState['active'] ?? 0))),
+                        new Figure('Active', Sections::value(self::count($postgresql->databaseConnections === null ? null : $postgresql->connectionsByState['active'] ?? 0)), $postgresql->limitedRole && $postgresql->databaseConnections !== null ? PostgresqlReading::READABLE : null),
                     ]),
                 ], 3),
                 new DetailZone([new BigValue('Transactions', Sections::value(Sections::rate($postgresql->transactionsPerSecond)), labelled: true, hint: Sections::span($postgresql->transactionsPerSecond, $snapshot, 'postgresql'))], 2),

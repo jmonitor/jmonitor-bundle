@@ -616,6 +616,17 @@ final class ComponentScreenTest extends TestCase
         self::assertSame(['mysql.reports', null, []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes], 'the address is in a card');
     }
 
+    public function testTheHeadKeepsTheAddressWhileTheCardOfTheVersionIsMissing(): void
+    {
+        $snapshot = Snapshots::of(Component::Mysql, ['mysql' => DatabasePayloads::mysqlStatus()], ['mysql.variables' => ResultState::Failed]);
+        $reader = new FakeStackReader(Snapshots::state(['mysql' => [new InstanceState('main', 'main', null, $snapshot, new Server('db1:3306', 'db1:3306'))]]));
+
+        $blocks = $this->screen($reader, Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame(['traffic', 'innodb', 'efficiency'], self::cardKeys($blocks));
+        self::assertSame('db1:3306', self::head($blocks)->address);
+    }
+
     public function testWithoutOneTheFirstIsShown(): void
     {
         $reader = new FakeStackReader(self::databases(['main' => 'db1:3306', 'reports' => 'db1:3306'], 'main'));

@@ -88,16 +88,18 @@ final class MysqlDetail implements DetailInterface
             EndOfLife::dates($snapshot->data($product === 'MariaDB' ? 'eol.mariadb' : 'eol.mysql'), $mysql->version),
             $now,
         );
+        $readAt = $snapshot->result('mysql.variables')?->collectedAt;
+        $time = $mysql->time === null ? null : $mysql->time + ($readAt === null ? 0 : max(0, $now - $readAt));
         $information = [
             ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
-            new Figure('Server time', $mysql->time === null ? Sections::MISSING : gmdate('Y-m-d H:i', $mysql->time) . Sections::NBSP . 'UTC'),
+            new Figure('Server time', $time === null ? Sections::MISSING : gmdate('Y-m-d H:i', $time) . Sections::NBSP . 'UTC'),
             new Figure('Time zone', Sections::value($mysql->timeZone)),
             new Figure('System time zone', Sections::value($mysql->systemTimeZone)),
             new Figure('Uptime', $mysql->uptime === null || $mysql->uptime < 0 ? Sections::MISSING : Sections::duration($mysql->uptime)),
         ];
 
         return new DetailRow([
-            new DetailCard('version', $product . ' version', [new DetailZone([new BigValue('Version', Sections::value($mysql->version), $mysql->versionComment)])], badges: $support === null ? [] : [$support], weight: 2),
+            new DetailCard(DetailCard::VERSION, $product . ' version', [new DetailZone([new BigValue('Version', Sections::value($mysql->version), $mysql->versionComment)])], badges: $support === null ? [] : [$support], weight: 2),
             new DetailCard('settings', 'Settings', tabs: [
                 new DetailTab('Memory', [new FigureList([
                     self::bytes($mysql, 'innodb_buffer_pool_size'),
@@ -153,7 +155,7 @@ final class MysqlDetail implements DetailInterface
                         new Figure('Running', Sections::value(self::number($mysql->running))),
                         new Figure('Peak', Sections::value(match (true) {
                             $mysql->maxUsedConnections === null => null,
-                            $mysql->maxConnections === null => (string) $mysql->maxUsedConnections,
+                            $mysql->maxConnections === null => self::number($mysql->maxUsedConnections),
                             default => Sections::fraction($mysql->maxUsedConnections, $mysql->maxConnections),
                         }), $mysql->maxUsedConnections === null ? null : self::SINCE_START),
                         new Figure('Aborted', Sections::value(self::number($mysql->abortedConnects)), $mysql->abortedConnects === null ? null : 'failed connection attempts ' . self::SINCE_START),

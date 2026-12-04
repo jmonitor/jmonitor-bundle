@@ -368,6 +368,17 @@ final class MysqlDetailTest extends TestCase
         self::assertSame(['version' => $age, 'settings' => $age, 'information' => $age], self::ages($sections));
     }
 
+    public function testTheServerTimeOfOlderSettingsRunsOnSinceTheyWereRead(): void
+    {
+        $settings = self::snapshot(results: [
+            new CollectorResult('mysql.variables', DatabasePayloads::mysqlVariables(), ResultState::Fresh, collectedAt: Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 3000),
+        ]);
+
+        $information = self::plain(self::cards(self::detail()->sections(self::connection($settings), [], Snapshots::NOW)))['information'][2];
+
+        self::assertSame('2025-10-09 09:03 UTC', $information['Server time']);
+    }
+
     public function testWhatIsShownIsEscapedByTheTemplatesNotHere(): void
     {
         $queries = ['queries' => [['text' => '<script>alert(1)</script>', 'executions' => 1, 'average_ms' => 1, 'max_ms' => 1, 'total_ms' => 1]]];

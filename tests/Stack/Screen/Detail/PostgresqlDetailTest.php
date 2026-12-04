@@ -301,11 +301,13 @@ final class PostgresqlDetailTest extends TestCase
         self::assertSame('the oldest for 5 min 40 s, among the sessions this role can read', $limited['sessions / Idle in a transaction']);
         self::assertSame('the longest for 45 s, among the sessions this role can read', $limited['sessions / Blocked sessions']);
         self::assertSame('2 active · 4 idle · 1 idle in transaction · 4 unknown to this role', $limited['activity / This database']);
+        self::assertSame('among the sessions this role can read', $limited['activity / Active']);
 
         self::assertNull($full['sessions / Oldest transaction']);
         self::assertSame('the oldest for 5 min 40 s', $full['sessions / Idle in a transaction']);
         self::assertSame('the longest for 45 s', $full['sessions / Blocked sessions']);
         self::assertSame('2 active · 4 idle · 1 idle in transaction', $full['activity / This database']);
+        self::assertNull($full['activity / Active']);
 
         $activity['sessions']['oldest_idle_in_transaction_seconds'] = null;
         $activity['sessions']['idle_in_transaction_count'] = 0;

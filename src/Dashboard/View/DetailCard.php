@@ -9,6 +9,9 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
  */
 final class DetailCard
 {
+    /** the key of the card that tells the version of its component */
+    public const VERSION = 'version';
+
     /**
      * @param string             $key     unique on the page, it makes the identifiers that keep the tab shown and the
      *                                    scrolling across a refresh
