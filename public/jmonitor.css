@@ -1224,21 +1224,20 @@ body.jm .jm-table-wrap {
 }
 
 .jm .jm-part .jm-tiles {
-    gap: 0;
+    gap: 12px 0;
     margin: 0;
     padding: 12px 0;
+    overflow: hidden;
 }
 
 .jm .jm-part .jm-tile {
     min-width: 0;
+    margin-left: -1px;
     padding: 0 24px 0 16px;
     border: 0;
+    border-left: 1px solid var(--jm-border-subtle);
     border-radius: 0;
     background: none;
-}
-
-.jm .jm-part .jm-tile + .jm-tile {
-    border-left: 1px solid var(--jm-border-subtle);
 }
 
 .jm .jm-part .jm-tile[href]:hover {

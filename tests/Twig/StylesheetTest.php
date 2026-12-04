@@ -699,9 +699,9 @@ final class StylesheetTest extends TestCase
         static::assertSame([], self::declarationsOf('.jm-part__title', null), 'it takes the rules of the title of a card');
         static::assertSame([['gap', '0'], ['padding', '0']], self::declarationsOf('.jm .jm-part > .jm-part__body', null), 'its tiles and its tables reach the edges of the card');
         static::assertSame([['margin', '12px 16px']], self::declarationsOf('.jm-part__body > :not(.jm-tiles, .jm-panel)', null), 'another block keeps the margins of the body of a card');
-        static::assertSame([['gap', '0'], ['margin', '0'], ['padding', '12px 0']], self::declarationsOf('.jm .jm-part .jm-tiles', null));
-        static::assertSame([['min-width', '0'], ['padding', '0 24px 0 16px'], ['border', '0'], ['border-radius', '0'], ['background', 'none']], self::declarationsOf('.jm .jm-part .jm-tile', null));
-        static::assertSame([['border-left', '1px solid var(--jm-border-subtle)']], self::declarationsOf('.jm .jm-part .jm-tile + .jm-tile', null));
+        static::assertSame([['gap', '12px 0'], ['margin', '0'], ['padding', '12px 0'], ['overflow', 'hidden']], self::declarationsOf('.jm .jm-part .jm-tiles', null), 'a row that wraps keeps air between its lines and hides the line that would open each of them');
+        static::assertSame([['min-width', '0'], ['margin-left', '-1px'], ['padding', '0 24px 0 16px'], ['border', '0'], ['border-left', '1px solid var(--jm-border-subtle)'], ['border-radius', '0'], ['background', 'none']], self::declarationsOf('.jm .jm-part .jm-tile', null));
+        static::assertSame([], self::declarationsOf('.jm .jm-part .jm-tile + .jm-tile', null), 'the first tile of a line, not of the row, has no line');
         static::assertSame([['border-top', '1px solid var(--jm-border)']], self::declarationsOf('.jm-part__body > * + .jm-panel', null), 'a table that opens the body leans on the line under the head');
         static::assertSame([], self::declarationsOf('.jm-panel', null), 'outside a section, a table takes the rules of the card it also is');
     }
