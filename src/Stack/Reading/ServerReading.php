@@ -12,6 +12,7 @@ final readonly class ServerReading
      * @param ?float $loadPercent       the load over one minute, against the CPU cores
      * @param bool   $container         a cgroup limits the memory or the CPU
      * @param ?float $containerCpuQuota in CPUs
+     * @param ?int   $time              the clock of the server when it was read, a Unix timestamp
      */
     private function __construct(
         public ?float $memoryPercent,
@@ -32,6 +33,7 @@ final readonly class ServerReading
         public ?string $hostname,
         public ?int $uptime,
         public ?string $timezone,
+        public ?int $time,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot): self
@@ -66,6 +68,7 @@ final readonly class ServerReading
             Values::string($data['hostname'] ?? null),
             Values::int($data['os']['uptime'] ?? null),
             Values::string($data['timezone'] ?? null),
+            Values::int($data['time'] ?? null),
         );
     }
 }

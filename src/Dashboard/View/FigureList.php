@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+/**
+ * Figures as lines of a label and its value, or as small tiles side by side.
+ */
+final class FigureList
+{
+    /**
+     * @param list<Figure> $figures
+     */
+    public function __construct(
+        public readonly array $figures,
+        public readonly ?string $title = null,
+        public readonly bool $tiles = false,
+    ) {}
+}

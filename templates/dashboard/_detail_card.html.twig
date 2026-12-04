@@ -1,0 +1,58 @@
+{% autoescape 'html' %}
+{% set id = 'jm-detail-' ~ card.key %}
+<section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}" id="{{ id }}" aria-label="{{ card.title }}">
+{% if card.tabs is not empty %}
+    <div class="jm-card__head jm-dcard__head jm-dcard__head--tabs">
+        <div class="jm-dcard__tabs" role="tablist" aria-label="{{ card.title }}">
+{% for tab in card.tabs %}
+            <button type="button" class="jm-dcard__tab" role="tab" id="{{ id }}-tab-{{ loop.index }}" aria-controls="{{ id }}-pane-{{ loop.index }}" aria-selected="{{ loop.first ? 'true' : 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %} data-jm-tab>{{ tab.title }}{% if tab.count is not null %} <span class="jm-tag jm-dcard__count">{{ tab.count }}</span>{% endif %}</button>
+{% endfor %}
+        </div>
+        {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
+    </div>
+    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} role="region" tabindex="0" aria-label="{{ card.title }}"{% endif %}>
+{% for tab in card.tabs %}
+        <div class="jm-dcard__pane" role="tabpanel" id="{{ id }}-pane-{{ loop.index }}" aria-labelledby="{{ id }}-tab-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+{% for part in tab.parts %}
+            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+{% endfor %}
+        </div>
+{% endfor %}
+    </div>
+{% else %}
+    <div class="jm-card__head jm-dcard__head">
+        <h2 class="jm-card__title">{{ card.title }}</h2>
+{% if card.badges is not empty %}
+        <span class="jm-dcard__badges">
+{% for badge in card.badges %}
+            <span class="jm-tag{{ badge.tone is not null ? ' jm-tag--' ~ badge.tone }}"{% if badge.hint is not null %} title="{{ badge.hint }}"{% endif %}>{{ badge.text }}</span>{% if badge.hint is not null %}<span class="jm-visually-hidden"> {{ badge.hint }}</span>{% endif %}
+
+{% endfor %}
+        </span>
+{% endif %}
+        {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
+    </div>
+{% if card.zones is not empty %}
+    <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} role="region" tabindex="0" aria-label="{{ card.title }}"{% endif %}>
+{% if card.zones|length > 1 %}
+        <div class="jm-dzones">
+{% for zone in card.zones %}
+            <div class="jm-dzone jm-dzone--w{{ zone.weight }}">
+{% for part in zone.parts %}
+                {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+{% endfor %}
+            </div>
+{% endfor %}
+        </div>
+{% else %}
+        <div class="jm-dzone">
+{% for part in (card.zones|first).parts %}
+            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+{% endfor %}
+        </div>
+{% endif %}
+    </div>
+{% endif %}
+{% endif %}
+</section>
+{% endautoescape %}

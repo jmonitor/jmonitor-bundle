@@ -218,8 +218,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(CardBuilder::class)
         ->args([service('jmonitor.clock')]);
 
-    $services->set(ServerDetail::class);
-    $services->set(PhpDetail::class);
+    $services->set(ServerDetail::class)
+        ->args([service(StackChecks::class)]);
+    $services->set(PhpDetail::class)
+        ->args([service(StackChecks::class)]);
     $services->set(SymfonyDetail::class);
     $services->set(FrankenPhpDetail::class);
     $services->set(ApacheDetail::class);

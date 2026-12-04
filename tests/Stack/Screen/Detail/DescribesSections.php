@@ -4,9 +4,19 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -123,6 +133,132 @@ trait DescribesSections
         }
 
         return $values;
+    }
+
+    /**
+     * Each card of the rows, by its key, in their order: its title, the words of its head and its values. A gauge is
+     * written "value (tone, word, detail)", a value in a badge "value {tone}", a marked value "value [mark]", the names
+     * of a list or of a tab as a list.
+     *
+     * @param list<mixed> $sections
+     *
+     * @return array<string, array{string, list<string>, array<string, string|list<string>>}>
+     */
+    private static function cards(array $sections): array
+    {
+        $cards = [];
+
+        foreach (self::detailCards($sections) as $card) {
+            $values = [];
+
+            foreach ($card->zones as $zone) {
+                $values += self::partValues($zone->parts, 'names');
+            }
+
+            foreach ($card->tabs as $tab) {
+                $values += self::partValues($tab->parts, $tab->title . ($tab->count === null ? '' : ' (' . $tab->count . ')'));
+            }
+
+            $cards[$card->key] = [
+                $card->title,
+                array_map(static fn(ValueBadge $badge): string => $badge->text . ($badge->tone === null ? '' : ' {' . $badge->tone . '}'), $card->badges),
+                $values,
+            ];
+        }
+
+        return $cards;
+    }
+
+    /**
+     * @param list<mixed> $sections
+     *
+     * @return array<string, ?string> "card / label" => hint, over the gauges and the figures of the cards
+     */
+    private static function cardHints(array $sections): array
+    {
+        $hints = [];
+
+        foreach (self::detailCards($sections) as $card) {
+            $parts = array_merge(...array_map(static fn(DetailZone|DetailTab $holder): array => $holder->parts, [...$card->zones, ...$card->tabs]));
+
+            foreach ($parts as $part) {
+                if ($part instanceof Gauge) {
+                    $hints[$card->key . ' / ' . $part->label] = $part->hint;
+                } elseif ($part instanceof FigureList) {
+                    foreach ($part->figures as $figure) {
+                        $hints[$card->key . ' / ' . $figure->label] = $figure->hint;
+                    }
+                }
+            }
+        }
+
+        return $hints;
+    }
+
+    /**
+     * @param list<mixed> $sections
+     *
+     * @return list<DetailCard>
+     */
+    private static function detailCards(array $sections): array
+    {
+        $cards = [];
+
+        foreach ($sections as $section) {
+            foreach ($section instanceof DetailRow ? $section->items : [] as $item) {
+                array_push($cards, ...($item instanceof DetailColumn ? $item->cards : [$item]));
+            }
+        }
+
+        return $cards;
+    }
+
+    /**
+     * @param list<Gauge|FigureList|BigValue|NameList> $parts
+     *
+     * @return array<string, string|list<string>>
+     */
+    private static function partValues(array $parts, string $names): array
+    {
+        $values = [];
+
+        foreach ($parts as $part) {
+            if ($part instanceof Gauge) {
+                $values[$part->label] = sprintf('%s (%s)', $part->value, implode(', ', array_filter([$part->tone, $part->word, $part->detail], static fn(?string $text): bool => $text !== null)));
+            } elseif ($part instanceof FigureList) {
+                foreach ($part->figures as $figure) {
+                    $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']');
+                }
+            } elseif ($part instanceof BigValue) {
+                $values[$part->label] = $part->value . ($part->note === null ? '' : ' (' . $part->note . ')');
+            } else {
+                $values[$names] = $part->names;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * The same values with their non-breaking spaces written as spaces, keys included.
+     */
+    private static function plain(mixed $value): mixed
+    {
+        if (is_string($value)) {
+            return str_replace(self::NBSP, ' ', $value);
+        }
+
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        $plain = [];
+
+        foreach ($value as $key => $item) {
+            $plain[is_string($key) ? str_replace(self::NBSP, ' ', $key) : $key] = self::plain($item);
+        }
+
+        return $plain;
     }
 
     private static function nb(string $value): string

@@ -11,6 +11,8 @@ final class Figure
      * @param ?Mark   $mark    the severity of the check that judges it: "bad", "warn" or "info"
      * @param ?float  $share   the part of a limit it takes, drawn between 0 and 100
      * @param bool    $setting whether its label is the name of a setting
+     * @param ?string $badge   the value is written in a badge of this tone: "ok", "warn", "bad", or "neutral" for a value
+     *                         that is neither good nor bad
      */
     public function __construct(
         public readonly string $label,
@@ -19,6 +21,7 @@ final class Figure
         public readonly ?Mark $mark = null,
         public readonly ?float $share = null,
         public readonly bool $setting = false,
+        public readonly ?string $badge = null,
     ) {}
 
     public function isMissing(): bool

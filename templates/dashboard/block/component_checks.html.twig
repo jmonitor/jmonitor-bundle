@@ -1,21 +1,28 @@
 {% autoescape 'html' %}
 {% set checks = block.content %}
 {% if checks is not empty %}
-<ul class="jm-cchecks" aria-label="Checks">
+<section class="jm-card jm-cchecks" aria-label="Checks">
+    <div class="jm-card__head">
+        <h2 class="jm-card__title">Checks</h2>
+    </div>
+    <div class="jm-card__body">
+    <ul class="jm-card__list">
 {% for check in checks %}
-    <li class="jm-tile jm-ccheck{{ check.tone in ['bad', 'warn'] ? ' jm-tile--' ~ check.tone }}" data-jm-check="{{ check.id }}" data-jm-severity="{{ check.tone }}">
-        <span class="jm-tag jm-tag--{{ check.tone }}">{{ check.word }}</span>
-        <div class="jm-ccheck__body">
-            <p class="jm-ccheck__head"><strong class="jm-ccheck__title">{{ check.title }}</strong> <code class="jm-ccheck__id">{{ check.id }}</code>{% if check.age is not null %} <span class="jm-ccheck__age">{{ check.age }}</span>{% endif %}</p>
+        <li class="jm-card__item jm-ccheck {{ 'jm-ccheck--' ~ check.tone }}" data-jm-check="{{ check.id }}" data-jm-severity="{{ check.tone }}">
+            <span class="jm-card__dot {{ 'jm-card__dot--' ~ (check.tone == 'info' ? 'unknown' : check.tone) }}" aria-hidden="true"></span>
+            <div class="jm-ccheck__body">
+                <p class="jm-ccheck__head"><strong class="jm-ccheck__title"><span class="jm-visually-hidden">{{ check.word }} </span>{{ check.title }}</strong> <code class="jm-ccheck__id">{{ check.id }}</code>{% if check.age is not null %} <span class="jm-ccheck__age">{{ check.age }}</span>{% endif %}</p>
 {% if check.cause is not null %}
-            <p class="jm-ccheck__cause">{{ check.cause }}</p>
+                <p class="jm-ccheck__cause">{{ check.cause }}</p>
 {% endif %}
 {% if check.explanation is not same as('') %}
-            <p class="jm-ccheck__text">{{ check.explanation }}</p>
+                <p class="jm-ccheck__text">{{ check.explanation }}</p>
 {% endif %}
-        </div>
-    </li>
+            </div>
+        </li>
 {% endfor %}
-</ul>
+    </ul>
+    </div>
+</section>
 {% endif %}
 {% endautoescape %}

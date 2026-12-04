@@ -335,8 +335,11 @@ detail_of() {
     [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
     head="$(detail_head "$1" "$2")"
     printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
-    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|>Healthy<'; then
-        fail "the $3 screen shows a \"Worth a look\" block, \"Nothing to flag\" or the word Healthy"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
+        fail "the $3 screen shows a \"Worth a look\" block or \"Nothing to flag\""
+    fi
+    if printf '%s\n' "$1" | grep '>Healthy<' | grep -vq 'jm-dgauge__word'; then
+        fail "the $3 screen shows the word Healthy elsewhere than under a gauge"
     fi
     verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
     serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
@@ -421,9 +424,9 @@ detail="$(curl -sf "$BASE/jmonitor/stack/php?inflight=e2e")" || fail "GET /jmoni
 wait
 slow_loops=
 detail_of "$detail" php PHP
-printf '%s\n' "$head" | grep -q ">$php_version<" || fail "the head of the PHP screen does not show the version $php_version of its card: $head"
-if printf '%s\n' "$detail" | grep -Eq "data-jm-figure=\"Version\"|data-jm-value=\"$php_version\""; then
-    fail "a box of the PHP screen repeats the version of its head"
+[ "$(figure "$(box "$detail" 'PHP version')" Version)" = "$php_version" ] || fail "the version card of the PHP screen does not show the version $php_version of its card: $(box "$detail" 'PHP version')"
+if printf '%s\n' "$head" | grep -q ">$php_version<" || [ "$(printf '%s\n' "$detail" | grep -c "data-jm-value=\"$php_version\"")" != 1 ]; then
+    fail "the PHP screen shows its version elsewhere than in its version card"
 fi
 fpm="$(box "$detail" PHP-FPM)"
 [ "$(figure "$fpm" Pool)" = www ] || fail "the PHP-FPM box of the PHP screen does not name the pool www: $fpm"
@@ -495,4 +498,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its pages asking no release that its refresh asks for; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache screen counts the reads and the hit rate of the cache in its tiles, the HTTP screen no call, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, with its version there and in no box, its time of reading, its PHP-FPM box and a card for each check it raises, without a list of checks nor the word Healthy; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its pages asking no release that its refresh asks for; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache screen counts the reads and the hit rate of the cache in its tiles, the HTTP screen no call, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, its version in its own card and nowhere else, its time of reading, its PHP-FPM card and a card for each check it raises, without a list of checks nor the word Healthy outside a gauge; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"

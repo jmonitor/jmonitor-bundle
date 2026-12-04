@@ -14,6 +14,7 @@ final class Block
     public const COMPONENT_HEAD = 'component_head';
     public const COMPONENT_CHECKS = 'component_checks';
     public const FIGURE_BOXES = 'figure_boxes';
+    public const DETAIL_ROW = 'detail_row';
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
     public const TALLY = 'tally';
@@ -72,6 +73,11 @@ final class Block
         $reading = array_filter($boxes, static fn(FigureBox $box): bool => $box->reading) !== [];
 
         return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: $reading);
+    }
+
+    public static function detailRow(DetailRow $row): self
+    {
+        return new self(self::DETAIL_ROW, BlockState::Ready, $row);
     }
 
     public static function instances(InstanceNav $nav): self

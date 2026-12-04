@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+/**
+ * A card of the detail of a component: its zones side by side, or its tabs.
+ */
+final class DetailCard
+{
+    /**
+     * @param string             $key     unique on the page, it makes the identifiers that keep the tab shown and the
+     *                                    scrolling across a refresh
+     * @param list<DetailZone>   $zones
+     * @param list<DetailTab>    $tabs    in place of the zones, the first one shown
+     * @param list<ValueBadge>   $badges  in its head
+     * @param bool               $bounded its height is limited and its content scrolls, so that it does not stretch its row
+     * @param int<1, 3>          $weight  its share of the width of its row
+     */
+    public function __construct(
+        public readonly string $key,
+        public readonly string $title,
+        public readonly array $zones = [],
+        public readonly array $tabs = [],
+        public readonly array $badges = [],
+        public readonly bool $bounded = false,
+        public readonly int $weight = 1,
+        public readonly ?BoxAge $age = null,
+    ) {}
+
+    public function withAge(BoxAge $age): self
+    {
+        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age);
+    }
+}

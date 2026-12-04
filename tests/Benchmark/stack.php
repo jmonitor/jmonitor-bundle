@@ -209,8 +209,8 @@ function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInt
 
     return [
         new StackScreen($locator, new CardBuilder($clock), $clock, new ServiceLocator([
-            Component::System->value => static fn(): ServerDetail => new ServerDetail(),
-            Component::Php->value => static fn(): PhpDetail => new PhpDetail(),
+            Component::System->value => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
+            Component::Php->value => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
             Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(),
             Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(),
         ])),

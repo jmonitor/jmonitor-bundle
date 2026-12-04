@@ -20,6 +20,16 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
+use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
@@ -523,6 +533,20 @@ final class TemplatesTest extends TestCase
         yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000, $h))];
         yield 'component checks' => [Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h), new ComponentCheck($h, $h, 'info', $h, $h)])];
         yield 'figure boxes' => [Block::figureBoxes([FigureBox::ofFigures($h, [new Figure($h, $h, $h, $mark, 42.0, true), new Figure($h, hint: $h)], $h, new BoxAge($h, 'warn', $h)), FigureBox::ofNames($h, [$h]), FigureBox::beingRead($h)])];
+        $parts = [
+            new Gauge($h, $h, 42.0, 'warn', $h, $h, $h),
+            new Gauge($h, Tile::NO_VALUE, null, 'info', hint: $h),
+            new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h)], $h, true),
+            new BigValue($h, $h, $h),
+            new NameList([$h, $h], true),
+            new NameList([$h], inline: true),
+        ];
+        yield 'detail row' => [Block::detailRow(new DetailRow([
+            new DetailColumn([new DetailCard($h, $h, [new DetailZone($parts)], badges: [new ValueBadge($h, 'ok', $h), new ValueBadge($h)], age: new BoxAge($h, 'warn', $h))], 2),
+            new DetailCard($h, $h, [new DetailZone($parts, 3), new DetailZone($parts)], bounded: true, weight: 3),
+            new DetailCard($h, $h, tabs: [new DetailTab($h, $parts, 4), new DetailTab($h, $parts)], bounded: true, age: new BoxAge($h, null, $h)),
+            new DetailCard($h, $h, badges: [new ValueBadge($h)]),
+        ]))];
     }
 
     #[DataProvider('hostileStackBlocks')]
@@ -533,6 +557,81 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
+    }
+
+    public function testACardOfADetailIsNamedByItsTitleAndKeepsItsIdentifiersAcrossARefresh(): void
+    {
+        $config = new DetailCard('config', 'Config', [new DetailZone([new FigureList([
+            new Figure('memory_limit', '128 MB', setting: true),
+            new Figure('display_errors', 'on', mark: new Mark('warn', 'Warning'), setting: true),
+            new Figure('log_errors', 'off', setting: true, badge: 'warn'),
+            new Figure('preload', 'Disabled', setting: true, badge: 'neutral'),
+            new Figure('error_log', Tile::NO_VALUE, 'the log of the web server', setting: true),
+        ])])], bounded: true, weight: 3);
+        $files = new DetailCard('inventory', 'INI files and extensions', tabs: [
+            new DetailTab('INI files', [new NameList(['/etc/php.ini', 'conf.d/opcache.ini'], true)], 2),
+            new DetailTab('Extensions', [new NameList(['apcu', 'Core'], inline: true)], 2),
+        ], bounded: true);
+        $opcache = new DetailCard('opcache', 'OPcache', [
+            new DetailZone([new Gauge('Memory usage', '92 %', 92.4, 'warn', 'Almost full', '88 MB / 95 MB'), new FigureList([new Figure('Used', '83 MB')])], 3),
+            new DetailZone([new Gauge('Hit rate', Tile::NO_VALUE, null, 'info', hint: 'at the next refresh')], 2),
+        ], badges: [new ValueBadge('Enabled', 'ok'), new ValueBadge('CLI: disabled')], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.'));
+        $version = new DetailCard('version', 'PHP version', [new DetailZone([new BigValue('Version', '8.4.23', 'Debian build')])], badges: [new ValueBadge('Active support', 'ok', 'Active support until 31 Dec 2026')]);
+
+        $crawler = new Crawler($this->screen(
+            Block::detailRow(new DetailRow([new DetailColumn([$version], 2), $config, $files])),
+            Block::detailRow(new DetailRow([$opcache, new DetailCard('fpm', 'PHP-FPM', badges: [new ValueBadge('Not detected')])])),
+        ));
+
+        static::assertSame(2, $crawler->filter('.jm-drow')->count());
+        static::assertSame(
+            ['jm-drow__item jm-drow__item--w2 jm-dcolumn', 'jm-card jm-dcard jm-drow__item jm-drow__item--w3 jm-dcard--bounded', 'jm-card jm-dcard jm-drow__item jm-drow__item--w1 jm-dcard--bounded'],
+            $crawler->filter('.jm-drow')->first()->children()->each(static fn(Crawler $item): string => (string) $item->attr('class')),
+        );
+        static::assertSame(['PHP version', 'Config', 'INI files and extensions', 'OPcache', 'PHP-FPM'], $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
+
+        $body = $crawler->filter('#jm-detail-config-body');
+        static::assertSame(['region', '0', 'Config'], [$body->attr('role'), $body->attr('tabindex'), $body->attr('aria-label')], 'a bounded card scrolls from the keyboard, under its name');
+        static::assertNull($crawler->filter('#jm-detail-opcache-body')->attr('tabindex'));
+        static::assertSame(
+            ['128 MB', 'on Warning', 'off', 'Disabled', '— the log of the web server'],
+            $crawler->filter('#jm-detail-config .jm-dlist__value')->each(static fn(Crawler $value): string => trim((string) preg_replace('/\s+/', ' ', $value->text()))),
+        );
+        static::assertSame(
+            ['jm-tag jm-tag--warn', 'jm-tag'],
+            $crawler->filter('#jm-detail-config .jm-dlist__value > .jm-tag')->reduce(static fn(Crawler $tag): bool => !str_contains($tag->text(), 'Warning'))->each(static fn(Crawler $tag): string => (string) $tag->attr('class')),
+            'a value in a badge takes its tone, a neutral one none',
+        );
+        static::assertSame('', $crawler->filter('#jm-detail-config [data-jm-figure="error_log"]')->attr('data-jm-value'));
+
+        $tabs = $crawler->filter('#jm-detail-inventory [role="tablist"] [role="tab"]');
+        static::assertSame([
+            ['jm-detail-inventory-tab-1', 'jm-detail-inventory-pane-1', 'true', null],
+            ['jm-detail-inventory-tab-2', 'jm-detail-inventory-pane-2', 'false', '-1'],
+        ], $tabs->each(static fn(Crawler $tab): array => [$tab->attr('id'), $tab->attr('aria-controls'), $tab->attr('aria-selected'), $tab->attr('tabindex')]));
+        static::assertSame(['INI files 2', 'Extensions 2'], $tabs->each(static fn(Crawler $tab): string => $tab->text()));
+        static::assertSame([null, ''], $crawler->filter('#jm-detail-inventory [role="tabpanel"]')->each(static fn(Crawler $pane): ?string => $pane->attr('hidden')));
+        static::assertSame(['/etc/php.ini', 'conf.d/opcache.ini'], $crawler->filter('#jm-detail-inventory-pane-1 li')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame('apcu, Core', $crawler->filter('#jm-detail-inventory-pane-2 p.jm-names--inline')->text());
+
+        $gauge = $crawler->filter('#jm-detail-opcache figure.jm-dgauge')->first();
+        static::assertSame(['jm-dgauge jm-dgauge--warn', 'Memory usage', '92 %'], [$gauge->attr('class'), $gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value')]);
+        static::assertSame('Memory usage', $gauge->filter('figcaption')->text(), 'its label names the figure');
+        static::assertStringContainsString('stroke-dasharray="92.4 100"', $gauge->html());
+        static::assertSame(['88 MB / 95 MB', 'Almost full'], [$gauge->filter('.jm-dgauge__detail')->text(), $gauge->filter('.jm-tag.jm-tag--warn')->text()]);
+        $missing = $crawler->filter('#jm-detail-opcache figure.jm-dgauge')->last();
+        static::assertSame(
+            ['', 0, 'at the next refresh'],
+            [$missing->attr('data-jm-value'), $missing->filter('.jm-dgauge__fill')->count(), $missing->filter('.jm-visually-hidden')->text()],
+            'a gauge without value draws only its track and says why to a screen reader',
+        );
+        static::assertSame(2, $crawler->filter('#jm-detail-opcache .jm-dzones > .jm-dzone')->count());
+        static::assertSame(['Enabled', 'CLI: disabled'], $crawler->filter('#jm-detail-opcache .jm-dcard__badges .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame(['read 2 min ago', 'It did not answer.'], [$crawler->filter('#jm-detail-opcache .jm-dcard__age')->text(), $crawler->filter('#jm-detail-opcache .jm-dcard__age')->attr('title')]);
+
+        static::assertSame(['8.4.23', 'Debian build'], [$crawler->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'), $crawler->filter('#jm-detail-version .jm-bigvalue__note')->text()]);
+        static::assertSame('Active support until 31 Dec 2026', $crawler->filter('#jm-detail-version .jm-dcard__badges .jm-visually-hidden')->text(), 'the dates of a badge are read on hover and by a screen reader');
+        static::assertSame([0, 'jm-card jm-dcard jm-drow__item jm-drow__item--w1 jm-dcard--bare'], [$crawler->filter('#jm-detail-fpm .jm-card__body')->count(), $crawler->filter('#jm-detail-fpm')->attr('class')]);
     }
 
     public function testAMarkAlwaysCarriesItsWord(): void
@@ -565,6 +664,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('Error The stack could not be read', $crawler->filter('.jm-notice__title')->text());
         static::assertSame('MySQL · main MySQL 8.4.3 db.internal:3306 read 2 min ago', $crawler->filter('.jm-chead__line')->text());
         static::assertSame('Warning OPcache memory is 92.4 % full php.opcache_memory read 2 min ago Raise it.', $crawler->filter('.jm-ccheck')->text());
+        static::assertSame('Checks', $crawler->filter('.jm-cchecks .jm-card__title')->text());
         static::assertSame('OPcache read 2 min ago It did not answer.', $crawler->filter('.jm-fbox__head')->text());
         static::assertSame('Memory 92.4 % Warning', $crawler->filter('.jm-fbox__figure')->text());
     }
@@ -2392,43 +2492,45 @@ final class TemplatesTest extends TestCase
             new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', ''),
         ]));
         $crawler = new Crawler($html);
-        $list = $crawler->filter('.jm-screen > ul.jm-cchecks');
+        $card = $crawler->filter('.jm-screen > section.jm-card.jm-cchecks');
+        $list = $card->filter('ul.jm-card__list');
         $cards = $list->children();
         $parts = static fn(Crawler $element): array => $element->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
 
-        static::assertCount(1, $list);
-        static::assertSame('Checks', $list->attr('aria-label'));
+        static::assertCount(1, $card);
+        static::assertSame(['Checks', 'Checks'], [$card->attr('aria-label'), $card->filter('.jm-card__head h2')->text()]);
         static::assertSame(['li', 'li', 'li'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
         static::assertSame(
-            ['jm-tile jm-ccheck jm-tile--bad', 'jm-tile jm-ccheck jm-tile--warn', 'jm-tile jm-ccheck'],
+            ['jm-card__item jm-ccheck jm-ccheck--bad', 'jm-card__item jm-ccheck jm-ccheck--warn', 'jm-card__item jm-ccheck jm-ccheck--info'],
             $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')),
-            'an Info check keeps the plain frame',
         );
         static::assertSame(
             [['mysql.failed', 'bad'], ['php.opcache_memory', 'warn'], ['redis.hit_rate', 'info']],
             $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity')]),
         );
         static::assertSame(
-            [['span.jm-tag jm-tag--bad Critical', 'div.jm-ccheck__body'], ['span.jm-tag jm-tag--warn Warning', 'div.jm-ccheck__body'], ['span.jm-tag jm-tag--info Info', 'div.jm-ccheck__body']],
-            $cards->each(static fn(Crawler $card): array => [$parts($card)[0], $card->children()->eq(1)->nodeName() . '.' . $card->children()->eq(1)->attr('class')]),
+            ['jm-card__dot jm-card__dot--bad', 'jm-card__dot jm-card__dot--warn', 'jm-card__dot jm-card__dot--unknown'],
+            $cards->each(static fn(Crawler $card): string => (string) $card->children()->eq(0)->attr('class')),
+            'an Info check has a grey dot',
         );
         static::assertSame(
-            ['p.jm-ccheck__head MySQL cannot be reached mysql.failed read 2 min ago', 'p.jm-ccheck__cause ' . $refused, 'p.jm-ccheck__text ' . $why],
+            ['p.jm-ccheck__head Critical MySQL cannot be reached mysql.failed read 2 min ago', 'p.jm-ccheck__cause ' . $refused, 'p.jm-ccheck__text ' . $why],
             $parts($cards->eq(0)->filter('.jm-ccheck__body')),
         );
         static::assertSame(
-            ['strong.jm-ccheck__title MySQL cannot be reached', 'code.jm-ccheck__id mysql.failed', 'span.jm-ccheck__age read 2 min ago'],
+            ['strong.jm-ccheck__title Critical MySQL cannot be reached', 'code.jm-ccheck__id mysql.failed', 'span.jm-ccheck__age read 2 min ago'],
             $parts($cards->eq(0)->filter('.jm-ccheck__head')),
         );
         static::assertSame(
-            ['p.jm-ccheck__head OPcache memory is 92.4 % full php.opcache_memory', 'p.jm-ccheck__text Once full, OPcache caches no new script.'],
+            ['p.jm-ccheck__head Warning OPcache memory is 92.4 % full php.opcache_memory', 'p.jm-ccheck__text Once full, OPcache caches no new script.'],
             $parts($cards->eq(1)->filter('.jm-ccheck__body')),
             'neither cause nor age unless given',
         );
-        static::assertSame(['strong.jm-ccheck__title OPcache memory is 92.4 % full', 'code.jm-ccheck__id php.opcache_memory'], $parts($cards->eq(1)->filter('.jm-ccheck__head')));
-        static::assertSame(['p.jm-ccheck__head The hit rate is 61.2 % over the last 14 s redis.hit_rate'], $parts($cards->eq(2)->filter('.jm-ccheck__body')), 'no line for an explanation that says nothing');
-        static::assertSame(3, $cards->children('.jm-tag')->reduce(static fn(Crawler $tag): bool => trim($tag->text()) !== '')->count(), 'a tone is never told by its colour alone');
-        static::assertCount(0, $list->filter('a, [id], [title], .jm-mark, .jm-visually-hidden, h2'));
+        static::assertSame(['strong.jm-ccheck__title Warning OPcache memory is 92.4 % full', 'code.jm-ccheck__id php.opcache_memory'], $parts($cards->eq(1)->filter('.jm-ccheck__head')));
+        static::assertSame(['p.jm-ccheck__head Info The hit rate is 61.2 % over the last 14 s redis.hit_rate'], $parts($cards->eq(2)->filter('.jm-ccheck__body')), 'no line for an explanation that says nothing');
+        static::assertSame(['Critical', 'Warning', 'Info'], $cards->filter('.jm-ccheck__title > .jm-visually-hidden')->each(static fn(Crawler $word): string => trim($word->text())), 'a tone is never told by its colour alone');
+        static::assertSame(['true', 'true', 'true'], $cards->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => (string) $dot->attr('aria-hidden')));
+        static::assertCount(0, $list->filter('a, [id], [title], .jm-mark, .jm-tag, h2'));
         static::assertSame(['Stack'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertStringNotContainsString(' style=', $html);
     }
@@ -2806,10 +2908,16 @@ final class TemplatesTest extends TestCase
         $blocks = [
             'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
             'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
-            'checks' => ['jm-cchecks', Block::componentChecks([
+            'checks' => ['jm-card jm-cchecks', Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
                 new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 %', ''),
             ])],
+            'cards' => ['jm-drow', Block::detailRow(new DetailRow([
+                new DetailColumn([new DetailCard('version', 'PHP version', [new DetailZone([new BigValue('Version', '8.4.23', 'a note')])], badges: [new ValueBadge('Active support', 'ok', 'until 2026')])]),
+                new DetailCard('config', 'Config', [new DetailZone([new FigureList([new Figure('memory_limit', '128 MB', 'a hint', new Mark('warn', 'Warning'), setting: true, badge: 'warn')], 'Config', true)])], bounded: true),
+                new DetailCard('inventory', 'Files', tabs: [new DetailTab('INI files', [new NameList(['php.ini'], true)], 1), new DetailTab('Extensions', [new NameList(['apcu'], inline: true)])], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.')),
+                new DetailCard('opcache', 'OPcache', [new DetailZone([new Gauge('Memory', '92 %', 92.4, 'warn', 'Almost full', '88 MB / 95 MB', 'a hint')], 2), new DetailZone([new Gauge('Hit rate', Tile::NO_VALUE, null, 'info', hint: 'later')])]),
+            ]))],
             'boxes' => ['jm-fboxes', Block::figureBoxes([
                 FigureBox::ofFigures('Usage', [new Figure('Memory', '92.4 %', '236 MB of 256 MB', new Mark('warn', 'Warning'), 92.4), new Figure('Requests', Tile::NO_VALUE, 'at the next refresh'), new Figure('max_connections', '0', setting: true)], 'A note', new BoxAge('read 2 min ago', 'warn', 'It did not answer.')),
                 FigureBox::ofNames('Bundles', ['FrameworkBundle', 'TwigBundle']),
@@ -2817,7 +2925,7 @@ final class TemplatesTest extends TestCase
                 FigureBox::beingRead('More figures'),
             ])],
         ];
-        $names = ['head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
+        $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
         $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'versionHint' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
 
         foreach ($blocks as $case => [$class, $block]) {

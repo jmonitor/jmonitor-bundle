@@ -1755,8 +1755,8 @@ final class PageRendererTest extends TestCase
             StackChecks::class => static fn(): StackChecks => new StackChecks([], false, $clock),
             StackSummary::class => static fn(): StackSummary => $summary,
         ]), new CardBuilder($clock), $clock, new ServiceLocator([
-            'system' => static fn(): ServerDetail => new ServerDetail(),
-            'php' => static fn(): PhpDetail => new PhpDetail(),
+            'system' => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
+            'php' => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
             'symfony' => static fn(): SymfonyDetail => new SymfonyDetail(),
         ]));
     }

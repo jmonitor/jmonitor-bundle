@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
@@ -143,28 +144,31 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $now = $this->parts->now();
         $card = $this->cards->card($this->component, $instance, $health, null, $reading);
         $findings = $health->of($this->component, $instance->id);
+        $sections = $this->detail->sections($instance, $findings, $now, $reading);
+        $carded = array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow) !== [];
         $head = Block::componentHead(new ComponentHead(
             $card->id,
             $card->name,
             $card->mark->tone,
-            $card->version,
-            $this->detail instanceof VersionCommentInterface ? $this->detail->versionComment($instance, $now) : null,
+            $carded ? null : $card->version,
+            !$carded && $this->detail instanceof VersionCommentInterface ? $this->detail->versionComment($instance, $now) : null,
             $this->cards->mentions($this->component, $instance),
             $card->reading,
             $card->readAt,
             CardBuilder::address($instance),
         ));
         $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
+        $checks = [];
 
         if ($findings !== []) {
-            $blocks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));
+            $checks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));
         }
 
         if ($card->reason !== null && array_filter($findings, static fn(Finding $finding): bool => $finding->cause === $card->reason) === []) {
-            $blocks[] = Block::notice(new Notice('warn', $this->label() . ' could not be read', $card->reason));
+            $checks[] = Block::notice(new Notice('warn', $this->label() . ' could not be read', $card->reason));
         }
 
-        return [...$blocks, ...self::sections($this->detail->sections($instance, $findings, $now, $reading), $card)];
+        return [...$blocks, ...self::sections($sections, $card, $checks)];
     }
 
     private static function check(Finding $finding, int $now): ComponentCheck
@@ -183,16 +187,18 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     }
 
     /**
-     * The notices first, then every box in one row, then the tables. A single box says what is still being read, the
-     * last one; while the head says so itself, neither box nor table is rendered.
+     * The first row of cards, the checks, the notices, the other rows, then every box in one row, then the tables. A
+     * single box says what is still being read, the last one; while the head says so itself, neither card, box nor
+     * table is rendered.
      *
-     * @param list<FigureBox|Notice|Table> $sections
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
+     * @param list<Block>                            $checks   the checks of the instance and why it could not be read
      *
      * @return list<Block>
      */
-    private static function sections(array $sections, ComponentCard $card): array
+    private static function sections(array $sections, ComponentCard $card, array $checks): array
     {
-        $notices = $boxes = $tables = [];
+        $notices = $rows = $boxes = $tables = [];
         $awaited = false;
 
         foreach ($sections as $section) {
@@ -200,6 +206,8 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
                 $notices[] = Block::notice($section);
             } elseif ($section instanceof Table) {
                 $tables[] = Block::table($section);
+            } elseif ($section instanceof DetailRow) {
+                $rows[] = Block::detailRow($section);
             } elseif ($section->reading) {
                 $awaited = true;
             } elseif (!$section->isEmpty()) {
@@ -208,14 +216,21 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         if ($card->reading) {
-            return $notices;
+            return [...$checks, ...$notices];
         }
 
         if ($awaited) {
             $boxes[] = FigureBox::beingRead(Sections::MORE);
         }
 
-        return [...$notices, ...($boxes === [] ? [] : [Block::figureBoxes($boxes)]), ...$tables];
+        return [
+            ...array_slice($rows, 0, 1),
+            ...$checks,
+            ...$notices,
+            ...array_slice($rows, 1),
+            ...($boxes === [] ? [] : [Block::figureBoxes($boxes)]),
+            ...$tables,
+        ];
     }
 
     private static function shown(ComponentState $component, ?string $id): ?InstanceState
