@@ -572,7 +572,7 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'connections' => ['shop' => ['url' => '%env(JMONITOR_TEST_PGSQL_URL)%', 'server_version' => '17']]]);
 
         $client->request('GET', '/admin/jmonitor/stack/postgresql?connection=shop');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm section.jm-fbox[aria-label="Tables"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm section.jm-dcard[aria-label="Tables"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
@@ -581,7 +581,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="postgresql.shop"]')->attr('class'));
         static::assertSame(['PostgreSQL · shop'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $crawler->filter('.jm h1'));
-        static::assertCount(1, $crawler->filter('.jm section.jm-fbox[aria-label="Tables"]'));
+        static::assertCount(1, $crawler->filter('.jm section.jm-dcard[aria-label="Tables"]'));
         static::assertSame('/admin/jmonitor/stack/postgresql', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('shop', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/postgresql"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {

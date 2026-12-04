@@ -5,15 +5,23 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
-use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
-use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\PostgresqlChecks;
+use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
+use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
@@ -26,6 +34,10 @@ final class PostgresqlDetail implements DetailInterface
 {
     private const SINCE_RESET = 'since the statistics were reset';
 
+    public function __construct(
+        private readonly StackChecks $checks,
+    ) {}
+
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
     {
         $snapshot = Sections::snapshot($instance);
@@ -37,9 +49,9 @@ final class PostgresqlDetail implements DetailInterface
         $postgresql = PostgresqlReading::of($snapshot, new \DateTimeImmutable('@' . $now));
 
         return [
-            ...Sections::of($snapshot, 'postgresql', $now, $reading, static fn(): array => self::activity($postgresql, $snapshot, $findings)),
+            ...Sections::of($snapshot, 'postgresql.settings', $now, $reading, fn(): array => [$this->server($postgresql, $instance, $snapshot, $findings, $now)]),
+            ...Sections::of($snapshot, 'postgresql', $now, $reading, fn(): array => $this->activity($postgresql, $snapshot, $findings)),
             ...Sections::of($snapshot, 'postgresql.database', $now, $reading, static fn(): array => [self::tables($postgresql, $instance->detail, $findings)]),
-            ...Sections::of($snapshot, 'postgresql.settings', $now, $reading, static fn(): array => [self::settings($postgresql, $findings)]),
             ...Sections::of($snapshot, 'postgresql.slow_queries', $now, $reading, static fn(): array => self::slowQueries($postgresql)),
         ];
     }
@@ -68,30 +80,122 @@ final class PostgresqlDetail implements DetailInterface
 
     /**
      * @param list<Finding> $findings
-     *
-     * @return list<FigureBox|Notice|Table>
      */
-    private static function activity(PostgresqlReading $postgresql, ComponentSnapshot $snapshot, array $findings): array
+    private function server(PostgresqlReading $postgresql, InstanceState $instance, ComponentSnapshot $snapshot, array $findings, int $now): DetailRow
     {
-        $mark = Sections::mark($findings, 'postgresql.connections');
+        $support = Sections::support($postgresql->support, EndOfLife::dates($snapshot->data('eol.postgresql'), $postgresql->version), $now);
+        $hidden = Sections::mark($findings, 'postgresql.limited_role');
+
+        return new DetailRow([
+            new DetailColumn([
+                new DetailCard('version', 'PostgreSQL version', [new DetailZone([new BigValue('Version', Sections::value($postgresql->version), $postgresql->build)])], badges: $support === null ? [] : [$support]),
+                new DetailCard('shared-buffers', 'Shared buffers', [new DetailZone([new BigValue('shared_buffers', self::bytes($postgresql, 'shared_buffers'))])]),
+            ], 2),
+            new DetailCard('settings', 'Settings', tabs: [
+                new DetailTab('Memory & WAL', [new FigureList([
+                    new Figure('max_connections', Sections::value(self::count($postgresql->maxConnections)), setting: true),
+                    new Figure('effective_cache_size', self::bytes($postgresql, 'effective_cache_size'), setting: true),
+                    new Figure('work_mem', self::bytes($postgresql, 'work_mem'), setting: true),
+                    new Figure('maintenance_work_mem', self::bytes($postgresql, 'maintenance_work_mem'), setting: true),
+                    new Figure('wal_level', Sections::value(self::setting($postgresql, 'wal_level')), setting: true),
+                    new Figure('max_wal_size', self::bytes($postgresql, 'max_wal_size'), setting: true),
+                    new Figure('checkpoint_completion_target', Sections::value(self::setting($postgresql, 'checkpoint_completion_target')), setting: true),
+                ])]),
+                new DetailTab('Planner & maintenance', [new FigureList([
+                    new Figure('random_page_cost', Sections::value(self::setting($postgresql, 'random_page_cost')), setting: true),
+                    new Figure('effective_io_concurrency', Sections::value(self::setting($postgresql, 'effective_io_concurrency')), setting: true),
+                    $this->autovacuumSetting('autovacuum', $postgresql->autovacuum, $findings),
+                    new Figure('autovacuum_vacuum_scale_factor', Sections::value(self::setting($postgresql, 'autovacuum_vacuum_scale_factor')), setting: true),
+                    $this->autovacuumSetting('track_counts', $postgresql->trackCounts, $findings),
+                    self::logMinDuration($postgresql),
+                ])]),
+            ], bounded: true, weight: 3),
+            new DetailCard('information', 'PostgreSQL information', [new DetailZone([new FigureList([
+                ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
+                new Figure('Time zone', Sections::value(self::setting($postgresql, 'TimeZone'))),
+                new Figure(
+                    'Hidden sessions',
+                    Sections::value(self::count($postgresql->hiddenSessions)),
+                    $postgresql->hiddenSessions === null ? null : 'sessions of other roles this role cannot read',
+                    $hidden,
+                    badge: $hidden === null && $postgresql->hiddenSessions === 0 ? 'ok' : null,
+                ),
+            ])])], bounded: true, weight: 3),
+        ]);
+    }
+
+    /**
+     * @param list<Finding> $findings
+     *
+     * @return list<DetailRow|Notice|Table>
+     */
+    private function activity(PostgresqlReading $postgresql, ComponentSnapshot $snapshot, array $findings): array
+    {
+        $elapsed = $snapshot->delta('postgresql')?->elapsed;
+        $rollbacks = $postgresql->rollbackRate;
+        $hitRate = $postgresql->cacheHitRate;
+        $fromDisk = $hitRate->value === null || $hitRate->part === null || $hitRate->total === null ? null : (int) ($hitRate->total - $hitRate->part);
+        $sinceReset = static fn(?int $count): ?string => $count === null ? null : self::SINCE_RESET;
 
         return [
-            FigureBox::ofFigures('Usage', [
-                $postgresql->maxConnections === null
-                    ? new Figure('Server connections', Sections::value(self::count($postgresql->serverConnections)), 'connection limit unknown', $mark)
-                    : Sections::counted('Server connections', self::connections($postgresql), $postgresql->connectionsPercent, $mark, 'every database of the server'),
-                new Figure('Database connections', Sections::value(self::count($postgresql->databaseConnections)), self::states($postgresql)),
-            ]),
-            FigureBox::ofFigures('Traffic', [
-                self::rate('Transactions', Sections::rate($postgresql->transactionsPerSecond), $postgresql->transactionsPerSecond, $snapshot),
-                self::rate('Rollbacks', self::percent($postgresql->rollbackRate), $postgresql->rollbackRate, $snapshot, Sections::mark($findings, 'postgresql.rollbacks')),
-                self::rate('Rows written', Sections::rate($postgresql->rowsWrittenPerSecond), $postgresql->rowsWrittenPerSecond, $snapshot),
-            ]),
-            FigureBox::ofFigures('Cache', [
-                self::rate('Cache hit rate', self::percent($postgresql->cacheHitRate), $postgresql->cacheHitRate, $snapshot, Sections::mark($findings, 'postgresql.cache_hit_rate')),
-                self::rate('Disk reads', Sections::rate($postgresql->diskReadsPerSecond), $postgresql->diskReadsPerSecond, $snapshot),
-                new Figure('Temporary files', Sections::value(self::count($postgresql->temporaryFiles)), $postgresql->temporaryBytes === null ? null : Figures::bytes($postgresql->temporaryBytes) . ' ' . self::SINCE_RESET),
-            ]),
+            new DetailRow([new DetailCard('activity', 'Connections and activity', [
+                new DetailZone([
+                    Sections::gauge(
+                        'Connection usage',
+                        $postgresql->connectionsPercent,
+                        $this->checks->judges('postgresql.connections'),
+                        Sections::mark($findings, 'postgresql.connections'),
+                        ['Available capacity', 'High usage', 'Connection limit risk'],
+                        self::connections($postgresql),
+                        match (true) {
+                            $postgresql->serverConnections === null => null,
+                            $postgresql->maxConnections === null => 'every database of the server, connection limit unknown',
+                            default => 'every database of the server',
+                        },
+                    ),
+                    new FigureList([
+                        new Figure('This database', Sections::value(self::count($postgresql->databaseConnections)), self::states($postgresql)),
+                        new Figure('Active', Sections::value(self::count($postgresql->databaseConnections === null ? null : $postgresql->connectionsByState['active'] ?? 0))),
+                    ]),
+                ], 3),
+                new DetailZone([new BigValue('Transactions', Sections::value(Sections::rate($postgresql->transactionsPerSecond)), labelled: true, hint: Sections::span($postgresql->transactionsPerSecond, $snapshot, 'postgresql'))], 2),
+                new DetailZone([Sections::gauge(
+                    'Rollbacks',
+                    $rollbacks->value,
+                    $this->checks->judges('postgresql.rollbacks') && PostgresqlChecks::judgesRollbacks($postgresql, $elapsed),
+                    Sections::mark($findings, 'postgresql.rollbacks'),
+                    ['Healthy', 'High rollback rate', 'High rollback rate'],
+                    self::counts($rollbacks),
+                    Sections::span($rollbacks, $snapshot, 'postgresql'),
+                )], 2),
+            ])]),
+            new DetailRow([new DetailCard('cache', 'Cache and I/O', [
+                new DetailZone([
+                    Sections::gauge(
+                        'Cache hit rate',
+                        $hitRate->value,
+                        $this->checks->judges('postgresql.cache_hit_rate') && PostgresqlChecks::judgesCacheHitRate($postgresql),
+                        Sections::mark($findings, 'postgresql.cache_hit_rate'),
+                        ['Optimal', 'Poor cache efficiency', 'Poor cache efficiency'],
+                        $fromDisk === null ? null : Figures::count($fromDisk) . ' ' . ($fromDisk === 1 ? 'miss' : 'misses'),
+                        Sections::span($hitRate, $snapshot, 'postgresql'),
+                    ),
+                    new FigureList([
+                        new Figure('Disk reads', Sections::value(Sections::rate($postgresql->diskReadsPerSecond)), Sections::span($postgresql->diskReadsPerSecond, $snapshot, 'postgresql')),
+                    ]),
+                ], 3),
+                new DetailZone([new FigureList([
+                    new Figure('Written', Sections::value(Sections::rate($postgresql->rowsWrittenPerSecond)), Sections::span($postgresql->rowsWrittenPerSecond, $snapshot, 'postgresql')),
+                    new Figure('Inserted', Sections::value(self::count($postgresql->rows['inserted'] ?? null)), $sinceReset($postgresql->rows['inserted'] ?? null)),
+                    new Figure('Updated', Sections::value(self::count($postgresql->rows['updated'] ?? null)), $sinceReset($postgresql->rows['updated'] ?? null)),
+                    new Figure('Deleted', Sections::value(self::count($postgresql->rows['deleted'] ?? null)), $sinceReset($postgresql->rows['deleted'] ?? null)),
+                ], 'Rows')], 2),
+                new DetailZone([new FigureList([
+                    new Figure('Temporary files', Sections::value(self::count($postgresql->temporaryFiles)), $sinceReset($postgresql->temporaryFiles), badge: self::zero($postgresql->temporaryFiles, 'warn')),
+                    new Figure('Temporary bytes', $postgresql->temporaryBytes === null ? Sections::MISSING : Figures::bytes($postgresql->temporaryBytes), $sinceReset($postgresql->temporaryBytes)),
+                    new Figure('Deadlocks', Sections::value(self::count($postgresql->deadlocks)), $sinceReset($postgresql->deadlocks), badge: self::zero($postgresql->deadlocks, 'bad')),
+                ], 'Temporary files and deadlocks')], 2),
+            ])]),
             ...self::sessions($postgresql, $findings),
         ];
     }
@@ -99,7 +203,7 @@ final class PostgresqlDetail implements DetailInterface
     /**
      * @param list<Finding> $findings
      *
-     * @return list<FigureBox|Notice|Table>
+     * @return list<DetailRow|Notice|Table>
      */
     private static function sessions(PostgresqlReading $postgresql, array $findings): array
     {
@@ -120,11 +224,28 @@ final class PostgresqlDetail implements DetailInterface
             default => $hint . ', ' . PostgresqlReading::READABLE,
         };
 
-        $sections[] = FigureBox::ofFigures('Sessions', [
-            new Figure('Waiting for a lock', Sections::value(self::count($postgresql->blockedSessions)), $readable($postgresql->longestBlock === null ? null : 'the longest for ' . Figures::duration($postgresql->longestBlock)), Sections::mark($findings, 'postgresql.blocked_sessions')),
-            new Figure('Oldest transaction', $postgresql->oldestTransaction === null ? Sections::MISSING : Figures::duration($postgresql->oldestTransaction), $readable(null)),
-            new Figure('Idle in a transaction', Sections::value(self::count($postgresql->idleInTransaction)), $readable($postgresql->oldestIdleInTransaction === null ? null : 'the oldest for ' . Figures::duration($postgresql->oldestIdleInTransaction)), Sections::mark($findings, 'postgresql.idle_in_transaction')),
-        ]);
+        $sections[] = new DetailRow([new DetailCard('sessions', 'Sessions and locks', [
+            new DetailZone([new BigValue(
+                'Blocked sessions',
+                Sections::value(self::count($postgresql->blockedSessions)),
+                labelled: true,
+                mark: Sections::mark($findings, 'postgresql.blocked_sessions'),
+                hint: $readable($postgresql->longestBlock === null ? null : 'the longest for ' . Figures::duration($postgresql->longestBlock)),
+            )]),
+            new DetailZone([new BigValue(
+                'Oldest transaction',
+                $postgresql->oldestTransaction === null ? Sections::MISSING : Figures::duration($postgresql->oldestTransaction),
+                labelled: true,
+                hint: $readable(null),
+            )]),
+            new DetailZone([new BigValue(
+                'Idle in a transaction',
+                Sections::value(self::count($postgresql->idleInTransaction)),
+                labelled: true,
+                mark: Sections::mark($findings, 'postgresql.idle_in_transaction'),
+                hint: $readable($postgresql->oldestIdleInTransaction === null ? null : 'the oldest for ' . Figures::duration($postgresql->oldestIdleInTransaction)),
+            )]),
+        ])]);
 
         if ($postgresql->blocked === []) {
             return $sections;
@@ -154,46 +275,27 @@ final class PostgresqlDetail implements DetailInterface
     /**
      * @param list<Finding> $findings
      */
-    private static function tables(PostgresqlReading $postgresql, ?string $database, array $findings): FigureBox
+    private static function tables(PostgresqlReading $postgresql, ?string $database, array $findings): DetailRow
     {
         $bytes = static fn(?int $bytes): string => $bytes === null ? Sections::MISSING : Figures::bytes($bytes);
 
-        return FigureBox::ofFigures('Tables', [
-            new Figure('Schema', Sections::value($postgresql->schema)),
-            new Figure('Tables', Sections::value(self::count($postgresql->tables))),
-            new Figure(
-                'Dead rows',
-                $postgresql->deadRowsPercent === null ? Sections::MISSING : Figures::percent($postgresql->deadRowsPercent),
-                $postgresql->deadRowsPercent === null || $postgresql->deadRows === null || $postgresql->liveRows === null ? null : Figures::count($postgresql->deadRows) . ' of ' . Figures::count($postgresql->deadRows + $postgresql->liveRows) . ' rows',
-                Sections::mark($findings, 'postgresql.dead_rows'),
-            ),
-            new Figure('Database size', $bytes($postgresql->databaseSize), $database === null || $database === '' ? 'every schema included' : 'every schema of ' . $database),
-            new Figure('Table size', $bytes($postgresql->tablesSize), 'indexes included'),
-            new Figure('Index size', $bytes($postgresql->indexesSize)),
-        ]);
-    }
-
-    /**
-     * @param list<Finding> $findings
-     */
-    private static function settings(PostgresqlReading $postgresql, array $findings): FigureBox
-    {
-        $bytes = static fn(string $name): string => is_int($postgresql->settings[$name] ?? null) ? Figures::bytes($postgresql->settings[$name]) : Sections::value(self::setting($postgresql, $name));
-        $switch = static fn(?bool $on): string => match ($on) {
-            true => 'on',
-            false => 'off',
-            null => Sections::MISSING,
-        };
-        $off = Sections::mark($findings, 'postgresql.autovacuum_off');
-
-        return FigureBox::ofFigures('Settings', [
-            new Figure('max_connections', Sections::value(self::count($postgresql->maxConnections)), setting: true),
-            new Figure('shared_buffers', $bytes('shared_buffers'), setting: true),
-            new Figure('work_mem', $bytes('work_mem'), setting: true),
-            new Figure('autovacuum', $switch($postgresql->autovacuum), mark: $postgresql->autovacuum === false ? $off : null, setting: true),
-            new Figure('track_counts', $switch($postgresql->trackCounts), mark: $postgresql->trackCounts === false ? $off : null, setting: true),
-            new Figure('Time zone', Sections::value(self::setting($postgresql, 'TimeZone'))),
-        ]);
+        return new DetailRow([new DetailCard('tables', 'Tables', [
+            new DetailZone([new FigureList([
+                new Figure('Schema', Sections::value($postgresql->schema)),
+                new Figure('Tables', Sections::value(self::count($postgresql->tables))),
+                new Figure(
+                    'Dead rows',
+                    $postgresql->deadRowsPercent === null ? Sections::MISSING : Figures::percent($postgresql->deadRowsPercent),
+                    $postgresql->deadRowsPercent === null || $postgresql->deadRows === null || $postgresql->liveRows === null ? null : Figures::count($postgresql->deadRows) . ' of ' . Figures::count($postgresql->deadRows + $postgresql->liveRows) . ' rows',
+                    Sections::mark($findings, 'postgresql.dead_rows'),
+                ),
+            ])]),
+            new DetailZone([new FigureList([
+                new Figure('Database size', $bytes($postgresql->databaseSize), $database === null || $database === '' ? 'every schema included' : 'every schema of ' . $database),
+                new Figure('Table size', $bytes($postgresql->tablesSize), 'indexes included'),
+                new Figure('Index size', $bytes($postgresql->indexesSize)),
+            ])]),
+        ])]);
     }
 
     /**
@@ -244,6 +346,40 @@ final class PostgresqlDetail implements DetailInterface
     }
 
     /**
+     * A setting that turns autovacuum off, marked by the check that judges it.
+     *
+     * @param list<Finding> $findings
+     */
+    private function autovacuumSetting(string $name, ?bool $on, array $findings): Figure
+    {
+        $mark = $on === false ? Sections::mark($findings, 'postgresql.autovacuum_off') : null;
+
+        return new Figure($name, match ($on) {
+            true => 'on',
+            false => 'off',
+            null => Sections::MISSING,
+        }, mark: $mark, setting: true, badge: match (true) {
+            $mark !== null, $on === null => null,
+            $on && $this->checks->judges('postgresql.autovacuum_off') => 'ok',
+            default => 'neutral',
+        });
+    }
+
+    /**
+     * In milliseconds, -1 when no statement is logged for its duration.
+     */
+    private static function logMinDuration(PostgresqlReading $postgresql): Figure
+    {
+        $value = self::setting($postgresql, 'log_min_duration_statement');
+
+        return match (true) {
+            $value === '-1' => new Figure('log_min_duration_statement', 'off', setting: true, badge: 'warn'),
+            $value !== null && ctype_digit($value) => new Figure('log_min_duration_statement', Sections::unbroken(Figures::count((int) $value) . ' ms'), setting: true),
+            default => new Figure('log_min_duration_statement', Sections::value($value), setting: true),
+        };
+    }
+
+    /**
      * "2 active · 4 idle"; a limited role cannot read the state it calls unknown.
      */
     private static function states(PostgresqlReading $postgresql): ?string
@@ -257,21 +393,42 @@ final class PostgresqlDetail implements DetailInterface
         return $states === [] ? null : implode(' · ', $states);
     }
 
+    /**
+     * Such as "120 / 125,120", the counters behind a ratio.
+     */
+    private static function counts(Rate $rate): ?string
+    {
+        return $rate->value === null || $rate->part === null || $rate->total === null
+            ? null
+            : Figures::count((int) $rate->part) . Sections::NBSP . '/' . Sections::NBSP . Figures::count((int) $rate->total);
+    }
+
+    /**
+     * The tone of a count that should stay at zero.
+     *
+     * @param 'warn'|'bad' $tone
+     */
+    private static function zero(?int $count, string $tone): ?string
+    {
+        return match ($count) {
+            null => null,
+            0 => 'ok',
+            default => $tone,
+        };
+    }
+
+    private static function bytes(PostgresqlReading $postgresql, string $name): string
+    {
+        $value = $postgresql->settings[$name] ?? null;
+
+        return is_int($value) ? Figures::bytes($value) : Sections::value(self::setting($postgresql, $name));
+    }
+
     private static function setting(PostgresqlReading $postgresql, string $name): ?string
     {
         $value = $postgresql->settings[$name] ?? null;
 
         return $value === null ? null : (string) $value;
-    }
-
-    private static function rate(string $label, ?string $value, Rate $rate, ComponentSnapshot $snapshot, ?Mark $mark = null): Figure
-    {
-        return new Figure($label, Sections::value($value), Sections::span($rate, $snapshot, 'postgresql'), $mark);
-    }
-
-    private static function percent(Rate $rate): ?string
-    {
-        return $rate->value === null ? null : Figures::percent($rate->value);
     }
 
     private static function count(?int $count): ?string

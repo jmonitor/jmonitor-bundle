@@ -530,7 +530,7 @@ final class TemplatesTest extends TestCase
             new ComponentTile($h, $h, 'unknown', lines: [new ComponentLine($h, $h, 'unknown', $h)], reading: true),
         ], $h, [new AbsentComponent($h, $h)]))];
         yield 'absent components alone' => [Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent($h, $h)]))];
-        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, $h, [$h], true, 1800000000, $h))];
+        yield 'component head' => [Block::componentHead(new ComponentHead($h, $h, 'bad', $h, [$h], true, 1800000000, $h))];
         yield 'component checks' => [Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h), new ComponentCheck($h, $h, 'info', $h, $h)])];
         yield 'figure boxes' => [Block::figureBoxes([FigureBox::ofFigures($h, [new Figure($h, $h, $h, $mark, 42.0, true), new Figure($h, hint: $h)], $h, new BoxAge($h, 'warn', $h)), FigureBox::ofNames($h, [$h]), FigureBox::beingRead($h)])];
         $parts = [
@@ -538,6 +538,8 @@ final class TemplatesTest extends TestCase
             new Gauge($h, Tile::NO_VALUE, null, 'info', hint: $h),
             new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h)], $h, true),
             new BigValue($h, $h, $h),
+            new BigValue($h, $h, labelled: true, mark: $mark, hint: $h),
+            new BigValue($h, Tile::NO_VALUE, labelled: true, hint: $h),
             new NameList([$h, $h], true),
             new NameList([$h], inline: true),
         ];
@@ -634,6 +636,34 @@ final class TemplatesTest extends TestCase
         static::assertSame([0, 'jm-card jm-dcard jm-drow__item jm-drow__item--w1 jm-dcard--bare'], [$crawler->filter('#jm-detail-fpm .jm-card__body')->count(), $crawler->filter('#jm-detail-fpm')->attr('class')]);
     }
 
+    public function testAValueAmongTheZonesOfACardSaysItsLabelAndTheMarkOfItsCheck(): void
+    {
+        $crawler = new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('sessions', 'Sessions and locks', [
+            new DetailZone([new BigValue('Blocked sessions', '2', labelled: true, mark: new Mark('warn', 'Warning'), hint: 'the longest for 45 s')]),
+            new DetailZone([new BigValue('Transactions', Tile::NO_VALUE, labelled: true, hint: 'at the next refresh')]),
+            new DetailZone([new BigValue('Oldest transaction', '5 min')]),
+        ])]))));
+        $values = $crawler->filter('#jm-detail-sessions .jm-bigvalue');
+
+        static::assertSame(
+            [
+                ['jm-bigvalue jm-bigvalue--labelled', 'Blocked sessions', '2', 'the longest for 45 s', 'Blocked sessions', 'Warning'],
+                ['jm-bigvalue jm-bigvalue--labelled', 'Transactions', '', 'at the next refresh', 'Transactions', null],
+                ['jm-bigvalue', 'Oldest transaction', '5 min', null, null, null],
+            ],
+            $values->each(static fn(Crawler $value): array => [
+                $value->attr('class'),
+                $value->attr('data-jm-figure'),
+                $value->attr('data-jm-value'),
+                $value->attr('title'),
+                $value->filter('.jm-bigvalue__label')->count() === 0 ? null : $value->filter('.jm-bigvalue__label')->text(),
+                $value->filter('.jm-tag')->count() === 0 ? null : $value->filter('.jm-tag')->text(),
+            ]),
+        );
+        static::assertSame('jm-tag jm-tag--warn jm-bigvalue__mark', $values->first()->filter('.jm-tag')->attr('class'));
+        static::assertSame('at the next refresh', $values->eq(1)->filter('.jm-visually-hidden')->text(), 'a missing value says why to a screen reader');
+    }
+
     public function testAMarkAlwaysCarriesItsWord(): void
     {
         foreach (['bad', 'warn', 'ok', 'unknown', 'info'] as $tone) {
@@ -655,7 +685,7 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->screen(
             Block::subnav(new SubNav('Stack', [new SubNavItem('PHP', 'stack/php', false, $warning)])),
             Block::notice(new Notice('bad', 'The stack could not be read')),
-            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, ['read 2 min ago'], address: 'db.internal:3306')),
+            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', ['read 2 min ago'], address: 'db.internal:3306')),
             Block::componentChecks([new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', 'Raise it.', null, 'read 2 min ago')]),
             Block::figureBoxes([FigureBox::ofFigures('OPcache', [new Figure('Memory', '92.4 %', mark: $warning, share: 92.4)], age: new BoxAge('read 2 min ago', 'warn', 'It did not answer.'))]),
         ));
@@ -2356,7 +2386,7 @@ final class TemplatesTest extends TestCase
 
     public function testTheHeadOfAComponentShowsItsNameItsVersionThenItsNotesOnOneLine(): void
     {
-        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')));
+        $html = $this->screen(Block::componentHead(new ComponentHead('mysql.default', 'MySQL · default', 'ok', 'MySQL 8.4.3', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306')));
         $crawler = new Crawler($html);
         $head = $crawler->filter('.jm-screen > div.jm-chead');
 
@@ -2370,10 +2400,8 @@ final class TemplatesTest extends TestCase
             ['h1.jm-chead__name MySQL · default', 'span.jm-chead__version MySQL 8.4.3', 'span.jm-chead__note db.internal:3306', 'span.jm-chead__note read 2 min ago'],
             $head->filter('.jm-chead__line')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
         );
-        static::assertSame('MySQL Community Server - GPL', $head->filter('.jm-chead__version')->attr('title'));
-        static::assertSame([null, null, null], $head->filter('.jm-chead__name, .jm-chead__note')->each(static fn(Crawler $part): ?string => $part->attr('title')));
+        static::assertSame([null, null, null, null], $head->filter('.jm-chead__name, .jm-chead__version, .jm-chead__note')->each(static fn(Crawler $part): ?string => $part->attr('title')));
         static::assertSame('MySQL · default MySQL 8.4.3 db.internal:3306 read 2 min ago', $head->text());
-        static::assertStringNotContainsString('MySQL Community Server', $head->text(), 'the comment of the version is only read on hover');
         static::assertSame(['MySQL · default'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         static::assertCount(0, $head->filter('a, [id], .jm-mark, .jm-tag, .jm-chead__reading'));
         static::assertStringNotContainsString(' style=', $html);
@@ -2417,9 +2445,9 @@ final class TemplatesTest extends TestCase
         $failed = ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"];
 
         foreach ([
-            'read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3', null, [], false, 1800000000, 'db.internal:3306')), [], ''],
-            'an older value' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', null, $older, false, 1800000000, 'db.internal:3306')), $older, ''],
-            'a failed read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', null, $failed, false, 1800000000, 'db.internal:3306')), $failed, ''],
+            'read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.3', [], false, 1800000000, 'db.internal:3306')), [], ''],
+            'an older value' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn', 'MySQL 8.4.3', $older, false, 1800000000, 'db.internal:3306')), $older, ''],
+            'a failed read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', $failed, false, 1800000000, 'db.internal:3306')), $failed, ''],
             'never read' => [Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'unknown', reading: true, address: 'db.internal:3306'))->withReading(), [], 'Reading…'],
         ] as $case => [$block, $notes, $reading]) {
             $hosted = $render($block, true);
@@ -2906,7 +2934,7 @@ final class TemplatesTest extends TestCase
     public function testAHostGlobalDoesNotStandInForAVariableOfTheBlocksOfADetail(): void
     {
         $blocks = [
-            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', 'MySQL Community Server - GPL', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
+            'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
             'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
             'checks' => ['jm-card jm-cchecks', Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
@@ -2926,7 +2954,7 @@ final class TemplatesTest extends TestCase
             ])],
         ];
         $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
-        $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'versionHint' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
+        $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
 
         foreach ($blocks as $case => [$class, $block]) {
             $context = ['page' => new Page(new StubBlockScreen('stack'), [$block], null, '', '', []), 'path' => 'stack', 'badges' => []];
@@ -2946,7 +2974,7 @@ final class TemplatesTest extends TestCase
     {
         $h = self::HOSTILE;
         $html = $this->screen(
-            Block::componentHead(new ComponentHead($h, $h, $h, $h, $h, [$h], true, 1800000000, $h)),
+            Block::componentHead(new ComponentHead($h, $h, $h, $h, [$h], true, 1800000000, $h)),
             Block::componentChecks([new ComponentCheck($h, $h, 'bad', $h, $h, $h, $h)]),
             Block::figureBoxes([
                 FigureBox::ofFigures($h, [new Figure($h, $h, $h, new Mark('warn', $h), 50.0, true), new Figure($h, Tile::NO_VALUE, $h)], $h, new BoxAge($h, 'warn', $h)),
@@ -2958,8 +2986,8 @@ final class TemplatesTest extends TestCase
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('"x', $html);
-        static::assertSame(36, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
-        static::assertSame([$h, $h, $h], [$crawler->filter('.jm-chead')->attr('data-jm-component'), $crawler->filter('.jm-chead')->attr('data-jm-verdict'), $crawler->filter('.jm-chead__version')->attr('title')]);
+        static::assertSame(35, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame([$h, $h], [$crawler->filter('.jm-chead')->attr('data-jm-component'), $crawler->filter('.jm-chead')->attr('data-jm-verdict')]);
         static::assertSame([$h, 'bad'], [$crawler->filter('.jm-ccheck')->attr('data-jm-check'), $crawler->filter('.jm-ccheck')->attr('data-jm-severity')]);
         static::assertSame([$h, $h, $h], $crawler->filter('.jm-fbox')->each(static fn(Crawler $box): ?string => $box->attr('aria-label')));
         static::assertSame([[$h, $h, $h], [$h, '', $h]], $crawler->filter('.jm-fbox [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title')]));

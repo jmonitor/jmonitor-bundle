@@ -29,6 +29,11 @@ final readonly class MysqlReading
      * @param bool                  $sizesCached         MySQL 8 reads the sizes from statistics it renews once a day
      * @param list<MysqlSlowQuery>  $slowQueries
      * @param array<string, string> $settings            the server variables read, by name
+     * @param ?int                  $time                the clock of the server, a Unix timestamp
+     * @param ?int                  $bufferPoolData      the bytes of data the buffer pool holds
+     * @param ?int                  $abortedConnects     the failed connection attempts since the server started
+     * @param ?int                  $threadsCreated      since the server started, for connections the thread cache could not serve
+     * @param ?int                  $connectionAttempts  since the server started, failed ones included
      */
     private function __construct(
         public ?string $product,
@@ -60,6 +65,11 @@ final readonly class MysqlReading
         public ?float $longQueryTime,
         public ?int $slowQueriesSinceStart,
         public array $settings,
+        public ?int $time,
+        public ?int $bufferPoolData,
+        public ?int $abortedConnects,
+        public ?int $threadsCreated,
+        public ?int $connectionAttempts,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -129,6 +139,11 @@ final readonly class MysqlReading
             Values::float($variables['long_query_time'] ?? null),
             Values::int($status['Slow_queries'] ?? null),
             self::settings($variables),
+            Values::int($variables['timestamp'] ?? null),
+            Values::int($status['Innodb_buffer_pool_bytes_data'] ?? null),
+            Values::int($status['Aborted_connects'] ?? null),
+            Values::int($status['Threads_created'] ?? null),
+            Values::int($status['Connections'] ?? null),
         );
     }
 

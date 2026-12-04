@@ -44,6 +44,8 @@ final readonly class PostgresqlReading
      * @param array<string, string|int>      $settings                the settings read, by name, sizes in bytes
      * @param list<MysqlSlowQuery>           $slowQueries             the statements that read or write rows, their values replaced
      * @param ?int                           $hiddenStatements        the statements whose text the role may not see
+     * @param ?string                        $build                   what the version says after its numbers, such as "Debian 16.4-1.pgdg120+1"
+     * @param array<string, ?int>            $rows                    "inserted", "updated" and "deleted", since the statistics were reset
      */
     private function __construct(
         public ?string $version,
@@ -83,6 +85,9 @@ final readonly class PostgresqlReading
         public array $settings,
         public array $slowQueries,
         public ?int $hiddenStatements,
+        public ?string $build,
+        public array $rows,
+        public ?int $deadlocks,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -159,6 +164,13 @@ final readonly class PostgresqlReading
             self::settings($settings),
             self::slowQueries($slowQueries['queries'] ?? null),
             Values::int($slowQueries['hidden'] ?? null),
+            $fullVersion !== null && preg_match('/^\S+\s+\((.+)\)$/', $fullVersion, $build) === 1 ? $build[1] : null,
+            [
+                'inserted' => Values::int($stats['tup_inserted'] ?? null),
+                'updated' => Values::int($stats['tup_updated'] ?? null),
+                'deleted' => Values::int($stats['tup_deleted'] ?? null),
+            ],
+            Values::int($stats['deadlocks'] ?? null),
         );
     }
 

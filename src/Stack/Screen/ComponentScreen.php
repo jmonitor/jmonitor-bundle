@@ -30,7 +30,6 @@ use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
-use Jmonitor\JmonitorBundle\Stack\Screen\Detail\VersionCommentInterface;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
@@ -151,11 +150,10 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             $card->name,
             $card->mark->tone,
             $carded ? null : $card->version,
-            !$carded && $this->detail instanceof VersionCommentInterface ? $this->detail->versionComment($instance, $now) : null,
             $this->cards->mentions($this->component, $instance),
             $card->reading,
             $card->readAt,
-            CardBuilder::address($instance),
+            $carded ? null : CardBuilder::address($instance),
         ));
         $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
         $checks = [];

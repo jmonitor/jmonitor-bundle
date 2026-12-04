@@ -42,7 +42,7 @@ final class MysqlChecks
 
         $hitRate = $mysql->bufferPoolHitRate;
 
-        if (self::judged($hitRate, $mysql->uptime) && $hitRate->value !== null && $hitRate->value < 95) {
+        if (self::judgesBufferPoolHitRate($mysql) && $hitRate->value !== null && $hitRate->value < 95) {
             $findings[] = $raise(
                 'mysql.buffer_pool_hit_rate',
                 Severity::Warning,
@@ -54,7 +54,7 @@ final class MysqlChecks
 
         $temporary = $mysql->diskTemporaryTables;
 
-        if (self::judged($temporary, $mysql->uptime) && $temporary->value !== null && $temporary->value >= 25) {
+        if (self::judgesDiskTemporaryTables($mysql) && $temporary->value !== null && $temporary->value >= 25) {
             $findings[] = $raise(
                 'mysql.disk_temporary_tables',
                 Severity::Warning,
@@ -66,7 +66,7 @@ final class MysqlChecks
 
         $locks = $mysql->tableLockWaits;
 
-        if ($locks->source === RateSource::Delta && $locks->value !== null && $locks->value >= 5 && $mysql->tableLocks !== null && $mysql->tableLocks >= self::TABLE_LOCKS && $elapsed !== null) {
+        if (self::judgesTableLockWaits($mysql, $elapsed) && $locks->value !== null && $locks->value >= 5) {
             $findings[] = $raise(
                 'mysql.table_lock_waits',
                 Severity::Warning,
@@ -77,6 +77,24 @@ final class MysqlChecks
         }
 
         return $findings;
+    }
+
+    public static function judgesBufferPoolHitRate(MysqlReading $mysql): bool
+    {
+        return self::judged($mysql->bufferPoolHitRate, $mysql->uptime);
+    }
+
+    public static function judgesDiskTemporaryTables(MysqlReading $mysql): bool
+    {
+        return self::judged($mysql->diskTemporaryTables, $mysql->uptime);
+    }
+
+    /**
+     * Whether the locks of the last two samples are enough to be judged.
+     */
+    public static function judgesTableLockWaits(MysqlReading $mysql, ?int $elapsed): bool
+    {
+        return $mysql->tableLockWaits->source === RateSource::Delta && $mysql->tableLocks !== null && $mysql->tableLocks >= self::TABLE_LOCKS && $elapsed !== null;
     }
 
     private static function judged(Rate $rate, ?int $uptime): bool

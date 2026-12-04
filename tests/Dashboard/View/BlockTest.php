@@ -180,8 +180,8 @@ final class BlockTest extends TestCase
         static::assertTrue($block->withReading()->reading);
         static::assertFalse(Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->reading, 'a head never read only asks for the rest of the page when its screen says so');
         static::assertSame(
-            ['mysql.main', 'MySQL · main', 'ok', null, null, [], false, null],
-            [$head->id, $head->name, $head->verdict, $head->version, $head->versionHint, $head->notes, $head->reading, $head->readAt],
+            ['mysql.main', 'MySQL · main', 'ok', null, [], false, null],
+            [$head->id, $head->name, $head->verdict, $head->version, $head->notes, $head->reading, $head->readAt],
         );
     }
 

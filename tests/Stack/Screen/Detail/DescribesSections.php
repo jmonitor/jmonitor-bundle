@@ -53,15 +53,18 @@ trait DescribesSections
     }
 
     /**
-     * @param list<FigureBox|Notice|Table> $sections
+     * A row of cards is written as the keys of its cards.
+     *
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
      *
      * @return list<string>
      */
     private static function titles(array $sections): array
     {
-        return array_map(static fn(FigureBox|Notice|Table $section): string => match (true) {
+        return array_map(static fn(FigureBox|Notice|Table|DetailRow $section): string => match (true) {
             $section instanceof Notice => 'notice: ' . $section->title,
             $section instanceof FigureBox && $section->reading => 'reading',
+            $section instanceof DetailRow => 'cards: ' . implode(', ', array_map(static fn(DetailCard $card): string => $card->key, self::detailCards([$section]))),
             default => $section->title,
         }, $sections);
     }
@@ -97,17 +100,23 @@ trait DescribesSections
     }
 
     /**
-     * @param list<FigureBox|Notice|Table> $sections
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
      *
-     * @return array<string, array{string, ?string, ?string}> title => text, tone and reason, over the boxes that carry an age
+     * @return array<string, array{string, ?string, ?string}> title of a box or key of a card => text, tone and reason, over those that carry an age
      */
     private static function ages(array $sections): array
     {
         $ages = [];
 
         foreach ($sections as $section) {
-            if ($section instanceof FigureBox && $section->age !== null) {
+            if (($section instanceof FigureBox || $section instanceof Table) && $section->age !== null) {
                 $ages[$section->title] = [$section->age->text, $section->age->tone, $section->age->reason];
+            }
+        }
+
+        foreach (self::detailCards($sections) as $card) {
+            if ($card->age !== null) {
+                $ages[$card->key] = [$card->age->text, $card->age->tone, $card->age->reason];
             }
         }
 
@@ -182,7 +191,7 @@ trait DescribesSections
             $parts = array_merge(...array_map(static fn(DetailZone|DetailTab $holder): array => $holder->parts, [...$card->zones, ...$card->tabs]));
 
             foreach ($parts as $part) {
-                if ($part instanceof Gauge) {
+                if ($part instanceof Gauge || $part instanceof BigValue) {
                     $hints[$card->key . ' / ' . $part->label] = $part->hint;
                 } elseif ($part instanceof FigureList) {
                     foreach ($part->figures as $figure) {
@@ -230,7 +239,7 @@ trait DescribesSections
                     $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']');
                 }
             } elseif ($part instanceof BigValue) {
-                $values[$part->label] = $part->value . ($part->note === null ? '' : ' (' . $part->note . ')');
+                $values[$part->label] = $part->value . ($part->note === null ? '' : ' (' . $part->note . ')') . ($part->mark === null ? '' : ' [' . $part->mark->label . ']');
             } else {
                 $values[$names] = $part->names;
             }

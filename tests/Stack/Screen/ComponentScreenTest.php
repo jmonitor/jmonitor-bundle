@@ -127,11 +127,11 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Postgresql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::FIGURE_BOXES, Block::TABLE, Block::TABLE], self::types($blocks));
-        self::assertInstanceOf(Notice::class, $blocks[3]->content);
-        self::assertSame('This role cannot read the sessions of other roles', $blocks[3]->content->title);
-        self::assertSame(['Usage', 'Traffic', 'Cache', 'Sessions', 'Tables', 'Settings'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)), 'every box in one row, in the order of the sections');
-        self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', array_slice($blocks, 5)));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::TABLE], self::types($blocks));
+        self::assertInstanceOf(Notice::class, $blocks[4]->content);
+        self::assertSame('This role cannot read the sessions of other roles', $blocks[4]->content->title);
+        self::assertSame(['version', 'shared-buffers', 'settings', 'information', 'activity', 'cache', 'sessions', 'tables'], self::cardKeys($blocks), 'the first row before the checks, the others after the notices');
+        self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', array_slice($blocks, 9)));
     }
 
     public function testAComponentWithoutACheckShowsNoneAndSaysNothingInTheirPlace(): void
@@ -173,7 +173,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([null, null], array_map(static fn(ComponentCheck $check): ?string => $check->age, self::checks($fresh)));
     }
 
-    public function testTheHeadSaysTheAddressOfTheServerUnlessItIsItsNameThenTheAgeOfAnOlderMainValueAndItsNextTry(): void
+    public function testTheHeadOfACardedDetailSaysTheAgeOfAnOlderMainValueAndItsNextTry(): void
     {
         $head = function (Component $component, InstanceState $instance): ComponentHead {
             $blocks = $this->screen(new FakeStackReader(Snapshots::state([$component->value => [$instance]])), $component)->blocks(new ScreenRequest(Snapshots::NOW));
@@ -193,11 +193,11 @@ final class ComponentScreenTest extends TestCase
         $server = new Server('db.internal:3306', 'db.internal:3306');
 
         self::assertEquals(
-            new ComponentHead('mysql.main', 'MySQL · main', 'ok', 'MySQL 8.4.0', 'MySQL Community Server - GPL', readAt: Snapshots::NOW - 4, address: 'db.internal:3306'),
+            new ComponentHead('mysql.main', 'MySQL · main', 'ok', readAt: Snapshots::NOW - 4),
             $head(Component::Mysql, new InstanceState('main', 'shop', null, $read, $server, 2)),
-            'neither the count of its connections nor a word for a healthy verdict',
+            'neither the count of its connections nor a word for a healthy verdict; its version and its address are in its cards',
         );
-        self::assertSame(['db.internal:3306', ["read 2\u{00A0}min ago"]], [$head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->address, $head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->notes]);
+        self::assertSame(["read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $older, $server))->notes);
         self::assertSame(["read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unreachable, $server))->notes, 'a renewal that failed says when it is tried again: its check says why');
         self::assertSame(["read 2\u{00A0}min ago", "next try in 8\u{00A0}min"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $later))->notes);
         self::assertSame(["read 2\u{00A0}min ago"], $head(Component::Mysql, new InstanceState('main', 'shop', null, $unscheduled))->notes, 'nothing to say of a try that has no date');
@@ -208,7 +208,7 @@ final class ComponentScreenTest extends TestCase
         $redis = Snapshots::of(Component::Redis, ['redis' => RedisPayloads::kept()]);
         $cache = $head(Component::Redis, new InstanceState('cache:6379', null, null, $redis, new Server('cache:6379', 'cache:6379')));
 
-        self::assertSame(['redis.cache:6379', 'Redis · cache:6379', [], null], [$cache->id, $cache->name, $cache->notes, $cache->versionHint], 'its name is its address; only MySQL comments its version');
+        self::assertSame(['redis.cache:6379', 'Redis · cache:6379', []], [$cache->id, $cache->name, $cache->notes], 'its name is its address');
 
         $container = Snapshots::system();
         $container['cgroup'] = ['memory_limit' => 2_147_483_648, 'cpu_quota' => 1.5];
@@ -340,11 +340,12 @@ final class ComponentScreenTest extends TestCase
             ['mysql.variables' => ResultState::Pending, 'mysql.sizes' => ResultState::Busy, 'mysql.slow_queries' => ResultState::Pending],
         );
         $state = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $mysql)]]);
-        $boxes = self::boxes($this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW)));
+        $blocks = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
+        self::assertSame(['traffic', 'innodb', 'efficiency'], self::cardKeys($blocks));
         self::assertSame(
-            [['Usage', false], ['Traffic', false], ['InnoDB', false], ['Temporary tables and locks', false], ['More figures', true]],
-            array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], $boxes),
+            [['More figures', true]],
+            array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], self::boxes($blocks)),
             'three collectors are awaited: one box says so',
         );
     }
@@ -393,10 +394,10 @@ final class ComponentScreenTest extends TestCase
             ['mysql' => ResultState::Pending],
         );
         $state = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $partly)]]);
-        $detail = (new MysqlDetail())->sections(new InstanceState('main', 'shop', null, $partly), [], Snapshots::NOW);
+        $detail = (new MysqlDetail(new StackChecks([], false, $this->clock)))->sections(new InstanceState('main', 'shop', null, $partly), [], Snapshots::NOW);
 
-        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table $section): bool => $section instanceof Table)), 'the detail has a table and boxes to give');
-        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table $section): bool => $section instanceof FigureBox && !$section->reading)));
+        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof Table)), 'the detail has a table and cards to give');
+        self::assertGreaterThan(0, \count(array_filter($detail, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow)));
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
@@ -427,7 +428,7 @@ final class ComponentScreenTest extends TestCase
         self::assertNotNull($table->age);
         self::assertSame(["read 2\u{00A0}min ago", 'warn', "Could not be read again: Access denied. (next try in 8\u{00A0}min)"], [$table->age->text, $table->age->tone, $table->age->reason]);
         self::assertSame([], self::head($blocks)->notes, 'the main value is fresh: the head says no age');
-        self::assertSame([null, null, null, null, null, null], array_map(static fn(FigureBox $box): ?string => $box->age?->text, self::boxes($blocks)));
+        self::assertSame([null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)));
     }
 
     public function testAServerThatCannotBeReachedShowsItsHeadAndTheCardOfItsCheck(): void
@@ -459,17 +460,17 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader(Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $after, $server)]])), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::FIGURE_BOXES], self::types($blocks));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
         self::assertEquals(
-            new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.0', 'MySQL Community Server - GPL', ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125, address: 'db.internal:3306'),
+            new ComponentHead('mysql.main', 'MySQL · main', 'bad', notes: ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125),
             $blocks[1]->content,
         );
         self::assertSame(
             [['mysql.failed', 'MySQL cannot be reached', $refused, "read 2\u{00A0}min ago"]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->title, $check->cause, $check->age], self::checks($blocks)),
         );
-        self::assertSame(['Usage', 'Traffic', 'InnoDB', 'Temporary tables and locks', 'Settings'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)), 'the last values read');
-        self::assertSame([null, null, null, null, null], array_map(static fn(FigureBox $box): ?string => $box->age?->text, self::boxes($blocks)), 'the head says their age once');
+        self::assertSame(['version', 'settings', 'information', 'traffic', 'innodb', 'efficiency'], self::cardKeys($blocks), 'the last values read');
+        self::assertSame([null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)), 'the head says their age once');
     }
 
     public function testALocalComponentThatFailsOrAnInstanceInErrorShowsItsHeadAndTheCardOfItsCheck(): void
@@ -611,8 +612,8 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen($reader, Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW, instance: 'reports'));
 
         self::assertSame(['reports'], $reader->instances);
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::INSTANCES, Block::FIGURE_BOXES], self::types($blocks), 'the head titles the page, the selector follows it');
-        self::assertSame(['mysql.reports', 'db1:3306', []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes]);
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::INSTANCES, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks), 'the head titles the page, the selector follows it');
+        self::assertSame(['mysql.reports', null, []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes], 'the address is in a card');
     }
 
     public function testWithoutOneTheFirstIsShown(): void
@@ -669,7 +670,7 @@ final class ComponentScreenTest extends TestCase
     {
         $blocks = $this->screen(new FakeStackReader(self::databases(['main' => 'db1:3306'], 'main')), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::FIGURE_BOXES], self::types($blocks));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks));
     }
 
     public function testTwoDatabasesOfOneServerHaveOnlyADatabasesRow(): void
@@ -788,7 +789,7 @@ final class ComponentScreenTest extends TestCase
         );
         self::assertSame(['connection' => 'archive'], $nav->rows[0]->items[2]->query);
         self::assertSame('stack/postgresql', $nav->rows[0]->items[2]->path);
-        self::assertSame(['postgresql.reports', 'db1:5432', []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes]);
+        self::assertSame(['postgresql.reports', null, []], [self::head($blocks)->id, self::head($blocks)->address, self::head($blocks)->notes]);
     }
 
     public function testTheRedisDetailHasItsSelectorOfServers(): void
@@ -889,6 +890,34 @@ final class ComponentScreenTest extends TestCase
         return [];
     }
 
+    /**
+     * @param list<Block> $blocks
+     *
+     * @return list<DetailCard>
+     */
+    private static function cards(array $blocks): array
+    {
+        $cards = [];
+
+        foreach ($blocks as $block) {
+            foreach ($block->content instanceof DetailRow ? $block->content->items : [] as $item) {
+                array_push($cards, ...($item instanceof DetailColumn ? $item->cards : [$item]));
+            }
+        }
+
+        return $cards;
+    }
+
+    /**
+     * @param list<Block> $blocks
+     *
+     * @return list<string>
+     */
+    private static function cardKeys(array $blocks): array
+    {
+        return array_map(static fn(DetailCard $card): string => $card->key, self::cards($blocks));
+    }
+
     private static function stack(ComponentSnapshot ...$snapshots): StackState
     {
         $state = $snapshots === [] ? Snapshots::state([]) : Snapshots::stack(...$snapshots);
@@ -928,8 +957,8 @@ final class ComponentScreenTest extends TestCase
             Component::FrankenPhp => new FrankenPhpDetail(),
             Component::Apache => new ApacheDetail(),
             Component::Nginx => new NginxDetail(),
-            Component::Mysql => new MysqlDetail(),
-            Component::Postgresql => new PostgresqlDetail(),
+            Component::Mysql => new MysqlDetail(new StackChecks($ignored, false, $this->clock)),
+            Component::Postgresql => new PostgresqlDetail(new StackChecks($ignored, false, $this->clock)),
             Component::Redis => new RedisDetail(),
         };
 

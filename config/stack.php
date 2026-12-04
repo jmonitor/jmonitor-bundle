@@ -226,8 +226,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(FrankenPhpDetail::class);
     $services->set(ApacheDetail::class);
     $services->set(NginxDetail::class);
-    $services->set(MysqlDetail::class);
-    $services->set(PostgresqlDetail::class);
+    $services->set(MysqlDetail::class)
+        ->args([service(StackChecks::class)]);
+    $services->set(PostgresqlDetail::class)
+        ->args([service(StackChecks::class)]);
     $services->set(RedisDetail::class);
 
     $screenServices = service_locator([
