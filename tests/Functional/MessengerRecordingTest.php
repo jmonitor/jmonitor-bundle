@@ -168,7 +168,6 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertCount(1, $row);
         static::assertSame('/jmonitor/background?period=1h', $row->attr('href'));
         static::assertCount(1, $row->filter('.jm-card__dot--bad'));
-        static::assertSame(['1 message failed'], $row->filter('.jm-card__message--bad')->each(static fn(Crawler $message): string => $message->filter('.jm-visually-hidden')->count() === 1 ? substr($message->text(), \strlen('Critical ')) : $message->text()));
     }
 
     public function testAMessageSentWhileHandlingAnotherIsCounted(): void

@@ -34,7 +34,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
@@ -1457,7 +1456,7 @@ final class ScreenBuilderTest extends TestCase
             static::assertSame(['cards ready'], self::shape($page), $case);
             $cards = $page->blocks[0]->content;
             static::assertInstanceOf(Cards::class, $cards);
-            static::assertSame([['2 server errors', 'bad']], array_map(static fn(CardMessage $message): array => [$message->text, $message->tone], $cards->main[0]->rows[0]->messages ?? []), $case);
+            static::assertSame('bad', $cards->main[0]->rows[0]->tone ?? null, $case);
         }
     }
 

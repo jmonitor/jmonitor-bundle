@@ -36,9 +36,4 @@ final class OtherSeverityCheck implements CheckInterface
     {
         return $this->check->metrics();
     }
-
-    public function headline(array $totals): string
-    {
-        return $this->check->headline($totals);
-    }
 }

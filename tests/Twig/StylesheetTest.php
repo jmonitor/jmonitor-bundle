@@ -967,7 +967,7 @@ final class StylesheetTest extends TestCase
             }
             static::assertContains(['overflow-wrap', 'anywhere'], $declarations, $selector);
         }
-        static::assertSame([['display', 'inline-block'], ['margin', '0 10px 1px 0'], ['vertical-align', 'middle']], self::declarationsOf('.jm .jm-ctile__dot', null), 'the dot stays on the line of the name');
+        static::assertSame([['display', 'inline-flex'], ['margin', '0 10px 1px 0'], ['vertical-align', 'middle']], self::declarationsOf('.jm .jm-ctile__dot', null), 'the dot stays on the line of the name');
         static::assertSame([['flex', '0 1 auto'], ['text-align', 'right']], self::declarationsOf('.jm .jm-ctile__version', null));
         static::assertSame([['display', 'flex'], ['flex-direction', 'column'], ['margin', '0']], self::declarationsOf('.jm .jm-ctile__figures', null));
         static::assertSame([['margin', '0 0 0 auto'], ['font-variant-numeric', 'tabular-nums'], ['text-align', 'right']], self::declarationsOf('.jm .jm-ctile__value', null));
@@ -1246,7 +1246,7 @@ final class StylesheetTest extends TestCase
     {
         $pattern = '/jm-(?:card|columns|server)(?:__[a-z]+)?(?:--[a-z]+)?/';
         $template = '';
-        foreach (['_card', 'block/cards', 'block/server'] as $name) {
+        foreach (['_card', '_dot', 'block/cards', 'block/server'] as $name) {
             $template .= (string) file_get_contents(__DIR__ . '/../../templates/dashboard/' . $name . '.html.twig');
         }
         preg_match_all($pattern, $template, $used);
@@ -1267,16 +1267,16 @@ final class StylesheetTest extends TestCase
         $styled = array_values(array_unique($styled));
         sort($styled);
 
-        $written = ['jm-card', 'jm-card__body', 'jm-card__data', 'jm-card__detail', 'jm-card__dot', 'jm-card__head', 'jm-card__item', 'jm-card__label', 'jm-card__line', 'jm-card__list', 'jm-card__mark', 'jm-card__mention', 'jm-card__message', 'jm-card__messages', 'jm-card__more', 'jm-card__name', 'jm-card__row', 'jm-card__setting', 'jm-card__title', 'jm-card__value', 'jm-columns', 'jm-columns__col', 'jm-columns__grid', 'jm-server', 'jm-server__tag'];
-        $toned = ['jm-card--settings', 'jm-card--versions', 'jm-card__dot--bad', 'jm-card__dot--ok', 'jm-card__dot--unknown', 'jm-card__dot--warn', 'jm-card__message--bad', 'jm-card__message--unknown', 'jm-card__message--warn'];
-        $expected = [...$written, ...$toned];
+        $written = ['jm-card', 'jm-card__body', 'jm-card__data', 'jm-card__detail', 'jm-card__dot', 'jm-card__head', 'jm-card__item', 'jm-card__label', 'jm-card__line', 'jm-card__list', 'jm-card__mark', 'jm-card__mention', 'jm-card__more', 'jm-card__name', 'jm-card__reading', 'jm-card__row', 'jm-card__setting', 'jm-card__title', 'jm-card__value', 'jm-columns', 'jm-columns__col', 'jm-columns__grid', 'jm-server', 'jm-server__tag'];
+        $toned = ['jm-card--settings', 'jm-card--versions', 'jm-card__dot--bad', 'jm-card__dot--info', 'jm-card__dot--ok', 'jm-card__dot--unknown', 'jm-card__dot--warn'];
+        $ofComponentCards = ['jm-card__message', 'jm-card__message--bad', 'jm-card__message--unknown', 'jm-card__message--warn'];
+        $expected = [...$written, ...$toned, ...$ofComponentCards];
         sort($expected);
 
         static::assertSame($written, $used);
         static::assertSame($expected, $styled);
         static::assertStringContainsString("' jm-card--' ~ card.shape", $template);
-        static::assertStringContainsString('jm-card__dot--{{ row.tone }}', $template);
-        static::assertStringContainsString('jm-card__message--{{ message.tone }}', $template);
+        static::assertStringContainsString('jm-card__dot--{{ tone }}', $template);
         static::assertStringContainsString('jm-tag--{{ row.mark.tone }}', $template);
         foreach (['ok', 'warn', 'bad', 'unknown', 'info'] as $tone) {
             static::assertNotSame([], self::declarationsOf('.jm-tag--' . $tone, null), 'the mark of a setting, ' . $tone);
@@ -1352,13 +1352,13 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheDotTheValueAndTheNameOfARowShareItsFirstLineAndItsMessagesTakeTheWidthUnderThem(): void
+    public function testTheDotTheValueAndTheNameOfARowShareItsFirstLineAndReadingTakesTheWidthUnderThem(): void
     {
-        static::assertSame([['grid-area', '1 / 1'], ['width', '8px'], ['height', '8px'], ['margin', '6px 0 0 3px'], ['border-radius', '50%']], self::declarationsOf('.jm-card__dot', null), 'centred on the first line of 20 px');
+        static::assertSame([['grid-area', '1 / 1'], ['display', 'flex'], ['width', '14px'], ['height', '14px'], ['margin', '3px 0 0']], self::declarationsOf('.jm-card__dot', null), 'an icon centred on the first line of 20 px');
+        static::assertSame([['width', '8px'], ['height', '8px'], ['margin', '6px 0 0 3px'], ['border-radius', '50%'], ['background', 'currentColor'], ['color', 'var(--jm-ok)']], self::declarationsOf('.jm-card__dot--ok', null), 'a plain dot centred in the room of an icon');
         static::assertSame([['grid-area', '1 / 2'], ['display', 'flex'], ['align-items', 'baseline'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm-card__line', null));
         static::assertSame([['grid-area', '1 / 3'], ['min-width', '0'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['font-variant-numeric', 'tabular-nums'], ['text-align', 'right'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__value', null));
-        static::assertSame([['grid-area', '2 / 2 / auto / -1'], ['display', 'flex'], ['flex-direction', 'column'], ['min-width', '0']], self::declarationsOf('.jm-card__messages', null));
-        static::assertSame([['font-size', '13px'], ['line-height', '18px'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__message', null));
+        static::assertSame([['grid-area', '2 / 2 / auto / -1'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['line-height', '18px']], self::declarationsOf('.jm-card__reading', null));
     }
 
     public function testALongNameDetailValueOrMessageOfACardBreaksOrIsCutInsteadOfWideningThePage(): void
@@ -1373,10 +1373,10 @@ final class StylesheetTest extends TestCase
         static::assertContains(['overflow-wrap', 'anywhere'], self::declarationsOf('.jm-server__tag', null));
     }
 
-    public function testEachToneOfARowHasTheColourOfItsDotAndOfItsMessage(): void
+    public function testEachToneHasTheColourOfItsIconAndOfItsMessage(): void
     {
-        foreach (['ok' => 'var(--jm-ok)', 'warn' => 'var(--jm-card-dot-warn)', 'bad' => 'var(--jm-card-dot-bad)', 'unknown' => 'var(--jm-muted)'] as $tone => $colour) {
-            static::assertSame([['background', $colour]], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
+        foreach (['warn' => 'var(--jm-card-dot-warn)', 'bad' => 'var(--jm-card-dot-bad)', 'unknown' => 'var(--jm-muted)', 'info' => 'var(--jm-muted)'] as $tone => $colour) {
+            static::assertSame([['color', $colour]], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
         }
         static::assertSame('var(--jm-warn)', self::theme(self::DARK)['--jm-card-dot-warn'] ?? null);
         static::assertSame('var(--jm-bad-strong)', self::theme(self::DARK)['--jm-card-dot-bad'] ?? null);
@@ -1384,7 +1384,7 @@ final class StylesheetTest extends TestCase
             static::assertSame([['color', $colour]], self::declarationsOf('.jm-card__message--' . $tone, null), $tone);
         }
         static::assertSame([], self::declarationsOf('.jm-card__message--ok', null));
-        static::assertContains(['background', 'CanvasText'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
+        static::assertContains(['color', 'CanvasText'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
         static::assertContains(['forced-color-adjust', 'none'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
     }
 
@@ -1400,7 +1400,7 @@ final class StylesheetTest extends TestCase
         }
 
         static::assertNotNull($last);
-        static::assertSame([['forced-color-adjust', 'none'], ['background', 'CanvasText']], $rules[$last]['declarations']);
+        static::assertSame([['forced-color-adjust', 'none'], ['color', 'CanvasText']], $rules[$last]['declarations']);
         foreach ($rules as $index => $rule) {
             foreach ($rule['selectors'] as $selector) {
                 if (str_contains($selector, 'jm-card__dot') && $index !== $last) {

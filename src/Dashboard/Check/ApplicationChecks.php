@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class ApplicationChecks
@@ -79,27 +78,24 @@ final class ApplicationChecks
     }
 
     /**
-     * @return list<CardMessage> the headline of each check of the screen that is raised, the critical ones first
+     * @return 'ok'|'warn'|'bad' the tone of the worst check of the screen that is raised
      */
-    public function messages(RaisedChecks $raised, string $screen): array
+    public function tone(RaisedChecks $raised, string $screen): string
     {
-        $critical = [];
-        $others = [];
+        $tone = 'ok';
 
         foreach ($this->checks as $id => $check) {
             if ($check->screen() !== $screen || !$raised->has($id)) {
                 continue;
             }
 
-            $message = new CardMessage($check->headline($raised->totals($id)), $check->severity()->tone());
-
             if ($check->severity() === Severity::Critical) {
-                $critical[] = $message;
-            } else {
-                $others[] = $message;
+                return 'bad';
             }
+
+            $tone = 'warn';
         }
 
-        return [...$critical, ...$others];
+        return $tone;
     }
 }

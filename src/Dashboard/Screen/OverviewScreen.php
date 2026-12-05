@@ -14,7 +14,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -154,15 +153,11 @@ final class OverviewScreen implements RecordedScreenInterface
                 continue;
             }
 
-            $messages = $this->checks->messages($read->raised, $id);
-            $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
-
             $rows[] = new CardRow(
                 'screen-' . $id,
                 $screen->label(),
-                \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : 'ok'),
+                $this->checks->tone($read->raised, $id),
                 value: Format::number(array_sum(array_map($read->count(...), $types))),
-                messages: $messages,
                 path: $id,
                 query: ['period' => $period->label()],
             );

@@ -24,7 +24,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -462,7 +461,7 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
         static::assertFalse($read->isEmpty());
-        static::assertSame([], array_merge(...array_map(static fn(CardRow $row): array => $row->messages, self::application(self::overview()->view($read, null, Period::OneHour))->rows)));
+        static::assertSame(['ok'], array_values(array_unique(array_map(static fn(CardRow $row): string => $row->tone, self::application(self::overview()->view($read, null, Period::OneHour))->rows))));
         static::assertSame(1, $read->count(Metric::REQUEST_DURATION));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
@@ -487,8 +486,7 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
         $rows = self::application(self::overview()->view($read, null, Period::OneHour))->rows;
 
-        static::assertSame(10, array_sum(array_map(static fn(CardRow $row): int => \count($row->messages), $rows)));
-        static::assertSame(['1 server error', '1 slow request'], array_map(static fn(CardMessage $message): string => $message->text, $rows[0]->messages));
+        static::assertSame(['bad', 'warn', 'warn', 'bad', 'ok', 'ok', 'bad'], array_map(static fn(CardRow $row): string => $row->tone, $rows));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 

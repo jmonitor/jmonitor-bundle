@@ -769,7 +769,7 @@ body.jm .jm-header {
 }
 
 .jm .jm-ctile__dot {
-    display: inline-block;
+    display: inline-flex;
     margin: 0 10px 1px 0;
     vertical-align: middle;
 }
@@ -2129,26 +2129,32 @@ body.jm .jm-table-wrap {
 
 .jm-card__dot {
     grid-area: 1 / 1;
+    display: flex;
+    width: 14px;
+    height: 14px;
+    margin: 3px 0 0;
+}
+
+.jm-card__dot--ok {
     width: 8px;
     height: 8px;
     margin: 6px 0 0 3px;
     border-radius: 50%;
-}
-
-.jm-card__dot--ok {
-    background: var(--jm-ok);
+    background: currentColor;
+    color: var(--jm-ok);
 }
 
 .jm-card__dot--warn {
-    background: var(--jm-card-dot-warn);
+    color: var(--jm-card-dot-warn);
 }
 
 .jm-card__dot--bad {
-    background: var(--jm-card-dot-bad);
+    color: var(--jm-card-dot-bad);
 }
 
-.jm-card__dot--unknown {
-    background: var(--jm-muted);
+.jm-card__dot--unknown,
+.jm-card__dot--info {
+    color: var(--jm-muted);
 }
 
 .jm-card__line {
@@ -2185,11 +2191,11 @@ body.jm .jm-table-wrap {
     overflow-wrap: anywhere;
 }
 
-.jm-card__messages {
+.jm-card__reading {
     grid-area: 2 / 2 / auto / -1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 18px;
 }
 
 .jm-card__message {
@@ -2959,6 +2965,6 @@ body.jm .jm-table-wrap {
 
     .jm-card__dot {
         forced-color-adjust: none;
-        background: CanvasText;
+        color: CanvasText;
     }
 }

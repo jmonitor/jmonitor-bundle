@@ -22,7 +22,7 @@
             <li class="jm-card__item">
                 <{{ element }} class="jm-card__row"{% if linked %} id="jm-{{ row.id|url_encode }}" href="{{ urls.page(row.path, row.query) }}"{% endif %}>
                     <span class="jm-visually-hidden">{{ words[row.tone] }}</span>
-                    <span class="jm-card__dot jm-card__dot--{{ row.tone }}" aria-hidden="true"></span>
+                    {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: row.tone}, with_context = false) }}
                     <span class="jm-card__line">
                         <span class="jm-card__name">{{ row.name }}</span>
 {% if row.detail is not null %}
@@ -32,12 +32,8 @@
 {% if row.value is not null %}
                     <span class="jm-card__value">{{ row.value }}</span>
 {% endif %}
-{% if row.messages is not empty %}
-                    <span class="jm-card__messages">
-{% for message in row.messages %}
-                        <span class="jm-card__message jm-card__message--{{ message.tone }}">{% if message.tone != 'unknown' %}<span class="jm-visually-hidden">{{ words[message.tone] }} </span>{% endif %}{{ message.text }}</span>
-{% endfor %}
-                    </span>
+{% if row.reading %}
+                    <span class="jm-card__reading">Reading…</span>
 {% endif %}
                 </{{ element }}>
             </li>

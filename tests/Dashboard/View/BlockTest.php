@@ -8,7 +8,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
@@ -349,7 +348,7 @@ final class BlockTest extends TestCase
     public function testACardOfRowsCarriesItsMentionItsNoticeAndWhatWasLeftOut(): void
     {
         $notice = new Notice('warn', 'The live stack needs a working cache');
-        $row = new CardRow('component-mysql.main', 'MySQL', 'bad', 'main', '8.4.3', [new CardMessage('MySQL cannot be reached', 'bad')], 'stack/mysql', ['instance' => 'main']);
+        $row = new CardRow('component-mysql.main', 'MySQL', 'bad', 'main', '8.4.3', true, 'stack/mysql', ['instance' => 'main']);
         $card = Card::ofRows('components', 'Components', [$row], 'read now', $notice, '2 more connections');
 
         static::assertSame(['components', 'Components', Card::LIST, [$row], 'read now', false, $notice, '2 more connections'], [$card->id, $card->title, $card->shape, $card->rows, $card->mention, $card->code, $card->notice, $card->more]);
@@ -358,12 +357,11 @@ final class BlockTest extends TestCase
         static::assertSame('list', Card::LIST);
     }
 
-    public function testARowOfACardHasNeitherDetailValueMessageNorLinkUnlessGiven(): void
+    public function testARowOfACardHasNeitherDetailValueReadingNorLinkUnlessGiven(): void
     {
         $row = new CardRow('component-memcached', 'Memcached', 'unknown');
 
-        static::assertSame(['component-memcached', 'Memcached', 'unknown', null, null, [], null, []], [$row->id, $row->name, $row->tone, $row->detail, $row->value, $row->messages, $row->path, $row->query]);
-        static::assertSame(['Reading…', 'unknown'], [(new CardMessage('Reading…', 'unknown'))->text, (new CardMessage('Reading…', 'unknown'))->tone]);
+        static::assertSame(['component-memcached', 'Memcached', 'unknown', null, null, false, null, []], [$row->id, $row->name, $row->tone, $row->detail, $row->value, $row->reading, $row->path, $row->query]);
     }
 
     public function testACardOfSettingsOrOfVersionsHasNeitherNoticeNorLineLeftOut(): void
