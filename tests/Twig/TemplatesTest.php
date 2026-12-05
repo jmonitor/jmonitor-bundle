@@ -2530,7 +2530,7 @@ final class TemplatesTest extends TestCase
             new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', ''),
         ]));
         $crawler = new Crawler($html);
-        $card = $crawler->filter('.jm-screen > details.jm-card.jm-cchecks[data-jm-checks][open]');
+        $card = $crawler->filter('.jm-screen > section.jm-cchecks[aria-label="Checks"] > details.jm-card.jm-cchecks__card[data-jm-checks][open]');
         $list = $card->filter('ul.jm-card__list');
         $cards = $list->children();
         $parts = static fn(Crawler $element): array => $element->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
@@ -2950,7 +2950,7 @@ final class TemplatesTest extends TestCase
         $blocks = [
             'head' => ['jm-chead', Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'bad', 'MySQL 8.4.3', ['read 2 min ago'], readAt: 1800000000, address: 'db.internal:3306'))],
             'head never read' => ['jm-chead', Block::componentHead(new ComponentHead('redis', 'Redis', 'unknown', reading: true))->withReading()],
-            'checks' => ['jm-card jm-cchecks', Block::componentChecks([
+            'checks' => ['jm-cchecks', Block::componentChecks([
                 new ComponentCheck('mysql.failed', 'Critical', 'bad', 'MySQL cannot be reached', 'Fix the cause given.', 'Connection refused', 'read 2 min ago'),
                 new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 %', ''),
             ])],

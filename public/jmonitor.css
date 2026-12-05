@@ -899,11 +899,11 @@ body.jm .jm-header {
     transform: rotate(45deg);
 }
 
-.jm-cchecks:not([open]) > .jm-cchecks__head {
+.jm-cchecks__card:not([open]) > .jm-cchecks__head {
     border-bottom: 0;
 }
 
-.jm-cchecks:not([open]) > .jm-cchecks__head::after {
+.jm-cchecks__card:not([open]) > .jm-cchecks__head::after {
     margin-bottom: -3px;
     transform: rotate(-45deg);
 }

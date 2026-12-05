@@ -548,7 +548,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Redis · redis:6379 Reading…', $heads->eq(1)->text());
         static::assertSame([64, 60], [\strlen($heads->eq(2)->filter('h2.jm-chead__name')->text()), \strlen($heads->eq(2)->filter('.jm-chead__version')->text())]);
 
-        $cards = $crawler->filter('.jm-screen > details.jm-cchecks ul > li.jm-ccheck');
+        $cards = $crawler->filter('.jm-screen > section.jm-cchecks[aria-label="Checks"] ul > li.jm-ccheck');
         static::assertSame(
             [['mysql.failed', 'bad', 'Critical'], ['php.opcache_memory', 'warn', 'Warning'], ['php.opcache_hit_rate', 'warn', 'Warning'], ['redis.hit_rate', 'info', 'Info']],
             $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity'), trim($card->filter('.jm-ccheck__title > .jm-visually-hidden')->text())]),

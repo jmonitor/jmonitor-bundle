@@ -4,7 +4,8 @@
 {% set critical = checks|filter(check => check.tone == 'bad')|length %}
 {% set warnings = checks|filter(check => check.tone == 'warn')|length %}
 {% set infos = checks|filter(check => check.tone == 'info')|length %}
-<details class="jm-card jm-cchecks" data-jm-checks open>
+<section class="jm-cchecks" aria-label="Checks">
+<details class="jm-card jm-cchecks__card" data-jm-checks open>
     <summary class="jm-card__head jm-cchecks__head" id="jm-checks">
         <h2 class="jm-card__title">Checks</h2>
 {% if critical > 0 %}
@@ -36,5 +37,6 @@
     </ul>
     </div>
 </details>
+</section>
 {% endif %}
 {% endautoescape %}
