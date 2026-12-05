@@ -2510,7 +2510,17 @@ final class TemplatesTest extends TestCase
         static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading'));
     }
 
-    public function testACheckOfTheComponentIsACardWithItsWordItsTitleItsIdThenItsCauseAndItsExplanation(): void
+    public function testTheFoldedChecksCountOnlyTheSeveritiesTheyHold(): void
+    {
+        $crawler = new Crawler($this->screen(Block::componentChecks([
+            new ComponentCheck('php.opcache_memory', 'Warning', 'warn', 'OPcache memory is 92.4 % full', ''),
+            new ComponentCheck('php.opcache_hit_rate', 'Warning', 'warn', 'The OPcache hit rate is 80 %', ''),
+        ])));
+
+        static::assertSame(['2 warnings'], $crawler->filter('.jm-cchecks summary .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
+    }
+
+    public function testACheckOfTheComponentIsAFoldingCardWithItsWordItsTitleItsIdThenItsCauseAndItsExplanation(): void
     {
         $refused = 'An exception occurred in the driver: SQLSTATE[HY000] [2002] Connection refused';
         $why = 'The application reaches this server through the same connection. Fix the cause given, then refresh.';
@@ -2520,13 +2530,17 @@ final class TemplatesTest extends TestCase
             new ComponentCheck('redis.hit_rate', 'Info', 'info', 'The hit rate is 61.2 % over the last 14 s', ''),
         ]));
         $crawler = new Crawler($html);
-        $card = $crawler->filter('.jm-screen > section.jm-card.jm-cchecks');
+        $card = $crawler->filter('.jm-screen > details.jm-card.jm-cchecks[data-jm-checks][open]');
         $list = $card->filter('ul.jm-card__list');
         $cards = $list->children();
         $parts = static fn(Crawler $element): array => $element->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text());
 
         static::assertCount(1, $card);
-        static::assertSame(['Checks', 'Checks'], [$card->attr('aria-label'), $card->filter('.jm-card__head h2')->text()]);
+        static::assertSame(
+            ['h2.jm-card__title Checks', 'span.jm-tag jm-tag--bad 1 critical', 'span.jm-tag jm-tag--warn 1 warning', 'span.jm-tag jm-tag--info 1 info'],
+            $parts($card->filter('summary.jm-card__head#jm-checks')),
+            'folded, the card still counts its checks by severity',
+        );
         static::assertSame(['li', 'li', 'li'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
         static::assertSame(
             ['jm-card__item jm-ccheck jm-ccheck--bad', 'jm-card__item jm-ccheck jm-ccheck--warn', 'jm-card__item jm-ccheck jm-ccheck--info'],

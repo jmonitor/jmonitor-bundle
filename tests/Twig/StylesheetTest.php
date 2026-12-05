@@ -1036,7 +1036,7 @@ final class StylesheetTest extends TestCase
     public static function blocksOfADetail(): iterable
     {
         yield 'head' => ['component_head', '/jm-chead(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-chead', 'jm-chead--bare', 'jm-chead__line', 'jm-chead__name', 'jm-chead__note', 'jm-chead__reading', 'jm-chead__version'], []];
-        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks'], ['jm-ccheck--bad', 'jm-ccheck--warn']];
+        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks', 'jm-cchecks__head'], ['jm-ccheck--bad', 'jm-ccheck--warn']];
         yield 'boxes' => [
             'figure_boxes',
             '/jm-fbox(?:es)?(?:__[a-z]+)?(?:--[a-z]+)?/',

@@ -91,7 +91,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([], $reader->calls);
     }
 
-    public function testTheDetailShowsTheNavigationTheHeadItsFirstCardsTheChecksThenItsOtherCards(): void
+    public function testTheDetailShowsTheNavigationTheHeadTheChecksThenItsCards(): void
     {
         $php = Snapshots::php();
         $php['display_errors'] = '1';
@@ -99,15 +99,15 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
         self::assertEquals(new ComponentHead('php', 'PHP', 'warn', readAt: Snapshots::NOW), $blocks[1]->content, 'the version is in its card');
         self::assertSame(
             [['php.display_errors', 'Warning', 'warn'], ['php.fpm_max_children', 'Info', 'info']],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone], self::checks($blocks)),
         );
-        self::assertInstanceOf(DetailRow::class, $blocks[2]->content);
-        self::assertInstanceOf(DetailColumn::class, $blocks[2]->content->items[0]);
-        self::assertSame(['version', 'sapi'], array_map(static fn(DetailCard $card): string => $card->key, $blocks[2]->content->items[0]->cards));
+        self::assertInstanceOf(DetailRow::class, $blocks[3]->content);
+        self::assertInstanceOf(DetailColumn::class, $blocks[3]->content->items[0]);
+        self::assertSame(['version', 'sapi'], array_map(static fn(DetailCard $card): string => $card->key, $blocks[3]->content->items[0]->cards));
         self::assertSame(['opcache', 'apcu', 'fpm'], array_map(static fn(Block $block): string => $block->content->items[0]->key, array_slice($blocks, 4)));
         self::assertSame([false, false, false, false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
     }
@@ -127,10 +127,10 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Postgresql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::TABLE], self::types($blocks));
-        self::assertInstanceOf(Notice::class, $blocks[4]->content);
-        self::assertSame('This role cannot read the sessions of other roles', $blocks[4]->content->title);
-        self::assertSame(['version', 'shared-buffers', 'settings', 'information', 'activity', 'cache', 'sessions', 'tables'], self::cardKeys($blocks), 'the first row before the checks, the others after the notices');
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::TABLE], self::types($blocks));
+        self::assertInstanceOf(Notice::class, $blocks[3]->content);
+        self::assertSame('This role cannot read the sessions of other roles', $blocks[3]->content->title);
+        self::assertSame(['version', 'shared-buffers', 'settings', 'information', 'activity', 'cache', 'sessions', 'tables'], self::cardKeys($blocks), 'every row after the checks and the notices');
         self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', array_slice($blocks, 9)));
     }
 
@@ -461,7 +461,7 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader(Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $after, $server)]])), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
         self::assertEquals(
             new ComponentHead('mysql.main', 'MySQL · main', 'bad', notes: ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"], readAt: Snapshots::NOW - 125),
             $blocks[1]->content,
@@ -533,7 +533,7 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader(self::stack($snapshot)), Component::Nginx)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS], self::types($blocks), 'no notice');
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW], self::types($blocks), 'no notice');
         self::assertSame(
             [['nginx.config.failed', 'Info', 'info', 'The Nginx settings could not be read', Snapshots::FAILURE]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone, $check->title, $check->cause], self::checks($blocks)),
@@ -660,7 +660,7 @@ final class ComponentScreenTest extends TestCase
         $blocks = $this->screen($reader, Component::Php)->blocks(new ScreenRequest(Snapshots::NOW, instance: 'reports'));
 
         self::assertSame([null], $reader->instances);
-        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::COMPONENT_CHECKS], array_slice(self::types($blocks), 0, 4));
+        self::assertSame([Block::SUBNAV, Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW], array_slice(self::types($blocks), 0, 4));
     }
 
     public function testALongUnknownConnectionNameIsCut(): void
