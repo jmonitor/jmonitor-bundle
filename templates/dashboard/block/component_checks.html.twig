@@ -1,10 +1,23 @@
 {% autoescape 'html' %}
 {% set checks = block.content %}
 {% if checks is not empty %}
-<section class="jm-card jm-cchecks" aria-label="Checks">
-    <div class="jm-card__head">
+{% set critical = checks|filter(check => check.tone == 'bad')|length %}
+{% set warnings = checks|filter(check => check.tone == 'warn')|length %}
+{% set infos = checks|filter(check => check.tone == 'info')|length %}
+<section class="jm-cchecks" aria-label="Checks">
+<details class="jm-card jm-cchecks__card" data-jm-checks open>
+    <summary class="jm-card__head jm-cchecks__head" id="jm-checks">
         <h2 class="jm-card__title">Checks</h2>
-    </div>
+{% if critical > 0 %}
+        <span class="jm-tag jm-tag--bad">{{ critical }} critical</span>
+{% endif %}
+{% if warnings > 0 %}
+        <span class="jm-tag jm-tag--warn">{{ warnings }} {{ warnings > 1 ? 'warnings' : 'warning' }}</span>
+{% endif %}
+{% if infos > 0 %}
+        <span class="jm-tag jm-tag--info">{{ infos }} info</span>
+{% endif %}
+    </summary>
     <div class="jm-card__body">
     <ul class="jm-card__list">
 {% for check in checks %}
@@ -23,6 +36,7 @@
 {% endfor %}
     </ul>
     </div>
+</details>
 </section>
 {% endif %}
 {% endautoescape %}

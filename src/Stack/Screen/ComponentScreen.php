@@ -187,9 +187,8 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     }
 
     /**
-     * The first row of cards, the checks, the notices, the other rows, then every box in one row, then the tables. A
-     * single box says what is still being read, the last one; while the head says so itself, neither card, box nor
-     * table is rendered.
+     * The checks, the notices, the rows of cards, then every box in one row, then the tables. A single box says what
+     * is still being read, the last one; while the head says so itself, neither card, box nor table is rendered.
      *
      * @param list<FigureBox|Notice|Table|DetailRow> $sections
      * @param list<Block>                            $checks   the checks of the instance and why it could not be read
@@ -224,10 +223,9 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         return [
-            ...array_slice($rows, 0, 1),
             ...$checks,
             ...$notices,
-            ...array_slice($rows, 1),
+            ...$rows,
             ...($boxes === [] ? [] : [Block::figureBoxes($boxes)]),
             ...$tables,
         ];

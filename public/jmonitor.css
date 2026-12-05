@@ -880,6 +880,39 @@ body.jm .jm-header {
     margin-bottom: 20px;
 }
 
+.jm-cchecks__head {
+    cursor: pointer;
+    list-style: none;
+}
+
+.jm-cchecks__head::-webkit-details-marker {
+    display: none;
+}
+
+.jm-cchecks__head::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin: 0 2px 3px auto;
+    border-right: 1.5px solid var(--jm-muted);
+    border-bottom: 1.5px solid var(--jm-muted);
+    transform: rotate(45deg);
+}
+
+.jm-cchecks__card:not([open]) > .jm-cchecks__head {
+    border-bottom: 0;
+}
+
+.jm-cchecks__card:not([open]) > .jm-cchecks__head::after {
+    margin-bottom: -3px;
+    transform: rotate(-45deg);
+}
+
+.jm .jm-cchecks__head:focus-visible {
+    outline-offset: -2px;
+    border-radius: 0;
+}
+
 .jm .jm-ccheck {
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr);

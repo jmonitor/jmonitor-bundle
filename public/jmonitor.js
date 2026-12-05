@@ -2,6 +2,7 @@
     'use strict';
 
     var STORAGE_KEY = 'jmonitor.live';
+    var CHECKS_KEY = 'jmonitor.checks';
     var INTERVAL = 10000;
     var FAST_DELAY = 2000;
     var FAST_TRIES = 5;
@@ -13,6 +14,34 @@
     revealCurrentScreen(document.querySelector('.jm-nav'));
     revealCurrentTabs(document);
     revealCurrentInstances(document);
+    foldChecks(document);
+
+    function foldChecks(scope) {
+        var closed;
+        try {
+            closed = window.localStorage.getItem(CHECKS_KEY) === 'closed';
+        } catch (e) {
+            return;
+        }
+
+        var cards = scope.querySelectorAll('details[data-jm-checks]');
+        for (var i = 0; i < cards.length; i++) {
+            cards[i].open = !closed;
+        }
+    }
+
+    document.addEventListener('toggle', function (event) {
+        var card = event.target;
+        if (!card.matches || !card.matches('details[data-jm-checks]')) {
+            return;
+        }
+
+        try {
+            window.localStorage.setItem(CHECKS_KEY, card.open ? 'open' : 'closed');
+        } catch (e) {
+            // storage blocked: the card opens again on the next page
+        }
+    }, true);
 
     function revealCurrentScreen(nav) {
         reveal(nav, nav ? nav.querySelector('[aria-current="page"]') : null);
@@ -339,6 +368,7 @@
 
         content.innerHTML = html;
         reopen(opened);
+        foldChecks(content);
 
         for (s = 0; s < tabIds.length; s++) {
             var tab = findIn(content, '[data-jm-tab]', 'id', tabIds[s]);
