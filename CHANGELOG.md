@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` tables: a bar on what costs the most and a Problems column.
 - Background screen: where the average message and command go, between your PHP code, SQL and outgoing HTTP calls.
 - Exceptions screen: key figures, then one table, with under each class where it was thrown.
-- `/jmonitor` opens on an Overview of four cards: the components, the application, the versions with the latest release, and the settings; what needs a look is written under its row.
+- `/jmonitor` opens on an Overview of four cards: the components, the application, the versions with the latest release, and the settings; a row that needs a look carries a warning or critical icon, its screen says why.
 - Navigation: a badge on Application when something is worth a look.
 - Requests screen: key figures, then the table of routes; a problem shows on its figure and on the tag of its route.
 - Queries screen: key figures, then the table of queries and the table of repeated queries; a problem shows on its figure and on the tag of its query.
@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exceptions, Users and Background screens: their key figures at zero when nothing was recorded in the period.
 - Background screen: a Messages, a Scheduled tasks and a Commands part, each with its key figures and its table; a failure shows on its figure and on the tag of its row.
 - Background screen: a `failed` tag leads to Exceptions.
-- Stack screen: its tabs, then a grid of cards, one per component, with a dot for its state, its version and its key figures; a critical or warning check is written under its head, in its colour.
+- Stack screen: its tabs, then a grid of cards, one per component, with an icon for its state, its version and its key figures; a critical or warning check is written under its head, in its colour.
 - Stack screen: a component that cannot be read says why on its card, with the technical reason on hover.
 - Stack screen: the `Not detected` line names the components, with their reason on hover.
 - Stack screen: `Answered by` only shows when another web server answers a refresh.

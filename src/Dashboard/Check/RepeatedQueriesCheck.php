@@ -32,11 +32,6 @@ final class RepeatedQueriesCheck implements CheckInterface
         return [Metric::NPLUS1_CALLS];
     }
 
-    public function headline(array $totals): string
-    {
-        return 'Repeated queries (N+1)';
-    }
-
     public static function query(Period $period, int $now): ReportQuery
     {
         return new ReportQuery($period, $now, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 100);

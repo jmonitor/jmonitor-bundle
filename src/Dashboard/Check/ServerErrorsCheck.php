@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
-use Jmonitor\JmonitorBundle\Dashboard\Format;
 
 final class ServerErrorsCheck implements CheckInterface
 {
@@ -29,12 +28,5 @@ final class ServerErrorsCheck implements CheckInterface
     public function metrics(): array
     {
         return [self::METRIC];
-    }
-
-    public function headline(array $totals): string
-    {
-        $count = $totals[self::METRIC]->count ?? 0;
-
-        return $count === 1 ? '1 server error' : Format::number($count) . ' server errors';
     }
 }

@@ -33,7 +33,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
@@ -2353,7 +2352,7 @@ final class TemplatesTest extends TestCase
             'absent components alone' => new ComponentTiles([], absent: [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')]),
             'a sentence alone' => new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')], '1 more server'),
         ];
-        $names = ['row', 'footed', 'tile', 'element', 'figure', 'line', 'absent', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'card', 'components', 'tiles', 'more', 'reading', 'tone', 'hint'];
+        $names = ['row', 'footed', 'tile', 'element', 'figure', 'line', 'absent', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'card', 'components', 'tiles', 'more', 'reading', 'tone', 'hint', 'class'];
 
         foreach ($rows as $case => $row) {
             $context = ['page' => new Page(new StubBlockScreen('stack'), [Block::componentTiles($row)->withReading()], null, '', '', []), 'path' => 'stack', 'badges' => []];
@@ -2551,9 +2550,9 @@ final class TemplatesTest extends TestCase
             $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-check'), $card->attr('data-jm-severity')]),
         );
         static::assertSame(
-            ['jm-card__dot jm-card__dot--bad', 'jm-card__dot jm-card__dot--warn', 'jm-card__dot jm-card__dot--unknown'],
+            ['jm-card__dot jm-card__dot--bad', 'jm-card__dot jm-card__dot--warn', 'jm-card__dot jm-card__dot--info'],
             $cards->each(static fn(Crawler $card): string => (string) $card->children()->eq(0)->attr('class')),
-            'an Info check has a grey dot',
+            'an Info check has an icon of its own',
         );
         static::assertSame(
             ['p.jm-ccheck__head Critical MySQL cannot be reached mysql.failed read 2 min ago', 'p.jm-ccheck__cause ' . $refused, 'p.jm-ccheck__text ' . $why],
@@ -2967,7 +2966,7 @@ final class TemplatesTest extends TestCase
                 FigureBox::beingRead('More figures'),
             ])],
         ];
-        $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
+        $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names', 'class'];
         $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
 
         foreach ($blocks as $case => [$class, $block]) {
@@ -3024,12 +3023,12 @@ final class TemplatesTest extends TestCase
         static::assertSame('2 more connections', $card->filter('.jm-card__body > p.jm-card__more')->text());
         static::assertSame(['jm-card__item'], array_values(array_unique($card->filter('ul.jm-card__list > li')->each(static fn(Crawler $item): string => (string) $item->attr('class')))));
         static::assertSame(
-            ['Warning PHP 8.4.1 Warning OPcache hit rate is 82.3 %', 'Critical MySQL main 8.4.3 Critical MySQL cannot be reached Warning Connections near the limit', 'Unknown Redis ' . str_repeat('cache-', 13) . 'x Reading…', 'Healthy Memcached 1.6.38', 'Healthy Apache'],
+            ['Warning PHP 8.4.1', 'Critical MySQL main 8.4.3', 'Unknown Redis ' . str_repeat('cache-', 13) . 'x Reading…', 'Healthy Memcached 1.6.38', 'Healthy Apache'],
             $card->filter('.jm-card__row')->each(static fn(Crawler $row): string => $row->text()),
         );
     }
 
-    public function testARowOfACardTellsItsToneByAHiddenWordAndADecorativeDot(): void
+    public function testARowOfACardTellsItsToneByAHiddenWordAndADecorativeIconOfItsShape(): void
     {
         $crawler = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([self::componentsCard()]))));
         $rows = $crawler->filter('.jm-card__row');
@@ -3043,26 +3042,22 @@ final class TemplatesTest extends TestCase
             $rows->each(static fn(Crawler $row): string => substr((string) $row->filter('.jm-card__dot')->attr('class'), \strlen('jm-card__dot jm-card__dot--'))),
         );
         static::assertSame(['true'], array_values(array_unique($rows->filter('span.jm-card__dot')->each(static fn(Crawler $dot): ?string => $dot->attr('aria-hidden')))));
-        static::assertSame([''], array_values(array_unique($rows->filter('span.jm-card__dot')->each(static fn(Crawler $dot): string => $dot->html()))));
+        static::assertSame([1, 1, 1, 1, 1], $rows->each(static fn(Crawler $row): int => $row->filter('.jm-card__dot > svg')->count()), 'every tone is an icon of one size');
+        static::assertSame(['false'], array_values(array_unique($rows->filter('.jm-card__dot > svg')->each(static fn(Crawler $icon): ?string => $icon->attr('focusable')))));
         static::assertSame(
-            ['span.jm-visually-hidden', 'span.jm-card__dot jm-card__dot--bad', 'span.jm-card__line', 'span.jm-card__value', 'span.jm-card__messages'],
+            ['span.jm-visually-hidden', 'span.jm-card__dot jm-card__dot--bad', 'span.jm-card__line', 'span.jm-card__value'],
             $rows->eq(1)->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
         );
     }
 
-    public function testTheMessagesOfARowSitUnderItsNameEachInItsToneAndSayTheirSeverity(): void
+    public function testARowSaysReadingUnderItsNameAndNothingElse(): void
     {
         $crawler = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([self::componentsCard()]))));
-        $messages = $crawler->filter('.jm-card__row')->eq(1)->filter('.jm-card__messages > span.jm-card__message');
+        $rows = $crawler->filter('.jm-card__row');
 
-        static::assertSame(['jm-card__message jm-card__message--bad', 'jm-card__message jm-card__message--warn'], $messages->each(static fn(Crawler $message): string => (string) $message->attr('class')));
-        static::assertSame(['Critical ', 'Warning '], $messages->each(static fn(Crawler $message): string => $message->filter('.jm-visually-hidden')->text(normalizeWhitespace: false)));
-        static::assertSame(['Critical MySQL cannot be reached', 'Warning Connections near the limit'], $messages->each(static fn(Crawler $message): string => $message->text()));
-
-        $grey = $crawler->filter('.jm-card__row')->eq(2)->filter('.jm-card__message');
-        static::assertSame(['jm-card__message jm-card__message--unknown', 'Reading…'], [$grey->attr('class'), $grey->text()]);
-        static::assertCount(0, $grey->filter('.jm-visually-hidden'), 'a grey line is no severity');
-        static::assertCount(0, $crawler->filter('.jm-card__row')->eq(3)->filter('.jm-card__messages'));
+        static::assertSame([0, 0, 1, 0, 0], $rows->each(static fn(Crawler $row): int => $row->filter('.jm-card__reading')->count()));
+        static::assertSame(['span', 'Reading…'], [$rows->eq(2)->filter('.jm-card__reading')->nodeName(), $rows->eq(2)->filter('.jm-card__reading')->text()]);
+        static::assertCount(0, $crawler->filter('.jm-card__message, .jm-card__messages'));
     }
 
     public function testARowIsALinkWithTheIdItIsGivenOnlyWhileItsScreenIsAvailable(): void
@@ -3080,14 +3075,14 @@ final class TemplatesTest extends TestCase
 
         static::assertSame(['div'], array_values(array_unique($without->filter('.jm-card__row')->each(static fn(Crawler $row): string => $row->nodeName()))));
         static::assertCount(0, $without->filter('.jm-card [id^="jm-component"], .jm-card [href]'));
-        static::assertSame('Warning PHP 8.4.1 Warning OPcache hit rate is 82.3 %', $without->filter('.jm-card__row')->first()->text(), 'its text stays without the link');
+        static::assertSame('Warning PHP 8.4.1', $without->filter('.jm-card__row')->first()->text(), 'its text stays without the link');
     }
 
     public function testARowLeadsToItsScreenOnlyWhileThatScreenIsAvailable(): void
     {
         $card = Card::ofRows('application', 'Application', [
             new CardRow('screen-cache', 'Cache', 'ok', value: '525', path: 'cache', query: ['period' => '1h']),
-            new CardRow('screen-http', 'HTTP', 'bad', value: '84', messages: [new CardMessage('2 calls without an answer', 'bad')], path: 'http', query: ['period' => '1h']),
+            new CardRow('screen-http', 'HTTP', 'bad', value: '84', path: 'http', query: ['period' => '1h']),
             new CardRow('screen-exceptions', 'Exceptions', 'ok', value: '7', path: 'exceptions', query: ['period' => '1h']),
         ]);
         $crawler = new Crawler($this->mapScreen(['overview', 'cache', 'http', 'exceptions'], Block::cards(new Cards([$card]))));
@@ -3197,8 +3192,8 @@ final class TemplatesTest extends TestCase
         $blocks = [Block::server('web-1'), Block::cards(new Cards([self::componentsCard(), Card::ofRows('application', 'Application', [])], [self::versionsCard(), self::settingsCard()]))];
         $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview', 'stack']];
         $expected = $this->render('_screen.html.twig', $context);
-        $names = ['cards', 'column', 'card', 'words', 'mention', 'row', 'linked', 'element', 'message', 'mark', 'name', 'notice', 'block', 'section', 'page_title', 'screens', 'opening', 'lead_titles'];
-        $object = new \ArrayObject(['main' => [], 'side' => [], 'id' => 'x', 'title' => 'x', 'shape' => 'settings', 'rows' => [], 'mention' => 'x', 'code' => true, 'notice' => null, 'more' => 'x', 'name' => 'x', 'tone' => 'bad', 'detail' => 'x', 'value' => 'x', 'messages' => [], 'path' => 'stack', 'query' => [], 'text' => 'x', 'label' => 'x', 'hint' => 'x', 'mark' => null, 'link' => 'x', 'content' => null]);
+        $names = ['cards', 'column', 'card', 'words', 'mention', 'row', 'linked', 'element', 'message', 'mark', 'name', 'notice', 'block', 'section', 'page_title', 'screens', 'opening', 'lead_titles', 'tone', 'class'];
+        $object = new \ArrayObject(['main' => [], 'side' => [], 'id' => 'x', 'title' => 'x', 'shape' => 'settings', 'rows' => [], 'mention' => 'x', 'code' => true, 'notice' => null, 'more' => 'x', 'name' => 'x', 'tone' => 'bad', 'detail' => 'x', 'value' => 'x', 'reading' => true, 'path' => 'stack', 'query' => [], 'text' => 'x', 'label' => 'x', 'hint' => 'x', 'mark' => null, 'link' => 'x', 'content' => null]);
 
         static::assertStringContainsString('/host/page/stack/mysql?menu=3&amp;instance=main', $expected);
         static::assertStringContainsString('class="jm-server"', $expected);
@@ -3211,7 +3206,7 @@ final class TemplatesTest extends TestCase
     {
         $h = self::HOSTILE;
         $html = $this->mapScreen(['overview', 'stack'], Block::server($h), Block::cards(new Cards(
-            [Card::ofRows($h, $h, [new CardRow($h, $h, 'bad', $h, $h, [new CardMessage($h, 'warn'), new CardMessage($h, 'unknown')], 'stack/' . $h, [$h => $h])], $h, new Notice('warn', $h, $h), $h)],
+            [Card::ofRows($h, $h, [new CardRow($h, $h, 'bad', $h, $h, true, 'stack/' . $h, [$h => $h])], $h, new Notice('warn', $h, $h), $h)],
             [Card::ofVersions($h, $h, [new CardSetting($h, $h, $h, new Mark('warn', $h), 'https://example.com/' . $h)]), Card::ofSettings($h, $h, [new CardSetting($h, $h, $h)], $h, true)],
         )));
         $crawler = new Crawler($html);
@@ -3222,7 +3217,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-%3Cb%3E%26%22x', $crawler->filter('a.jm-card__row')->attr('id'));
         static::assertSame([$h, $h, $h], [$crawler->filter('.jm-card__detail')->attr('title'), $crawler->filter('.jm-card__setting')->eq(0)->attr('title'), $crawler->filter('.jm-card__setting')->eq(1)->attr('title')]);
         static::assertSame('Web server that answered ' . $h, $crawler->filter('.jm-server__tag')->text());
-        static::assertSame(24, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(22, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('https://example.com/' . $h, $crawler->filter('a.jm-card__mark')->attr('href'));
         static::assertDoesNotMatchRegularExpression('/\sstyle=/', $html);
     }
@@ -3230,9 +3225,9 @@ final class TemplatesTest extends TestCase
     private static function componentsCard(): Card
     {
         return Card::ofRows('components', 'Components', [
-            new CardRow('component-php', 'PHP', 'warn', value: '8.4.1', messages: [new CardMessage('OPcache hit rate is 82.3 %', 'warn')], path: 'stack/php'),
-            new CardRow('component-mysql.main', 'MySQL', 'bad', 'main', '8.4.3', [new CardMessage('MySQL cannot be reached', 'bad'), new CardMessage('Connections near the limit', 'warn')], 'stack/mysql', ['instance' => 'main']),
-            new CardRow('component-redis:cache', 'Redis', 'unknown', str_repeat('cache-', 13) . 'x', messages: [new CardMessage('Reading…', 'unknown')], path: 'stack/redis'),
+            new CardRow('component-php', 'PHP', 'warn', value: '8.4.1', path: 'stack/php'),
+            new CardRow('component-mysql.main', 'MySQL', 'bad', 'main', '8.4.3', path: 'stack/mysql', query: ['instance' => 'main']),
+            new CardRow('component-redis:cache', 'Redis', 'unknown', str_repeat('cache-', 13) . 'x', reading: true, path: 'stack/redis'),
             new CardRow('component-memcached', 'Memcached', 'ok', value: '1.6.38'),
             new CardRow('component-apache', 'Apache', 'ok', path: 'missing'),
         ], 'read now', new Notice('warn', 'The live stack needs a working cache'), '2 more connections');

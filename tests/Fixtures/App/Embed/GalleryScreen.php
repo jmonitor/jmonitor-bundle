@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
@@ -56,7 +55,6 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
     private const SETTING = 'performance_schema_max_statement_classes';
     private const RECENT = 'over the last 14 s';
     private const DETAIL = 'redis-primary-0.redis-headless.monitoring-and-alerting.svc.cluster.local:6379-ab';
-    private const MESSAGE = 'Redis 7.0.15 has reached its end of life: it gets no security fix anymore, and a flaw found from now on stays open. Move to a supported version, read the notes of the release and plan the short pause.';
     private const LONG = 'A sentence long enough to wrap on a narrow screen, so that the layout shows how it breaks: the cache of compiled scripts is nearly full and new scripts are compiled on every request.';
 
     private ?int $requests = null;
@@ -274,16 +272,16 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             Block::cards(new Cards([
                 Card::ofRows('gallery-components', 'Components', [
                     new CardRow('gallery-server', 'Server', 'ok', value: 'Debian GNU/Linux 13 (trixie)', path: 'gallery'),
-                    new CardRow('gallery-php', 'PHP', 'warn', value: '8.5.13', messages: [new CardMessage('OPcache hit rate is 82.3 % since server start', 'warn')], path: 'gallery'),
-                    new CardRow('gallery-mysql', 'MySQL', 'bad', 'default', '8.4.3', [new CardMessage('MySQL cannot be reached', 'bad'), new CardMessage('Connections near the limit', 'warn')], 'gallery', ['connection' => 'default']),
-                    new CardRow('gallery-redis', 'Redis', 'bad', self::DETAIL, '7.0.15', [new CardMessage(self::MESSAGE, 'bad')], 'gallery', ['connection' => 'cache']),
-                    new CardRow('gallery-postgresql', 'PostgreSQL', 'unknown', self::INSTANCE, messages: [new CardMessage('Reading…', 'unknown')], path: 'gallery', query: ['connection' => self::INSTANCE]),
+                    new CardRow('gallery-php', 'PHP', 'warn', value: '8.5.13', path: 'gallery'),
+                    new CardRow('gallery-mysql', 'MySQL', 'bad', 'default', '8.4.3', path: 'gallery', query: ['connection' => 'default']),
+                    new CardRow('gallery-redis', 'Redis', 'bad', self::DETAIL, '7.0.15', path: 'gallery', query: ['connection' => 'cache']),
+                    new CardRow('gallery-postgresql', 'PostgreSQL', 'unknown', self::INSTANCE, reading: true, path: 'gallery', query: ['connection' => self::INSTANCE]),
                     new CardRow('gallery-memcached', 'Memcached', 'ok', value: '1.6.38'),
                 ], 'read now', new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.'), '2 more connections'),
                 Card::ofRows('gallery-application', 'Application', [
-                    new CardRow('gallery-requests', 'Requests', 'bad', value: '1,284', messages: [new CardMessage('12 server errors', 'bad'), new CardMessage('38 slow requests', 'warn')], path: 'gallery', query: ['period' => '1h']),
-                    new CardRow('gallery-queries', 'Queries', 'warn', value: '3,402', messages: [new CardMessage('Repeated queries (N+1)', 'warn')], path: 'gallery', query: ['period' => '1h']),
-                    new CardRow('gallery-cache', 'Cache', 'warn', value: '0', messages: [new CardMessage('Low cache hit rate', 'warn')], path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-requests', 'Requests', 'bad', value: '1,284', path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-queries', 'Queries', 'warn', value: '3,402', path: 'gallery', query: ['period' => '1h']),
+                    new CardRow('gallery-cache', 'Cache', 'warn', value: '0', path: 'gallery', query: ['period' => '1h']),
                     new CardRow('gallery-http', 'HTTP', 'ok', value: '84', path: 'gallery', query: ['period' => '1h']),
                     new CardRow('gallery-background', 'Background', 'ok', value: '42', path: 'missing', query: ['period' => '1h']),
                 ], 'last hour'),

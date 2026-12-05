@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Component;
@@ -70,41 +68,31 @@ final class OverviewGlance implements StackGlanceInterface
         );
     }
 
-    /**
-     * Under its name, the critical and warning points of the instance; without any, why it could not be read, or that
-     * it is being read. Its dot takes the tone of its worst point, the verdict without one.
-     */
+    /** Its dot takes the tone of its worst critical or warning point, the verdict without one. */
     private function row(Component $component, InstanceState $instance, StackHealth $health, bool $working): CardRow
     {
         $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
-        $messages = [];
+        $tone = null;
 
         foreach ($health->of($component, $instance->id) as $finding) {
-            if ($finding->severity !== Severity::Info) {
-                $messages[] = new CardMessage($finding->headline, $finding->severity === Severity::Critical ? 'bad' : 'warn');
+            if ($finding->severity === Severity::Critical) {
+                $tone = 'bad';
+
+                break;
+            }
+
+            if ($finding->severity === Severity::Warning) {
+                $tone = 'warn';
             }
         }
-
-        if ($messages === [] && $card->reason !== null) {
-            $messages[] = new CardMessage($card->reason, 'unknown');
-        } elseif ($messages === [] && $card->reading) {
-            $messages[] = new CardMessage(Vital::READING, 'unknown');
-        }
-
-        $tones = array_map(static fn(CardMessage $message): string => $message->tone, $messages);
 
         return new CardRow(
             'component-' . $card->id,
             $component->label(),
-            match (true) {
-                \in_array('bad', $tones, true) => 'bad',
-                \in_array('warn', $tones, true) => 'warn',
-                $card->mark->tone === 'info' => 'unknown',
-                default => $card->mark->tone,
-            },
+            $tone ?? ($card->mark->tone === 'info' ? 'unknown' : $card->mark->tone),
             $instance->id,
             self::version($component, $card->version),
-            $messages,
+            $tone === null && $card->reason === null && $card->reading,
             $card->path,
             $card->query,
         );

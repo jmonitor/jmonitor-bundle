@@ -22,7 +22,7 @@
     <ul class="jm-card__list">
 {% for check in checks %}
         <li class="jm-card__item jm-ccheck {{ 'jm-ccheck--' ~ check.tone }}" data-jm-check="{{ check.id }}" data-jm-severity="{{ check.tone }}">
-            <span class="jm-card__dot {{ 'jm-card__dot--' ~ (check.tone == 'info' ? 'unknown' : check.tone) }}" aria-hidden="true"></span>
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: check.tone, class: null}, with_context = false) }}
             <div class="jm-ccheck__body">
                 <p class="jm-ccheck__head"><strong class="jm-ccheck__title"><span class="jm-visually-hidden">{{ check.word }} </span>{{ check.title }}</strong> <code class="jm-ccheck__id">{{ check.id }}</code>{% if check.age is not null %} <span class="jm-ccheck__age">{{ check.age }}</span>{% endif %}</p>
 {% if check.cause is not null %}

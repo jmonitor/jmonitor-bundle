@@ -627,7 +627,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
         static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
         static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));
-        static::assertSame(200, mb_strlen($rows->eq(3)->filter('.jm-card__message')->text()) - mb_strlen('Critical '));
+        static::assertSame(['Reading…'], $rows->filter('.jm-card__reading')->each(static fn(Crawler $reading): string => $reading->text()));
         static::assertSame(['warn', '2 more connections'], [$columns->eq(0)->filter('.jm-card__body > .jm-notice')->attr('data-jm-notice'), $columns->eq(0)->filter('.jm-card__more')->text()]);
         static::assertCount(8, $columns->eq(1)->filter('.jm-card--settings .jm-card__setting'));
         static::assertSame(['span', 'a'], $columns->eq(1)->filter('.jm-card--versions .jm-card__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));

@@ -732,11 +732,6 @@ final class QueriesScreenTest extends TestCase
             {
                 return $this->check->metrics();
             }
-
-            public function headline(array $totals): string
-            {
-                return $this->check->headline($totals);
-            }
         };
     }
 

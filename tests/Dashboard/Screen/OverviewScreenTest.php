@@ -36,7 +36,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -181,7 +180,7 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame(['0'], array_values(array_unique(array_map(static fn(CardRow $row): ?string => $row->value, $rows))));
         static::assertSame(['ok'], array_values(array_unique(array_map(static fn(CardRow $row): string => $row->tone, $rows))));
-        static::assertSame([[]], array_values(array_unique(array_map(static fn(CardRow $row): array => $row->messages, $rows), \SORT_REGULAR)));
+        static::assertSame([false], array_values(array_unique(array_map(static fn(CardRow $row): bool => $row->reading, $rows))));
     }
 
     /**
@@ -204,38 +203,18 @@ final class OverviewScreenTest extends TestCase
         static::assertSame([['period' => $period->label()]], array_values(array_unique(array_map(static fn(CardRow $row): array => $row->query, $card->rows), \SORT_REGULAR)));
     }
 
-    public function testEveryCheckOfTheApplicationIsWrittenUnderTheRowOfItsScreenTheCriticalOnesFirst(): void
+    public function testEveryCheckOfTheApplicationTonesTheRowOfItsScreen(): void
     {
         $view = $this->view(new FixedReader(totals: self::allRaised(), keyTotals: self::lowHitRate()));
         $rows = [];
         foreach (self::application($view)->rows as $row) {
             $rows[substr($row->id, \strlen('screen-'))] = $row;
         }
-        $rowOf = ['cache.low_hit_rate' => 'cache', 'http.failures' => 'http', 'http.errors' => 'http'];
 
-        $raised = 0;
-        foreach (self::checkList() as $check) {
-            $row = $rows[$rowOf[$check->id()] ?? $check->screen()] ?? null;
-            static::assertNotNull($row, $check->id());
-            $texts = array_map(static fn(CardMessage $message): string => $message->text, $row->messages);
-            $index = array_search($check->headline($view->raised?->totals($check->id()) ?? []), $texts, true);
-            static::assertIsInt($index, $check->id());
-            static::assertSame($check->severity()->tone(), $row->messages[$index]->tone, $check->id());
-            ++$raised;
-        }
-
-        static::assertSame(10, $raised);
-        static::assertSame(10, array_sum(array_map(static fn(CardRow $row): int => \count($row->messages), $rows)), 'no message but those of the checks, each once');
-        static::assertSame(
-            ['requests' => ['bad', 'warn'], 'queries' => ['warn', 'warn'], 'cache' => ['warn'], 'http' => ['bad', 'warn'], 'exceptions' => [], 'users' => [], 'background' => ['bad', 'bad', 'bad']],
-            array_map(static fn(CardRow $row): array => array_map(static fn(CardMessage $message): string => $message->tone, $row->messages), $rows),
-        );
         static::assertSame(
             ['requests' => 'bad', 'queries' => 'warn', 'cache' => 'warn', 'http' => 'bad', 'exceptions' => 'ok', 'users' => 'ok', 'background' => 'bad'],
             array_map(static fn(CardRow $row): string => $row->tone, $rows),
         );
-        static::assertSame(['Low cache hit rate'], array_map(static fn(CardMessage $message): string => $message->text, $rows['cache']->messages));
-        static::assertSame(['2 calls without an answer', '3 error responses'], array_map(static fn(CardMessage $message): string => $message->text, $rows['http']->messages), 'the failures, critical, before the errors');
     }
 
     public function testTheDotOfTheCacheAndOfHttpFollowsTheirOwnChecksOnly(): void
@@ -253,8 +232,7 @@ final class OverviewScreenTest extends TestCase
         $warning = self::application($this->view(new FixedReader(totals: [Metric::REQUEST_SLOW => self::counted(2)])))->rows[0];
         $critical = self::application($this->view(new FixedReader(totals: [self::SERVER_ERRORS => self::counted(1), Metric::REQUEST_SLOW => self::counted(2)])))->rows[0];
 
-        static::assertSame(['warn', ['warn']], [$warning->tone, array_map(static fn(CardMessage $message): string => $message->tone, $warning->messages)]);
-        static::assertSame(['bad', ['1 server error', '2 slow requests']], [$critical->tone, array_map(static fn(CardMessage $message): string => $message->text, $critical->messages)]);
+        static::assertSame(['warn', 'bad'], [$warning->tone, $critical->tone]);
     }
 
     /**

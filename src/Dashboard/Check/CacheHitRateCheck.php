@@ -64,9 +64,4 @@ final class CacheHitRateCheck implements KeyedCheckInterface
 
         return false;
     }
-
-    public function headline(array $totals): string
-    {
-        return 'Low cache hit rate';
-    }
 }
