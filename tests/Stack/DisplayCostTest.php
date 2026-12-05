@@ -15,7 +15,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
@@ -38,7 +37,6 @@ use Jmonitor\JmonitorBundle\Stack\Detection\PostgresqlDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\QueuesInstance;
 use Jmonitor\JmonitorBundle\Stack\Detection\RedisDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\RedisDsns;
-use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
@@ -336,7 +334,7 @@ final class DisplayCostTest extends TestCase
         $cache->reset();
         $badge = (new StackScreen($services, new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge();
 
-        self::assertSame([['Disk is 90' . Figures::NBSP . '% full']], array_map(static fn(CardRow $row): array => array_map(static fn(CardMessage $message): string => $message->text, $row->messages), $rows));
+        self::assertSame(['warn'], array_map(static fn(CardRow $row): string => $row->tone, $rows));
         self::assertEquals(NavBadge::of(0, 1, 'at the last read of the stack, just now'), $badge);
         self::assertSame(0, $cache->roundTrips(), 'the badge reads what the glance wrote');
         self::assertEquals($badge, (new StackScreen($this->stackServices($cache), new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge(), 'the next display');

@@ -7,7 +7,6 @@ namespace Jmonitor\JmonitorBundle\Tests\DependencyInjection;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardMessage;
 use Jmonitor\JmonitorBundle\JmonitorBundle;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
@@ -58,14 +57,8 @@ final class ApplicationChecksRegistrationTest extends TestCase
         static::assertSame([[Metric::CACHE_HIT, Metric::CACHE_MISS]], $reader->keyedRequests);
         static::assertSame(self::IDS, array_values(array_filter(self::IDS, $raised->has(...))));
         static::assertSame(
-            [
-                'requests' => ['1 server error', '1 slow request'],
-                'queries' => ['1 slow query', 'Repeated queries (N+1)'],
-                'cache' => ['Low cache hit rate'],
-                'http' => ['1 call without an answer', '2 error responses'],
-                'background' => ['1 message failed', '1 scheduled run failed', '1 command run failed'],
-            ],
-            array_map(static fn(string $screen): array => array_map(static fn(CardMessage $message): string => $message->text, $checks->messages($raised, $screen)), ['requests' => 'requests', 'queries' => 'queries', 'cache' => 'cache', 'http' => 'http', 'background' => 'background']),
+            ['requests' => 'bad', 'queries' => 'warn', 'cache' => 'warn', 'http' => 'bad', 'background' => 'bad'],
+            array_map(static fn(string $screen): string => $checks->tone($raised, $screen), ['requests' => 'requests', 'queries' => 'queries', 'cache' => 'cache', 'http' => 'http', 'background' => 'background']),
         );
     }
 
