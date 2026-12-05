@@ -2136,20 +2136,15 @@ body.jm .jm-table-wrap {
 }
 
 .jm-card__dot--ok {
-    width: 8px;
-    height: 8px;
-    margin: 6px 0 0 3px;
-    border-radius: 50%;
-    background: currentColor;
     color: var(--jm-ok);
 }
 
 .jm-card__dot--warn {
-    color: var(--jm-card-dot-warn);
+    color: var(--jm-warn);
 }
 
 .jm-card__dot--bad {
-    color: var(--jm-card-dot-bad);
+    color: var(--jm-bad-strong);
 }
 
 .jm-card__dot--unknown,

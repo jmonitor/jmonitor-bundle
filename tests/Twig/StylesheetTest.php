@@ -1355,7 +1355,6 @@ final class StylesheetTest extends TestCase
     public function testTheDotTheValueAndTheNameOfARowShareItsFirstLineAndReadingTakesTheWidthUnderThem(): void
     {
         static::assertSame([['grid-area', '1 / 1'], ['display', 'flex'], ['width', '14px'], ['height', '14px'], ['margin', '3px 0 0']], self::declarationsOf('.jm-card__dot', null), 'an icon centred on the first line of 20 px');
-        static::assertSame([['width', '8px'], ['height', '8px'], ['margin', '6px 0 0 3px'], ['border-radius', '50%'], ['background', 'currentColor'], ['color', 'var(--jm-ok)']], self::declarationsOf('.jm-card__dot--ok', null), 'a plain dot centred in the room of an icon');
         static::assertSame([['grid-area', '1 / 2'], ['display', 'flex'], ['align-items', 'baseline'], ['gap', '8px'], ['min-width', '0']], self::declarationsOf('.jm-card__line', null));
         static::assertSame([['grid-area', '1 / 3'], ['min-width', '0'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['font-variant-numeric', 'tabular-nums'], ['text-align', 'right'], ['overflow-wrap', 'anywhere']], self::declarationsOf('.jm-card__value', null));
         static::assertSame([['grid-area', '2 / 2 / auto / -1'], ['color', 'var(--jm-muted)'], ['font-size', '13px'], ['line-height', '18px']], self::declarationsOf('.jm-card__reading', null));
@@ -1375,7 +1374,7 @@ final class StylesheetTest extends TestCase
 
     public function testEachToneHasTheColourOfItsIconAndOfItsMessage(): void
     {
-        foreach (['warn' => 'var(--jm-card-dot-warn)', 'bad' => 'var(--jm-card-dot-bad)', 'unknown' => 'var(--jm-muted)', 'info' => 'var(--jm-muted)'] as $tone => $colour) {
+        foreach (['ok' => 'var(--jm-ok)', 'warn' => 'var(--jm-warn)', 'bad' => 'var(--jm-bad-strong)', 'unknown' => 'var(--jm-muted)', 'info' => 'var(--jm-muted)'] as $tone => $colour) {
             static::assertSame([['color', $colour]], self::declarationsOf('.jm-card__dot--' . $tone, null), $tone);
         }
         static::assertSame('var(--jm-warn)', self::theme(self::DARK)['--jm-card-dot-warn'] ?? null);

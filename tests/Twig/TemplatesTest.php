@@ -2352,7 +2352,7 @@ final class TemplatesTest extends TestCase
             'absent components alone' => new ComponentTiles([], absent: [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')]),
             'a sentence alone' => new ComponentTiles([new ComponentTile('php', 'PHP', 'ok')], '1 more server'),
         ];
-        $names = ['row', 'footed', 'tile', 'element', 'figure', 'line', 'absent', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'card', 'components', 'tiles', 'more', 'reading', 'tone', 'hint'];
+        $names = ['row', 'footed', 'tile', 'element', 'figure', 'line', 'absent', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'card', 'components', 'tiles', 'more', 'reading', 'tone', 'hint', 'class'];
 
         foreach ($rows as $case => $row) {
             $context = ['page' => new Page(new StubBlockScreen('stack'), [Block::componentTiles($row)->withReading()], null, '', '', []), 'path' => 'stack', 'badges' => []];
@@ -2966,7 +2966,7 @@ final class TemplatesTest extends TestCase
                 FigureBox::beingRead('More figures'),
             ])],
         ];
-        $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names'];
+        $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names', 'class'];
         $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
 
         foreach ($blocks as $case => [$class, $block]) {
@@ -3042,7 +3042,7 @@ final class TemplatesTest extends TestCase
             $rows->each(static fn(Crawler $row): string => substr((string) $row->filter('.jm-card__dot')->attr('class'), \strlen('jm-card__dot jm-card__dot--'))),
         );
         static::assertSame(['true'], array_values(array_unique($rows->filter('span.jm-card__dot')->each(static fn(Crawler $dot): ?string => $dot->attr('aria-hidden')))));
-        static::assertSame([1, 1, 1, 0, 0], $rows->each(static fn(Crawler $row): int => $row->filter('.jm-card__dot > svg')->count()), 'a healthy row keeps a plain dot');
+        static::assertSame([1, 1, 1, 1, 1], $rows->each(static fn(Crawler $row): int => $row->filter('.jm-card__dot > svg')->count()), 'every tone is an icon of one size');
         static::assertSame(['false'], array_values(array_unique($rows->filter('.jm-card__dot > svg')->each(static fn(Crawler $icon): ?string => $icon->attr('focusable')))));
         static::assertSame(
             ['span.jm-visually-hidden', 'span.jm-card__dot jm-card__dot--bad', 'span.jm-card__line', 'span.jm-card__value'],
@@ -3192,7 +3192,7 @@ final class TemplatesTest extends TestCase
         $blocks = [Block::server('web-1'), Block::cards(new Cards([self::componentsCard(), Card::ofRows('application', 'Application', [])], [self::versionsCard(), self::settingsCard()]))];
         $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview', 'stack']];
         $expected = $this->render('_screen.html.twig', $context);
-        $names = ['cards', 'column', 'card', 'words', 'mention', 'row', 'linked', 'element', 'message', 'mark', 'name', 'notice', 'block', 'section', 'page_title', 'screens', 'opening', 'lead_titles'];
+        $names = ['cards', 'column', 'card', 'words', 'mention', 'row', 'linked', 'element', 'message', 'mark', 'name', 'notice', 'block', 'section', 'page_title', 'screens', 'opening', 'lead_titles', 'tone', 'class'];
         $object = new \ArrayObject(['main' => [], 'side' => [], 'id' => 'x', 'title' => 'x', 'shape' => 'settings', 'rows' => [], 'mention' => 'x', 'code' => true, 'notice' => null, 'more' => 'x', 'name' => 'x', 'tone' => 'bad', 'detail' => 'x', 'value' => 'x', 'reading' => true, 'path' => 'stack', 'query' => [], 'text' => 'x', 'label' => 'x', 'hint' => 'x', 'mark' => null, 'link' => 'x', 'content' => null]);
 
         static::assertStringContainsString('/host/page/stack/mysql?menu=3&amp;instance=main', $expected);
