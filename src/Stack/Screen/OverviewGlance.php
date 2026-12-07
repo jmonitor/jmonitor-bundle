@@ -46,7 +46,7 @@ final class OverviewGlance implements StackGlanceInterface
         $this->parts->summary()->remember($state, $health);
 
         if ($state->components === []) {
-            return new StackGlance(node: $state->node);
+            return new StackGlance(node: $state->node, absent: StackScreenParts::notDetected($state));
         }
 
         $working = $state->cache !== CacheState::OutOfOrder;
@@ -65,6 +65,7 @@ final class OverviewGlance implements StackGlanceInterface
             $working ? null : StackScreenParts::cacheOutOfOrder(),
             StackScreenParts::more($state, true),
             $state->node,
+            StackScreenParts::notDetected($state),
         );
     }
 

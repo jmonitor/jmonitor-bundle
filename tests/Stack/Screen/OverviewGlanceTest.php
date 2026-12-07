@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
@@ -205,11 +206,26 @@ final class OverviewGlanceTest extends TestCase
         self::assertNull($this->summary()->last(), 'a cache out of order keeps no summary');
     }
 
-    public function testNoComponentGivesNeitherRowNorNotice(): void
+    public function testNoComponentGivesNeitherRowNorNoticeButWhatWasNotDetected(): void
     {
         $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, [], ['php' => 'turned off']);
 
-        self::assertEquals(new StackGlance(node: 'web-1'), $this->glance(new FakeStackReader($state))->glance());
+        self::assertEquals(new StackGlance(node: 'web-1', absent: [new AbsentComponent('PHP', 'turned off')]), $this->glance(new FakeStackReader($state))->glance());
+    }
+
+    public function testItNamesTheComponentsNotDetectedAsTheStackScreenDoes(): void
+    {
+        $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, Snapshots::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]))->components, [
+            'postgresql' => 'No PostgreSQL Doctrine connection found.',
+            'frankenphp' => 'FrankenPHP is not serving this page.',
+            'apache' => 'Apache is not serving this page.',
+            'nginx' => 'Nginx is not serving this page.',
+        ]);
+
+        self::assertEquals(
+            [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page.')],
+            $this->glance(new FakeStackReader($state))->glance()->absent,
+        );
     }
 
     public function testItRemembersTheSummaryAtEveryRead(): void

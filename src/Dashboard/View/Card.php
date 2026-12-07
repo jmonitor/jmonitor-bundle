@@ -19,6 +19,7 @@ final class Card
      * @param bool                            $code    its mention is a path or a name of code
      * @param ?Notice                         $notice  shown above its rows
      * @param ?string                         $more    what was left out, as a sentence under its rows
+     * @param list<AbsentComponent>           $absent  the components looked for and not found, after its rows
      */
     private function __construct(
         public readonly string $id,
@@ -29,12 +30,16 @@ final class Card
         public readonly bool $code,
         public readonly ?Notice $notice,
         public readonly ?string $more,
+        public readonly array $absent = [],
     ) {}
 
-    /** @param list<CardRow> $rows */
-    public static function ofRows(string $id, string $title, array $rows, ?string $mention = null, ?Notice $notice = null, ?string $more = null): self
+    /**
+     * @param list<CardRow>         $rows
+     * @param list<AbsentComponent> $absent
+     */
+    public static function ofRows(string $id, string $title, array $rows, ?string $mention = null, ?Notice $notice = null, ?string $more = null, array $absent = []): self
     {
-        return new self($id, $title, self::LIST, $rows, $mention, false, $notice, $more);
+        return new self($id, $title, self::LIST, $rows, $mention, false, $notice, $more, $absent);
     }
 
     /**

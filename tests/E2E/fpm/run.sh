@@ -78,7 +78,7 @@ card_of() {
 }
 
 names_of() {
-    printf '%s\n' "$1" | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
+    printf '%s\n' "$1" | sed 's|<li |\n&|g' | grep -v 'jm-card__row--absent' | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
 }
 
 row_of() {
@@ -375,7 +375,7 @@ for _ in $(seq 1 30); do
 done
 [ "$complete" = 1 ] || fail 'the Stack screen did not show the system, php and symfony cards without data-jm-reading within 30 s'
 printf '%s\n' "$page" | grep -q '>Not detected<' || fail 'the Stack screen has no "Not detected" line'
-printf '%s\n' "$page" | grep -Eq '<[a-z]+ [^>]*title="FrankenPHP, Apache and Nginx were not found serving this page"[^>]*>Web server *<[a-z]+ [^>]*>FrankenPHP, Apache and Nginx were not found serving this page<' || fail 'the "Not detected" line of the Stack screen does not name "Web server" with its reason on the same element, on hover and for a screen reader'
+printf '%s\n' "$page" | grep -Eq '<[a-z]+ [^>]*title="FrankenPHP, Apache and Nginx were not found serving this page\."[^>]*>Web server *<[a-z]+ [^>]*>FrankenPHP, Apache and Nginx were not found serving this page\.<' || fail 'the "Not detected" line of the Stack screen does not name "Web server" with its reason on the same element, on hover and for a screen reader'
 if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen'; then
     fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
 fi

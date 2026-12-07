@@ -91,7 +91,7 @@ final class MysqlDetail implements DetailInterface
         $readAt = $snapshot->result('mysql.variables')?->collectedAt;
         $time = $mysql->time === null ? null : $mysql->time + ($readAt === null ? 0 : max(0, $now - $readAt));
         $information = [
-            ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
+            ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
             new Figure('Server time', $time === null ? Sections::MISSING : gmdate('Y-m-d H:i', $time) . Sections::NBSP . 'UTC'),
             new Figure('Time zone', Sections::value($mysql->timeZone)),
             new Figure('System time zone', Sections::value($mysql->systemTimeZone)),

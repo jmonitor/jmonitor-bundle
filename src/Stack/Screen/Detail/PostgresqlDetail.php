@@ -111,7 +111,7 @@ final class PostgresqlDetail implements DetailInterface
                 ])]),
             ], bounded: true, weight: 3),
             new DetailCard('information', 'PostgreSQL information', [new DetailZone([new FigureList([
-                ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
+                ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
                 new Figure('Time zone', Sections::value(self::setting($postgresql, 'TimeZone'))),
                 new Figure(
                     'Hidden sessions',

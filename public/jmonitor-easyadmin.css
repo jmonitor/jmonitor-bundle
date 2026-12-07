@@ -46,7 +46,7 @@
 }
 
 .jm--easyadmin .jm-header {
-    margin-bottom: var(--ea-sp-12);
+    margin-bottom: calc(var(--ea-sp-12) + var(--ea-sp-6));
     border-bottom: 0;
 }
 
@@ -94,12 +94,12 @@
 .jm--easyadmin .jm-header__screens {
     max-width: none;
     margin: 0;
-    padding: var(--ea-sp-8) 0 0;
+    padding: var(--ea-sp-8) 0 var(--ea-sp-4);
 }
 
 .jm--easyadmin .jm-subnav {
     flex-wrap: wrap;
-    gap: var(--ea-sp-2);
+    gap: var(--ea-sp-3);
     width: auto;
     margin: 0;
     padding: 0;
@@ -108,28 +108,25 @@
 
 .jm--easyadmin .jm-subnav__item {
     gap: var(--ea-sp-3);
-    padding: calc(var(--ea-sp-3) - var(--border-width)) calc(var(--ea-sp-6) - var(--border-width));
-    border-width: var(--border-width);
+    padding: var(--ea-sp-4) var(--ea-sp-7);
+    border: var(--border-width) solid var(--border-color);
     border-radius: var(--border-radius-lg);
     color: var(--text-muted);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-base);
     line-height: 20px;
 }
 
-.jm--easyadmin .jm-subnav__item:hover {
-    background: var(--form-tabs-item-hover-bg);
-    color: var(--text-color);
-}
-
 .jm--easyadmin .jm-subnav__item .jm-icon,
+.jm--easyadmin .jm-subnav__item:hover .jm-icon,
 .jm--easyadmin .jm-subnav__item[aria-current="page"] .jm-icon {
     color: currentColor;
 }
 
+.jm--easyadmin .jm-subnav__item:hover,
 .jm--easyadmin .jm-subnav__item[aria-current="page"] {
-    border-color: var(--border-color);
     background: var(--sidebar-menu-active-item-bg);
     color: var(--sidebar-menu-active-item-color);
+    box-shadow: none;
 }
 
 .jm--easyadmin .jm-main {

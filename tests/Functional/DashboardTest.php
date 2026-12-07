@@ -347,7 +347,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['/jmonitor/cache?period=1h', '/jmonitor/http?period=1h'], [$application->filter('a#jm-screen-cache')->attr('href'), $application->filter('a#jm-screen-http')->attr('href')]);
         static::assertSame(['ok'], array_values(array_unique($application->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
         static::assertCount(0, $application->filter('.jm-card__reading'));
-        static::assertSame(['Server', 'PHP', 'Symfony'], $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame(['Server', 'PHP', 'Symfony'], $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__row:not(.jm-card__row--absent) .jm-card__name')->each(static fn(Crawler $name): string => $name->text()));
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], $crawler->filter('section[aria-labelledby="jm-card-versions"] .jm-card__label')->each(static fn(Crawler $label): string => $label->text()));
         static::assertSame(
             ['Recording', 'Kept for', 'Storage', 'Slow request', 'Slow query', 'N+1', 'Permission', 'Ignored checks'],

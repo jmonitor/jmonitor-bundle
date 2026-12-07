@@ -8,12 +8,12 @@
         <{{ mention }} class="jm-card__mention">{{ card.mention }}</{{ mention }}>
 {% endif %}
     </div>
-{% if card.notice is not null or card.rows is not empty or card.more is not null %}
+{% if card.notice is not null or card.rows is not empty or card.absent is not empty or card.more is not null %}
     <div class="jm-card__body">
 {% if card.notice is not null %}
         {{ include('@Jmonitor/dashboard/block/notice.html.twig', {block: {content: card.notice}}, with_context = false) }}
 {% endif %}
-{% if card.rows is not empty %}
+{% if card.rows is not empty or card.absent is not empty %}
         <ul class="jm-card__list">
 {% for row in card.rows %}
 {% if card.shape == 'list' %}
@@ -47,6 +47,16 @@
 {% endif %}
             </li>
 {% endif %}
+{% endfor %}
+{% for absent in card.absent %}
+            <li class="jm-card__item">
+                <div class="jm-card__row jm-card__row--absent">
+                    <span class="jm-visually-hidden">Not detected</span>
+                    {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'off', class: null}, with_context = false) }}
+                    <span class="jm-card__line"><span class="jm-card__name">{{ absent.name }}</span></span>
+                    <span class="jm-card__value" title="{{ absent.reason }}">{{ absent.reason }}</span>
+                </div>
+            </li>
 {% endfor %}
         </ul>
 {% endif %}

@@ -435,7 +435,7 @@ final class StackScreenTest extends TestCase
 
     public function testWithoutAnyWebServerOneNameSaysSo(): void
     {
-        $missing = new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page');
+        $missing = new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page.');
         $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, self::healthy()->components, [
             'frankenphp' => 'FrankenPHP is not serving this page.',
             'apache' => 'Apache is not serving this page.',
