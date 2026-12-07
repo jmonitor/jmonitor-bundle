@@ -89,7 +89,7 @@ final class SetupCommandTest extends TestCase
         $tester = $this->execute($connection);
 
         static::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection', $this->display($tester));
+        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection.', $this->display($tester));
         static::assertTrue($connection->createSchemaManager()->tablesExist([AggregatesTable::NAME, KeysTable::NAME]));
     }
 
@@ -112,7 +112,7 @@ final class SetupCommandTest extends TestCase
         $tester = $this->execute($connection);
 
         static::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection: the metrics they held are kept.', $this->display($tester));
+        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection.', $this->display($tester));
         static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
         static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }

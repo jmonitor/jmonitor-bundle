@@ -263,10 +263,12 @@ final class DbalStorage implements StorageInterface
 
         $kept = $current || (($version ?? 0) === 0 && $aggregatesExist && $this->aggregatesHoldAResolution());
 
+        $onlyWritesTheVersion = $kept && $aggregatesExist && $keysExist;
+
         try {
             $this->install($aggregatesExist, $keysExist, $kept);
         } catch (\Throwable $e) {
-            if (!$this->installedByAnotherServer()) {
+            if ($onlyWritesTheVersion || !$this->installedByAnotherServer()) {
                 throw $e;
             }
 
@@ -310,14 +312,10 @@ final class DbalStorage implements StorageInterface
             }
         }
 
-        $this->connection->transactional(static function (Connection $connection): void {
-            $connection->delete(KeysTable::NAME, ['key_hash' => KeysTable::VERSION_ROW]);
-            $connection->insert(KeysTable::NAME, [
-                'key_hash' => KeysTable::VERSION_ROW,
-                'metric_key' => (string) KeysTable::VERSION,
-                'last_seen' => 0,
-            ]);
-        });
+        $this->connection->executeStatement(
+            UpsertSql::forKeys($platform, 1),
+            [KeysTable::VERSION_ROW, (string) KeysTable::VERSION, 0],
+        );
     }
 
     /** Another server installed both tables, or created them and has yet to insert the version row. */
@@ -326,11 +324,11 @@ final class DbalStorage implements StorageInterface
         try {
             $version = $this->version();
             $aggregatesExist = $this->tableExists(AggregatesTable::NAME);
+
+            return $aggregatesExist && ($version >= KeysTable::VERSION || ($version === 0 && $this->aggregatesHoldAResolution()));
         } catch (\Throwable) {
             return false;
         }
-
-        return $aggregatesExist && ($version >= KeysTable::VERSION || $version === 0);
     }
 
     /**

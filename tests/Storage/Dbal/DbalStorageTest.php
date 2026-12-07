@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Storage\Dbal;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
@@ -563,6 +564,43 @@ final class DbalStorageTest extends TestCase
 
         static::assertSame(SetupResult::Repaired, $this->storage($connection)->setUp());
         static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+    }
+
+    public function testAVersionThatCannotBeWrittenAgainIsNotToldUpToDate(): void
+    {
+        $connection = DriverManager::getConnection($this->sqliteFile());
+        $this->storage($connection)->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+        $connection->executeStatement("CREATE TRIGGER jmonitor_refused BEFORE INSERT ON jmonitor_keys BEGIN SELECT RAISE(ABORT, 'refused'); END");
+        $storage = $this->storage($connection);
+
+        foreach ([static fn() => $storage->setUp(), static fn() => $storage->prepare()] as $operation) {
+            try {
+                $operation();
+                static::fail('A version row that cannot be written must not pass for an install made by another server.');
+            } catch (DriverException $e) {
+                static::assertStringContainsString('refused', $e->getMessage());
+            }
+        }
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+    }
+
+    public function testTablesOfAnEarlierSchemaWithoutVersionRowAreNotMistakenForAConcurrentInstall(): void
+    {
+        $params = $this->sqliteFile();
+        $this->createSecondSchema(DriverManager::getConnection($params));
+        $connection = DdlDenier::connect($params);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        try {
+            $this->storage($connection)->prepare();
+            static::fail('An upgrade without the right to drop tables must fail.');
+        } catch (\RuntimeException $e) {
+            static::assertStringContainsString('Permission denied', $e->getMessage());
+        }
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
     }
 
     #[DataProvider('connections')]

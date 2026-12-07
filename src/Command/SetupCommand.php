@@ -37,7 +37,7 @@ final class SetupCommand extends Command
         $io->success(sprintf(match ($result) {
             SetupResult::Created => 'Created the JMonitor tables in the "%s" connection.',
             SetupResult::Upgraded => 'Upgraded the JMonitor tables in the "%s" connection.',
-            SetupResult::Repaired => 'Repaired the JMonitor tables in the "%s" connection: the metrics they held are kept.',
+            SetupResult::Repaired => 'Repaired the JMonitor tables in the "%s" connection.',
             SetupResult::Unchanged => 'The JMonitor tables are up to date in the "%s" connection.',
             SetupResult::Newer => 'The JMonitor tables of the "%s" connection come from a newer version of the bundle: left as they are.',
         }, $this->connectionName));
