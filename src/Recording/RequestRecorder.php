@@ -94,7 +94,7 @@ final class RequestRecorder implements EventSubscriberInterface
                 return;
             }
 
-            $route = $request->attributes->get('_route');
+            $route = self::route($request);
             if ($this->isIgnored($request, $route)) {
                 $this->recorder->discard($token);
 
@@ -123,6 +123,17 @@ final class RequestRecorder implements EventSubscriberInterface
         } catch (\Throwable $e) {
             $this->logFailure($e);
         }
+    }
+
+    /**
+     * The name a localized route was declared under, shared by its locales.
+     */
+    private static function route(Request $request): mixed
+    {
+        $route = $request->attributes->get('_route');
+        $canonical = $request->attributes->get('_canonical_route');
+
+        return \is_string($route) && \is_string($canonical) && $canonical !== '' ? $canonical : $route;
     }
 
     private static function method(Request $request): string

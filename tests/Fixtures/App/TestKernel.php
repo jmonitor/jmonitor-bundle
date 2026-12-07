@@ -613,6 +613,7 @@ final class TestKernel extends Kernel
         $routes->add('app_hello', '/hello/{name}')->controller([DemoController::class, 'hello']);
         $routes->add('app_lazy_hello', '/lazy/hello/{name}')->controller([DemoController::class, 'hello']);
         $routes->add('app_lazy_me', '/lazy/me')->controller([DemoController::class, 'hello'])->defaults(['name' => 'me']);
+        $routes->add('app_localized', ['en' => '/en/hello', 'fr' => '/fr/bonjour'])->controller([DemoController::class, 'hello'])->defaults(['name' => 'you']);
         $routes->add('app_slow', '/slow')->controller([DemoController::class, 'slow']);
         $routes->add('app_alloc', '/alloc')->controller([DemoController::class, 'alloc']);
         $routes->add('app_boom', '/boom')->controller([DemoController::class, 'boom']);
