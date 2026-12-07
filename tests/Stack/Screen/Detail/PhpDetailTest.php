@@ -29,7 +29,7 @@ final class PhpDetailTest extends TestCase
         self::assertCount(4, $sections, 'the head row, then OPcache, APCu and PHP-FPM, one row each');
         self::assertContainsOnlyInstancesOf(DetailRow::class, $sections);
         self::assertSame([
-            'version' => ['PHP version', ['Security fixes only {warn}'], ['Version' => '8.2.29']],
+            'version' => ['Version', ['Security fixes only {warn}'], ['Version' => '8.2.29']],
             'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => 'fpm-fcgi']],
             'config' => ['Config', [], [
                 'memory_limit' => '128 MB',
@@ -277,7 +277,7 @@ final class PhpDetailTest extends TestCase
         $cards = self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW));
 
         self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'apcu', 'fpm'], array_keys($cards));
-        self::assertSame(['PHP version', [], ['Version' => '8.2.29']], $cards['version'], 'no badge until the support is known');
+        self::assertSame(['Version', [], ['Version' => '8.2.29']], $cards['version'], 'no badge until the support is known');
     }
 
     public function testOutsideFpmItsCardSaysItIsNotDetected(): void
@@ -385,7 +385,7 @@ final class PhpDetailTest extends TestCase
         ];
 
         self::assertSame([
-            'version' => ['PHP version', [], ['Version' => '—']],
+            'version' => ['Version', [], ['Version' => '—']],
             'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => '—']],
             'config' => ['Config', [], $config],
             'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (0)' => []]],
@@ -393,7 +393,7 @@ final class PhpDetailTest extends TestCase
             'fpm' => ['PHP-FPM', ['Not detected'], []],
         ], self::cards($empty));
         self::assertSame([
-            'version' => ['PHP version', [], ['Version' => '—']],
+            'version' => ['Version', [], ['Version' => '—']],
             'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => '—']],
             'config' => ['Config', [], ['memory_limit' => 'unlimited {warn}', 'max_execution_time' => 'unlimited {warn}', 'display_errors' => 'on {neutral}'] + $config],
             'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (1)' => ['json']]],

@@ -37,7 +37,7 @@ final class SymfonyDetailTest extends TestCase
 
         self::assertSame(['cards: version, environment, application, flex'], self::titles($sections));
         self::assertSame([
-            DetailCard::VERSION => ['Symfony version', ['Security fixes only {warn}'], ['Version' => '6.4.20']],
+            DetailCard::VERSION => ['Version', ['Security fixes only {warn}'], ['Version' => '6.4.20']],
             'environment' => ['Environment', ['Debug off'], ['Environment' => 'prod']],
             'application' => ['Recommendations and bundles', [], [
                 'OPcache' => 'Enabled {ok}',
@@ -194,7 +194,7 @@ final class SymfonyDetailTest extends TestCase
 
         self::assertSame(['cards: version, environment, application'], self::titles($empty), 'no card of recipes without a value');
         self::assertSame([
-            DetailCard::VERSION => ['Symfony version', [], ['Version' => '—']],
+            DetailCard::VERSION => ['Version', [], ['Version' => '—']],
             'environment' => ['Environment', [], ['Environment' => '—']],
             'application' => ['Recommendations and bundles', [], ['OPcache' => '—', 'APCu' => '—', 'realpath_cache_size' => '—', 'realpath_cache_ttl' => '—', 'Bundles (0)' => []]],
         ], self::cards($empty));

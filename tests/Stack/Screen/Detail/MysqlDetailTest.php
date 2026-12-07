@@ -38,7 +38,7 @@ final class MysqlDetailTest extends TestCase
 
         self::assertSame([...self::ROWS, 'cards: database', 'Slowest queries'], self::titles($sections));
         self::assertSame([
-            'version' => ['MySQL version', ['Active support {ok}'], ['Version' => '8.4.0 (MySQL Community Server - GPL)']],
+            'version' => ['Version', ['Active support {ok}'], ['Version' => '8.4.0 (MySQL Community Server - GPL)']],
             'settings' => ['Settings', [], [
                 'innodb_buffer_pool_size' => '128 MB',
                 'tmp_table_size' => '16 MB',
@@ -181,7 +181,7 @@ final class MysqlDetailTest extends TestCase
         $card = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW)))['version'];
 
         self::assertContains('mysql.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        self::assertSame(['MySQL version', ['End of life {bad}'], ['Version' => '8.1.0 (MySQL Community Server - GPL)']], $card);
+        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '8.1.0 (MySQL Community Server - GPL)']], $card);
     }
 
     public function testMariadbNamesItsCardsAndHasNoCachedSizes(): void
@@ -191,7 +191,7 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection(self::snapshot(['mysql.variables' => $variables])), [], Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame(['MariaDB version', [], ['Version' => '11.4.10 (mariadb.org binary distribution)']], $cards['version'], 'no cycle of MariaDB is read');
+        self::assertSame(['Version', [], ['Version' => '11.4.10 (mariadb.org binary distribution)']], $cards['version'], 'no cycle of MariaDB is read');
         self::assertSame('MariaDB information', $cards['information'][0]);
         self::assertSame([], array_filter(self::cardHints($sections), static fn(?string $hint, string $key): bool => str_starts_with($key, 'database / ') && $hint !== null, \ARRAY_FILTER_USE_BOTH));
     }

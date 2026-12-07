@@ -628,7 +628,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('JMonitor — MySQL', $crawler->filter('title')->text());
         static::assertCount(1, $crawler->filter('[data-jm-component="mysql.reports"]'));
         static::assertSame(
-            [$product . ' version', 'Settings', $product . ' information', 'Traffic and pressure', 'InnoDB engine', 'Efficiency and friction', 'Database · ' . $database],
+            ['Version', 'Settings', $product . ' information', 'Traffic and pressure', 'InnoDB engine', 'Efficiency and friction', 'Database · ' . $database],
             $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')),
         );
         static::assertCount(0, $crawler->filter('.jm-fbox'));
@@ -837,7 +837,7 @@ final class StackScreenTest extends WebTestCase
         static::assertMatchesRegularExpression('/^\d+\.\d+$/', (string) $crawler->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432), $crawler->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
         static::assertSame(
-            ['PostgreSQL version', 'Shared buffers', 'Settings', 'PostgreSQL information', 'Connections and activity', 'Cache and I/O', 'Sessions and locks', 'Tables'],
+            ['Version', 'Shared buffers', 'Settings', 'PostgreSQL information', 'Connections and activity', 'Cache and I/O', 'Sessions and locks', 'Tables'],
             $crawler->filter('section.jm-dcard')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label')),
         );
         static::assertSame(['Connection usage', 'This database', 'Active', 'Transactions', 'Rollbacks'], $crawler->filter('#jm-detail-activity [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
@@ -865,7 +865,7 @@ final class StackScreenTest extends WebTestCase
         $url = (string) getenv(self::REDIS_URL);
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 6379), $crawler->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
         $titles = $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label'));
-        static::assertMatchesRegularExpression('/^(Redis|Valkey) version$/', $titles[0]);
+        static::assertSame('Version', $titles[0]);
         static::assertSame(['Execution mode', 'information', 'Persistence', 'Memory', 'Performance'], [$titles[1], substr($titles[2], -11), ...\array_slice($titles, 3)]);
         static::assertCount(0, $crawler->filter('.jm-fbox, .jm-screen table, .jm-screen .jm-state, .jm-heading'));
         static::assertCount(0, $crawler->filter('[data-jm-instances]'));

@@ -88,7 +88,7 @@ final class PostgresqlDetail implements DetailInterface
 
         return new DetailRow([
             new DetailColumn([
-                new DetailCard(DetailCard::VERSION, 'PostgreSQL version', [new DetailZone([new BigValue('Version', Sections::value($postgresql->version), $postgresql->build)])], badges: $support === null ? [] : [$support]),
+                new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($postgresql->version), $postgresql->build)])], badges: $support === null ? [] : [$support]),
                 new DetailCard('shared-buffers', 'Shared buffers', [new DetailZone([new BigValue('shared_buffers', self::bytes($postgresql, 'shared_buffers'))])]),
             ], 2),
             new DetailCard('settings', 'Settings', tabs: [

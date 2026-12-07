@@ -30,7 +30,7 @@ final class FrankenPhpDetailTest extends TestCase
 
         self::assertSame(['cards: version, mode, threads, workers', 'Workers'], self::titles($blocks));
         self::assertSame([
-            DetailCard::VERSION => ['FrankenPHP version', [], ['Version' => '1.13.0']],
+            DetailCard::VERSION => ['Version', [], ['Version' => '1.13.0']],
             'mode' => ['Execution mode', [], ['Mode' => 'Worker']],
             'threads' => ['Threads', [], [
                 'Busy request threads' => self::nb('25 %') . ' (info, ' . self::nb('1 / 4') . ')',
@@ -202,7 +202,7 @@ final class FrankenPhpDetailTest extends TestCase
         ]);
 
         self::assertSame([
-            DetailCard::VERSION => ['FrankenPHP version', [], ['Version' => '—']],
+            DetailCard::VERSION => ['Version', [], ['Version' => '—']],
             'mode' => ['Execution mode', [], ['Mode' => '—']],
             'threads' => ['Threads', [], ['Busy threads' => '— (info)', 'Total threads' => '—', 'Queue' => '—']],
         ], self::cards($empty));
