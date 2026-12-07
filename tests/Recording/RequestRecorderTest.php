@@ -182,18 +182,34 @@ final class RequestRecorderTest extends TestCase
         $recorder = $this->recorder(['app_health']);
 
         $this->handle($recorder, Request::create('/fr/sante'), 'app_health.fr', 200, ['_canonical_route' => 'app_health']);
-        $this->handle($recorder, Request::create('/fr/accueil'), 'app_home.fr', 200, ['_canonical_route' => 'jmonitor_home']);
+        $this->handle($recorder, Request::create('/fr/accueil'), 'app_home.fr', 200, ['_canonical_route' => 'app_home']);
 
-        static::assertSame([], $this->buffer->entries);
+        static::assertSame(['GET app_home'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
+    }
+
+    public function testAnInternalRouteIsToldByTheNameSharedByTheLocales(): void
+    {
+        $recorder = $this->recorder();
+
+        $this->handle($recorder, Request::create('/fr/monitoring'), 'monitoring.fr', 200, ['_canonical_route' => 'jmonitor_dashboard']);
+        $this->handle($recorder, Request::create('/fr/accueil'), 'app_home.fr', 200, ['_canonical_route' => 'app_home']);
+
+        static::assertSame(['GET app_home'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
     }
 
     #[DataProvider('provideCanonicalNamesThatAreNotOne')]
     public function testARouteWithoutASharedNameKeepsItsOwn(mixed $canonical): void
     {
         $this->handle($this->recorder(), Request::create('/'), 'app_home', 200, ['_canonical_route' => $canonical]);
+
+        static::assertSame(['GET app_home'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
+    }
+
+    public function testARequestThatMatchesNoRouteHasNoSharedName(): void
+    {
         $this->handle($this->recorder(), Request::create('/nope'), null, 404, ['_canonical_route' => 'app_home']);
 
-        static::assertSame(['GET app_home', 'GET (unmatched)'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
+        static::assertSame(['GET (unmatched)'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
     }
 
     /**

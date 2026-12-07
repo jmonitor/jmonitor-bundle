@@ -26,4 +26,4 @@ are reported by email to [contact@jmonitor.io](mailto:contact@jmonitor.io).
 
 ## Supported versions
 
-Only the latest release of the `3.x` branch receives security fixes.
+Only the latest release receives security fixes.

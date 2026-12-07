@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - The `jmonitor:collect` command and its `project_api_key`, `http_client` and `collectors` options: a configuration that still sets one of them is refused.
-- The `JmonitorPhpController` controller, which returned the PHP metrics as JSON: a route that still points to it has to be removed.
+- The `/jmonitor/php-metrics` endpoint, which returned the PHP metrics as JSON: the `jmonitor_expose_php_metrics` route of `config/routes/jmonitor.yaml` has to be removed.
 
 ## [2.3.0] - 2026-10-31
 
