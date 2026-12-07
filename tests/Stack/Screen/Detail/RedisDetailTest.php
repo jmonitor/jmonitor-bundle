@@ -197,6 +197,7 @@ final class RedisDetailTest extends TestCase
         $cards = self::cards(self::detail()->sections(self::server(self::snapshot($kept)), [], Snapshots::NOW));
 
         self::assertSame('standalone', $cards['mode'][2]['Mode']);
+        self::assertSame('8.1.1', $cards[DetailCard::VERSION][2]['Version'], 'not the Redis version it tells for compatibility');
         self::assertSame('Valkey information', $cards['information'][0]);
     }
 
