@@ -424,7 +424,7 @@ detail="$(curl -sf "$BASE/jmonitor/stack/php?inflight=e2e")" || fail "GET /jmoni
 wait
 slow_loops=
 detail_of "$detail" php PHP
-[ "$(figure "$(box "$detail" 'PHP version')" Version)" = "$php_version" ] || fail "the version card of the PHP screen does not show the version $php_version of its card: $(box "$detail" 'PHP version')"
+[ "$(figure "$(box "$detail" 'Version')" Version)" = "$php_version" ] || fail "the version card of the PHP screen does not show the version $php_version of its card: $(box "$detail" 'Version')"
 if printf '%s\n' "$head" | grep -q ">$php_version<" || [ "$(printf '%s\n' "$detail" | grep -c "data-jm-value=\"$php_version\"")" != 1 ]; then
     fail "the PHP screen shows its version elsewhere than in its version card"
 fi

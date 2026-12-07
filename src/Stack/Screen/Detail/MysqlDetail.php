@@ -99,7 +99,7 @@ final class MysqlDetail implements DetailInterface
         ];
 
         return new DetailRow([
-            new DetailCard(DetailCard::VERSION, $product . ' version', [new DetailZone([new BigValue('Version', Sections::value($mysql->version), $mysql->versionComment)])], badges: $support === null ? [] : [$support], weight: 2),
+            new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($mysql->version), $mysql->versionComment)])], badges: $support === null ? [] : [$support], weight: 2),
             new DetailCard('settings', 'Settings', tabs: [
                 new DetailTab('Memory', [new FigureList([
                     self::bytes($mysql, 'innodb_buffer_pool_size'),

@@ -1491,7 +1491,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['gap', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns__col'));
         static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-columns'));
         static::assertSame([['margin-bottom', 'var(--ea-sp-10)']], $easyAdmin('.jm--easyadmin .jm-server'));
-        static::assertContains(['--jm-card-dot-warn', 'var(--badge-warning-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
+        static::assertSame([], array_filter($easyAdmin('.jm.jm--easyadmin[data-jm-theme]'), static fn(array $declaration): bool => $declaration[0] === '--jm-card-dot-warn'), 'a warning gauge takes the colour of the text of a warning, the tone of EasyAdmin has 1.9:1 on white');
         static::assertContains(['--jm-card-dot-bad', 'var(--badge-danger-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertSame([], $easyAdmin('.jm--easyadmin .jm-card__mark'), 'it is a tag: it takes the shape of every badge');
         static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)'], ['font-weight', 'var(--font-weight-medium)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));

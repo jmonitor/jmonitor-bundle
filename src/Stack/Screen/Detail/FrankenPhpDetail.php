@@ -42,7 +42,7 @@ final class FrankenPhpDetail implements DetailInterface
 
         $frankenPhp = FrankenPhpReading::of($snapshot);
         $version = Sections::of($snapshot, 'frankenphp.version', $now, $reading, static fn(): array => [new DetailRow([
-            new DetailCard(DetailCard::VERSION, 'FrankenPHP version', [new DetailZone([new BigValue('Version', Sections::value($frankenPhp->version))])]),
+            new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($frankenPhp->version))])]),
         ])]);
         $versionCard = ($version[0] ?? null) instanceof DetailRow ? $version[0]->items[0] : null;
         $main = Sections::of($snapshot, 'frankenphp', $now, $reading, function () use ($frankenPhp, $versionCard, $snapshot, $findings): array {

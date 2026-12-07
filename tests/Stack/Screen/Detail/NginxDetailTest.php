@@ -36,7 +36,7 @@ final class NginxDetailTest extends TestCase
 
         self::assertSame(self::ROWS, self::titles($sections));
         self::assertSame([
-            DetailCard::VERSION => ['Nginx version', ['End of life {bad}'], ['Version' => '1.26.2']],
+            DetailCard::VERSION => ['Version', ['End of life {bad}'], ['Version' => '1.26.2']],
             'max-connections' => ['Max connections', [], ['Max connections' => '3,072 (auto (4 CPUs) × 768)']],
             'core' => ['Config: core & system', [], [
                 'Configuration file' => '/etc/nginx/nginx.conf',

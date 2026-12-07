@@ -62,7 +62,7 @@ final class NginxDetail implements DetailInterface
     {
         $support = Sections::support($nginx->support, EndOfLife::dates($snapshot->data('eol.nginx'), $nginx->version), $now);
         $identity = new DetailColumn([
-            new DetailCard(DetailCard::VERSION, 'Nginx version', [new DetailZone([new BigValue('Version', Sections::value($nginx->version))])], badges: $support === null ? [] : [$support]),
+            new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($nginx->version))])], badges: $support === null ? [] : [$support]),
             new DetailCard('max-connections', 'Max connections', [new DetailZone([new BigValue(
                 'Max connections',
                 $nginx->maxConnections === null ? Sections::MISSING : Figures::count($nginx->maxConnections),

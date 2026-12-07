@@ -70,7 +70,7 @@ final class SymfonyDetail implements DetailInterface
 
         return new DetailRow([
             new DetailColumn([
-                new DetailCard(DetailCard::VERSION, 'Symfony version', [new DetailZone([new BigValue('Version', Sections::value($symfony->version))])], badges: $support === null ? [] : [$support]),
+                new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($symfony->version))])], badges: $support === null ? [] : [$support]),
                 new DetailCard('environment', 'Environment', [new DetailZone([new BigValue('Environment', Sections::value($symfony->environment))])], badges: $debug === null ? [] : [$debug]),
             ], 2),
             new DetailCard('application', 'Recommendations and bundles', tabs: [

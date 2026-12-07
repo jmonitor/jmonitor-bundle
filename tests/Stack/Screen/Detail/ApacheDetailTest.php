@@ -29,7 +29,7 @@ final class ApacheDetailTest extends TestCase
 
         self::assertSame(self::ROWS, self::titles($blocks));
         self::assertSame([
-            DetailCard::VERSION => ['Apache version', ['Active support {ok}'], ['Version' => '2.4.62']],
+            DetailCard::VERSION => ['Version', ['Active support {ok}'], ['Version' => '2.4.62']],
             'server' => ['Server', [], ['MPM' => 'event', 'Uptime' => self::nb('12 d 1 h')]],
             'workers' => ['Workers', [], [
                 'Busy workers' => self::nb('6 %') . ' (info, ' . self::nb('3 / 50') . ')',
@@ -113,7 +113,7 @@ final class ApacheDetailTest extends TestCase
         $blocks = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
         self::assertContains('apache.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        self::assertSame(['Apache version', ['End of life {bad}'], ['Version' => '2.4.62']], self::cards($blocks)[DetailCard::VERSION]);
+        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '2.4.62']], self::cards($blocks)[DetailCard::VERSION]);
     }
 
     public function testADetailSaysReadingWhileItsCollectorWasNeverRead(): void
@@ -149,7 +149,7 @@ final class ApacheDetailTest extends TestCase
         ]);
 
         $nothing = [
-            DetailCard::VERSION => ['Apache version', [], ['Version' => '—']],
+            DetailCard::VERSION => ['Version', [], ['Version' => '—']],
             'server' => ['Server', [], ['MPM' => '—', 'Uptime' => '—']],
             'workers' => ['Workers', [], ['Busy workers' => '— (info)', 'Used slots' => '— (info)']],
             'traffic' => ['Traffic', [], ['Requests per second' => '—', 'Bytes per second' => '—', 'Bytes per request' => '—', 'Time per request' => '—']],

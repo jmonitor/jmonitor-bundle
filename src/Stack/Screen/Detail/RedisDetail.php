@@ -72,7 +72,7 @@ final class RedisDetail implements DetailInterface
 
         return new DetailRow([
             new DetailColumn([
-                new DetailCard(DetailCard::VERSION, $product . ' version', [new DetailZone([new BigValue('Version', Sections::value($redis->version))])], badges: $support === null ? [] : [$support]),
+                new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($redis->version))])], badges: $support === null ? [] : [$support]),
                 new DetailCard('mode', 'Execution mode', [new DetailZone([new BigValue('Mode', Sections::value($redis->mode))])]),
             ], 2),
             new DetailCard('information', $product . ' information', [new DetailZone([

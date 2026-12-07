@@ -44,7 +44,7 @@ final class ApacheDetail implements DetailInterface
             return [
                 new DetailRow([
                     new DetailColumn([
-                        new DetailCard(DetailCard::VERSION, 'Apache version', [new DetailZone([new BigValue('Version', Sections::value($apache->version))])], badges: $support === null ? [] : [$support]),
+                        new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($apache->version))])], badges: $support === null ? [] : [$support]),
                         new DetailCard('server', 'Server', [new DetailZone([new FigureList([
                             new Figure('MPM', Sections::value($apache->mpm), $apache->mpm === null ? null : 'the multi-processing module'),
                             new Figure('Uptime', $apache->uptime === null || $apache->uptime < 0 ? Sections::MISSING : Sections::duration($apache->uptime)),

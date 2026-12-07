@@ -44,7 +44,7 @@ final class PostgresqlDetailTest extends TestCase
 
         self::assertSame(self::SECTIONS, self::titles($sections));
         self::assertSame([
-            'version' => ['PostgreSQL version', ['Active support {ok}'], ['Version' => '17.2']],
+            'version' => ['Version', ['Active support {ok}'], ['Version' => '17.2']],
             'shared-buffers' => ['Shared buffers', [], ['shared_buffers' => '128 MB']],
             'settings' => ['Settings', [], [
                 'max_connections' => '100',
@@ -188,7 +188,7 @@ final class PostgresqlDetailTest extends TestCase
         self::assertSame('30 % [Warning]', $cards['tables'][2]['Dead rows']);
         self::assertSame(['off [Critical]', 'on {ok}'], [$cards['settings'][2]['autovacuum'], $cards['settings'][2]['track_counts']]);
         self::assertContains('postgresql.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        self::assertSame(['PostgreSQL version', ['End of life {bad}'], ['Version' => '13.18 (Debian 13.18-1.pgdg120+1)']], $cards['version']);
+        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '13.18 (Debian 13.18-1.pgdg120+1)']], $cards['version']);
     }
 
     public function testConnectionsWithoutAKnownLimitShowTheirCountWithoutAShare(): void
