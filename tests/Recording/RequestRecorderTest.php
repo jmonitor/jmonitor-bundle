@@ -167,6 +167,45 @@ final class RequestRecorderTest extends TestCase
         static::assertSame('GET app_admin', $this->buffer->entries[0]->key);
     }
 
+    public function testALocalizedRouteIsRecordedUnderTheNameSharedByItsLocales(): void
+    {
+        $recorder = $this->recorder();
+
+        $this->handle($recorder, Request::create('/fr/accueil'), 'app_home.fr', 200, ['_canonical_route' => 'app_home']);
+        $this->handle($recorder, Request::create('/en/home'), 'app_home.en', 200, ['_canonical_route' => 'app_home']);
+
+        static::assertSame(['GET app_home', 'GET app_home'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
+    }
+
+    public function testAnIgnorePatternIsMatchedAgainstTheNameSharedByTheLocales(): void
+    {
+        $recorder = $this->recorder(['app_health']);
+
+        $this->handle($recorder, Request::create('/fr/sante'), 'app_health.fr', 200, ['_canonical_route' => 'app_health']);
+        $this->handle($recorder, Request::create('/fr/accueil'), 'app_home.fr', 200, ['_canonical_route' => 'jmonitor_home']);
+
+        static::assertSame([], $this->buffer->entries);
+    }
+
+    #[DataProvider('provideCanonicalNamesThatAreNotOne')]
+    public function testARouteWithoutASharedNameKeepsItsOwn(mixed $canonical): void
+    {
+        $this->handle($this->recorder(), Request::create('/'), 'app_home', 200, ['_canonical_route' => $canonical]);
+        $this->handle($this->recorder(), Request::create('/nope'), null, 404, ['_canonical_route' => 'app_home']);
+
+        static::assertSame(['GET app_home', 'GET (unmatched)'], array_map(static fn(Entry $entry): string => $entry->key, $this->buffer->entries));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideCanonicalNamesThatAreNotOne(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'null' => [null];
+        yield 'not a string' => [['app_other']];
+    }
+
     public function testAMarkedRequestIsNotRecorded(): void
     {
         $units = new Recorder($this->buffer, $this->logger);

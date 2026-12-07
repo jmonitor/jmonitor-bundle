@@ -82,9 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` period: a period longer than `storage.retention` is no longer recorded nor offered.
 - Tables created by a newer version of the bundle are written as they are, and `jmonitor:setup` says so, instead of stopping the recording.
 - The `jmonitor_aggregates` and `jmonitor_keys` tables take less room; those of an earlier development build are recreated.
+- A localized route is one route on every screen, whatever the locale, and `ignore_routes` matches its name without the locale.
+- Conflicts with `doctrine/doctrine-bundle` older than 2.6, under which no SQL query would be recorded.
 
 ### Removed
 - The `jmonitor:collect` command and its `project_api_key`, `http_client` and `collectors` options: a configuration that still sets one of them is refused.
+- The `JmonitorPhpController` controller, which returned the PHP metrics as JSON: a route that still points to it has to be removed.
 
 ## [2.3.0] - 2026-10-31
 

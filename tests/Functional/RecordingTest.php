@@ -71,6 +71,22 @@ final class RecordingTest extends WebTestCase
         static::assertArrayNotHasKey('ZZZ app_hello', $routes);
     }
 
+    public function testALocalizedRouteIsOneRouteForAllItsLocales(): void
+    {
+        $client = static::createClient(['jmonitor' => $this->recording()]);
+
+        foreach (['/en/hello', '/fr/bonjour'] as $path) {
+            $client->request('GET', $path);
+            static::assertResponseIsSuccessful();
+        }
+
+        $this->flush();
+        $routes = $this->routes(new DbalReader($this->connection()));
+
+        static::assertSame(['GET app_localized'], array_keys($routes));
+        static::assertSame(2, $routes['GET app_localized']->count(Metric::REQUEST_DURATION));
+    }
+
     public function testAProbeThatFallsOnTheApplicationLeavesNoLineInRequests(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
