@@ -513,7 +513,7 @@ final class DashboardTest extends WebTestCase
         $tag = $crawler->filter('tr[data-jm-route="GET app_boom"] .jm-tag--bad');
         static::assertSame(['2 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
-        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{32}-tag-exceptions$/', (string) $tag->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{16}-tag-exceptions$/', (string) $tag->attr('id'));
 
         $sorted = $client->click($tile->link());
         static::assertResponseIsSuccessful();
@@ -1367,6 +1367,16 @@ final class DashboardTest extends WebTestCase
     /**
      * @return array<string, mixed>
      */
+    public function testAPeriodLongerThanTheRetentionIsNotOffered(): void
+    {
+        $client = static::createClient(['jmonitor' => $this->recording() + ['storage' => ['retention' => 86400]]]);
+
+        $crawler = $client->request('GET', '/jmonitor/requests', ['period' => '7d']);
+
+        static::assertSame(['1h', '6h', '24h'], $crawler->filter('.jm-segmented__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('1h', $crawler->filter('.jm-segmented__item[aria-current]')->text());
+    }
+
     private function recording(): array
     {
         return ['recording' => ['enabled' => true, 'flush_interval' => 1, 'buffer_dir' => $this->bufferDir]];

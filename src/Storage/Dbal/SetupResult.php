@@ -9,4 +9,5 @@ enum SetupResult
     case Created;
     case Upgraded;
     case Unchanged;
+    case Newer;
 }

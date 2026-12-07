@@ -228,10 +228,10 @@ final class DbalStorageTest extends TestCase
         $storage->purge($now);
 
         static::assertSame(
-            [[3600, \count($types), Period::OneHour->bucketFor($now)], [86400, \count($types), Period::OneDay->bucketFor($now)]],
+            [[60, \count($types), Period::OneHour->bucketFor($now)], [1440, \count($types), Period::OneDay->bucketFor($now)]],
             array_map(
                 static fn(array $row): array => array_map('intval', $row),
-                $connection->fetchAllNumeric('SELECT period, COUNT(DISTINCT metric_type), MIN(bucket) FROM jmonitor_aggregates GROUP BY period ORDER BY period'),
+                $connection->fetchAllNumeric('SELECT resolution, COUNT(DISTINCT metric_type), MIN(bucket) FROM jmonitor_aggregates GROUP BY resolution ORDER BY resolution'),
             ),
         );
     }
@@ -249,7 +249,7 @@ final class DbalStorageTest extends TestCase
 
         $deletes = $recorder->paramsOf('DELETE FROM ' . AggregatesTable::NAME);
         static::assertNotSame([], $deletes);
-        static::assertSame($deletes, $recorder->paramsOf('DELETE FROM ' . AggregatesTable::NAME . ' WHERE period = ? AND metric_type IN (?, ?) AND bucket < ?'));
+        static::assertSame($deletes, $recorder->paramsOf('DELETE FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND metric_type IN (?, ?) AND bucket < ?'));
         static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
     }
 
@@ -316,7 +316,7 @@ final class DbalStorageTest extends TestCase
         $sql = implode("\n", $platform->getCreateTableSQL(AggregatesTable::definition($platform)));
 
         static::assertSame(1, preg_match('/PRIMARY KEY\s*\(([^)]*)\)/i', $sql, $matches));
-        static::assertSame('period,metric_type,bucket,key_hash', str_replace([' ', '"', '`'], '', $matches[1]));
+        static::assertSame('resolution,metric_type,bucket,key_hash', str_replace([' ', '"', '`'], '', $matches[1]));
     }
 
     #[DataProvider('connections')]
@@ -480,7 +480,7 @@ final class DbalStorageTest extends TestCase
         );
         static::assertNotContains('metric_key', $columns);
         static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
-        static::assertSame('3', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     #[DataProvider('connections')]
@@ -493,30 +493,45 @@ final class DbalStorageTest extends TestCase
 
         $primary = $connection->createSchemaManager()->listTableIndexes(AggregatesTable::NAME)['primary'];
         static::assertSame(
-            ['period', 'metric_type', 'bucket', 'key_hash'],
+            ['resolution', 'metric_type', 'bucket', 'key_hash'],
             array_map(static fn(string $name): string => strtolower(trim($name, '`"')), $primary->getColumns()),
         );
         static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
-        static::assertSame('3', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     #[DataProvider('connections')]
-    public function testTablesOfANewerSchemaAreLeftAlone(Connection $connection): void
+    public function testTablesOfANewerSchemaAreWrittenAsTheyAre(Connection $connection): void
     {
         $this->reset($connection);
-        $this->storage($connection)->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
-        $connection->executeStatement("UPDATE jmonitor_keys SET metric_key = '4' WHERE key_hash = 'schema'");
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $this->storage($connection)->store([$aggregate], 1700000100);
+        $newer = (string) (KeysTable::VERSION + 1);
+        $connection->executeStatement("UPDATE jmonitor_keys SET metric_key = '" . $newer . "' WHERE key_hash = 'schema'");
 
-        try {
-            $this->storage($connection)->prepare();
-            static::fail('Tables of a newer schema must be refused.');
-        } catch (\RuntimeException $e) {
-            static::assertStringContainsString('newer version', $e->getMessage());
-        }
+        $storage = $this->storage($connection);
+        static::assertFalse($storage->prepare());
+        $storage->store([$aggregate], 1700000100);
 
-        static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+        static::assertSame(SetupResult::Newer, $this->storage($connection)->setUp());
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
         static::assertSame(2, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_keys'));
-        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame($newer, $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+    }
+
+    #[DataProvider('connections')]
+    public function testAMissingTableOfANewerSchemaIsNotCreated(Connection $connection): void
+    {
+        $this->reset($connection);
+        $this->storage($connection)->prepare();
+        $newer = (string) (KeysTable::VERSION + 1);
+        $connection->executeStatement("UPDATE jmonitor_keys SET metric_key = '" . $newer . "' WHERE key_hash = 'schema'");
+        $connection->executeStatement('DROP TABLE ' . AggregatesTable::NAME);
+
+        static::assertSame(SetupResult::Newer, $this->storage($connection)->setUp());
+
+        static::assertFalse($connection->createSchemaManager()->tablesExist([AggregatesTable::NAME]));
+        static::assertSame($newer, $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     #[DataProvider('connections')]
@@ -629,7 +644,7 @@ final class DbalStorageTest extends TestCase
 
         $storage->purge(1000 + 3600 + 86400 + 1);
         static::assertFalse($kept());
-        static::assertSame('3', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     public function testAnUpgradeWithoutTheRightToDropTablesFailsCleanly(): void
@@ -679,7 +694,7 @@ final class DbalStorageTest extends TestCase
         $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 2, 1.0, 1.0)], 1700000100);
 
         static::assertSame(2, (int) $connection->fetchOne('SELECT SUM(entry_count) FROM jmonitor_aggregates'));
-        static::assertSame('3', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     public function testAnOlderVersionIsNotMistakenForAConcurrentInstall(): void
@@ -713,7 +728,7 @@ final class DbalStorageTest extends TestCase
         $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
 
         static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
-        static::assertSame('3', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     public function testTablesCreatedByAnotherServerBeforeItsVersionRowAreAccepted(): void

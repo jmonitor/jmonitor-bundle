@@ -166,7 +166,7 @@ final class FlusherTest extends TestCase
 
         static::assertTrue($this->flusher($this->dbalStorage())->flushIfDue());
 
-        static::assertSame(5, $this->storedRequests(86400));
+        static::assertSame(5, $this->storedRequests(Period::OneDay));
         static::assertSame([], glob($this->dir . '/*/*.ndjson'));
     }
 
@@ -876,11 +876,11 @@ final class FlusherTest extends TestCase
         }
     }
 
-    private function storedRequests(int $period = 3600): int
+    private function storedRequests(Period $period = Period::OneHour): int
     {
         return (int) $this->connection->fetchOne(
-            "SELECT SUM(entry_count) FROM jmonitor_aggregates WHERE metric_type = 'request.duration' AND period = ?",
-            [$period],
+            "SELECT SUM(entry_count) FROM jmonitor_aggregates WHERE metric_type = 'request.duration' AND resolution = ?",
+            [$period->bucketSeconds()],
         );
     }
 }

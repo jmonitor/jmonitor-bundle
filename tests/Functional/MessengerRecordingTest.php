@@ -126,7 +126,7 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
         static::assertSame(['a', 'span'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertSame('/jmonitor/exceptions?period=1h', $row->filter('a.jm-tag')->attr('href'));
-        static::assertMatchesRegularExpression('/^jm-messages-[0-9a-f]{32}-tag-exceptions$/', (string) $row->filter('a.jm-tag')->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-messages-[0-9a-f]{16}-tag-exceptions$/', (string) $row->filter('a.jm-tag')->attr('id'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-nav__item[aria-current="page"] [data-jm-slot="nav-application"] .jm-nav__badge')->attr('title'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }

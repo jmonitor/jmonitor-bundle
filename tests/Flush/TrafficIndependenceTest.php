@@ -279,7 +279,7 @@ final class TrafficIndependenceTest extends TestCase
     private function storedCount(Connection $connection, string $metric): int
     {
         return (int) $connection->fetchOne(
-            'SELECT SUM(entry_count) FROM ' . AggregatesTable::NAME . ' WHERE metric_type = ? AND period = 3600',
+            'SELECT SUM(entry_count) FROM ' . AggregatesTable::NAME . ' WHERE metric_type = ? AND resolution = 60',
             [$metric],
         );
     }

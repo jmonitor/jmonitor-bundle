@@ -93,7 +93,7 @@ final class CommandRecordingTest extends KernelTestCase
         $row = $crawler->filter('section#jm-commands tr[data-jm-command="app:work"]');
         static::assertSame(['1 failed'], $row->filter('.jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$row->filter('.jm-tag--bad')->nodeName(), $row->filter('.jm-tag--bad')->attr('href')]);
-        static::assertMatchesRegularExpression('/^jm-commands-[0-9a-f]{32}-tag-exceptions$/', (string) $row->filter('.jm-tag--bad')->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-commands-[0-9a-f]{16}-tag-exceptions$/', (string) $row->filter('.jm-tag--bad')->attr('id'));
         static::assertCount(1, $row->filter('.jm-split'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }

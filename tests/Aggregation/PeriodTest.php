@@ -18,6 +18,13 @@ class PeriodTest extends TestCase
         static::assertNull(Period::fromLabel('abc'));
     }
 
+    public function testAPeriodIsKeptWhileTheRetentionFillsIt(): void
+    {
+        static::assertSame(Period::cases(), Period::kept(604800));
+        static::assertSame([Period::OneHour, Period::SixHours, Period::OneDay], Period::kept(604799));
+        static::assertSame([Period::OneHour], Period::kept(3600));
+    }
+
     public function testLabels(): void
     {
         static::assertSame(['1h', '6h', '24h', '7d'], array_map(static fn(Period $p): string => $p->label(), Period::cases()));

@@ -46,6 +46,17 @@ composer lint:fix
 - `dev/` holds a local dev environment (the test application with EasyAdmin, its databases and traffic), excluded by `.git/info/exclude` with `.playwright-mcp/` and `docs/superpowers/`; its source is kept in the private application repository. Nothing local is committed to this public repository.
 - In a worktree, after a merge, `git checkout --detach origin/3.x`: a `checkout -B 3.x` there moves the branch checked out in the main folder.
 
+## Storage
+
+The tables that hold the recorded metrics, `jmonitor_aggregates` and `jmonitor_keys` (`src/Storage/`):
+
+- A row of `jmonitor_aggregates` is one bucket of one metric type for one key. Its `resolution` is the size of that bucket in seconds; how long a resolution is kept is a setting, never data.
+- Every stored value merges by sum (`entry_count`, `value_sum`) or by maximum (`value_max`): no average nor computed percentile is stored.
+- The purge only deletes the resolutions the bundle writes.
+- From schema version 4 on, the two tables only change by addition, a nullable column, an index or a new table: they are never dropped nor recreated, and their primary key never changes. Only the tables of an earlier version, which no release created, are dropped and recreated.
+- Tables of a schema newer than the code are written as they are: never upgraded, created nor dropped.
+- `storage.retention` is at most 7 days; a period longer than it is neither offered nor read (`Period::kept()`).
+
 ## EasyAdmin integration
 
 The `jmonitor.easyadmin` option shows the screens under every EasyAdmin dashboard. EasyAdmin is only a development dependency (`require-dev` and `suggest`), so:

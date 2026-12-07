@@ -95,7 +95,7 @@ final class SqlRecordingTest extends WebTestCase
         $tag = $queries->filter('tr[data-jm-query][data-jm-executions="12"] .jm-tag--warn');
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
-        static::assertMatchesRegularExpression('/^jm-queries-[0-9a-f]{32}-tag-table-nplus1$/', (string) $tag->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-queries-[0-9a-f]{16}-tag-table-nplus1$/', (string) $tag->attr('id'));
         static::assertStringContainsString('demo_items', $queries->filter('tr[data-jm-query][data-jm-executions="12"]')->text());
         $repeated = $queries->filter('#jm-nplus1-wrap');
         static::assertSame('jm-nplus1-title', $repeated->attr('aria-labelledby'));
@@ -111,7 +111,7 @@ final class SqlRecordingTest extends WebTestCase
         $tag = $requests->filter('tr[data-jm-route="GET app_n_plus_one"] .jm-tag--warn');
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/queries?period=1h#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
-        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{32}-tag-queries-table-nplus1$/', (string) $tag->attr('id'));
+        static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{16}-tag-queries-table-nplus1$/', (string) $tag->attr('id'));
         static::assertCount(0, $requests->filter('[data-jm-check]'));
         static::assertSame(['queries' => '1 warning in the last hour'], self::badges($requests));
 

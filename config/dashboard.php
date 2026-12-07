@@ -112,6 +112,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(BufferDirectory::class)->nullOnInvalid(),
             \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
             service(ApplicationChecks::class),
+            param('jmonitor.storage.retention'),
         ]);
 
     if ($customLogger === null) {

@@ -312,6 +312,14 @@ class JmonitorBundleTest extends TestCase
         return ['SecurityBundle' => SecurityBundle::class, 'EasyAdminBundle' => EasyAdminBundle::class];
     }
 
+    public function testRetentionIsAtMostSevenDays(): void
+    {
+        static::assertSame(604800, $this->loadBundle(['storage' => ['retention' => 604800]])->getParameter('jmonitor.storage.retention'));
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->loadBundle(['storage' => ['retention' => 604801]]);
+    }
+
     public function testFlushIntervalIsAtMostOneHour(): void
     {
         static::assertSame(3600, $this->loadBundle(['recording' => ['flush_interval' => 3600]])->getParameter('jmonitor.recording.flush_interval'));

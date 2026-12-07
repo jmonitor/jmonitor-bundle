@@ -18,17 +18,17 @@ final class AggregatesTable
     public static function definition(AbstractPlatform $platform): Table
     {
         $table = new Table(self::NAME);
-        $table->addColumn('period', Types::INTEGER);
+        $table->addColumn('resolution', Types::INTEGER);
         $metricType = $table->addColumn('metric_type', Types::STRING, ['length' => 64]);
         if ($platform instanceof PostgreSQLPlatform) {
             $metricType->setPlatformOption('collation', 'C');
         }
         $table->addColumn('bucket', Types::BIGINT);
-        $table->addColumn('key_hash', Types::STRING, ['length' => 32, 'fixed' => true]);
+        $table->addColumn('key_hash', Types::STRING, ['length' => 16, 'fixed' => true]);
         $table->addColumn('entry_count', Types::BIGINT);
         $table->addColumn('value_sum', Types::FLOAT);
         $table->addColumn('value_max', Types::FLOAT);
-        $table->setPrimaryKey(['period', 'metric_type', 'bucket', 'key_hash']);
+        $table->setPrimaryKey(['resolution', 'metric_type', 'bucket', 'key_hash']);
         $table->addOption('charset', 'utf8mb4');
         $table->addOption('collation', 'utf8mb4_bin');
 
@@ -43,6 +43,6 @@ final class AggregatesTable
 
     public static function keyHash(string $key): string
     {
-        return hash('xxh128', $key);
+        return hash('xxh64', $key);
     }
 }
