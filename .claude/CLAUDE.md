@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is a **Symfony Bundle** (`jmonitor/jmonitor-bundle`) that integrates metrics collection into Symfony applications and sends data to jmonitor.io. It provides a long-running worker command that periodically collects metrics from PHP, MySQL, Redis, web servers, and Symfony itself. It also records the activity of the application (requests, queries, commands, messages…) in its database and shows it on the `/jmonitor` page and, when the `jmonitor.easyadmin` option is on, inside an EasyAdmin back office.
+This is a **Symfony Bundle** (`jmonitor/jmonitor-bundle`) that records the activity of the application (requests, queries, commands, messages…) in its database and shows it on the `/jmonitor` page and, when the `jmonitor.easyadmin` option is on, inside an EasyAdmin back office, with the live state of its stack (the server, PHP, Symfony, the web server, the databases and Redis), read on demand.
 
 ## Commands
 
@@ -132,7 +132,7 @@ The `/jmonitor` page, its screens and their blocks:
 
 The engine that reads the server, PHP, Symfony, the web server, the databases and Redis on demand, behind a cache:
 
-- Its code lives in `src/Stack/` and `config/stack.php`. It shares nothing with `src/Collector/` nor the `jmonitor.collectors` services of the worker.
+- Its code lives in `src/Stack/` and `config/stack.php`.
 - Nothing collects outside a call to `StackReaderInterface`: no event listener or scheduled task. Its only command, `jmonitor:stack:queues`, is only started by a read of the queues.
 - The queues are only read by `StackReaderInterface::queues()`, never by the Stack overview nor by the Overview screen.
 - `QueuesBlocks` renders the queues as one tally, whatever their state: counted under `now`, being counted, `Not counted` with its reason, or the last count under `stale`. It renders nothing when no transport is to count, and a count in progress always asks for the rest of the page.

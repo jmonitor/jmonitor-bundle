@@ -1,7 +1,7 @@
 {
     "name": "jmonitor/jmonitor-bundle",
-    "description": "Symfony bundle to collect server metrics (PHP, MySQL, PostgreSQL, Redis, Apache, Nginx, Caddy, Cloudflare) and send them to jmonitor.io.",
-    "keywords": ["monitoring", "metrics", "mysql", "postgresql", "postgres", "apache", "php", "redis", "nginx", "system", "symfony", "caddy", "frankenphp", "cloudflare"],
+    "description": "Symfony bundle that records what your application does (requests, SQL queries, messages, commands, cache) in its own database and shows it, with the live state of its stack (PHP, MySQL, PostgreSQL, Redis, web servers), on a /jmonitor page.",
+    "keywords": ["monitoring", "metrics", "mysql", "postgresql", "postgres", "apache", "php", "redis", "nginx", "system", "symfony", "caddy", "frankenphp", "doctrine", "messenger", "dashboard"],
     "homepage": "https://jmonitor.io",
     "type": "symfony-bundle",
     "license": "MIT",
@@ -16,7 +16,6 @@
     "require": {
         "php": "^8.2",
         "jmonitor/collector": "^2.5.1",
-        "nyholm/psr7": "^1.8",
         "symfony/console": "^6.4|^7.0|^8.0",
         "symfony/framework-bundle": "^6.4|^7.0|^8.0",
         "symfony/http-client": "^6.4|^7.0|^8.0",
@@ -59,10 +58,7 @@
         "psr-4": { "Jmonitor\\JmonitorBundle\\Tests\\": "tests/" }
     },
     "config": {
-        "sort-packages": true,
-        "allow-plugins": {
-            "php-http/discovery": true
-        }
+        "sort-packages": true
     },
     "extra": {
         "branch-alias": {
