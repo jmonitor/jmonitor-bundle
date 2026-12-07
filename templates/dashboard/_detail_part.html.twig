@@ -23,9 +23,9 @@
 {% endif %}
     <dl class="jm-dlist__figures">
 {% for figure in part.figures %}
-        <div class="jm-dlist__figure{{ figure.muted ? ' jm-dlist__figure--zero' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+        <div class="jm-dlist__figure{{ figure.muted ? ' jm-dlist__figure--zero' }}{{ figure.cut ? ' jm-dlist__figure--cut' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
             <dt class="jm-dlist__label{{ figure.setting ? ' jm-dlist__label--setting' }}">{{ figure.label }}</dt>
-            <dd class="jm-dlist__value">{% if figure.badge is not null %}<span class="jm-tag{{ figure.badge != 'neutral' ? ' jm-tag--' ~ figure.badge }}">{{ figure.value }}</span>{% elseif figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}{% if figure.mark is not null %} <span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}</dd>
+            <dd class="jm-dlist__value"{% if figure.cut %} title="{{ figure.value }}"{% endif %}>{% if figure.badge is not null %}<span class="jm-tag{{ figure.badge != 'neutral' ? ' jm-tag--' ~ figure.badge }}">{{ figure.value }}</span>{% elseif figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}{% if figure.mark is not null %} <span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}</dd>
         </div>
 {% endfor %}
     </dl>

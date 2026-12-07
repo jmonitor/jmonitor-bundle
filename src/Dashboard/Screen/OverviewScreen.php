@@ -139,7 +139,7 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         $more = $stack->rows === [] && $stack->notice === null ? self::NO_COMPONENT : $stack->more;
 
-        return Card::ofRows('components', 'Components', $stack->rows, 'read now', $stack->notice, $more);
+        return Card::ofRows('components', 'Components', $stack->rows, 'read now', $stack->notice, $more, $stack->absent);
     }
 
     private function application(OverviewRead $read, Period $period): Card

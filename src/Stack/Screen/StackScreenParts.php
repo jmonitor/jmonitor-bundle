@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
@@ -28,6 +29,8 @@ final class StackScreenParts
     public const READ_AGAIN = 'Read again now';
 
     private const ID = 'stack';
+
+    private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page';
 
     /**
      * @param ContainerInterface $services gives StackReaderInterface, StackChecks and StackSummary under their class names
@@ -186,5 +189,30 @@ final class StackScreenParts
     public function now(): int
     {
         return $this->clock->now()->getTimestamp();
+    }
+
+    /**
+     * @return list<AbsentComponent>
+     */
+    public static function notDetected(StackState $state): array
+    {
+        $served = array_filter($state->components, static fn(ComponentState $component): bool => $component->component->isWebServer()) !== [];
+        $turnedOff = array_filter(Component::cases(), static fn(Component $component): bool => $component->isWebServer() && !isset($state->notDetected[$component->value]));
+        $noneFound = !$served && $turnedOff === [];
+        $absent = [];
+
+        foreach ($state->notDetected as $value => $reason) {
+            $component = Component::tryFrom($value);
+
+            if ($component?->isWebServer() !== true) {
+                $absent[] = new AbsentComponent($component?->label() ?? $value, $reason);
+            } elseif ($noneFound) {
+                $absent['web server'] = new AbsentComponent('Web server', self::NO_WEB_SERVER);
+            } elseif (!$served) {
+                $absent[] = new AbsentComponent($component->label(), $reason);
+            }
+        }
+
+        return array_values($absent);
     }
 }

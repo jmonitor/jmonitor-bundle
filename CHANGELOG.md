@@ -69,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nginx, Redis and Symfony details in cards: more Nginx settings and its counters since start, the Redis port, replicas, RSS, error replies, AOF file size and average TTL per database, the PHP settings Symfony recommends and the state of the Flex recipes.
 - Stack details: the `Checks` card comes first, counts its checks by severity in its head, and folds; the browser remembers it.
 - `php.realpath_cache_ttl` check: `realpath_cache_ttl` below 600 seconds.
+- Overview: the Components card lists, after the components read, those not detected with the reason.
+- MySQL, PostgreSQL and Redis details: a long server address holds on one line, whole on hover.
+- `/jmonitor` tabs of Application and Stack: underlined on the page, outlined pills under EasyAdmin, further from the content.
 
 ### Changed
 - Requires PHP 8.2.

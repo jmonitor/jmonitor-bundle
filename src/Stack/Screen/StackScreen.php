@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ParentScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
-use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
@@ -36,8 +35,6 @@ use Psr\Container\ContainerInterface;
 
 final class StackScreen implements BlockScreenInterface, ActionScreenInterface, ParentScreenInterface, NavBadgeScreenInterface
 {
-    private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page';
-
     private readonly StackScreenParts $parts;
 
     /**
@@ -135,7 +132,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
 
         if ($state->components === []) {
             $blocks[] = Block::notice(new Notice('info', 'No component is read', 'Every component of the stack is turned off or was not found.'));
-            $absent = self::notDetected($state);
+            $absent = StackScreenParts::notDetected($state);
 
             return $absent === [] ? $blocks : [...$blocks, Block::componentTiles(new ComponentTiles([], absent: $absent))];
         }
@@ -184,7 +181,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
             }
         }
 
-        return new ComponentTiles($tiles, StackScreenParts::more($state, true), self::notDetected($state));
+        return new ComponentTiles($tiles, StackScreenParts::more($state, true), StackScreenParts::notDetected($state));
     }
 
     /**
@@ -230,30 +227,5 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
             $card->reading,
             $card->readAt,
         );
-    }
-
-    /**
-     * @return list<AbsentComponent>
-     */
-    private static function notDetected(StackState $state): array
-    {
-        $served = array_filter($state->components, static fn(ComponentState $component): bool => $component->component->isWebServer()) !== [];
-        $turnedOff = array_filter(Component::cases(), static fn(Component $component): bool => $component->isWebServer() && !isset($state->notDetected[$component->value]));
-        $noneFound = !$served && $turnedOff === [];
-        $absent = [];
-
-        foreach ($state->notDetected as $value => $reason) {
-            $component = Component::tryFrom($value);
-
-            if ($component?->isWebServer() !== true) {
-                $absent[] = new AbsentComponent($component?->label() ?? $value, $reason);
-            } elseif ($noneFound) {
-                $absent['web server'] = new AbsentComponent('Web server', self::NO_WEB_SERVER);
-            } elseif (!$served) {
-                $absent[] = new AbsentComponent($component->label(), $reason);
-            }
-        }
-
-        return array_values($absent);
     }
 }

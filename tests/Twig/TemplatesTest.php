@@ -3050,6 +3050,34 @@ final class TemplatesTest extends TestCase
         );
     }
 
+    public function testAComponentNotDetectedEndsTheRowsWithItsReasonInViewAndAnEmptyRing(): void
+    {
+        $card = Card::ofRows('components', 'Components', [new CardRow('component-php', 'PHP', 'ok', value: '8.4.1', path: 'stack/php')], absent: [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')]);
+        $crawler = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([$card]))));
+        $rows = $crawler->filter('ul.jm-card__list > li.jm-card__item > .jm-card__row');
+
+        static::assertSame(['a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
+        static::assertSame(
+            ['span.jm-visually-hidden Not detected', 'span.jm-card__dot jm-card__dot--off ', 'span.jm-card__line PostgreSQL', 'span.jm-card__value No PostgreSQL Doctrine connection found.'],
+            $rows->eq(1)->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()),
+        );
+        static::assertSame(['jm-card__row jm-card__row--absent', 'true', 1], [$rows->eq(1)->attr('class'), $rows->eq(1)->filter('.jm-card__dot')->attr('aria-hidden'), $rows->eq(1)->filter('.jm-card__dot > svg')->count()]);
+
+        $alone = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([Card::ofRows('components', 'Components', [], more: 'No component of the stack is read.', absent: [new AbsentComponent('PHP', 'turned off')])]))));
+
+        static::assertSame(['ul', 'p'], $alone->filter('.jm-card__body')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+    }
+
+    public function testAFigureCutKeepsItsLabelWholeAndItsValueOnOneLineWholeOnHover(): void
+    {
+        $address = str_repeat('redis-', 12) . 'host:40502';
+        $crawler = new Crawler($this->mapScreen(['stack'], Block::detailRow(new DetailRow([new DetailCard('information', 'Redis information', [new DetailZone([new FigureList([new Figure('Address', $address, cut: true), new Figure('Port', '40502')])])])]))));
+        $figures = $crawler->filter('.jm-dlist__figure');
+
+        static::assertSame(['jm-dlist__figure jm-dlist__figure--cut', 'jm-dlist__figure'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame([$address, null], $figures->filter('.jm-dlist__value')->each(static fn(Crawler $value): ?string => $value->attr('title')));
+    }
+
     public function testARowSaysReadingUnderItsNameAndNothingElse(): void
     {
         $crawler = new Crawler($this->mapScreen(['overview', 'stack'], Block::cards(new Cards([self::componentsCard()]))));

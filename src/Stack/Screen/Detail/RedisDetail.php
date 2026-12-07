@@ -77,7 +77,7 @@ final class RedisDetail implements DetailInterface
             ], 2),
             new DetailCard('information', $product . ' information', [new DetailZone([
                 new FigureList([
-                    ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address)]),
+                    ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
                     match (true) {
                         $redis->maxMemory !== null => new Figure('Max memory', Figures::bytes($redis->maxMemory)),
                         $redis->usedMemory !== null => new Figure('Max memory', 'no limit', badge: 'warn'),

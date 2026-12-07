@@ -35,6 +35,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
@@ -303,9 +304,11 @@ final class OverviewScreenTest extends TestCase
         $notice = new Notice('warn', 'The live stack needs a working cache');
         $rows = [self::row('php'), self::row('mysql.main')];
 
-        $card = self::components($this->view(new FixedReader(), stack: new StackGlance($rows, $notice, '2 more connections', 'web-1')));
+        $absent = [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')];
 
-        static::assertSame([$rows, $notice, '2 more connections'], [$card->rows, $card->notice, $card->more]);
+        $card = self::components($this->view(new FixedReader(), stack: new StackGlance($rows, $notice, '2 more connections', 'web-1', $absent)));
+
+        static::assertSame([$rows, $notice, '2 more connections', $absent], [$card->rows, $card->notice, $card->more, $card->absent]);
     }
 
     public function testWithoutAnyComponentTheCardSaysSoUnlessItsNoticeSaysWhy(): void
