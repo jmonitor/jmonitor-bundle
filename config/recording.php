@@ -71,7 +71,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->tag('kernel.reset', ['method' => 'reset']);
 
     $services->set(Aggregator::class)
-        ->args([param('jmonitor.recording.slow_threshold'), service(HotKeys::class)]);
+        ->args([param('jmonitor.recording.slow_threshold'), service(HotKeys::class), param('jmonitor.storage.retention')]);
 
     $services->set(DbalStorage::class)
         ->args([$connection, param('jmonitor.storage.retention')])

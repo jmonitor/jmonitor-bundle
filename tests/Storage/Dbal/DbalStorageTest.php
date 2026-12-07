@@ -528,7 +528,17 @@ final class DbalStorageTest extends TestCase
         $connection->executeStatement("UPDATE jmonitor_keys SET metric_key = '" . $newer . "' WHERE key_hash = 'schema'");
         $connection->executeStatement('DROP TABLE ' . AggregatesTable::NAME);
 
-        static::assertSame(SetupResult::Newer, $this->storage($connection)->setUp());
+        foreach ([
+            fn() => $this->storage($connection)->setUp(),
+            fn() => $this->storage($connection)->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100),
+        ] as $operation) {
+            try {
+                $operation();
+                static::fail('A newer schema without its aggregates table must be refused.');
+            } catch (\RuntimeException $e) {
+                static::assertStringContainsString('"jmonitor_aggregates" is missing', $e->getMessage());
+            }
+        }
 
         static::assertFalse($connection->createSchemaManager()->tablesExist([AggregatesTable::NAME]));
         static::assertSame($newer, $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));

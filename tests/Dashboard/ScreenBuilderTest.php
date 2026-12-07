@@ -1549,6 +1549,8 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame(Period::OneHour, $builder->create($this->screen(1), '7d', null, null)->period);
         static::assertSame(Period::OneDay, $builder->create(self::composed($this->section('first', rows: 1)), '24h', null, null)->period);
         static::assertSame(Period::OneHour, $builder->create(self::composed($this->section('first', rows: 1)), '7d', null, null)->period);
+        static::assertSame(Period::OneDay, $builder->create(self::overview(new FixedGlance(new StackGlance())), '24h', null, null)->period);
+        static::assertSame(Period::OneHour, $builder->create(self::overview(new FixedGlance(new StackGlance())), '7d', null, null)->period);
     }
 
     private function builder(?ReaderInterface $reader = new FixedReader(), bool $recordingEnabled = true, ?BufferDirectory $bufferDirectory = null): ScreenBuilder

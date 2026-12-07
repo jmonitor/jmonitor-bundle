@@ -18,6 +18,7 @@ final class Aggregator
     public function __construct(
         private readonly int $slowThresholdMs,
         private readonly ?HotKeys $hotKeys = null,
+        private readonly int $retention = Period::SevenDays->value,
     ) {}
 
     /**
@@ -51,7 +52,7 @@ final class Aggregator
         $merged = [];
 
         foreach ($groups as ['minute' => $minute, 'key' => $key, 'counters' => $counters]) {
-            foreach (Period::cases() as $period) {
+            foreach (Period::kept($this->retention) as $period) {
                 $bucket = $period->bucketFor($minute);
 
                 foreach ($counters as $type => [$count, $sum, $max]) {

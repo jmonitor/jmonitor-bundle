@@ -54,8 +54,8 @@ The tables that hold the recorded metrics, `jmonitor_aggregates` and `jmonitor_k
 - Every stored value merges by sum (`entry_count`, `value_sum`) or by maximum (`value_max`): no average nor computed percentile is stored.
 - The purge only deletes the resolutions the bundle writes.
 - From schema version 4 on, the two tables only change by addition, a nullable column, an index or a new table: they are never dropped nor recreated, and their primary key never changes. Only the tables of an earlier version, which no release created, are dropped and recreated.
-- Tables of a schema newer than the code are written as they are: never upgraded, created nor dropped.
-- `storage.retention` is at most 7 days; a period longer than it is neither offered nor read (`Period::kept()`).
+- Tables of a schema newer than the code are written as they are: never upgraded, created nor dropped. The version of the schema is a plain integer, in the `schema` row of `jmonitor_keys`.
+- `storage.retention` is at most 7 days; a period longer than it is neither written, offered nor read (`Period::kept()`).
 
 ## EasyAdmin integration
 

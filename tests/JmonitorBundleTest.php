@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests;
 
+use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\JmonitorBundle;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -315,6 +316,8 @@ class JmonitorBundleTest extends TestCase
     public function testRetentionIsAtMostSevenDays(): void
     {
         static::assertSame(604800, $this->loadBundle(['storage' => ['retention' => 604800]])->getParameter('jmonitor.storage.retention'));
+
+        static::assertSame('%jmonitor.storage.retention%', (string) $this->loadBundle([], environment: 'prod')->getDefinition(Aggregator::class)->getArgument(2));
 
         $this->expectException(InvalidConfigurationException::class);
         $this->loadBundle(['storage' => ['retention' => 604801]]);

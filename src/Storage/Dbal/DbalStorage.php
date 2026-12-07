@@ -233,6 +233,10 @@ final class DbalStorage implements StorageInterface
 
         $version = $this->version();
         if ($version > KeysTable::VERSION) {
+            if ($checkAggregates && !$this->tableExists(AggregatesTable::NAME)) {
+                throw new \RuntimeException(sprintf('The JMonitor tables come from a newer version of the bundle, and "%s" is missing.', AggregatesTable::NAME));
+            }
+
             $this->schemaReady = true;
 
             return SetupResult::Newer;

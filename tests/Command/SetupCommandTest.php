@@ -70,6 +70,13 @@ final class SetupCommandTest extends TestCase
         static::assertSame(Command::SUCCESS, $tester->getStatusCode());
         static::assertStringContainsString('The JMonitor tables of the "default" connection come from a newer version of the bundle: left as they are.', $this->display($tester));
         static::assertSame($newer, $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+
+        $connection->executeStatement('DROP TABLE ' . AggregatesTable::NAME);
+        $broken = $this->execute($connection);
+
+        static::assertSame(Command::FAILURE, $broken->getStatusCode());
+        static::assertStringContainsString('"jmonitor_aggregates" is missing', $this->display($broken));
+        static::assertFalse($connection->createSchemaManager()->tablesExist([AggregatesTable::NAME]));
     }
 
     #[DataProvider('connections')]

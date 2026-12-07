@@ -79,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - HTTP requests are recorded by default, except in the `test` environment; `recording.enabled: false` turns this off.
 - Recording creates the `jmonitor_aggregates` and `jmonitor_keys` tables in the default Doctrine connection on its first flush, even when the routes are not imported.
 - `storage.retention` is at most 7 days: a longer one is refused.
-- `/jmonitor` period: a period longer than `storage.retention` is no longer offered.
+- `/jmonitor` period: a period longer than `storage.retention` is no longer recorded nor offered.
 - Tables created by a newer version of the bundle are written as they are, and `jmonitor:setup` says so, instead of stopping the recording.
 - The `jmonitor_aggregates` and `jmonitor_keys` tables take less room; those of an earlier development build are recreated.
 
