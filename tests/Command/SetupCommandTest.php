@@ -89,8 +89,32 @@ final class SetupCommandTest extends TestCase
         $tester = $this->execute($connection);
 
         static::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        static::assertStringContainsString('Upgraded the JMonitor tables in the "default" connection.', $this->display($tester));
+        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection', $this->display($tester));
         static::assertTrue($connection->createSchemaManager()->tablesExist([AggregatesTable::NAME, KeysTable::NAME]));
+    }
+
+    #[DataProvider('connections')]
+    public function testRepairsTablesWithoutTheirVersionAndKeepsTheirMetrics(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+        $this->execute($connection);
+        $connection->insert(AggregatesTable::NAME, [
+            'resolution' => 60,
+            'metric_type' => 'request.duration',
+            'bucket' => 1700000040,
+            'key_hash' => AggregatesTable::keyHash('GET app_home'),
+            'entry_count' => 1,
+            'value_sum' => 1.0,
+            'value_max' => 1.0,
+        ]);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        $tester = $this->execute($connection);
+
+        static::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        static::assertStringContainsString('Repaired the JMonitor tables in the "default" connection: the metrics they held are kept.', $this->display($tester));
+        static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
     public function testUnsupportedPlatformFailsWithAClearMessage(): void

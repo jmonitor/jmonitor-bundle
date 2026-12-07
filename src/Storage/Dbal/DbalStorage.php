@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Storage\Dbal;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
@@ -259,8 +261,10 @@ final class DbalStorage implements StorageInterface
             return SetupResult::Unchanged;
         }
 
+        $kept = $current || (($version ?? 0) === 0 && $aggregatesExist && $this->aggregatesHoldAResolution());
+
         try {
-            $this->install($aggregatesExist, $keysExist);
+            $this->install($aggregatesExist, $keysExist, $kept);
         } catch (\Throwable $e) {
             if (!$this->installedByAnotherServer()) {
                 throw $e;
@@ -275,29 +279,45 @@ final class DbalStorage implements StorageInterface
         $this->schemaReady = true;
         $this->installed = true;
 
+        if ($kept) {
+            return SetupResult::Repaired;
+        }
+
         return $aggregatesExist || $keysExist ? SetupResult::Upgraded : SetupResult::Created;
     }
 
-    private function install(bool $aggregatesExist, bool $keysExist): void
+    /** @param bool $keep leave the existing tables as they are, and only create the missing one */
+    private function install(bool $aggregatesExist, bool $keysExist, bool $keep): void
     {
-        foreach ([AggregatesTable::NAME => $aggregatesExist, KeysTable::NAME => $keysExist] as $name => $exists) {
+        $platform = $this->connection->getDatabasePlatform();
+        $tables = [
+            AggregatesTable::NAME => [$aggregatesExist, AggregatesTable::definition($platform)],
+            KeysTable::NAME => [$keysExist, KeysTable::definition()],
+        ];
+        if ($keep) {
+            $tables = array_filter($tables, static fn(array $table): bool => !$table[0]);
+        }
+
+        foreach ($tables as $name => [$exists]) {
             if ($exists) {
                 $this->connection->executeStatement('DROP TABLE ' . $name);
             }
         }
 
-        $platform = $this->connection->getDatabasePlatform();
-        foreach ([AggregatesTable::definition($platform), KeysTable::definition()] as $table) {
+        foreach ($tables as [, $table]) {
             foreach ($platform->getCreateTableSQL($table) as $sql) {
                 $this->connection->executeStatement($sql);
             }
         }
 
-        $this->connection->insert(KeysTable::NAME, [
-            'key_hash' => KeysTable::VERSION_ROW,
-            'metric_key' => (string) KeysTable::VERSION,
-            'last_seen' => 0,
-        ]);
+        $this->connection->transactional(static function (Connection $connection): void {
+            $connection->delete(KeysTable::NAME, ['key_hash' => KeysTable::VERSION_ROW]);
+            $connection->insert(KeysTable::NAME, [
+                'key_hash' => KeysTable::VERSION_ROW,
+                'metric_key' => (string) KeysTable::VERSION,
+                'last_seen' => 0,
+            ]);
+        });
     }
 
     /** Another server installed both tables, or created them and has yet to insert the version row. */
@@ -337,6 +357,29 @@ final class DbalStorage implements StorageInterface
         try {
             $this->connection->executeQuery('SELECT 1 FROM ' . $name . ' WHERE 1 = 0');
         } catch (TableNotFoundException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Schema version 4 brought this column: a table that has it is not of an earlier version.
+     *
+     * @phpstan-impure
+     */
+    private function aggregatesHoldAResolution(): bool
+    {
+        try {
+            $this->connection->executeQuery('SELECT resolution FROM ' . AggregatesTable::NAME . ' WHERE 1 = 0');
+        } catch (InvalidFieldNameException) {
+            return false;
+        } catch (DriverException $e) {
+            // SQLite: a column missing from a SELECT comes as a plain driver exception.
+            if (!str_contains($e->getMessage(), 'no such column')) {
+                throw $e;
+            }
+
             return false;
         }
 

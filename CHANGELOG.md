@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/jmonitor` period: a period longer than `storage.retention` is no longer recorded nor offered.
 - Tables created by a newer version of the bundle are written as they are, and `jmonitor:setup` says so, instead of stopping the recording.
 - The `jmonitor_aggregates` and `jmonitor_keys` tables take less room; those of an earlier development build are recreated.
+- Emptying or dropping `jmonitor_keys` by hand no longer loses the stored metrics: the tables are repaired at the next write, or by `jmonitor:setup`, which says so.
 - A localized route is one route on every screen, whatever the locale, and `ignore_routes` matches its name without the locale.
 - Conflicts with `doctrine/doctrine-bundle` older than 2.6, under which no SQL query would be recorded.
 

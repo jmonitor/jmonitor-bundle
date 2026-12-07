@@ -55,6 +55,10 @@ The tables that hold the recorded metrics, `jmonitor_aggregates` and `jmonitor_k
 - The purge only deletes the resolutions the bundle writes.
 - From schema version 4 on, the two tables only change by addition, a nullable column, an index or a new table: they are never dropped nor recreated, and their primary key never changes. Only the tables of an earlier version, which no release created, are dropped and recreated.
 - Tables of a schema newer than the code are written as they are: never upgraded, created nor dropped. The version of the schema is a plain integer, in the `schema` row of `jmonitor_keys`.
+- Without a readable version (no `jmonitor_keys`, no `schema` row, or one that is not an integer), a `jmonitor_aggregates` that has the `resolution` column is of version 4: it is kept with its rows, and the `schema` row is written again. Without that column, or without `jmonitor_aggregates`, the tables are of an earlier version.
+- A table missing beside one that is kept is created, the other left as it is: `jmonitor_aggregates` under a current `schema` row, `jmonitor_keys` beside a `jmonitor_aggregates` of version 4.
+- The `resolution` column only proves version 4: a later version of the schema brings its own proof before a missing `schema` row is written at it.
+- A flush and `jmonitor:setup` apply the same rule (`DbalStorage::ensureSchema()`); the command also looks for a missing `jmonitor_aggregates` under a current `schema` row, and says `Repaired` when it kept tables.
 - `storage.retention` is at most 7 days; a period longer than it is neither written, offered nor read (`Period::kept()`).
 
 ## EasyAdmin integration
