@@ -43,6 +43,16 @@ class AggregatorTest extends TestCase
         static::assertNotNull($this->find($aggregates, Period::SixHours, 'request.status.2xx', 'GET app_home'));
     }
 
+    public function testAPeriodLongerThanTheRetentionIsNotFed(): void
+    {
+        $aggregates = (new Aggregator(1000, retention: 86400))->aggregate([$this->request(120.0, ['status' => 200])]);
+
+        static::assertSame(
+            [Period::OneHour, Period::SixHours, Period::OneDay],
+            array_values(array_unique(array_map(static fn(Aggregate $aggregate): Period => $aggregate->period, $aggregates), \SORT_REGULAR)),
+        );
+    }
+
     public function testSameKeyAndBucketAreMerged(): void
     {
         $entries = array_map(

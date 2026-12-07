@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
+use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -44,10 +45,11 @@ final class OverviewSettings
     public function settings(bool $storage = true): array
     {
         $ignored = \count($this->ignoredChecks);
+        $kept = Period::kept($this->retention);
 
         return array_values(array_filter([
             new CardSetting('Recording', $this->recording ? 'on, flushed every ' . Format::number($this->flushInterval) . ' s' : 'off', 'jmonitor.recording.enabled, jmonitor.recording.flush_interval'),
-            new CardSetting('Kept for', self::retention($this->retention), 'jmonitor.storage.retention'),
+            new CardSetting('Kept for', self::retention($kept === [] ? $this->retention : end($kept)->value), 'jmonitor.storage.retention'),
             new CardSetting('Storage', $storage ? $this->connection : 'none', 'jmonitor.storage.connection'),
             new CardSetting('Slow request', 'from ' . Format::number($this->slowRequest) . ' ms', 'jmonitor.recording.slow_threshold'),
             new CardSetting('Slow query', 'from ' . Format::number($this->slowQuery) . ' ms', 'jmonitor.recording.sql.slow_threshold'),

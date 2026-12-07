@@ -1540,6 +1540,19 @@ final class ScreenBuilderTest extends TestCase
         return new ReportRow(md5('GET app_a'), 'GET app_a', 'GET app_a', [Metric::REQUEST_DURATION => new MetricValue(2, 20.0, 12.0)]);
     }
 
+    public function testAPeriodLongerThanTheRetentionFallsBackToTheLastHour(): void
+    {
+        $builder = new ScreenBuilder(new FixedReader(), true, new MockClock('@1800000000'), retention: 86400);
+
+        static::assertSame([Period::OneHour, Period::SixHours, Period::OneDay], $builder->periods());
+        static::assertSame(Period::OneDay, $builder->create($this->screen(1), '24h', null, null)->period);
+        static::assertSame(Period::OneHour, $builder->create($this->screen(1), '7d', null, null)->period);
+        static::assertSame(Period::OneDay, $builder->create(self::composed($this->section('first', rows: 1)), '24h', null, null)->period);
+        static::assertSame(Period::OneHour, $builder->create(self::composed($this->section('first', rows: 1)), '7d', null, null)->period);
+        static::assertSame(Period::OneDay, $builder->create(self::overview(new FixedGlance(new StackGlance())), '24h', null, null)->period);
+        static::assertSame(Period::OneHour, $builder->create(self::overview(new FixedGlance(new StackGlance())), '7d', null, null)->period);
+    }
+
     private function builder(?ReaderInterface $reader = new FixedReader(), bool $recordingEnabled = true, ?BufferDirectory $bufferDirectory = null): ScreenBuilder
     {
         return new ScreenBuilder($reader, $recordingEnabled, new MockClock('@1800000000'), $bufferDirectory);

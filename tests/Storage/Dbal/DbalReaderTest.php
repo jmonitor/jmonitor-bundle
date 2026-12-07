@@ -317,10 +317,10 @@ final class DbalReaderTest extends TestCase
         $this->totals($connection, [Metric::REQUEST_SLOW, Metric::QUERY_SLOW], []);
 
         $expected = 'SELECT metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max'
-            . ' FROM jmonitor_aggregates WHERE period = ? AND bucket > ? AND metric_type IN (?, ?) GROUP BY metric_type';
+            . ' FROM jmonitor_aggregates WHERE resolution = ? AND bucket > ? AND metric_type IN (?, ?) GROUP BY metric_type';
         static::assertSame([$expected, $expected], array_column($recorder->statements, 'sql'));
         static::assertSame(
-            [3600, Period::OneHour->bucketFor(self::NOW) - 3600, Metric::REQUEST_SLOW, Metric::QUERY_SLOW],
+            [60, Period::OneHour->bucketFor(self::NOW) - 3600, Metric::REQUEST_SLOW, Metric::QUERY_SLOW],
             array_values($recorder->statements[0]['params']),
         );
     }
@@ -357,13 +357,13 @@ final class DbalReaderTest extends TestCase
         $reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Request));
         $reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Request, metrics: [Metric::REQUEST_STATUS_PREFIX . '5xx', Metric::REQUEST_SLOW]));
 
-        $select = 'SELECT key_hash, metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max FROM jmonitor_aggregates WHERE period = ? AND bucket > ? AND ';
+        $select = 'SELECT key_hash, metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max FROM jmonitor_aggregates WHERE resolution = ? AND bucket > ? AND ';
         $statements = array_values(array_filter($recorder->statements, static fn(array $statement): bool => str_starts_with($statement['sql'], 'SELECT key_hash, metric_type')));
         $since = Period::OneHour->bucketFor(self::NOW) - 3600;
 
         static::assertSame([$select . 'metric_type >= ? AND metric_type < ? GROUP BY key_hash, metric_type', $select . 'metric_type IN (?, ?) GROUP BY key_hash, metric_type'], array_column($statements, 'sql'));
-        static::assertSame([3600, $since, 'request.', 'request/'], array_values($statements[0]['params']));
-        static::assertSame([3600, $since, Metric::REQUEST_STATUS_PREFIX . '5xx', Metric::REQUEST_SLOW], array_values($statements[1]['params']));
+        static::assertSame([60, $since, 'request.', 'request/'], array_values($statements[0]['params']));
+        static::assertSame([60, $since, Metric::REQUEST_STATUS_PREFIX . '5xx', Metric::REQUEST_SLOW], array_values($statements[1]['params']));
     }
 
     #[DataProvider('connections')]

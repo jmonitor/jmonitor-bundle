@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
-use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
@@ -57,7 +56,7 @@ final class PageRenderer
         $toolbar = [
             'page' => $page,
             'path' => $path,
-            'periods' => Period::cases(),
+            'periods' => $this->builder->periods(),
             'urls' => $urls,
             'actions' => $actions,
             'token' => $token,

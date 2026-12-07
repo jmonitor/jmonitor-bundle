@@ -33,6 +33,12 @@ enum Period: int
         };
     }
 
+    /** @return list<self> the periods that a retention of that many seconds fills */
+    public static function kept(int $retention): array
+    {
+        return array_values(array_filter(self::cases(), static fn(self $period): bool => $period->value <= $retention));
+    }
+
     public static function fromLabel(string $label): ?self
     {
         foreach (self::cases() as $period) {

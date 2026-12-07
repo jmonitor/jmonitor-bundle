@@ -70,9 +70,9 @@ final class DbalStorage implements StorageInterface
                 $before = $now - min($period->value, $this->retention) - $period->bucketSeconds();
                 foreach (array_chunk($this->metricTypes($period), self::PURGED_TYPES_PER_STATEMENT) as $types) {
                     $this->connection->executeStatement(
-                        'DELETE FROM ' . AggregatesTable::NAME . ' WHERE period = ? AND metric_type IN ('
+                        'DELETE FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND metric_type IN ('
                         . implode(', ', array_fill(0, \count($types), '?')) . ') AND bucket < ?',
-                        [$period->value, ...$types, $before],
+                        [$period->bucketSeconds(), ...$types, $before],
                     );
                 }
             }
@@ -86,7 +86,7 @@ final class DbalStorage implements StorageInterface
     }
 
     /**
-     * One index seek per type: the primary key orders a period by metric type, then by bucket.
+     * One index seek per type: the primary key orders a resolution by metric type, then by bucket.
      *
      * @return list<string>
      */
@@ -96,8 +96,8 @@ final class DbalStorage implements StorageInterface
         $type = '';
         while (true) {
             $type = $this->connection->fetchOne(
-                'SELECT metric_type FROM ' . AggregatesTable::NAME . ' WHERE period = ? AND metric_type > ? ORDER BY metric_type LIMIT 1',
-                [$period->value, $type],
+                'SELECT metric_type FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND metric_type > ? ORDER BY metric_type LIMIT 1',
+                [$period->bucketSeconds(), $type],
             );
             if (!\is_string($type)) {
                 return $types;
@@ -120,7 +120,7 @@ final class DbalStorage implements StorageInterface
         $rows = [];
         foreach ($aggregates as $aggregate) {
             $rows[] = [
-                $aggregate->period->value,
+                $aggregate->period->bucketSeconds(),
                 $aggregate->type,
                 $aggregate->bucket,
                 AggregatesTable::keyHash($aggregate->key),
@@ -232,7 +232,16 @@ final class DbalStorage implements StorageInterface
         }
 
         $version = $this->version();
-        self::assertNotNewer($version);
+        if ($version > KeysTable::VERSION) {
+            if ($checkAggregates && !$this->tableExists(AggregatesTable::NAME)) {
+                throw new \RuntimeException(sprintf('The JMonitor tables come from a newer version of the bundle, and "%s" is missing.', AggregatesTable::NAME));
+            }
+
+            $this->schemaReady = true;
+
+            return SetupResult::Newer;
+        }
+
         $current = $version === KeysTable::VERSION;
 
         if ($current && !$checkAggregates) {
@@ -301,9 +310,7 @@ final class DbalStorage implements StorageInterface
             return false;
         }
 
-        self::assertNotNewer($version);
-
-        return $aggregatesExist && ($version === KeysTable::VERSION || $version === 0);
+        return $aggregatesExist && ($version >= KeysTable::VERSION || $version === 0);
     }
 
     /**
@@ -322,13 +329,6 @@ final class DbalStorage implements StorageInterface
         }
 
         return \is_scalar($version) && ctype_digit((string) $version) ? (int) $version : 0;
-    }
-
-    private static function assertNotNewer(?int $version): void
-    {
-        if ($version > KeysTable::VERSION) {
-            throw new \RuntimeException('The JMonitor tables were created by a newer version of the bundle.');
-        }
     }
 
     /** @phpstan-impure */

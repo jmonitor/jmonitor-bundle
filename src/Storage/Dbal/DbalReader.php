@@ -90,19 +90,19 @@ final class DbalReader implements ReaderInterface
             throw new \InvalidArgumentException('Only an asked metric type can be read key by key.');
         }
 
-        [$periodSeconds, $since] = self::window($period, $now);
+        [$resolution, $since] = self::window($period, $now);
         $ordinary = array_values(array_diff($metricTypes, $keyed));
 
         if ($keyed === []) {
             $sql = self::totalsSelect('metric_type', \count($ordinary), 'metric_type');
-            $params = [$periodSeconds, $since, ...$ordinary];
+            $params = [$resolution, $since, ...$ordinary];
         } else {
             $sql = self::totalsSelect('metric_type, key_hash', \count($keyed), 'metric_type, key_hash');
-            $params = [$periodSeconds, $since, ...$keyed];
+            $params = [$resolution, $since, ...$keyed];
 
             if ($ordinary !== []) {
                 $sql = self::totalsSelect("metric_type, '' AS key_hash", \count($ordinary), 'metric_type') . ' UNION ALL ' . $sql;
-                $params = [$periodSeconds, $since, ...$ordinary, ...$params];
+                $params = [$resolution, $since, ...$ordinary, ...$params];
             }
         }
 
@@ -140,7 +140,7 @@ final class DbalReader implements ReaderInterface
     private static function totalsSelect(string $columns, int $typeCount, string $groupBy): string
     {
         return 'SELECT ' . $columns . ', SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max'
-            . ' FROM ' . AggregatesTable::NAME . ' WHERE period = ? AND bucket > ? AND metric_type IN ('
+            . ' FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND bucket > ? AND metric_type IN ('
             . implode(', ', array_fill(0, $typeCount, '?')) . ') GROUP BY ' . $groupBy;
     }
 
@@ -150,11 +150,11 @@ final class DbalReader implements ReaderInterface
      */
     private function topKeys(ReportQuery $query): array
     {
-        [$period, $since] = self::window($query->period, $query->now);
+        [$resolution, $since] = self::window($query->period, $query->now);
         $sortExpression = self::SORT_EXPRESSIONS[$query->sortField];
         $weightMetric = $query->family->weightMetric();
         $params = [
-            $period,
+            $resolution,
             $since,
             $weightMetric,
             $query->sortMetric,
@@ -166,7 +166,7 @@ final class DbalReader implements ReaderInterface
 
         return array_map('strval', $this->connection->fetchFirstColumn(
             'SELECT key_hash FROM ' . AggregatesTable::NAME
-            . ' WHERE period = ? AND bucket > ? AND metric_type IN (?, ?) AND key_hash <> ? GROUP BY key_hash'
+            . ' WHERE resolution = ? AND bucket > ? AND metric_type IN (?, ?) AND key_hash <> ? GROUP BY key_hash'
             . ' HAVING SUM(CASE WHEN metric_type = ? THEN 1 ELSE 0 END) > 0'
             . ' ORDER BY ' . $sortExpression . ($query->descending ? ' DESC' : ' ASC') . ', key_hash LIMIT ?',
             $params,
@@ -181,12 +181,12 @@ final class DbalReader implements ReaderInterface
      */
     private function metrics(ReportQuery $query, ?array $hashes = null): array
     {
-        [$period, $since] = self::window($query->period, $query->now);
+        [$resolution, $since] = self::window($query->period, $query->now);
         $sql = 'SELECT key_hash, metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum,'
             . ' MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
-            . ' WHERE period = ? AND bucket > ? AND '
+            . ' WHERE resolution = ? AND bucket > ? AND '
             . ($query->metrics === [] ? 'metric_type >= ? AND metric_type < ?' : 'metric_type IN (' . implode(', ', array_fill(0, \count($query->metrics), '?')) . ')');
-        $params = [$period, $since, ...($query->metrics === [] ? AggregatesTable::familyBounds($query->family) : $query->metrics)];
+        $params = [$resolution, $since, ...($query->metrics === [] ? AggregatesTable::familyBounds($query->family) : $query->metrics)];
 
         if ($hashes !== null) {
             $sql .= ' AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes), '?')) . ')';
@@ -211,13 +211,13 @@ final class DbalReader implements ReaderInterface
      */
     private function familyTotals(ReportQuery $query): array
     {
-        [$period, $since] = self::window($query->period, $query->now);
+        [$resolution, $since] = self::window($query->period, $query->now);
         $rows = $this->connection->fetchAllAssociative(
             'SELECT metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max,'
             . ' (SELECT COUNT(DISTINCT key_hash) FROM ' . AggregatesTable::NAME
-            . ' WHERE period = ? AND bucket > ? AND metric_type = ? AND key_hash <> ?) AS key_count FROM ' . AggregatesTable::NAME
-            . ' WHERE period = ? AND bucket > ? AND metric_type >= ? AND metric_type < ? GROUP BY metric_type',
-            [$period, $since, $query->family->weightMetric(), AggregatesTable::keyHash(Aggregator::OTHER), $period, $since, ...AggregatesTable::familyBounds($query->family)],
+            . ' WHERE resolution = ? AND bucket > ? AND metric_type = ? AND key_hash <> ?) AS key_count FROM ' . AggregatesTable::NAME
+            . ' WHERE resolution = ? AND bucket > ? AND metric_type >= ? AND metric_type < ? GROUP BY metric_type',
+            [$resolution, $since, $query->family->weightMetric(), AggregatesTable::keyHash(Aggregator::OTHER), $resolution, $since, ...AggregatesTable::familyBounds($query->family)],
         );
 
         $totals = [];
@@ -259,8 +259,8 @@ final class DbalReader implements ReaderInterface
 
         $rows = $this->connection->fetchAllAssociative(
             'SELECT bucket, SUM(entry_count) AS entry_count FROM ' . AggregatesTable::NAME
-            . ' WHERE period = ? AND metric_type = ? AND bucket > ? GROUP BY bucket',
-            [$period->value, $metricType, $current - $period->value],
+            . ' WHERE resolution = ? AND metric_type = ? AND bucket > ? GROUP BY bucket',
+            [$size, $metricType, $current - $period->value],
         );
 
         foreach ($rows as $row) {
@@ -273,10 +273,10 @@ final class DbalReader implements ReaderInterface
         return $series;
     }
 
-    /** @return array{int, int} the period and the last bucket before its window */
+    /** @return array{int, int} the resolution of the period and the last bucket before its window */
     private static function window(Period $period, int $now): array
     {
-        return [$period->value, $period->bucketFor($now) - $period->value];
+        return [$period->bucketSeconds(), $period->bucketFor($now) - $period->value];
     }
 
     /**

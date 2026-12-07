@@ -199,7 +199,7 @@ final class RecordingTest extends WebTestCase
         $client->request('GET', '/hello/world');
         $this->flush();
 
-        static::assertSame(1, (int) $connection->fetchOne('SELECT SUM(entry_count) FROM jmonitor_aggregates WHERE period = 3600 AND metric_type = ?', ['request.duration']));
+        static::assertSame(1, (int) $connection->fetchOne('SELECT SUM(entry_count) FROM jmonitor_aggregates WHERE resolution = 60 AND metric_type = ?', ['request.duration']));
         $tables = $connection->createSchemaManager()->listTableNames();
         static::assertContains('app_items', $tables);
         static::assertNotContains('jmonitor_aggregates', $tables);

@@ -15,7 +15,7 @@ final class UpsertSql
     public const MAX_KEY_ROWS = 100;
 
     private const INSERT = 'INSERT INTO ' . AggregatesTable::NAME
-        . ' (period, metric_type, bucket, key_hash, entry_count, value_sum, value_max) VALUES ';
+        . ' (resolution, metric_type, bucket, key_hash, entry_count, value_sum, value_max) VALUES ';
 
     private const INSERT_KEYS = 'INSERT INTO ' . KeysTable::NAME . ' (key_hash, metric_key, last_seen) VALUES ';
 
@@ -45,7 +45,7 @@ final class UpsertSql
                 . ' value_max = GREATEST(value_max, VALUES(value_max))';
         }
 
-        $conflict = ' ON CONFLICT (period, metric_type, bucket, key_hash) DO UPDATE SET'
+        $conflict = ' ON CONFLICT (resolution, metric_type, bucket, key_hash) DO UPDATE SET'
             . ' entry_count = ' . $table . '.entry_count + excluded.entry_count,'
             . ' value_sum = ' . $table . '.value_sum + excluded.value_sum,';
 

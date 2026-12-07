@@ -31,18 +31,25 @@ final class ScreenBuilder
         private readonly ?BufferDirectory $bufferDirectory = null,
         private readonly ?LoggerInterface $logger = null,
         private readonly ApplicationChecks $checks = new ApplicationChecks([]),
+        private readonly int $retention = Period::SevenDays->value,
     ) {}
+
+    /** @return list<Period> */
+    public function periods(): array
+    {
+        return Period::kept($this->retention);
+    }
 
     public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null): Page
     {
         $now = $this->clock->now()->getTimestamp();
 
         if ($screen instanceof ComposedScreen) {
-            return $this->composedPage($screen, Period::fromLabel($period ?? '') ?? Period::OneHour, $sort, $direction, $storageFailed, new ScreenRequest($now, $fragment, $instance));
+            return $this->composedPage($screen, $this->period($period), $sort, $direction, $storageFailed, new ScreenRequest($now, $fragment, $instance));
         }
 
         if ($screen instanceof OverviewScreen) {
-            return $this->overviewPage($screen, Period::fromLabel($period ?? '') ?? Period::OneHour, $storageFailed, $now, $fragment);
+            return $this->overviewPage($screen, $this->period($period), $storageFailed, $now, $fragment);
         }
 
         $blocks = [];
@@ -50,7 +57,7 @@ final class ScreenBuilder
         $raised = null;
 
         if ($screen instanceof StorageScreenInterface) {
-            $period = Period::fromLabel($period ?? '') ?? Period::OneHour;
+            $period = $this->period($period);
             $sorts = $screen->sorts();
 
             if ($sort === null || !isset($sorts[$sort])) {
@@ -87,6 +94,13 @@ final class ScreenBuilder
 
             return null;
         }
+    }
+
+    private function period(?string $label): Period
+    {
+        $period = Period::fromLabel($label ?? '');
+
+        return $period !== null && \in_array($period, $this->periods(), true) ? $period : Period::OneHour;
     }
 
     /** @return array{list<Block>, ?RaisedChecks} */

@@ -1727,7 +1727,16 @@ final class PageRendererTest extends TestCase
     /**
      * @param list<ScreenInterface>|null $screens
      */
-    private function renderer(?array $screens = null, ?Flusher $flusher = null, ?ReaderInterface $reader = new FixedReader(), ?ActionGuard $guard = null, ?LoggerInterface $logger = null, ?ApplicationChecks $checks = null, bool $recording = true, ?BufferDirectory $bufferDirectory = null): PageRenderer
+    public function testAPeriodLongerThanTheRetentionIsNotOffered(): void
+    {
+        $html = $this->renderer(retention: 86400)->page(Request::create('/', parameters: ['period' => '7d']), 'stub', new FakeHostUrls())->html;
+        $crawler = new Crawler($html);
+
+        static::assertSame(['1h', '6h', '24h'], $crawler->filter('.jm-segmented__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('1h', $crawler->filter('.jm-segmented__item[aria-current]')->text());
+    }
+
+    private function renderer(?array $screens = null, ?Flusher $flusher = null, ?ReaderInterface $reader = new FixedReader(), ?ActionGuard $guard = null, ?LoggerInterface $logger = null, ?ApplicationChecks $checks = null, bool $recording = true, ?BufferDirectory $bufferDirectory = null, int $retention = 604800): PageRenderer
     {
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
@@ -1736,7 +1745,7 @@ final class PageRendererTest extends TestCase
 
         return new PageRenderer(
             new ScreenRegistry($screens ?? [$this->screenWithATable()]),
-            new ScreenBuilder($reader, $recording, new MockClock('@1800000000'), $bufferDirectory, $logger, $checks ?? new ApplicationChecks([])),
+            new ScreenBuilder($reader, $recording, new MockClock('@1800000000'), $bufferDirectory, $logger, $checks ?? new ApplicationChecks([]), $retention),
             $flusher,
             $twig,
             new Assets(),

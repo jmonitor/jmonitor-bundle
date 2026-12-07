@@ -201,7 +201,7 @@ final class JmonitorBundle extends AbstractBundle
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->scalarNode('connection')->defaultValue('default')->info('Name of the Doctrine DBAL connection that stores the metrics.')->end()
-                        ->integerNode('retention')->defaultValue(604800)->min(3600)->info('Seconds the metrics are kept.')->end()
+                        ->integerNode('retention')->defaultValue(604800)->min(3600)->max(604800)->info('Seconds the metrics are kept, 7 days at most.')->end()
                     ->end()
                 ->end()
                 ->arrayNode('dashboard')

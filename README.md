@@ -21,7 +21,7 @@ What follows describes the branch as it stands. It is not final.
 
 The bundle records the HTTP requests your application serves, its console commands, the messages its Messenger workers handle and its scheduled tasks, with the SQL queries, outgoing HTTP calls, cache reads, writes and deletes, exceptions and signed-in users behind them, and show them on a `/jmonitor` page, over the last hour, 6 hours, 24 hours or 7 days:
 
-The header of the page has three entries, `Overview`, `Application` and `Stack`, then the period and the `Live` button. Under `Application` and `Stack`, a second row of the header lists the tabs of the entry, each with its icon, the open one framed. A row that does not fit scrolls sideways, the open tab in view, and on a narrow screen the header scrolls away with the page. Each screen opens on its name. The screens are:
+The header of the page has three entries, `Overview`, `Application` and `Stack`, then the period and the `Live` button; the period offers `1h`, `6h`, `24h` and `7d`, without those longer than `storage.retention`, which are not recorded: a retention of 3 days keeps what `24h` shows, not more. Under `Application` and `Stack`, a second row of the header lists the tabs of the entry, each with its icon, the open one framed. A row that does not fit scrolls sideways, the open tab in view, and on a narrow screen the header scrolls away with the page. Each screen opens on its name. The screens are:
 
 - **Overview** (`/jmonitor/`, also at `/jmonitor/overview`): the screen `/jmonitor` opens on, whatever is recorded. The components of the stack and the screens of the application, each with what needs a look, beside the versions and the settings of the bundle; see [The Overview](#the-overview).
 - **Application**, in seven tabs:
@@ -41,9 +41,9 @@ A tab or a section only appears when its component is installed and its recordin
 
 The page refreshes itself every 10 seconds while it is in view. The `Live` button of the header tells how old the figures are: `Live · updated 3 s ago` while it refreshes, `Paused · data from 2 min ago` once you click it to stop the refresh, a choice your browser remembers, and `Not updated · for 40 s · retrying` after a refresh failed. A refused refresh, for instance once your session has expired, stops it: the page reloads, or the button says `Not updated` without `retrying` until you click it. Without JavaScript, the button is hidden and the page does not refresh.
 
-It needs a Doctrine DBAL connection (MySQL/MariaDB, PostgreSQL or SQLite, typically through `doctrine/doctrine-bundle`), except for the Stack screen, what the Overview shows of the stack and the queues of the Background screen, and the TwigBundle; without the TwigBundle the page answers 404. Nothing else to set up: the `jmonitor_aggregates` and `jmonitor_keys` tables are created automatically in the configured connection, upgraded automatically when a new version of the bundle changes them, and Doctrine migrations will not try to drop them. Tables created by an earlier development build of 3.x are dropped and recreated, losing the metrics they held. Your database receives batched writes, never one write per request or per query: web requests and Messenger workers write at most once per `flush_interval` per server, and a command writes when it ends, at most once per second for each user that runs PHP.
+It needs a Doctrine DBAL connection (MySQL/MariaDB, PostgreSQL or SQLite, typically through `doctrine/doctrine-bundle`), except for the Stack screen, what the Overview shows of the stack and the queues of the Background screen, and the TwigBundle; without the TwigBundle the page answers 404. Nothing else to set up: the `jmonitor_aggregates` and `jmonitor_keys` tables are created automatically in the configured connection, upgraded automatically when a new version of the bundle changes them, and Doctrine migrations will not try to drop them. Tables created by an earlier development build of 3.x are dropped and recreated, losing the metrics they held. Tables created by a newer version of the bundle, after a rollback for instance, are written as they are. Your database receives batched writes, never one write per request or per query: web requests and Messenger workers write at most once per `flush_interval` per server, and a command writes when it ends, at most once per second for each user that runs PHP.
 
-If the database user of your application is not allowed to create tables, run `php bin/console jmonitor:setup` at deployment with a user that is. It creates or upgrades the two tables, or tells you they are up to date.
+If the database user of your application is not allowed to create tables, run `php bin/console jmonitor:setup` at deployment with a user that is. It creates or upgrades the two tables, or tells you they are up to date. Tables created by a newer version of the bundle are left as they are, and the command fails when one of them is missing.
 
 Import the routes (the bundle assets are published by `assets:install`, which Symfony Flex runs automatically):
 
@@ -82,7 +82,7 @@ jmonitor:
         scheduler: true          # record the scheduled tasks run by the Messenger workers (needs the Scheduler)
     storage:
         connection: 'default'    # name of the Doctrine DBAL connection
-        retention: 604800        # seconds the data is kept (7 days, 3600 minimum)
+        retention: 604800        # seconds the data is kept (7 days by default and at most, 3600 minimum)
     dashboard:
         enabled: true            # false: the /jmonitor page answers 404
         permission: ~            # role or voter attribute required to see the page

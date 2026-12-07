@@ -34,11 +34,11 @@ final class OverviewSettingsTest extends TestCase
 
     public function testSettingsOtherThanTheDefaults(): void
     {
-        $settings = (new OverviewSettings(false, 30, 129600, 'monitoring', 2500, 40, 25, 'ROLE_ADMIN', 'ROLE_OPS', ['php.opcache_memory', 'redis.memory'], self::host(self::STANDALONE)))->settings();
+        $settings = (new OverviewSettings(false, 30, 21600, 'monitoring', 2500, 40, 25, 'ROLE_ADMIN', 'ROLE_OPS', ['php.opcache_memory', 'redis.memory'], self::host(self::STANDALONE)))->settings();
 
         static::assertEquals([
             new CardSetting('Recording', 'off', 'jmonitor.recording.enabled, jmonitor.recording.flush_interval'),
-            new CardSetting('Kept for', '36 hours', 'jmonitor.storage.retention'),
+            new CardSetting('Kept for', '6 hours', 'jmonitor.storage.retention'),
             new CardSetting('Storage', 'monitoring', 'jmonitor.storage.connection'),
             new CardSetting('Slow request', 'from 2,500 ms', 'jmonitor.recording.slow_threshold'),
             new CardSetting('Slow query', 'from 40 ms', 'jmonitor.recording.sql.slow_threshold'),
@@ -62,15 +62,16 @@ final class OverviewSettingsTest extends TestCase
      */
     public static function retentions(): iterable
     {
+        yield 'seven days' => [604800, '7 days'];
         yield 'a day' => [86400, '1 day'];
-        yield 'thirty days' => [2592000, '30 days'];
+        yield 'six hours' => [21600, '6 hours'];
         yield 'an hour' => [3600, '1 hour'];
-        yield 'thirty-six hours' => [129600, '36 hours'];
-        yield 'not a whole hour' => [5400, '2 hours'];
+        yield 'between a day and seven' => [259200, '1 day'];
+        yield 'between an hour and six' => [5400, '1 hour'];
     }
 
     #[DataProvider('retentions')]
-    public function testTheRetentionIsInDaysOtherwiseInHours(int $seconds, string $text): void
+    public function testTheRetentionShownIsTheLongestPeriodItKeeps(int $seconds, string $text): void
     {
         static::assertSame($text, self::setting(new OverviewSettings(true, 10, $seconds, 'default', 1000, 100, 10, null, null, []), 'Kept for')?->value);
     }
