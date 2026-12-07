@@ -592,6 +592,28 @@ class JmonitorBundleTest extends TestCase
         static::assertTrue($container->hasDefinition('jmonitor.stack.cache'));
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function removedOptions(): iterable
+    {
+        yield 'project_api_key' => [['project_api_key' => 'key']];
+        yield 'http_client' => [['http_client' => 'http_client']];
+        yield 'collectors' => [['collectors' => ['system' => ['enabled' => true]]]];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    #[DataProvider('removedOptions')]
+    public function testARemovedOptionIsRefused(array $config): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage(\sprintf('"%s"', array_key_first($config)));
+
+        $this->loadBundle($config);
+    }
+
     public function testTurningTheStackOffRegistersNothing(): void
     {
         $container = $this->loadBundle(['stack' => false], bundles: ['FrameworkBundle' => FrameworkBundle::class]);
