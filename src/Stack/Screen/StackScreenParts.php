@@ -30,7 +30,7 @@ final class StackScreenParts
 
     private const ID = 'stack';
 
-    private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page';
+    private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page.';
 
     /**
      * @param ContainerInterface $services gives StackReaderInterface, StackChecks and StackSummary under their class names

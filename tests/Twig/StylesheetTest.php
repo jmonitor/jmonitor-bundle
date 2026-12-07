@@ -384,6 +384,7 @@ final class StylesheetTest extends TestCase
 
         static::assertSame([['outline', '1px solid CanvasText']], self::declarationsOf('.jm-subnav__item[aria-current="page"]', $at));
         static::assertSame([], self::declarationsOf('.jm-subnav__item', $at));
+        static::assertSame([['text-decoration', 'underline 2px'], ['text-underline-offset', '4px']], self::declarationsOf('.jm-subnav__item[aria-current="page"] > span:not([class])', $at), 'the name of the current tab is underlined, where its pill or its underline is not drawn');
     }
 
     public function testForcedColorsKeepTheFullFocusRingOnTheCurrentEntryAndTab(): void

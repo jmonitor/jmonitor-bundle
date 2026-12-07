@@ -2124,6 +2124,12 @@ body.jm .jm-table-wrap {
     color: var(--jm-muted);
 }
 
+.jm-card__row--absent .jm-card__value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .jm a.jm-card__row:hover .jm-card__name {
     text-decoration: underline;
 }
@@ -2854,6 +2860,11 @@ body.jm .jm-table-wrap {
     .jm-subnav__item:hover .jm-icon,
     .jm-subnav__item[aria-current="page"] .jm-icon {
         color: inherit;
+    }
+
+    .jm-subnav__item[aria-current="page"] > span:not([class]) {
+        text-decoration: underline 2px;
+        text-underline-offset: 4px;
     }
 
     .jm-live,

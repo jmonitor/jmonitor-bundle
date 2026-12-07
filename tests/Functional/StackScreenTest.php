@@ -495,7 +495,7 @@ final class StackScreenTest extends WebTestCase
     {
         $crawler = $this->client()->request('GET', '/jmonitor/stack');
 
-        static::assertSame('FrankenPHP, Apache and Nginx were not found serving this page', self::notDetected($crawler)['Web server'] ?? null);
+        static::assertSame('FrankenPHP, Apache and Nginx were not found serving this page.', self::notDetected($crawler)['Web server'] ?? null);
         static::assertStringNotContainsString('is not serving this page', implode(' ', self::notDetected($crawler)));
         static::assertSame([], array_intersect(['FrankenPHP', 'Apache', 'Nginx'], array_keys(self::notDetected($crawler))));
         static::assertSame('Not detected', $crawler->filter('.jm-ctiles__foot > .jm-ctiles__label')->text());

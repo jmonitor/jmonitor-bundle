@@ -54,7 +54,7 @@
                     <span class="jm-visually-hidden">Not detected</span>
                     {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'off', class: null}, with_context = false) }}
                     <span class="jm-card__line"><span class="jm-card__name">{{ absent.name }}</span></span>
-                    <span class="jm-card__value">{{ absent.reason }}</span>
+                    <span class="jm-card__value" title="{{ absent.reason }}">{{ absent.reason }}</span>
                 </div>
             </li>
 {% endfor %}

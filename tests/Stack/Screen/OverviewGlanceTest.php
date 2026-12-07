@@ -223,7 +223,7 @@ final class OverviewGlanceTest extends TestCase
         ]);
 
         self::assertEquals(
-            [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page')],
+            [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page.')],
             $this->glance(new FakeStackReader($state))->glance()->absent,
         );
     }
