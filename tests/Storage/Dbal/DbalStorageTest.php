@@ -741,6 +741,23 @@ final class DbalStorageTest extends TestCase
         static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
+    public function testAnInstallFinishedMeanwhileByANewerVersionIsAccepted(): void
+    {
+        $params = $this->sqliteFile();
+        $other = DriverManager::getConnection($params);
+        $newer = (string) (KeysTable::VERSION + 1);
+        $connection = DdlDenier::connect($params, function () use ($other, $newer): void {
+            $this->storage($other)->prepare();
+            $other->executeStatement("UPDATE jmonitor_keys SET metric_key = '" . $newer . "' WHERE key_hash = 'schema'");
+        });
+        $storage = $this->storage($connection);
+
+        $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+        static::assertSame($newer, $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+    }
+
     public function testTablesCreatedByAnotherServerBeforeItsVersionRowAreAccepted(): void
     {
         $params = $this->sqliteFile();

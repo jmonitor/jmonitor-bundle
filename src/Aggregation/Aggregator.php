@@ -51,8 +51,10 @@ final class Aggregator
         /** @var array<string, Aggregate> $merged */
         $merged = [];
 
+        $periods = Period::kept($this->retention);
+
         foreach ($groups as ['minute' => $minute, 'key' => $key, 'counters' => $counters]) {
-            foreach (Period::kept($this->retention) as $period) {
+            foreach ($periods as $period) {
                 $bucket = $period->bucketFor($minute);
 
                 foreach ($counters as $type => [$count, $sum, $max]) {
