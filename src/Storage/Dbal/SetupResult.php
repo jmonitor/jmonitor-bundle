@@ -8,6 +8,7 @@ enum SetupResult
 {
     case Created;
     case Upgraded;
+    case Repaired;
     case Unchanged;
     case Newer;
 }

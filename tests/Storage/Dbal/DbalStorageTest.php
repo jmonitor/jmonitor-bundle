@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Storage\Dbal;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
@@ -501,6 +502,108 @@ final class DbalStorageTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testTablesOfTheSecondSchemaWithoutVersionRowAreReplaced(Connection $connection): void
+    {
+        $this->reset($connection);
+        $this->createSecondSchema($connection);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        static::assertSame(SetupResult::Upgraded, $this->storage($connection)->setUp());
+
+        static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates WHERE resolution > 0'));
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+    }
+
+    /** @return iterable<string, array{Connection, string}> */
+    public static function lostVersions(): iterable
+    {
+        foreach (ConnectionProvider::all() as $name => [$connection]) {
+            yield $name . ', emptied keys table' => [$connection, 'DELETE FROM jmonitor_keys'];
+            yield $name . ', version row deleted' => [$connection, "DELETE FROM jmonitor_keys WHERE key_hash = 'schema'"];
+            yield $name . ', version that is not an integer' => [$connection, "UPDATE jmonitor_keys SET metric_key = 'four' WHERE key_hash = 'schema'"];
+            yield $name . ', empty version' => [$connection, "UPDATE jmonitor_keys SET metric_key = '' WHERE key_hash = 'schema'"];
+            yield $name . ', keys table dropped' => [$connection, 'DROP TABLE jmonitor_keys'];
+        }
+    }
+
+    #[DataProvider('lostVersions')]
+    public function testTablesOfTheCurrentSchemaWithoutAReadableVersionKeepTheirMetrics(Connection $connection, string $loss): void
+    {
+        $this->reset($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $this->storage($connection)->store([$aggregate], 1700000100);
+        $connection->executeStatement($loss);
+
+        $storage = $this->storage($connection);
+        static::assertTrue($storage->prepare());
+        $storage->store([$aggregate], 1700000200);
+
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+        static::assertSame(['4'], $connection->fetchFirstColumn("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+        static::assertSame(['GET app_home'], $this->labels($connection));
+        static::assertSame(SetupResult::Unchanged, $this->storage($connection)->setUp());
+    }
+
+    #[DataProvider('connections')]
+    public function testSetUpTellsThatItRepairedTablesWithoutAReadableVersion(Connection $connection): void
+    {
+        $this->reset($connection);
+        $this->storage($connection)->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        static::assertSame(SetupResult::Repaired, $this->storage($connection)->setUp());
+        static::assertSame(1, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+    }
+
+    public function testWritingTheVersionAgainNeedsNoRightToCreateNorDropTables(): void
+    {
+        $params = $this->sqliteFile();
+        $this->storage(DriverManager::getConnection($params))->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+        $connection = DdlDenier::connect($params);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        static::assertSame(SetupResult::Repaired, $this->storage($connection)->setUp());
+        static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
+    }
+
+    public function testAVersionThatCannotBeWrittenAgainIsNotToldUpToDate(): void
+    {
+        $connection = DriverManager::getConnection($this->sqliteFile());
+        $this->storage($connection)->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+        $connection->executeStatement("CREATE TRIGGER jmonitor_refused BEFORE INSERT ON jmonitor_keys BEGIN SELECT RAISE(ABORT, 'refused'); END");
+        $storage = $this->storage($connection);
+
+        foreach ([static fn() => $storage->setUp(), static fn() => $storage->prepare()] as $operation) {
+            try {
+                $operation();
+                static::fail('A version row that cannot be written must not pass for an install made by another server.');
+            } catch (DriverException $e) {
+                static::assertStringContainsString('refused', $e->getMessage());
+            }
+        }
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+    }
+
+    public function testTablesOfAnEarlierSchemaWithoutVersionRowAreNotMistakenForAConcurrentInstall(): void
+    {
+        $params = $this->sqliteFile();
+        $this->createSecondSchema(DriverManager::getConnection($params));
+        $connection = DdlDenier::connect($params);
+        $connection->executeStatement('DELETE FROM jmonitor_keys');
+
+        try {
+            $this->storage($connection)->prepare();
+            static::fail('An upgrade without the right to drop tables must fail.');
+        } catch (\RuntimeException $e) {
+            static::assertStringContainsString('Permission denied', $e->getMessage());
+        }
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+    }
+
+    #[DataProvider('connections')]
     public function testTablesOfANewerSchemaAreWrittenAsTheyAre(Connection $connection): void
     {
         $this->reset($connection);
@@ -701,8 +804,10 @@ final class DbalStorageTest extends TestCase
         $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
 
         $connection->executeStatement('DROP TABLE ' . AggregatesTable::NAME);
+        $connection->insert(KeysTable::NAME, ['key_hash' => AggregatesTable::keyHash('kept'), 'metric_key' => 'kept', 'last_seen' => 1700000100]);
         $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 2, 1.0, 1.0)], 1700000100);
 
+        static::assertContains('kept', $this->labels($connection));
         static::assertSame(2, (int) $connection->fetchOne('SELECT SUM(entry_count) FROM jmonitor_aggregates'));
         static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
