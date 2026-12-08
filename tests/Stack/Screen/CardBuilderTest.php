@@ -441,6 +441,12 @@ final class CardBuilderTest extends TestCase
         self::assertNull($alone->version);
         self::assertSame(['Connections' => '30', 'Queries' => '—', 'Buffer pool hit rate' => '99 %'], self::vitals($alone));
         self::assertSame('since the server started', $alone->vitals[2]->hint);
+
+        $justStarted = ['Uptime' => '5', 'Innodb_buffer_pool_read_requests' => '19', 'Innodb_buffer_pool_reads' => '148'] + DatabasePayloads::mysqlStatus();
+        $started = $this->cardOf(Component::Mysql, new InstanceState('main', 'shop', null, Snapshots::of(Component::Mysql, ['mysql' => $justStarted]), new Server('db1:3306', 'db1:3306')));
+
+        self::assertSame('—', self::vitals($started)['Buffer pool hit rate'], '148 read from the disk for 19 requests');
+        self::assertNull($started->vitals[2]->hint);
     }
 
     public function testAnUnreachableMysqlCardGivesTheReasonAndIsCritical(): void

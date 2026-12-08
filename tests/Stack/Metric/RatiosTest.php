@@ -64,6 +64,27 @@ final class RatiosTest extends TestCase
         self::assertTrue(Ratios::percent(null, 'disk', 'all', 15, 0)->isUnavailable());
     }
 
+    public function testAPartLargerThanItsTotalGivesNoRate(): void
+    {
+        self::assertTrue(Ratios::complement(null, 'reads', 'requests', 148, 19)->isUnavailable());
+        self::assertTrue(Ratios::percent(null, 'disk', 'all', 148, 19)->isUnavailable());
+        self::assertSame(0.0, Ratios::complement(null, 'reads', 'requests', 19, 19)->value);
+        self::assertSame(100.0, Ratios::percent(null, 'disk', 'all', 19, 19)->value);
+
+        $delta = new Delta(['disk' => 20, 'all' => 150, 'reads' => 1100, 'requests' => 110_000], ['disk' => 168, 'all' => 169, 'reads' => 1248, 'requests' => 110_019], 10);
+
+        $complement = Ratios::complement($delta, 'reads', 'requests', 1248, 110_019);
+        self::assertTrue($complement->isSinceStart(), '148 reads for 19 requests between the two samples');
+        self::assertSame(98.87, $complement->value);
+
+        $percent = Ratios::percent($delta, 'disk', 'all', 168, 169);
+        self::assertTrue($percent->isSinceStart(), '148 on disk out of 19 between the two samples');
+        self::assertSame(99.41, $percent->value);
+
+        self::assertTrue(Ratios::complement($delta, 'reads', 'requests', null, null)->isUnavailable());
+        self::assertTrue(Ratios::percent($delta, 'disk', 'all', null, null)->isUnavailable());
+    }
+
     public function testCounterResetIsNotNegative(): void
     {
         $delta = new Delta(['hits' => 1000, 'misses' => 100], ['hits' => 5, 'misses' => 1], 10);

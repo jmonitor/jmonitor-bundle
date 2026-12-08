@@ -641,6 +641,9 @@ final class StackChecksTest extends TestCase
         yield 'hit rate 94.9 % over 999 requests, server up for 60 min' => [...self::bufferPool(999, 51, 3_600), 'mysql.buffer_pool_hit_rate', Severity::Warning];
         yield 'hit rate 94.9 % without second sample, server up for 59 min' => [...self::bufferPool(999, 51, 3_540, false), 'mysql.buffer_pool_hit_rate', null];
         yield 'hit rate 94.9 % without second sample, server up for 60 min' => [...self::bufferPool(999, 51, 3_600, false), 'mysql.buffer_pool_hit_rate', Severity::Warning];
+        yield '148 disk reads for 19 requests without second sample, server up for 60 min' => [...self::bufferPool(19, 148, 3_600, false), 'mysql.buffer_pool_hit_rate', null];
+        yield '148 disk reads for 19 requests, server up for 60 min' => [...self::bufferPool(19, 148, 3_600), 'mysql.buffer_pool_hit_rate', null];
+        yield '1100 disk reads for 1000 requests' => [...self::bufferPool(1_000, 1_100), 'mysql.buffer_pool_hit_rate', null];
         yield 'hit rate 40 % over 500 requests, 99.6 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 100_000, 'Innodb_buffer_pool_reads' => 100], ['Innodb_buffer_pool_read_requests' => 100_500, 'Innodb_buffer_pool_reads' => 400]), 'mysql.buffer_pool_hit_rate', null];
         yield 'hit rate 100 % over 500 requests, 80.9 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 10_000, 'Innodb_buffer_pool_reads' => 2_000], ['Innodb_buffer_pool_read_requests' => 10_500, 'Innodb_buffer_pool_reads' => 2_000]), 'mysql.buffer_pool_hit_rate', Severity::Warning];
 

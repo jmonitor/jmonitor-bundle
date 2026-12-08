@@ -206,6 +206,27 @@ final class MysqlReadingTest extends TestCase
         self::assertSame('since the server started', $tooFew->diskTemporaryTables->hint());
     }
 
+    public function testMoreReadsFromTheDiskThanRequestsGiveNoHitRate(): void
+    {
+        $justStarted = ['Uptime' => '5', 'Innodb_buffer_pool_read_requests' => '19', 'Innodb_buffer_pool_reads' => '148'] + DatabasePayloads::mysqlStatus();
+
+        $reading = MysqlReading::of(self::snapshot(['version' => '12.3.4-MariaDB-ubu2404'], ['mysql' => $justStarted]), self::today());
+
+        self::assertNull($reading->bufferPoolHitRate->value, 'the counters of a MariaDB 12.3 that just started');
+        self::assertSame(RateSource::Unavailable, $reading->bufferPoolHitRate->source);
+
+        $status = ['Created_tmp_disk_tables' => '101'] + DatabasePayloads::mysqlStatus();
+        $window = MysqlReading::of(self::snapshot(extra: ['mysql' => $status], delta: Snapshots::delta(
+            ['Innodb_buffer_pool_read_requests' => '109000', 'Innodb_buffer_pool_reads' => '0', 'Created_tmp_tables' => '50', 'Created_tmp_disk_tables' => '0'],
+            $status,
+        )), self::today());
+
+        self::assertSame(RateSource::SinceStart, $window->bufferPoolHitRate->source, '1 100 read from the disk for 1 000 requests over the window');
+        self::assertSame(99.0, $window->bufferPoolHitRate->value);
+        self::assertSame(RateSource::SinceStart, $window->diskTemporaryTables->source, '101 on disk out of 100 over the window');
+        self::assertSame(67.33, $window->diskTemporaryTables->value);
+    }
+
     public function testTheSizesOfMysqlEightAreCached(): void
     {
         $cached = static fn(string $version): bool => MysqlReading::of(self::snapshot(['version' => $version]), self::today())->sizesCached;

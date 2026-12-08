@@ -9,6 +9,8 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\Delta;
 /**
  * Ratios of counters, from a recent delta when there is one, else cumulated since the server started
  * (or since $since, for counters that do not start with the server).
+ *
+ * A part larger than its total gives no ratio: a MariaDB that just started counts more disk reads than read requests.
  */
 final class Ratios
 {
@@ -36,12 +38,12 @@ final class Ratios
             $p = $delta->getValue($partKey);
             $t = $delta->getValue($totalKey);
 
-            if ($p !== null && $t !== null && $t > 0) {
+            if ($p !== null && $t !== null && $t > 0 && $p <= $t) {
                 return new Rate(round($p / $t * 100, 2), RateSource::Delta, '%', $p, $t);
             }
         }
 
-        if ($part !== null && $total !== null && $total > 0) {
+        if ($part !== null && $total !== null && $total > 0 && $part <= $total) {
             return new Rate(round($part / $total * 100, 2), RateSource::SinceStart, '%', $part, $total, $since);
         }
 
@@ -54,12 +56,12 @@ final class Ratios
             $p = $delta->getValue($partKey);
             $t = $delta->getValue($totalKey);
 
-            if ($p !== null && $t !== null && $t > 0) {
+            if ($p !== null && $t !== null && $t > 0 && $p <= $t) {
                 return new Rate(round(($t - $p) / $t * 100, 2), RateSource::Delta, '%', $p, $t);
             }
         }
 
-        if ($part !== null && $total !== null && $total > 0) {
+        if ($part !== null && $total !== null && $total > 0 && $part <= $total) {
             return new Rate(round(($total - $part) / $total * 100, 2), RateSource::SinceStart, '%', $part, $total, $since);
         }
 
