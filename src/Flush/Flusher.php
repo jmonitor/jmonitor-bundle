@@ -20,6 +20,7 @@ final class Flusher
     private ?\Throwable $lastFailure = null;
     private bool $labelsConfirmed = false;
     private bool $bookkeepingFailureLogged = false;
+    private bool $stored = false;
 
     public function __construct(
         private readonly BufferInterface $buffer,
@@ -32,6 +33,7 @@ final class Flusher
         private readonly ?HotKeys $hotKeys = null,
         private readonly ?Recorder $recorder = null,
         private readonly ?LabelSync $labels = null,
+        private readonly ?FlushFailures $failures = null,
     ) {}
 
     public function flushIfDue(): bool
@@ -72,6 +74,7 @@ final class Flusher
     {
         $this->lastFailure = null;
         $this->labelsConfirmed = false;
+        $this->stored = false;
         $acquired = false;
         $this->recorder?->pause();
 
@@ -92,6 +95,10 @@ final class Flusher
                 $this->lock->release();
             }
 
+            if ($this->stored) {
+                $this->logRecovery();
+            }
+
             return true;
         } catch (\Throwable $e) {
             return $this->fail($e);
@@ -103,9 +110,25 @@ final class Flusher
     private function fail(\Throwable $e): bool
     {
         $this->lastFailure = $e;
-        $this->logger?->error('JMonitor could not flush its buffer: ' . $e->getMessage(), ['exception' => $e]);
+        $line = $this->failures === null ? FlushFailures::first($e) : $this->failures->failed($e);
+        if ($line !== null) {
+            $this->logger?->error($line, ['exception' => $e]);
+        }
 
         return false;
+    }
+
+    private function logRecovery(): void
+    {
+        $line = $this->failures?->recovered();
+        if ($line === null) {
+            return;
+        }
+
+        try {
+            $this->logger?->notice($line);
+        } catch (\Throwable) {
+        }
     }
 
     /**
@@ -120,6 +143,7 @@ final class Flusher
         $now = $this->clock->now()->getTimestamp();
         $labels = $this->labels?->labelsFor($aggregates, $now) ?? [];
         $this->storage->store($aggregates, $now, $labels);
+        $this->stored = $aggregates !== [];
 
         $this->confirmLabels($labels, $now);
 

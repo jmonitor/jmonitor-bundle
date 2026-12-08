@@ -7,7 +7,9 @@ namespace Jmonitor\JmonitorBundle\Tests\Storage\Dbal;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
@@ -880,6 +882,138 @@ final class DbalStorageTest extends TestCase
         $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
 
         static::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+    }
+
+    #[DataProvider('connections')]
+    public function testAStoreOnAConnectionTheServerClosedOpensItAgain(Connection $connection): void
+    {
+        $this->reset($connection);
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $this->closeOnTheServer($connection);
+
+        $storage->store([$aggregate], 1700000100);
+
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+        static::assertFalse($connection->isTransactionActive());
+    }
+
+    #[DataProvider('connections')]
+    public function testAPurgeOnAConnectionTheServerClosedOpensItAgain(Connection $connection): void
+    {
+        $this->reset($connection);
+        $storage = $this->storage($connection);
+        $storage->store([$this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0)], 1700000100);
+        $this->closeOnTheServer($connection);
+
+        $storage->purge(1700700000);
+
+        static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
+    }
+
+    #[DataProvider('connections')]
+    public function testThePreparationOnAConnectionTheServerClosedOpensItAgain(Connection $connection): void
+    {
+        $this->reset($connection);
+        $connection->fetchOne('SELECT 1');
+        $this->closeOnTheServer($connection);
+
+        static::assertTrue($this->storage($connection)->prepare());
+    }
+
+    public function testAConnectionThatNoLongerAnswersIsOpenedAgainEvenWhenTheFirstErrorDoesNotSayIt(): void
+    {
+        [$connection, $switch] = DroppedConnection::connect($this->sqliteFile());
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $switch->dropped = true;
+
+        $storage->store([$aggregate], 1700000100);
+
+        static::assertSame(2, $switch->opened);
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+        static::assertFalse($connection->isTransactionActive());
+    }
+
+    public function testAStoreIsOnlyRunAgainOnce(): void
+    {
+        [$connection, $switch] = DroppedConnection::connect($this->sqliteFile());
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $switch->dropped = true;
+        $switch->staysDropped = true;
+
+        try {
+            $storage->store([$aggregate], 1700000100);
+            static::fail('The store was expected to fail.');
+        } catch (\Throwable $e) {
+            static::assertStringContainsString('no connection to the server', $e->getMessage());
+        }
+
+        static::assertSame(2, $switch->opened);
+    }
+
+    public function testAConnectionThatRefusesEveryCallIsKeptWithoutATransactionLeftOpen(): void
+    {
+        [$connection, $switch] = DroppedConnection::connect($this->sqliteFile());
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $switch->error = 'Cannot execute queries while other unbuffered queries are active.';
+        $switch->dropped = true;
+
+        try {
+            $storage->store([$aggregate], 1700000100);
+            static::fail('The store was expected to fail.');
+        } catch (\Throwable $e) {
+            static::assertStringContainsString('unbuffered queries', $e->getMessage());
+        }
+
+        static::assertSame(1, $switch->opened);
+        static::assertFalse($connection->isTransactionActive());
+
+        $switch->dropped = false;
+        $storage->store([$aggregate], 1700000100);
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+    }
+
+    public function testAFailureOnAConnectionThatAnswersKeepsIt(): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $connection->executeStatement("CREATE TRIGGER refuse BEFORE INSERT ON jmonitor_aggregates BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+        try {
+            $storage->store([$aggregate], 1700000100);
+            static::fail('The store was expected to fail.');
+        } catch (DriverException $e) {
+            static::assertStringContainsString('refused', $e->getMessage());
+        }
+
+        static::assertSame(1, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
+    }
+
+    private function closeOnTheServer(Connection $connection): void
+    {
+        $platform = $connection->getDatabasePlatform();
+        [$id, $kill, $alive] = match (true) {
+            $platform instanceof AbstractMySQLPlatform => ['SELECT CONNECTION_ID()', 'KILL %d', 'SELECT COUNT(*) FROM information_schema.processlist WHERE id = %d'],
+            $platform instanceof PostgreSQLPlatform => ['SELECT pg_backend_pid()', 'SELECT pg_terminate_backend(%d)', 'SELECT COUNT(*) FROM pg_stat_activity WHERE pid = %d'],
+            default => static::markTestSkipped('SQLite has no server to close the connection.'),
+        };
+
+        $session = (int) $connection->fetchOne($id);
+        $other = DriverManager::getConnection($connection->getParams());
+        $other->executeQuery(sprintf($kill, $session));
+        for ($i = 0; $i < 200 && (int) $other->fetchOne(sprintf($alive, $session)) > 0; ++$i) {
+            usleep(10_000);
+        }
+        $other->close();
     }
 
     /** @return array{driver: 'pdo_sqlite', path: string} */

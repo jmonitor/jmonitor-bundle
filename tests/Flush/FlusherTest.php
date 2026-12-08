@@ -18,6 +18,7 @@ use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Jmonitor\JmonitorBundle\Buffer\BufferInterface;
 use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
@@ -791,6 +792,95 @@ final class FlusherTest extends TestCase
         $this->buffer->append(new Entry(Entry::TYPE_REQUEST, 'GET app_home', $now, 20.0, [], [
             new Entry(Entry::TYPE_QUERY, $id, $now, 12.0, ['n' => 1, 'm' => 12.0]),
         ]));
+    }
+
+    public function testAFlushThatKeepsFailingIsLoggedOnceThenOncePerReminderByEveryProcess(): void
+    {
+        $logger = $this->memoryLogger();
+        $this->record(1);
+
+        for ($i = 0; $i < 3; ++$i) {
+            $this->clock->sleep(11);
+            static::assertFalse($this->spacedFlusher($this->failingStorage(), $logger)->flushIfDue());
+        }
+        $page = $this->spacedFlusher($this->failingStorage(), $logger);
+        static::assertFalse($page->flush());
+
+        static::assertInstanceOf(\RuntimeException::class, $page->lastFailure());
+        static::assertSame(['error JMonitor could not flush its buffer: database down'], $logger->records);
+
+        $this->clock->sleep(FlushFailures::REMINDER_SECONDS);
+        static::assertFalse($this->spacedFlusher($this->failingStorage(), $logger)->flushIfDue());
+
+        static::assertSame([
+            'error JMonitor could not flush its buffer: database down',
+            'error JMonitor still cannot flush its buffer, 5 flushes failed since 1970-01-01 00:16 UTC: database down',
+        ], $logger->records);
+    }
+
+    public function testTheRecoveryIsLoggedByTheFirstFlushThatStoresAgain(): void
+    {
+        $logger = $this->memoryLogger();
+        $this->record(1);
+        $this->clock->sleep(11);
+        static::assertFalse($this->spacedFlusher($this->failingStorage(), $logger)->flushIfDue());
+        $slots = glob($this->dir . '/*/*.ndjson') ?: [];
+        $kept = array_map('file_get_contents', $slots);
+        array_map('unlink', $slots);
+
+        $purging = $this->spyStorage($this->dbalStorage());
+        static::assertTrue($this->spacedFlusher($purging, $logger)->flush());
+        static::assertSame([0, 1], [$purging->stores, $purging->purges]);
+        static::assertCount(1, $logger->records);
+
+        file_put_contents($slots[0], "not an entry\n");
+        $empty = $this->spyStorage($this->dbalStorage());
+        static::assertTrue($this->spacedFlusher($empty, $logger)->flush());
+        static::assertSame(1, $empty->stores);
+        static::assertCount(1, $logger->records);
+
+        array_map('file_put_contents', $slots, $kept);
+        static::assertTrue($this->spacedFlusher($this->dbalStorage(), $logger)->flush());
+        static::assertTrue($this->spacedFlusher($this->dbalStorage(), $logger)->flush());
+
+        static::assertSame([
+            'error JMonitor could not flush its buffer: database down',
+            'notice JMonitor flushes its buffer again, after 1 failed flush since 1970-01-01 00:16 UTC.',
+        ], $logger->records);
+        static::assertSame(1, $this->storedRequests());
+    }
+
+    private function spacedFlusher(StorageInterface $storage, AbstractLogger $logger): Flusher
+    {
+        $directory = new BufferDirectory($this->dir, 'app');
+
+        return new Flusher(
+            $this->buffer,
+            new Aggregator(500),
+            $storage,
+            new FlushLock($directory, 10, $this->clock),
+            $this->clock,
+            $logger,
+            300,
+            failures: new FlushFailures($directory, $this->clock),
+        );
+    }
+
+    private function failingStorage(): StorageInterface
+    {
+        return new class implements StorageInterface {
+            public function prepare(): bool
+            {
+                return false;
+            }
+
+            public function store(array $aggregates, int $now, array $labels = []): void
+            {
+                throw new \RuntimeException('database down');
+            }
+
+            public function purge(int $now): void {}
+        };
     }
 
     private function flusherWithRegistry(StorageInterface $storage): Flusher

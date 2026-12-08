@@ -20,6 +20,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\EasyAdmin\Access;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
@@ -348,6 +349,7 @@ class JmonitorBundleTest extends TestCase
         static::assertSame(QueryDigester::class, (string) $container->getDefinition(Recorder::class)->getArgument(3));
         static::assertSame(LabelSync::class, (string) $container->getDefinition(Flusher::class)->getArgument('$labels'));
         static::assertSame(Recorder::class, (string) $container->getDefinition(Flusher::class)->getArgument('$recorder'));
+        static::assertSame(FlushFailures::class, (string) $container->getDefinition(Flusher::class)->getArgument('$failures'));
     }
 
     public function testSqlRecordingTakesTheProvidedValues(): void

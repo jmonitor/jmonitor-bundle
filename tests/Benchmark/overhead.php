@@ -44,6 +44,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
@@ -345,6 +346,7 @@ function flushMillis(Connection $connection, callable $fill, bool $onExit = fals
         $hotKeys,
         null,
         new LabelSync(new LabelStore($directory), $hotKeys),
+        new FlushFailures($directory, $clock),
     );
 
     $connection->executeStatement('DROP TABLE IF EXISTS ' . AggregatesTable::NAME);
@@ -660,7 +662,7 @@ $lock = new FlushLock($directory, 3600, $clock);
 $lock->markPurged();
 touch($directory->path() . '/last-flush');
 $buffer = new FileBuffer($directory, 10, $clock);
-$flusher = new Flusher($buffer, new Aggregator(500), new DbalStorage($connection, 31_536_000), $lock, $clock, null, 300);
+$flusher = new Flusher($buffer, new Aggregator(500), new DbalStorage($connection, 31_536_000), $lock, $clock, null, 300, failures: new FlushFailures($directory, $clock));
 $recorder = new RequestRecorder(new Recorder($buffer), $flusher);
 
 $kernel = new class implements HttpKernelInterface {
