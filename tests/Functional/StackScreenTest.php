@@ -624,7 +624,7 @@ final class StackScreenTest extends WebTestCase
         $client->request('GET', '/jmonitor/stack/mysql?connection=reports');
         $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', 'section.jm-dcard[aria-label="Database · ' . $database . '"]');
         $url = (string) getenv(self::MYSQL_URL);
-        $product = str_contains((string) DriverManager::getConnection(ConnectionProvider::parse($url))->fetchOne('SELECT VERSION()'), 'MariaDB') ? 'MariaDB' : 'MySQL';
+        $product = stripos((string) DriverManager::getConnection(ConnectionProvider::parse($url))->fetchOne('SELECT VERSION()'), 'mariadb') !== false ? 'MariaDB' : 'MySQL';
 
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — MySQL', $crawler->filter('title')->text());
