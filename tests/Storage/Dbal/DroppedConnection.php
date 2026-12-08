@@ -17,13 +17,14 @@ use Doctrine\DBAL\Driver\Statement;
 use Doctrine\DBAL\DriverManager;
 
 /**
- * Plays a server that closed the connection, with an error the driver does not tell from another:
- * every call fails until the connection is opened again.
+ * Plays a connection whose every call fails until it is opened again, by default with what PDO pgsql
+ * says once the server closed it.
  */
 final class DroppedConnection implements Middleware
 {
     public bool $dropped = false;
     public bool $staysDropped = false;
+    public string $error = 'no connection to the server';
     public int $opened = 0;
 
     /**
@@ -61,7 +62,7 @@ final class DroppedConnection implements Middleware
     public function guard(): void
     {
         if ($this->dropped) {
-            throw new class ('The server closed the connection.') extends AbstractException {};
+            throw new class ($this->error) extends AbstractException {};
         }
     }
 }

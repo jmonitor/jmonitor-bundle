@@ -104,6 +104,8 @@ final class DbalStorage implements StorageInterface
             $operation();
         } catch (\Throwable $e) {
             if (!$this->connectionIsLost($e)) {
+                $this->forgetTransactionThatNeverBegan();
+
                 throw $e;
             }
 
@@ -114,17 +116,37 @@ final class DbalStorage implements StorageInterface
 
     private function connectionIsLost(\Throwable $e): bool
     {
-        if ($e instanceof ConnectionLost) {
+        if ($e instanceof ConnectionLost || !$this->isOpen()) {
             return true;
         }
 
         try {
             $this->connection->executeQuery($this->connection->getDatabasePlatform()->getDummySelectSQL());
-        } catch (\Throwable) {
-            return true;
+        } catch (\Throwable $ping) {
+            // PDO pgsql says so on every call that follows the one that saw the server close the connection.
+            return !$this->isOpen() || str_contains($ping->getMessage(), 'no connection to the server');
         }
 
         return false;
+    }
+
+    /** @phpstan-impure */
+    private function isOpen(): bool
+    {
+        return $this->connection->isConnected();
+    }
+
+    /** A beginTransaction() that fails leaves the connection counting a transaction. */
+    private function forgetTransactionThatNeverBegan(): void
+    {
+        if (!$this->connection->isTransactionActive() || self::nativeTransactionActive($this->connection)) {
+            return;
+        }
+
+        try {
+            $this->connection->rollBack();
+        } catch (\Throwable) {
+        }
     }
 
     /**

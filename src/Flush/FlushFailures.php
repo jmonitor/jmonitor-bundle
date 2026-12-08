@@ -83,8 +83,8 @@ final class FlushFailures
     private function record(\Throwable $e, int $now, string $first): string|false|null
     {
         $handle = $this->open();
-        if ($handle === null) {
-            return false;
+        if (!\is_resource($handle)) {
+            return $handle;
         }
 
         try {
@@ -133,7 +133,7 @@ final class FlushFailures
         }
 
         $handle = $this->open();
-        if ($handle === null) {
+        if (!\is_resource($handle)) {
             return null;
         }
 
@@ -155,21 +155,21 @@ final class FlushFailures
     }
 
     /**
-     * @return resource|null the marker, locked
+     * @return resource|false|null the marker, locked; false when it cannot be opened, null while another process holds it
      */
     private function open()
     {
         $marker = $this->marker();
         if ($marker === null) {
-            return null;
+            return false;
         }
 
         $handle = fopen($marker, 'c+');
         if ($handle === false) {
-            return null;
+            return false;
         }
 
-        if (!flock($handle, \LOCK_EX)) {
+        if (!flock($handle, \LOCK_EX | \LOCK_NB)) {
             fclose($handle);
 
             return null;

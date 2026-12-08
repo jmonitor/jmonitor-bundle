@@ -61,7 +61,8 @@ The tables that hold the recorded metrics, `jmonitor_aggregates` and `jmonitor_k
 - A flush and `jmonitor:setup` apply the same rule (`DbalStorage::ensureSchema()`); the command also looks for a missing `jmonitor_aggregates` under a current `schema` row, and says `Repaired` when it kept tables.
 - `storage.retention` is at most 7 days; a period longer than it is neither written, offered nor read (`Period::kept()`).
 - A failed flush is logged through `FlushFailures`, whose count lives in a file of the buffer directory, a PHP-FPM process keeping nothing from one request to the next: once, then once per `REMINDER_SECONDS`, at once when the class of the exception changes, and a `notice` when a flush stores again; a purge alone proves nothing, it succeeds without the tables.
-- `DbalStorage` runs a write again once, on a new connection, when the server closed the one it ran on: a `ConnectionLost`, or a failure after which `SELECT 1` fails too. A connection that still answers is never closed: an in-memory SQLite database would be emptied. Under DBAL 3, a `beginTransaction()` that fails leaves the connection counting an open transaction until it is closed.
+- `DbalStorage` runs a write again once, on a new connection, only when the server closed the one it ran on: a `ConnectionLost`, a connection DBAL closed, or a `SELECT 1` that fails as on a closed connection. Any other failure keeps the connection, which is the one of the application: an open unbuffered result makes every query fail on a connection that works, and closing an in-memory SQLite database empties it.
+- A `beginTransaction()` that fails leaves the connection counting a transaction, under DBAL 3 and 4: `DbalStorage` rolls it back before it rethrows.
 
 ## EasyAdmin integration
 

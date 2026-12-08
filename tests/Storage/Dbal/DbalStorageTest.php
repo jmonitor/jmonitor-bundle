@@ -922,7 +922,7 @@ final class DbalStorageTest extends TestCase
         static::assertTrue($this->storage($connection)->prepare());
     }
 
-    public function testAConnectionThatNoLongerAnswersIsOpenedAgainWhateverItsError(): void
+    public function testAConnectionThatNoLongerAnswersIsOpenedAgainEvenWhenTheFirstErrorDoesNotSayIt(): void
     {
         [$connection, $switch] = DroppedConnection::connect($this->sqliteFile());
         $storage = $this->storage($connection);
@@ -950,10 +950,34 @@ final class DbalStorageTest extends TestCase
             $storage->store([$aggregate], 1700000100);
             static::fail('The store was expected to fail.');
         } catch (\Throwable $e) {
-            static::assertStringContainsString('The server closed the connection.', $e->getMessage());
+            static::assertStringContainsString('no connection to the server', $e->getMessage());
         }
 
         static::assertSame(2, $switch->opened);
+    }
+
+    public function testAConnectionThatRefusesEveryCallIsKeptWithoutATransactionLeftOpen(): void
+    {
+        [$connection, $switch] = DroppedConnection::connect($this->sqliteFile());
+        $storage = $this->storage($connection);
+        $aggregate = $this->aggregate(Period::OneHour, 1700000040, 'GET app_home', 1, 1.0, 1.0);
+        $storage->store([$aggregate], 1700000100);
+        $switch->error = 'Cannot execute queries while other unbuffered queries are active.';
+        $switch->dropped = true;
+
+        try {
+            $storage->store([$aggregate], 1700000100);
+            static::fail('The store was expected to fail.');
+        } catch (\Throwable $e) {
+            static::assertStringContainsString('unbuffered queries', $e->getMessage());
+        }
+
+        static::assertSame(1, $switch->opened);
+        static::assertFalse($connection->isTransactionActive());
+
+        $switch->dropped = false;
+        $storage->store([$aggregate], 1700000100);
+        static::assertSame(2, (int) $connection->fetchOne('SELECT entry_count FROM jmonitor_aggregates'));
     }
 
     public function testAFailureOnAConnectionThatAnswersKeepsIt(): void

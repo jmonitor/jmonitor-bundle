@@ -132,6 +132,25 @@ final class FlushFailuresTest extends TestCase
         static::assertSame(self::FIRST, $this->failures()->failed(new \RuntimeException('database down')));
     }
 
+    public function testAMarkerHeldByAnotherProcessIsNeitherWaitedForNorTold(): void
+    {
+        $failures = $this->failures();
+        $failures->failed(new \RuntimeException('database down'));
+        $held = fopen($this->marker(), 'c+');
+        static::assertNotFalse($held);
+        static::assertTrue(flock($held, \LOCK_EX));
+
+        static::assertNull($failures->failed(new \LogicException('no table')));
+        static::assertNull($failures->recovered());
+
+        flock($held, \LOCK_UN);
+        fclose($held);
+        static::assertSame(
+            'JMonitor flushes its buffer again, after 1 failed flush since 1970-01-01 00:16 UTC.',
+            $failures->recovered(),
+        );
+    }
+
     public function testAClockThatFailsNeverThrows(): void
     {
         $clock = new class implements \Psr\Clock\ClockInterface {

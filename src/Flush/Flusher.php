@@ -143,7 +143,7 @@ final class Flusher
         $now = $this->clock->now()->getTimestamp();
         $labels = $this->labels?->labelsFor($aggregates, $now) ?? [];
         $this->storage->store($aggregates, $now, $labels);
-        $this->stored = true;
+        $this->stored = $aggregates !== [];
 
         $this->confirmLabels($labels, $now);
 

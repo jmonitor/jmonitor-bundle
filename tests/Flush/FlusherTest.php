@@ -833,6 +833,12 @@ final class FlusherTest extends TestCase
         static::assertSame([0, 1], [$purging->stores, $purging->purges]);
         static::assertCount(1, $logger->records);
 
+        file_put_contents($slots[0], "not an entry\n");
+        $empty = $this->spyStorage($this->dbalStorage());
+        static::assertTrue($this->spacedFlusher($empty, $logger)->flush());
+        static::assertSame(1, $empty->stores);
+        static::assertCount(1, $logger->records);
+
         array_map('file_put_contents', $slots, $kept);
         static::assertTrue($this->spacedFlusher($this->dbalStorage(), $logger)->flush());
         static::assertTrue($this->spacedFlusher($this->dbalStorage(), $logger)->flush());
