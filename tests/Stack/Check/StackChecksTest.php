@@ -679,11 +679,15 @@ final class StackChecksTest extends TestCase
     public function testTheHitRateSinceTheServerStartedIsNotJudgedWithoutThePagesOfTheBufferPool(): void
     {
         [$data] = self::bufferPool(819_200, 41_780, 3_600, false);
-        unset($data['mysql']['Innodb_buffer_pool_pages_total']);
+        [$missing, $none] = [$data, $data];
+        unset($missing['mysql']['Innodb_buffer_pool_pages_total']);
+        $none['mysql']['Innodb_buffer_pool_pages_total'] = '0';
 
-        $health = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data)));
+        foreach ([$missing, $none] as $data) {
+            $health = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data)));
 
-        self::assertNull(self::find($health, 'mysql.buffer_pool_hit_rate'));
+            self::assertNull(self::find($health, 'mysql.buffer_pool_hit_rate'));
+        }
     }
 
     public function testAMysqlSentenceSaysWhatItCovers(): void

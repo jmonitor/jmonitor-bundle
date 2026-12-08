@@ -18,7 +18,7 @@ final class MysqlChecks
     /** a server that just started has not filled its buffer pool nor met its usual queries yet */
     private const UPTIME = 3_600;
 
-    /** past that many requests per page, the pages read to fill the buffer pool, or to load it again at startup, weigh less than a point */
+    /** past that many requests per page, the pages read to fill the buffer pool, or to load it again at startup, no longer weigh on the rate */
     private const REQUESTS_PER_PAGE = 100;
 
     /**

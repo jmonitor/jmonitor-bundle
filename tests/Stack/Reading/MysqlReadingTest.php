@@ -264,6 +264,7 @@ final class MysqlReadingTest extends TestCase
         self::assertTrue($reading->queriesPerSecond->isUnavailable());
         self::assertFalse($reading->queriesPerSecond->isPending(), 'no later sample would bring it');
         self::assertTrue($reading->bufferPoolHitRate->isUnavailable());
+        self::assertFalse($reading->bufferPoolHitRate->isPending(), 'no counter to wait for');
         self::assertNull($reading->bufferPoolSize);
         self::assertNull($reading->bufferPoolUsedPercent);
         self::assertTrue($reading->diskTemporaryTables->isUnavailable());

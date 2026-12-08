@@ -26,7 +26,7 @@ final readonly class MysqlReading
      * @param ?string               $version            the number, without the suffix of the build
      * @param ?SupportStatus        $support             null for the forks with their own release cycles, such as Percona Server, TiDB or Aurora
      * @param Rate                  $bufferPoolHitRate   the variation between the two samples when it holds BUFFER_POOL_REQUESTS, else since the server started; pending while its counters give no rate
-     * @param ?int                  $bufferPoolPages     the pages the buffer pool can hold
+     * @param ?int                  $bufferPoolPages     the pages the buffer pool can hold, null when the server counts none
      * @param Rate                  $diskTemporaryTables the variation between the two samples when it holds TEMPORARY_TABLES, else since the server started
      * @param ?int                  $tableLocks          taken between the last two samples
      * @param bool                  $sizesCached         MySQL 8 reads the sizes from statistics it renews once a day
@@ -127,7 +127,7 @@ final readonly class MysqlReading
             Values::int($status['Threads_running'] ?? null),
             Ratios::perSecond($delta, 'Questions', 'q/s', Values::int($status['Questions'] ?? null)),
             $hitRate->source === RateSource::Unavailable && $readRequests !== null && $diskReads !== null ? Rate::pending('%', self::TOO_FEW_READS) : $hitRate,
-            $pagesTotal,
+            $pagesTotal !== null && $pagesTotal > 0 ? $pagesTotal : null,
             Values::int($variables['innodb_buffer_pool_size'] ?? null),
             $pagesTotal === null || $pagesFree === null ? null : Values::percent($pagesTotal - $pagesFree, $pagesTotal),
             Ratios::perSecond($delta, 'Innodb_data_reads', 'reads/s', Values::int($status['Innodb_data_reads'] ?? null)),
