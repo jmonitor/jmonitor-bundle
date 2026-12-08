@@ -83,6 +83,11 @@ final class RatiosTest extends TestCase
 
         self::assertTrue(Ratios::complement($delta, 'reads', 'requests', null, null)->isUnavailable());
         self::assertTrue(Ratios::percent($delta, 'disk', 'all', null, null)->isUnavailable());
+
+        $equal = new Delta(['disk' => 20, 'all' => 150, 'reads' => 1100, 'requests' => 110_000], ['disk' => 39, 'all' => 169, 'reads' => 1119, 'requests' => 110_019], 10);
+
+        self::assertSame([0.0, RateSource::Delta], [Ratios::complement($equal, 'reads', 'requests', 1119, 110_019)->value, Ratios::complement($equal, 'reads', 'requests', 1119, 110_019)->source]);
+        self::assertSame([100.0, RateSource::Delta], [Ratios::percent($equal, 'disk', 'all', 39, 169)->value, Ratios::percent($equal, 'disk', 'all', 39, 169)->source]);
     }
 
     public function testCounterResetIsNotNegative(): void

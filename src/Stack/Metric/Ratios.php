@@ -10,7 +10,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\Delta;
  * Ratios of counters, from a recent delta when there is one, else cumulated since the server started
  * (or since $since, for counters that do not start with the server).
  *
- * A part larger than its total gives no ratio: a MariaDB that just started counts more disk reads than read requests.
+ * A part larger than its total gives no ratio.
  */
 final class Ratios
 {
