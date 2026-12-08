@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Emptying or dropping `jmonitor_keys` by hand no longer loses the stored metrics: the tables are repaired at the next write, or by `jmonitor:setup`, which says so.
 - A localized route is one route on every screen, whatever the locale, and `ignore_routes` matches its name without the locale.
 - Conflicts with `doctrine/doctrine-bundle` older than 2.6, under which no SQL query would be recorded.
+- A flush that keeps failing is logged once, then once an hour with the number of failed flushes, instead of at every flush; a notice says when it works again.
+- A connection the database server closed, as in a worker left idle longer than `wait_timeout`, is opened again instead of failing the flush.
 
 ### Removed
 - The `jmonitor:collect` command and its `project_api_key`, `http_client` and `collectors` options: a configuration that still sets one of them is refused.

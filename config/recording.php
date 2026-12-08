@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Jmonitor\JmonitorBundle\Buffer\BufferInterface;
 use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
 use Jmonitor\JmonitorBundle\Command\SetupCommand;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
@@ -99,6 +100,9 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service('jmonitor.clock'),
         ]);
 
+    $services->set(FlushFailures::class)
+        ->args([service(BufferDirectory::class), service('jmonitor.clock')]);
+
     $flusher = $services->set(Flusher::class)
         ->args([
             service(BufferInterface::class),
@@ -108,7 +112,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service('jmonitor.clock'),
             $logger,
         ])
-        ->arg('$hotKeys', service(HotKeys::class));
+        ->arg('$hotKeys', service(HotKeys::class))
+        ->arg('$failures', service(FlushFailures::class));
 
     if ($customLogger === null) {
         $flusher->tag('monolog.logger', ['channel' => 'jmonitor']);

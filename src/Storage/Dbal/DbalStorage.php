@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Storage\Dbal;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\ConnectionLost;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
@@ -28,7 +29,7 @@ final class DbalStorage implements StorageInterface
     public function prepare(): bool
     {
         $this->assertWritable();
-        $this->ensureSchema();
+        $this->reconnecting(fn() => $this->ensureSchema());
         $installed = $this->installed;
         $this->installed = false;
 
@@ -50,41 +51,80 @@ final class DbalStorage implements StorageInterface
         }
 
         $this->assertWritable();
-        $this->ensureSchema();
         $rows = self::rows($aggregates);
         $keys = self::keys($aggregates, $labels);
 
-        try {
-            $this->write($rows, $keys, $now);
-        } catch (TableNotFoundException) {
-            $this->schemaReady = false;
-            $this->ensureSchema(checkAggregates: true);
-            $this->write($rows, $keys, $now);
-        }
+        $this->reconnecting(function () use ($rows, $keys, $now): void {
+            $this->ensureSchema();
+
+            try {
+                $this->write($rows, $keys, $now);
+            } catch (TableNotFoundException) {
+                $this->schemaReady = false;
+                $this->ensureSchema(checkAggregates: true);
+                $this->write($rows, $keys, $now);
+            }
+        });
     }
 
     public function purge(int $now): void
     {
         $this->assertNoOpenTransaction();
 
-        try {
-            foreach (Period::cases() as $period) {
-                $before = $now - min($period->value, $this->retention) - $period->bucketSeconds();
-                foreach (array_chunk($this->metricTypes($period), self::PURGED_TYPES_PER_STATEMENT) as $types) {
-                    $this->connection->executeStatement(
-                        'DELETE FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND metric_type IN ('
-                        . implode(', ', array_fill(0, \count($types), '?')) . ') AND bucket < ?',
-                        [$period->bucketSeconds(), ...$types, $before],
-                    );
+        $this->reconnecting(function () use ($now): void {
+            try {
+                foreach (Period::cases() as $period) {
+                    $before = $now - min($period->value, $this->retention) - $period->bucketSeconds();
+                    foreach (array_chunk($this->metricTypes($period), self::PURGED_TYPES_PER_STATEMENT) as $types) {
+                        $this->connection->executeStatement(
+                            'DELETE FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND metric_type IN ('
+                            . implode(', ', array_fill(0, \count($types), '?')) . ') AND bucket < ?',
+                            [$period->bucketSeconds(), ...$types, $before],
+                        );
+                    }
                 }
+
+                $this->connection->executeStatement(
+                    'DELETE FROM ' . KeysTable::NAME . ' WHERE last_seen < ? AND key_hash <> ?',
+                    [$now - $this->retention - self::KEY_GRACE_SECONDS, KeysTable::VERSION_ROW],
+                );
+            } catch (TableNotFoundException) {
+            }
+        });
+    }
+
+    /**
+     * Runs the operation again, once, on a new connection when the server closed the one it ran on.
+     *
+     * @param callable(): mixed $operation
+     */
+    private function reconnecting(callable $operation): void
+    {
+        try {
+            $operation();
+        } catch (\Throwable $e) {
+            if (!$this->connectionIsLost($e)) {
+                throw $e;
             }
 
-            $this->connection->executeStatement(
-                'DELETE FROM ' . KeysTable::NAME . ' WHERE last_seen < ? AND key_hash <> ?',
-                [$now - $this->retention - self::KEY_GRACE_SECONDS, KeysTable::VERSION_ROW],
-            );
-        } catch (TableNotFoundException) {
+            $this->connection->close();
+            $operation();
         }
+    }
+
+    private function connectionIsLost(\Throwable $e): bool
+    {
+        if ($e instanceof ConnectionLost) {
+            return true;
+        }
+
+        try {
+            $this->connection->executeQuery($this->connection->getDatabasePlatform()->getDummySelectSQL());
+        } catch (\Throwable) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

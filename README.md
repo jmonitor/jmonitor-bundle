@@ -159,6 +159,8 @@ Each flush keeps the 300 most requested routes (method and route) of its batch; 
 
 What is recorded is buffered in files, in a subdirectory of the system temporary directory (or of `buffer_dir`) that only the user running PHP can access; the text of the recorded queries and the identifiers of the signed-in users are kept there too. When the web server and the console run as different users, each keeps and flushes its own buffer. `buffer_dir` must exist and be writable by every user that runs PHP; give it the permissions of `/tmp` (mode `1777`, sticky) rather than a plain `0777`. JMonitor never creates it: while it is missing, the system temporary directory is used instead and a warning is logged once. When that subdirectory cannot be used, nothing is recorded and the page shows "Buffer directory unusable".
 
+A flush that fails is logged as an error, then once an hour while it keeps failing, with the number of flushes that failed and since when; a `notice` says when it works again, and the page shows `Storage unavailable` meanwhile. When the database server closed the connection, as it does to a worker left idle longer than its `wait_timeout`, the flush opens it again.
+
 Recording is off by default in the `test` environment. Forcing it on with a test setup that keeps the connection inside a transaction (e.g. `dama/doctrine-test-bundle`) only logs refused flushes: nothing is written while a transaction is open.
 
 ### Reading the screens
