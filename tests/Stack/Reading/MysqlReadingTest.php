@@ -186,7 +186,7 @@ final class MysqlReadingTest extends TestCase
     public function testASmallVariationGivesWayToTheRateSinceTheServerStarted(): void
     {
         $window = static fn(int $requests, int $tables): MysqlReading => MysqlReading::of(self::snapshot(delta: Snapshots::delta(
-            ['Innodb_buffer_pool_read_requests' => (string) (110_000 - $requests), 'Innodb_buffer_pool_reads' => '1100', 'Created_tmp_tables' => (string) (150 - $tables), 'Created_tmp_disk_tables' => '20'],
+            ['Innodb_buffer_pool_read_requests' => (string) (1_100_000 - $requests), 'Innodb_buffer_pool_reads' => '11000', 'Created_tmp_tables' => (string) (150 - $tables), 'Created_tmp_disk_tables' => '20'],
             DatabasePayloads::mysqlStatus(),
         )), self::today());
 
@@ -199,7 +199,7 @@ final class MysqlReadingTest extends TestCase
         self::assertSame(0.0, $enough->diskTemporaryTables->value, 'none on disk over the window');
 
         self::assertSame(RateSource::SinceStart, $tooFew->bufferPoolHitRate->source);
-        self::assertSame(99.0, $tooFew->bufferPoolHitRate->value, '110 000 requests, 1 100 read from the disk');
+        self::assertSame(99.0, $tooFew->bufferPoolHitRate->value, '1 100 000 requests, 11 000 read from the disk');
         self::assertSame('since the server started', $tooFew->bufferPoolHitRate->hint());
         self::assertSame(RateSource::SinceStart, $tooFew->diskTemporaryTables->source);
         self::assertSame(13.33, $tooFew->diskTemporaryTables->value, '20 on disk out of 150');
@@ -213,15 +213,16 @@ final class MysqlReadingTest extends TestCase
         $reading = MysqlReading::of(self::snapshot(['version' => '12.3.4-MariaDB-ubu2404'], ['mysql' => $justStarted]), self::today());
 
         self::assertNull($reading->bufferPoolHitRate->value, 'the counters of a MariaDB 12.3 that just started');
-        self::assertSame(RateSource::Unavailable, $reading->bufferPoolHitRate->source);
+        self::assertSame(RateSource::Pending, $reading->bufferPoolHitRate->source);
+        self::assertSame('too few reads yet', $reading->bufferPoolHitRate->expected);
 
         $status = ['Created_tmp_disk_tables' => '101'] + DatabasePayloads::mysqlStatus();
         $window = MysqlReading::of(self::snapshot(extra: ['mysql' => $status], delta: Snapshots::delta(
-            ['Innodb_buffer_pool_read_requests' => '109000', 'Innodb_buffer_pool_reads' => '0', 'Created_tmp_tables' => '50', 'Created_tmp_disk_tables' => '0'],
+            ['Innodb_buffer_pool_read_requests' => '1099000', 'Innodb_buffer_pool_reads' => '0', 'Created_tmp_tables' => '50', 'Created_tmp_disk_tables' => '0'],
             $status,
         )), self::today());
 
-        self::assertSame(RateSource::SinceStart, $window->bufferPoolHitRate->source, '1 100 read from the disk for 1 000 requests over the window');
+        self::assertSame(RateSource::SinceStart, $window->bufferPoolHitRate->source, '11 000 read from the disk for 1 000 requests over the window');
         self::assertSame(99.0, $window->bufferPoolHitRate->value);
         self::assertSame(RateSource::SinceStart, $window->diskTemporaryTables->source, '101 on disk out of 100 over the window');
         self::assertSame(67.33, $window->diskTemporaryTables->value);

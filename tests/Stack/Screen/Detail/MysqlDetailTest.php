@@ -156,13 +156,28 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
 
         self::assertSame('— (info)', self::plain(self::cards($sections))['innodb'][2]['Buffer pool hit rate']);
-        self::assertNull(self::cardHints($sections)['innodb / Buffer pool hit rate']);
+        self::assertSame('too few reads yet', self::cardHints($sections)['innodb / Buffer pool hit rate']);
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'mysql.buffer_pool_hit_rate'));
+    }
+
+    public function testCountersTooLowSinceTheServerStartedLeaveTheirGaugesUnjudged(): void
+    {
+        $status = ['Innodb_buffer_pool_read_requests' => '232', 'Innodb_buffer_pool_reads' => '152', 'Created_tmp_tables' => '5', 'Created_tmp_disk_tables' => '2'] + DatabasePayloads::mysqlStatus();
+        $snapshot = self::snapshot(['mysql' => $status]);
+        $findings = self::findings($snapshot);
+
+        $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
+        $cards = self::plain(self::cards($sections));
+
+        self::assertSame('34.4 % (info)', $cards['innodb'][2]['Buffer pool hit rate']);
+        self::assertSame('40 % (info, 2 / 5)', $cards['efficiency'][2]['Temporary tables on disk']);
+        self::assertSame('since the server started', self::cardHints($sections)['innodb / Buffer pool hit rate']);
+        self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => in_array($finding->id, ['mysql.buffer_pool_hit_rate', 'mysql.disk_temporary_tables'], true)));
     }
 
     public function testARaisedCheckGivesItsToneToItsGauge(): void
     {
-        $status = ['Threads_connected' => '96', 'Innodb_buffer_pool_reads' => '22000', 'Created_tmp_disk_tables' => '60'] + DatabasePayloads::mysqlStatus();
+        $status = ['Threads_connected' => '96', 'Innodb_buffer_pool_reads' => '220000', 'Created_tmp_disk_tables' => '60'] + DatabasePayloads::mysqlStatus();
         $snapshot = self::snapshot(['mysql' => $status]);
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)));

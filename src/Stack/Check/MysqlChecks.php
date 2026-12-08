@@ -18,6 +18,9 @@ final class MysqlChecks
     /** a server that just started has not filled its buffer pool nor met its usual queries yet */
     private const UPTIME = 3_600;
 
+    /** past that many requests per page, the pages read to fill the buffer pool, or to load it again at startup, weigh less than a point */
+    private const REQUESTS_PER_PAGE = 100;
+
     /**
      * @param \Closure(string, Severity, string, string, string...): Finding $raise
      *
@@ -81,12 +84,12 @@ final class MysqlChecks
 
     public static function judgesBufferPoolHitRate(MysqlReading $mysql): bool
     {
-        return self::judged($mysql->bufferPoolHitRate, $mysql->uptime);
+        return self::judged($mysql->bufferPoolHitRate, $mysql->uptime, $mysql->bufferPoolPages === null ? null : $mysql->bufferPoolPages * self::REQUESTS_PER_PAGE);
     }
 
     public static function judgesDiskTemporaryTables(MysqlReading $mysql): bool
     {
-        return self::judged($mysql->diskTemporaryTables, $mysql->uptime);
+        return self::judged($mysql->diskTemporaryTables, $mysql->uptime, MysqlReading::TEMPORARY_TABLES);
     }
 
     /**
@@ -97,11 +100,14 @@ final class MysqlChecks
         return $mysql->tableLockWaits->source === RateSource::Delta && $mysql->tableLocks !== null && $mysql->tableLocks >= self::TABLE_LOCKS && $elapsed !== null;
     }
 
-    private static function judged(Rate $rate, ?int $uptime): bool
+    /**
+     * @param ?int $events what the counters since the server started must hold, null when it is unknown
+     */
+    private static function judged(Rate $rate, ?int $uptime, ?int $events): bool
     {
         return match ($rate->source) {
             RateSource::Delta => true,
-            RateSource::SinceStart => $uptime !== null && $uptime >= self::UPTIME,
+            RateSource::SinceStart => $uptime !== null && $uptime >= self::UPTIME && $events !== null && $rate->total >= $events,
             RateSource::Unavailable, RateSource::Pending => false,
         };
     }

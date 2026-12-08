@@ -446,7 +446,7 @@ final class CardBuilderTest extends TestCase
         $started = $this->cardOf(Component::Mysql, new InstanceState('main', 'shop', null, Snapshots::of(Component::Mysql, ['mysql' => $justStarted]), new Server('db1:3306', 'db1:3306')));
 
         self::assertSame('—', self::vitals($started)['Buffer pool hit rate'], '148 read from the disk for 19 requests');
-        self::assertNull($started->vitals[2]->hint);
+        self::assertSame('too few reads yet', $started->vitals[2]->hint);
     }
 
     public function testAnUnreachableMysqlCardGivesTheReasonAndIsCritical(): void
