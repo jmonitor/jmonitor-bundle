@@ -13,7 +13,7 @@ final readonly class Rate
     /**
      * $part and $total are the counters behind a ratio, over the same span as its value.
      * $since names where cumulated counters start, shown with a SinceStart value.
-     * $expected tells when a Pending value comes.
+     * $expected tells when a Pending value comes, or what it waits for.
      */
     public function __construct(
         public ?float $value,

@@ -637,21 +637,26 @@ final class StackChecksTest extends TestCase
 
         yield 'hit rate 95 % over 1000 requests' => [...self::bufferPool(1_000, 50), 'mysql.buffer_pool_hit_rate', null];
         yield 'hit rate 94.9 % over 1000 requests' => [...self::bufferPool(1_000, 51), 'mysql.buffer_pool_hit_rate', Severity::Warning];
-        yield 'hit rate 94.9 % over 999 requests, server up for 59 min' => [...self::bufferPool(999, 51, 3_540), 'mysql.buffer_pool_hit_rate', null];
-        yield 'hit rate 94.9 % over 999 requests, server up for 60 min' => [...self::bufferPool(999, 51, 3_600), 'mysql.buffer_pool_hit_rate', Severity::Warning];
-        yield 'hit rate 94.9 % without second sample, server up for 59 min' => [...self::bufferPool(999, 51, 3_540, false), 'mysql.buffer_pool_hit_rate', null];
-        yield 'hit rate 94.9 % without second sample, server up for 60 min' => [...self::bufferPool(999, 51, 3_600, false), 'mysql.buffer_pool_hit_rate', Severity::Warning];
+        yield 'hit rate 94.9 % over 999 requests, 100 requests per page since the server started 59 min ago' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 818_201, 'Innodb_buffer_pool_reads' => 41_729], ['Innodb_buffer_pool_read_requests' => 819_200, 'Innodb_buffer_pool_reads' => 41_780], 3_540), 'mysql.buffer_pool_hit_rate', null];
+        yield 'hit rate 94.9 % over 999 requests, 100 requests per page since the server started 60 min ago' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 818_201, 'Innodb_buffer_pool_reads' => 41_729], ['Innodb_buffer_pool_read_requests' => 819_200, 'Innodb_buffer_pool_reads' => 41_780]), 'mysql.buffer_pool_hit_rate', Severity::Warning];
+        yield 'hit rate 94.9 % without second sample, 100 requests per page, server up for 59 min' => [...self::bufferPool(819_200, 41_780, 3_540, false), 'mysql.buffer_pool_hit_rate', null];
+        yield 'hit rate 94.9 % without second sample, 100 requests per page, server up for 60 min' => [...self::bufferPool(819_200, 41_780, 3_600, false), 'mysql.buffer_pool_hit_rate', Severity::Warning];
+        yield 'hit rate 94.9 % without second sample, one request short of 100 per page, server up for 60 min' => [...self::bufferPool(819_199, 41_780, 3_600, false), 'mysql.buffer_pool_hit_rate', null];
+        yield 'hit rate 34.4 % over 232 requests without second sample, server up for a day' => [...self::bufferPool(232, 152, 86_400, false), 'mysql.buffer_pool_hit_rate', null];
+        yield 'hit rate 94.5 % over 15495 requests, server up for a day' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 15_495, 'Innodb_buffer_pool_reads' => 857], ['Innodb_buffer_pool_read_requests' => 15_495, 'Innodb_buffer_pool_reads' => 857], 86_400), 'mysql.buffer_pool_hit_rate', null];
         yield '148 disk reads for 19 requests without second sample, server up for 60 min' => [...self::bufferPool(19, 148, 3_600, false), 'mysql.buffer_pool_hit_rate', null];
         yield '148 disk reads for 19 requests, server up for 60 min' => [...self::bufferPool(19, 148, 3_600), 'mysql.buffer_pool_hit_rate', null];
         yield '1100 disk reads for 1000 requests' => [...self::bufferPool(1_000, 1_100), 'mysql.buffer_pool_hit_rate', null];
-        yield 'hit rate 40 % over 500 requests, 99.6 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 100_000, 'Innodb_buffer_pool_reads' => 100], ['Innodb_buffer_pool_read_requests' => 100_500, 'Innodb_buffer_pool_reads' => 400]), 'mysql.buffer_pool_hit_rate', null];
-        yield 'hit rate 100 % over 500 requests, 80.9 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 10_000, 'Innodb_buffer_pool_reads' => 2_000], ['Innodb_buffer_pool_read_requests' => 10_500, 'Innodb_buffer_pool_reads' => 2_000]), 'mysql.buffer_pool_hit_rate', Severity::Warning];
+        yield 'hit rate 40 % over 500 requests, 99.6 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 1_000_000, 'Innodb_buffer_pool_reads' => 3_700], ['Innodb_buffer_pool_read_requests' => 1_000_500, 'Innodb_buffer_pool_reads' => 4_000]), 'mysql.buffer_pool_hit_rate', null];
+        yield 'hit rate 100 % over 500 requests, 80.9 % since the server started' => [...self::mysqlWindow(['Innodb_buffer_pool_read_requests' => 1_000_000, 'Innodb_buffer_pool_reads' => 191_000], ['Innodb_buffer_pool_read_requests' => 1_000_500, 'Innodb_buffer_pool_reads' => 191_000]), 'mysql.buffer_pool_hit_rate', Severity::Warning];
 
         yield 'temporary tables 24.9 % on disk' => [...self::temporaryTables(1_000, 249), 'mysql.disk_temporary_tables', null];
         yield 'temporary tables 25 % on disk of 100' => [...self::temporaryTables(100, 25), 'mysql.disk_temporary_tables', Severity::Warning];
         yield 'temporary tables 25 % on disk of 99' => [...self::temporaryTables(99, 25), 'mysql.disk_temporary_tables', null];
         yield 'temporary tables 25 % on disk without second sample, server up for 59 min' => [...self::temporaryTables(100, 25, 3_540, false), 'mysql.disk_temporary_tables', null];
         yield 'temporary tables 25 % on disk without second sample, server up for 60 min' => [...self::temporaryTables(100, 25, 3_600, false), 'mysql.disk_temporary_tables', Severity::Warning];
+        yield 'temporary tables 25.3 % on disk of 99 without second sample, server up for 60 min' => [...self::temporaryTables(99, 25, 3_600, false), 'mysql.disk_temporary_tables', null];
+        yield 'temporary tables 40 % on disk of 5, server up for a day' => [...self::mysqlWindow(['Created_tmp_tables' => 5, 'Created_tmp_disk_tables' => 2], ['Created_tmp_tables' => 5, 'Created_tmp_disk_tables' => 2], 86_400), 'mysql.disk_temporary_tables', null];
         yield 'temporary tables 80 % on disk of 50, 13.3 % since the server started' => [...self::mysqlWindow(['Created_tmp_tables' => 1_000, 'Created_tmp_disk_tables' => 100], ['Created_tmp_tables' => 1_050, 'Created_tmp_disk_tables' => 140]), 'mysql.disk_temporary_tables', null];
         yield 'temporary tables none on disk of 50, 47.6 % since the server started' => [...self::mysqlWindow(['Created_tmp_tables' => 1_000, 'Created_tmp_disk_tables' => 500], ['Created_tmp_tables' => 1_050, 'Created_tmp_disk_tables' => 500]), 'mysql.disk_temporary_tables', Severity::Warning];
 
@@ -671,16 +676,30 @@ final class StackChecksTest extends TestCase
         $this->testEachCheckRisesAtItsThresholdAndNotJustBelow(Component::Mysql, $data, $deltas, $id, $expected);
     }
 
+    public function testTheHitRateSinceTheServerStartedIsNotJudgedWithoutThePagesOfTheBufferPool(): void
+    {
+        [$data] = self::bufferPool(819_200, 41_780, 3_600, false);
+        [$missing, $none] = [$data, $data];
+        unset($missing['mysql']['Innodb_buffer_pool_pages_total']);
+        $none['mysql']['Innodb_buffer_pool_pages_total'] = '0';
+
+        foreach ([$missing, $none] as $data) {
+            $health = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data)));
+
+            self::assertNull(self::find($health, 'mysql.buffer_pool_hit_rate'));
+        }
+    }
+
     public function testAMysqlSentenceSaysWhatItCovers(): void
     {
         $connections = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, self::mysqlConnections(905))));
         [$data, $deltas] = self::bufferPool(1_000, 51);
         $recent = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data, deltas: $deltas)));
-        [$data] = self::bufferPool(1_000, 51, 3_600, false);
+        [$data] = self::bufferPool(819_200, 41_780, 3_600, false);
         $sinceStart = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data)));
         [$data, $deltas] = self::mysqlWindow(
-            ['Innodb_buffer_pool_read_requests' => 10_000, 'Innodb_buffer_pool_reads' => 2_000, 'Created_tmp_tables' => 1_000, 'Created_tmp_disk_tables' => 500],
-            ['Innodb_buffer_pool_read_requests' => 10_500, 'Innodb_buffer_pool_reads' => 2_000, 'Created_tmp_tables' => 1_050, 'Created_tmp_disk_tables' => 500],
+            ['Innodb_buffer_pool_read_requests' => 1_000_000, 'Innodb_buffer_pool_reads' => 191_000, 'Created_tmp_tables' => 1_000, 'Created_tmp_disk_tables' => 500],
+            ['Innodb_buffer_pool_read_requests' => 1_000_500, 'Innodb_buffer_pool_reads' => 191_000, 'Created_tmp_tables' => 1_050, 'Created_tmp_disk_tables' => 500],
         );
         $smallWindow = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data, deltas: $deltas)));
         [$data, $deltas] = self::temporaryTables(200, 70);

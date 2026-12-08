@@ -9,6 +9,6 @@ enum RateSource
     case Delta;
     case SinceStart;
     case Unavailable;
-    /** No previous sample to compare with yet: a later sample gives the value. */
+    /** No value yet: a later sample gives it. */
     case Pending;
 }

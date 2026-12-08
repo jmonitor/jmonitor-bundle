@@ -88,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A flush that keeps failing is logged once, then once an hour with the number of failed flushes, instead of at every flush; a notice says when it works again.
 - A connection the database server closed, as in a worker left idle longer than `wait_timeout`, is opened again instead of failing the flush.
 - Stack screen: a MariaDB server that just started shows no buffer pool hit rate instead of a negative one, and raises no check on it.
+- Stack screen: a MySQL or MariaDB server that has read too little since it started raises no check on its buffer pool hit rate, nor on its temporary tables on disk while it has created fewer than 100.
+- Stack screen: a buffer pool hit rate that cannot be told yet says why on hover.
 
 ### Removed
 - The `jmonitor:collect` command and its `project_api_key`, `http_client` and `collectors` options: a configuration that still sets one of them is refused.

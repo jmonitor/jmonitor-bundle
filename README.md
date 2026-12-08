@@ -515,8 +515,8 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `nginx.connections` | open connections reach 85% of `worker_processes` × `worker_connections` (`Critical` from 95%); needs the settings from `nginx -T` |
 | `nginx.refused` | Nginx refused connections between two readings (`Info` when only since it started) |
 | `mysql.connections` | the server holds 80% of its `max_connections` or more (`Critical` from 95%) |
-| `mysql.buffer_pool_hit_rate` | the buffer pool hit rate is below 95%, over at least 1,000 reads between two readings, otherwise since the server started once it has run an hour |
-| `mysql.disk_temporary_tables` | 25% or more of the temporary tables were written to disk, over at least 100 tables between two readings, otherwise since the server started once it has run an hour |
+| `mysql.buffer_pool_hit_rate` | the buffer pool hit rate is below 95%, over at least 1,000 reads between two readings, otherwise over at least 100 reads per page of its buffer pool since the server started, once it has run an hour |
+| `mysql.disk_temporary_tables` | 25% or more of the temporary tables were written to disk, over at least 100 tables between two readings, otherwise over at least 100 tables since the server started, once it has run an hour |
 | `mysql.table_lock_waits` | 5% or more of the table locks had to wait, over at least 100 locks between two readings |
 | `postgresql.connections` | the server holds 80% of its `max_connections` or more, every database included (`Critical` from 95%) |
 | `postgresql.cache_hit_rate` | the cache hit rate of the database is below 95%, over at least 10,000 blocks between two readings, otherwise over at least 100,000 blocks since the statistics were reset |

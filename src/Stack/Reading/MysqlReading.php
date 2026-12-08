@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Stack\Reading;
 
 use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Rate;
+use Jmonitor\JmonitorBundle\Stack\Metric\RateSource;
 use Jmonitor\JmonitorBundle\Stack\Metric\Ratios;
 use Jmonitor\JmonitorBundle\Stack\Metric\SupportStatus;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
@@ -14,16 +15,18 @@ final readonly class MysqlReading
 {
     /** a variation with fewer events tells nothing about the ratio */
     private const BUFFER_POOL_REQUESTS = 1_000;
-    private const TEMPORARY_TABLES = 100;
+    public const TEMPORARY_TABLES = 100;
 
     private const SINCE_START = 'since the server started';
+    private const TOO_FEW_READS = 'too few reads yet';
 
     private const NOT_SETTINGS = ['version', 'version_comment', 'timestamp'];
 
     /**
      * @param ?string               $version            the number, without the suffix of the build
      * @param ?SupportStatus        $support             null for the forks with their own release cycles, such as Percona Server, TiDB or Aurora
-     * @param Rate                  $bufferPoolHitRate   the variation between the two samples when it holds BUFFER_POOL_REQUESTS, else since the server started
+     * @param Rate                  $bufferPoolHitRate   the variation between the two samples when it holds BUFFER_POOL_REQUESTS, else since the server started; pending while its counters give no rate
+     * @param ?int                  $bufferPoolPages     the pages the buffer pool can hold, null when the server counts none
      * @param Rate                  $diskTemporaryTables the variation between the two samples when it holds TEMPORARY_TABLES, else since the server started
      * @param ?int                  $tableLocks          taken between the last two samples
      * @param bool                  $sizesCached         MySQL 8 reads the sizes from statistics it renews once a day
@@ -50,6 +53,7 @@ final readonly class MysqlReading
         public ?int $running,
         public Rate $queriesPerSecond,
         public Rate $bufferPoolHitRate,
+        public ?int $bufferPoolPages,
         public ?int $bufferPoolSize,
         public ?float $bufferPoolUsedPercent,
         public Rate $innodbReadsPerSecond,
@@ -101,6 +105,9 @@ final readonly class MysqlReading
         $locksWaited = Values::int($status['Table_locks_waited'] ?? null);
         $locksImmediate = Values::int($status['Table_locks_immediate'] ?? null);
         $recentHitRate = Ratios::complement($delta, 'Innodb_buffer_pool_reads', 'Innodb_buffer_pool_read_requests', null, null);
+        $hitRate = $recentHitRate->total !== null && $recentHitRate->total >= self::BUFFER_POOL_REQUESTS
+            ? $recentHitRate
+            : Ratios::complement(null, 'Innodb_buffer_pool_reads', 'Innodb_buffer_pool_read_requests', $diskReads, $readRequests, self::SINCE_START);
         $recentDiskTemporary = Ratios::percent($delta, 'Created_tmp_disk_tables', 'Created_tmp_tables', null, null);
         $waitedLately = $delta?->getValue('Table_locks_waited');
         $immediateLately = $delta?->getValue('Table_locks_immediate');
@@ -119,9 +126,8 @@ final readonly class MysqlReading
             Values::int($status['Max_used_connections'] ?? null),
             Values::int($status['Threads_running'] ?? null),
             Ratios::perSecond($delta, 'Questions', 'q/s', Values::int($status['Questions'] ?? null)),
-            $recentHitRate->total !== null && $recentHitRate->total >= self::BUFFER_POOL_REQUESTS
-                ? $recentHitRate
-                : Ratios::complement(null, 'Innodb_buffer_pool_reads', 'Innodb_buffer_pool_read_requests', $diskReads, $readRequests, self::SINCE_START),
+            $hitRate->source === RateSource::Unavailable && $readRequests !== null && $diskReads !== null ? Rate::pending('%', self::TOO_FEW_READS) : $hitRate,
+            $pagesTotal !== null && $pagesTotal > 0 ? $pagesTotal : null,
             Values::int($variables['innodb_buffer_pool_size'] ?? null),
             $pagesTotal === null || $pagesFree === null ? null : Values::percent($pagesTotal - $pagesFree, $pagesTotal),
             Ratios::perSecond($delta, 'Innodb_data_reads', 'reads/s', Values::int($status['Innodb_data_reads'] ?? null)),
