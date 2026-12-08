@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Functional;
 
+use Doctrine\DBAL\DriverManager;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Collector\FrankenPhpBinary;
 use Jmonitor\JmonitorBundle\Stack\Detection\ComponentRegistry;
@@ -17,6 +18,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\SnapshotProvider;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeProcessRunner;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeStatusPages;
+use Jmonitor\JmonitorBundle\Tests\Storage\Dbal\ConnectionProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
@@ -621,8 +623,8 @@ final class StackScreenTest extends WebTestCase
 
         $client->request('GET', '/jmonitor/stack/mysql?connection=reports');
         $crawler = self::requestUntil($client, '/jmonitor/stack/mysql?connection=reports&rest=1', 'section.jm-dcard[aria-label="Database · ' . $database . '"]');
-        $product = str_starts_with((string) $crawler->filter('#jm-detail-version')->attr('aria-label'), 'MariaDB') ? 'MariaDB' : 'MySQL';
         $url = (string) getenv(self::MYSQL_URL);
+        $product = str_contains((string) DriverManager::getConnection(ConnectionProvider::parse($url))->fetchOne('SELECT VERSION()'), 'MariaDB') ? 'MariaDB' : 'MySQL';
 
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — MySQL', $crawler->filter('title')->text());

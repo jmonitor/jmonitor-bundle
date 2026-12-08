@@ -11,7 +11,7 @@ permissions:
 
 jobs:
     build:
-        name: PHP ${{ matrix.php }} + Symfony ${{ matrix.symfony }}
+        name: PHP ${{ matrix.php }} + Symfony ${{ matrix.symfony }}${{ matrix.mysql && format(' + {0}', matrix.mysql) || '' }}
         runs-on: ubuntu-latest
 
         strategy:
@@ -32,17 +32,20 @@ jobs:
                     - { php: '8.4', symfony: '8.1.*', dbal: '^4.0', easyadmin: '^5.10.4' }
                     - { php: '8.5', symfony: '8.1.*', dbal: '^4.0', easyadmin: '^5.10.4' }
                     - { php: '8.5', symfony: '8.2.*', dbal: '^4.0', easyadmin: '^5.10.4' }
+                    # MariaDB in place of MySQL: the oldest maintained release on the floors, the newest LTS on the newest of all.
+                    - { php: '8.2', symfony: '6.4.*', dbal: '^3.8', easyadmin: '5.10.4', mysql: 'mariadb:10.11' }
+                    - { php: '8.5', symfony: '8.2.*', dbal: '^4.0', easyadmin: '^5.10.4', mysql: 'mariadb:12.3' }
 
         services:
             mysql:
-                image: mysql:8.4
+                image: ${{ matrix.mysql || 'mysql:8.4' }}
                 env:
                     MYSQL_ROOT_PASSWORD: root
                     MYSQL_DATABASE: jmonitor_test
                 ports:
                     - 3306:3306
                 options: >-
-                    --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+                    --health-cmd="${{ startsWith(matrix.mysql, 'mariadb') && 'healthcheck.sh --connect --innodb_initialized' || 'mysqladmin ping -h 127.0.0.1 -proot' }}"
                     --health-interval=10s
                     --health-timeout=5s
                     --health-retries=10
@@ -87,6 +90,16 @@ jobs:
                   docker restart "$C"
                   until docker exec "$C" pg_isready -U postgres -h 127.0.0.1; do sleep 1; done
                   docker exec "$C" psql -U postgres -d jmonitor_test -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+
+            # MariaDB ships with performance_schema off, which the test of the slowest MySQL queries needs.
+            - name: Turn performance_schema on in MariaDB
+              if: startsWith(matrix.mysql, 'mariadb')
+              timeout-minutes: 2
+              run: |
+                  C=${{ job.services.mysql.id }}
+                  docker exec "$C" sh -c 'printf "[mariadbd]\nperformance_schema = ON\n" > /etc/mysql/conf.d/performance-schema.cnf'
+                  docker restart "$C"
+                  until docker exec "$C" healthcheck.sh --connect --innodb_initialized; do sleep 1; done
 
             - name: Setup PHP ${{ matrix.php }}
               uses: shivammathur/setup-php@v2

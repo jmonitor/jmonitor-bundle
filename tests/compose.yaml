@@ -18,6 +18,24 @@ services:
       timeout: 3s
       retries: 30
 
+  mariadb:
+    image: mariadb:${JMONITOR_TEST_MARIADB_VERSION:-10.11}
+    command: ["--performance-schema=ON"]
+    environment:
+      MARIADB_DATABASE: jmonitor
+      MARIADB_USER: jmonitor
+      MARIADB_PASSWORD: jmonitor
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "33307:3306"
+    volumes:
+      - ./mysql-init.sql:/docker-entrypoint-initdb.d/mysql-init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   postgres:
     image: postgres:17
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
