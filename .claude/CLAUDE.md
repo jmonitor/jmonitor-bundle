@@ -199,6 +199,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - The end-to-end scripts find the head, a check card, a box and a figure of a detail by their stable attributes (`data-jm-component`, `data-jm-verdict`, `data-jm-read-at`, `data-jm-check`, `data-jm-severity`, `data-jm-figure`, `data-jm-value`) and by the name of the box (`aria-label`), not by a class.
 - Every check of `StackChecks` has a stable identifier, which users put in `stack.ignore_checks` and the README lists, and a case at its threshold and just below in `StackChecksTest`.
 - The percentages and byte sizes a check judges and a screen shows are formatted by `Figures`, so that both show the same value.
+- `Ratios::percent()` and `Ratios::complement()` give no rate when the part exceeds its total, between two samples as since the start: a MariaDB from 11.4 on that just started counts more `Innodb_buffer_pool_reads` than `Innodb_buffer_pool_read_requests`.
 - A block of `src/Dashboard/View/` names no type of `src/Stack/`.
 - A `Mark` always carries a word: a verdict or a severity is never told by colour alone.
 - Where a Doctrine connection leads is read by `DoctrineConnections`, from its parameters, never by building the connection.

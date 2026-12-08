@@ -147,6 +147,19 @@ final class MysqlDetailTest extends TestCase
         self::assertSame('13.3 % (info, 20 / 150)', $cards['efficiency'][2]['Temporary tables on disk']);
     }
 
+    public function testMoreReadsFromTheDiskThanRequestsShowNoHitRate(): void
+    {
+        $status = ['Uptime' => '3600', 'Innodb_buffer_pool_read_requests' => '19', 'Innodb_buffer_pool_reads' => '148'] + DatabasePayloads::mysqlStatus();
+        $snapshot = self::snapshot(['mysql' => $status]);
+        $findings = self::findings($snapshot);
+
+        $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
+
+        self::assertSame('— (info)', self::plain(self::cards($sections))['innodb'][2]['Buffer pool hit rate']);
+        self::assertNull(self::cardHints($sections)['innodb / Buffer pool hit rate']);
+        self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'mysql.buffer_pool_hit_rate'));
+    }
+
     public function testARaisedCheckGivesItsToneToItsGauge(): void
     {
         $status = ['Threads_connected' => '96', 'Innodb_buffer_pool_reads' => '22000', 'Created_tmp_disk_tables' => '60'] + DatabasePayloads::mysqlStatus();
