@@ -85,7 +85,7 @@ jmonitor:
 |---|---|---|
 | Requests | per route name: count, duration, status | the URL, its parameters, the headers |
 | SQL queries | the text of the query, its executions and its time | the values: bound parameters are never read, and those written in the text are replaced by `?` |
-| Exceptions | the class, and where it was thrown | the message, the file, the stack trace |
+| Exceptions | the class, and the route, command, message or task it was thrown in | the message, the file, the stack trace |
 | Outgoing HTTP calls | the host and port, the duration, the status | the scheme, credentials, path and query string |
 | Cache | hits, misses, writes and deletes per pool | the keys and the values |
 | Commands, messages, scheduled tasks | per name or class: runs, duration, failures | the content of a message |

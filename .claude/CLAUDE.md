@@ -231,6 +231,6 @@ The public documentation is `README.md`, the pages of `docs/` and `UPGRADE-3.0.m
 
 - `README.md` stays short: what the bundle is, its requirements, the installation, the access, what is recorded, the options but those of `stack`, the backward compatibility. A detail goes to its page of `docs/`.
 - `docs/screens.md` holds the screens, the checks of the application and the queues; `docs/recording.md` what is recorded, the buffer, the tables and the logs; `docs/stack.md` what the stack reads, its options and the identifiers of its checks; `docs/stack-servers.md` what each server needs before it is read; `docs/limits.md` what is known not to work, one line each.
-- The documentation says what a screen cannot say itself: what to install or grant, what is read and stored, what it costs, the thresholds, the identifiers, the limits. It does not describe the layout of a screen nor quote its labels.
+- The documentation says what a screen cannot say itself: what to install or grant, what is read and stored, what it costs, the thresholds, the identifiers, the limits. It does not describe the layout of a screen, and only quotes a label to say what the screen does not say about it.
 - An option is written in the block of `README.md`, or of `docs/stack.md` under `stack`, with its default.
 - `docs/images/` is left out of the Composer archive (`.gitattributes`).

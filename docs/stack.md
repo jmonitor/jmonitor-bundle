@@ -8,11 +8,9 @@ What each server needs before it can be read, a status page or a privilege, is i
 
 ## What it shows
 
-One card per component: one for each MySQL or MariaDB server, one for each PostgreSQL connection, one for each Redis or Valkey server. A card names its critical and warning checks, and leads to the detail of its component:
+One card per component: one for each MySQL or MariaDB server, one for each PostgreSQL connection, one for each Redis or Valkey server. A card names its critical and warning checks, and leads to the detail of its component: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings.
 
 ![The detail of a Redis server](images/stack-redis.png)
-
-`/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings.
 
 - A component that was looked for and not found is named under `Not detected`, with the reason on hover.
 - A component that cannot be read keeps its card, which says why.
