@@ -245,7 +245,7 @@ final class RequestsScreenTest extends TestCase
             $rows[] = $this->route(sprintf('GET app_%03d', $i), 1, $i === 101 ? 1000.0 : 10.0);
         }
         $table = $this->table($this->build($rows, 'route', 'asc'));
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame('100', $table->rows[0]->cells['total']->data['share'], 'The largest total is the one of a route shown.');
 
         $table = $this->table($this->build([$this->route('GET app_a', 2, 0.0, 0.0), $this->route('GET app_b', 1, 0.0, 0.0)]));
@@ -347,7 +347,7 @@ final class RequestsScreenTest extends TestCase
         static::assertNull($view->raised->badge('requests'), 'The check of Queries does not count on the tab of Requests.');
     }
 
-    public function testARepeatOnARouteBeyondTheHundredShownTagsNoRow(): void
+    public function testARepeatOnARouteBeyondTheFiftyShownTagsNoRow(): void
     {
         $rows = [];
         for ($i = 1; $i <= 101; ++$i) {
@@ -356,7 +356,7 @@ final class RequestsScreenTest extends TestCase
 
         $view = $this->build($rows, nPlusOne: [$this->repeat(Entry::TYPE_REQUEST, 'GET app_001')]);
 
-        static::assertCount(100, $this->table($view)->rows);
+        static::assertCount(50, $this->table($view)->rows);
         static::assertSame([], array_merge(...array_map(static fn(Row $row): array => $row->cells['problems']->tags, $this->table($view)->rows)));
     }
 
@@ -540,20 +540,20 @@ final class RequestsScreenTest extends TestCase
         static::assertTrue($this->build([])->isEmpty());
     }
 
-    public function testTheTableShowsAHundredRoutesAndCountsTheOthers(): void
+    public function testTheTableShowsFiftyRoutesAndCountsTheOthers(): void
     {
         $rows = [];
-        for ($i = 1; $i <= 105; ++$i) {
+        for ($i = 1; $i <= 55; ++$i) {
             $rows[] = $this->route(sprintf('GET app_%03d', $i), 1, (float) $i, (float) $i);
         }
 
         $table = $this->table($this->build($rows));
 
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame(5, $table->remaining);
         static::assertSame('route', $table->noun);
-        static::assertSame('GET app_105', $table->rows[0]->attributes['data-jm-route']);
-        static::assertSame('GET app_006', $table->rows[99]->attributes['data-jm-route']);
+        static::assertSame('GET app_055', $table->rows[0]->attributes['data-jm-route']);
+        static::assertSame('GET app_006', $table->rows[49]->attributes['data-jm-route']);
     }
 
     private function screen(int $threshold = self::THRESHOLD): RequestsScreen

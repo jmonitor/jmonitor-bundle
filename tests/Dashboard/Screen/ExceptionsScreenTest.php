@@ -167,17 +167,17 @@ final class ExceptionsScreenTest extends TestCase
 
         $table = self::build($rows, other: $other)->tables[0];
 
-        static::assertCount(101, $table->rows);
+        static::assertCount(51, $table->rows);
         static::assertSame('App\E102Exception', $table->rows[0]->cells['exception']->text);
-        static::assertSame('App\E003Exception', $table->rows[99]->cells['exception']->text);
-        $last = $table->rows[100];
+        static::assertSame('App\E053Exception', $table->rows[49]->cells['exception']->text);
+        $last = $table->rows[50];
         static::assertTrue($last->muted);
         static::assertFalse($last->nested);
         static::assertSame('ho', $last->key);
         static::assertSame(['data-jm-exception' => Aggregator::OTHER, 'data-jm-count' => '7'], $last->attributes);
         static::assertSame(['exception' => 'Other exceptions', 'count' => '7', 'last' => '10 min ago'], array_map(static fn(Cell $cell): string => $cell->text, $last->cells));
         static::assertSame('text', $last->cells['exception']->kind);
-        static::assertSame(2, $table->remaining);
+        static::assertSame(52, $table->remaining);
     }
 
     public function testThePlacesOfAClassAreNestedUnderItTheMostCountedFirst(): void
@@ -247,8 +247,8 @@ final class ExceptionsScreenTest extends TestCase
         static::assertSame('w1', $table->rows[1]->key);
         static::assertSame('h100', $table->rows[2]->key);
         static::assertSame('ho', $table->rows[\count($table->rows) - 1]->key);
-        static::assertCount(102, $table->rows);
-        static::assertSame(1, $table->remaining);
+        static::assertCount(52, $table->rows);
+        static::assertSame(51, $table->remaining);
     }
 
     public function testAClassWithoutPlaceStandsAlone(): void

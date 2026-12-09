@@ -32,6 +32,9 @@ final class StackChecks
     public const REALPATH_CACHE_TTL = 600;
     private const NOT_IN_DEBUG = ['php.opcache_hit_rate', 'php.display_errors'];
 
+    /** every script is a miss the first time: below this volume, a cache that just started still fills */
+    private const LOOKUPS_PER_SCRIPT = 100;
+
     /**
      * @param list<string> $ignored ids of the findings to leave out
      */
@@ -47,6 +50,13 @@ final class StackChecks
     public function judges(string $check): bool
     {
         return !in_array($check, $this->ignored, true) && !($this->debug && in_array($check, self::NOT_IN_DEBUG, true));
+    }
+
+    public static function judgesOpcacheHitRate(PhpReading $php): bool
+    {
+        return $php->opcacheHitRate->total >= PhpReading::OPCACHE_HIT_RATE_LOOKUPS
+            && $php->opcacheLookups !== null
+            && $php->opcacheLookups >= ($php->opcacheScripts ?? 0) * self::LOOKUPS_PER_SCRIPT;
     }
 
     public function health(StackState $state): StackHealth
@@ -353,7 +363,7 @@ final class StackChecks
 
         $hitRate = $php->opcacheHitRate;
 
-        if ($this->judges('php.opcache_hit_rate') && $php->opcacheEnabled && $hitRate->value !== null && $hitRate->total >= PhpReading::OPCACHE_HIT_RATE_LOOKUPS && $hitRate->value < 85) {
+        if ($this->judges('php.opcache_hit_rate') && $php->opcacheEnabled && $hitRate->value !== null && self::judgesOpcacheHitRate($php) && $hitRate->value < 85) {
             $findings[] = $raise(
                 'php.opcache_hit_rate',
                 Severity::Warning,

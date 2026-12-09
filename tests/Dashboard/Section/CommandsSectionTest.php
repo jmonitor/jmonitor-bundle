@@ -197,19 +197,19 @@ final class CommandsSectionTest extends TestCase
         }
     }
 
-    public function testTheTableShowsAHundredCommandsAndCountsTheOthers(): void
+    public function testTheTableShowsFiftyCommandsAndCountsTheOthers(): void
     {
         $rows = [];
-        for ($i = 1; $i <= 105; ++$i) {
+        for ($i = 1; $i <= 55; ++$i) {
             $rows[] = self::command('h' . $i, sprintf('app:%03d', $i), $i);
         }
 
         $table = $this->table($this->build($rows, 'runs', 'desc'));
 
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame(5, $table->remaining);
-        static::assertSame('app:105', $table->rows[0]->attributes['data-jm-command']);
-        static::assertSame('app:006', $table->rows[99]->attributes['data-jm-command']);
+        static::assertSame('app:055', $table->rows[0]->attributes['data-jm-command']);
+        static::assertSame('app:006', $table->rows[49]->attributes['data-jm-command']);
     }
 
     public function testTheViewIsTilesAndOneTable(): void

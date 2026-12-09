@@ -253,19 +253,19 @@ final class TasksSectionTest extends TestCase
         }
     }
 
-    public function testTheTableShowsAHundredTasksAndCountsTheOthers(): void
+    public function testTheTableShowsFiftyTasksAndCountsTheOthers(): void
     {
         $rows = [];
-        for ($i = 1; $i <= 105; ++$i) {
+        for ($i = 1; $i <= 55; ++$i) {
             $rows[] = self::task('h' . $i, new TaskKey('default', 'id' . $i, sprintf('app:t%03d', $i), 'every 1 day'), runs: $i, last: self::NOW - 60);
         }
 
         $table = $this->table($this->build($rows, sort: 'runs', direction: 'desc'));
 
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame(5, $table->remaining);
-        static::assertSame('app:t105', $table->rows[0]->attributes['data-jm-task']);
-        static::assertSame('app:t006', $table->rows[99]->attributes['data-jm-task']);
+        static::assertSame('app:t055', $table->rows[0]->attributes['data-jm-task']);
+        static::assertSame('app:t006', $table->rows[49]->attributes['data-jm-task']);
     }
 
     public function testStoredTasksShowWhenEveryScheduleFails(): void

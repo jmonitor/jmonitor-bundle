@@ -168,11 +168,27 @@ final class PhpDetailTest extends TestCase
         self::assertSame('90 % (info)', self::plain(self::cards(self::detail()->sections(self::instance($quiet), [], Snapshots::NOW)))['opcache'][2]['Hit rate'], 'too few lookups for the check to judge it');
     }
 
+    public function testTheHitRateOfACacheThatStillFillsIsNotJudgedAndSaysWhy(): void
+    {
+        $php = Snapshots::php();
+        $php['opcache']['status']['opcache_statistics']['hits'] = 3_000;
+        $php['opcache']['status']['opcache_statistics']['misses'] = 2_000;
+        $php['opcache']['status']['opcache_statistics']['num_cached_scripts'] = 2_000;
+        $snapshot = Snapshots::of(Component::Php, ['php' => $php]);
+        $findings = self::findings($snapshot);
+        $sections = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
+
+        self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'));
+        self::assertSame('60 % (info)', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
+        self::assertSame('since server start, too few lookups yet', self::cardHints($sections)['opcache / Hit rate']);
+    }
+
     public function testOnAQuietSiteTheGaugeAndTheCheckShowTheSameHitRate(): void
     {
         $php = Snapshots::php();
         $php['opcache']['status']['opcache_statistics']['hits'] = 7_000;
         $php['opcache']['status']['opcache_statistics']['misses'] = 3_000;
+        $php['opcache']['status']['opcache_statistics']['num_cached_scripts'] = 100;
         $delta = Snapshots::delta(
             ['opcache' => ['status' => ['opcache_statistics' => ['hits' => 6_970, 'misses' => 3_000]]]],
             ['opcache' => ['status' => ['opcache_statistics' => ['hits' => 7_000, 'misses' => 3_000]]]],
@@ -236,6 +252,7 @@ final class PhpDetailTest extends TestCase
         $php = Snapshots::php();
         $php['opcache']['status']['opcache_statistics']['hits'] = 846;
         $php['opcache']['status']['opcache_statistics']['misses'] = 154;
+        $php['opcache']['status']['opcache_statistics']['num_cached_scripts'] = 10;
         $snapshot = Snapshots::of(Component::Php, ['php' => $php]);
         $findings = self::findings($snapshot);
 

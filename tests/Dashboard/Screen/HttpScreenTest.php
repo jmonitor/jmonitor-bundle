@@ -75,7 +75,7 @@ final class HttpScreenTest extends TestCase
                 static::assertSame($metric, $query->sortMetric, $sort);
                 static::assertSame($field, $query->sortField, $sort);
                 static::assertSame($descending, $query->descending, $sort . ' ' . $direction);
-                static::assertSame(100, $query->limit);
+                static::assertSame(50, $query->limit);
                 static::assertNull($query->seriesMetric);
                 static::assertSame([], $reader->labelRequests);
                 static::assertSame([], $reader->totalRequests);

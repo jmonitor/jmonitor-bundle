@@ -28,7 +28,7 @@ The page refreshes itself every 10 seconds while it is in view. The `Live` butto
 
 ## Tables
 
-Each table lists the first 100 rows of its sort and says how many more are not shown; the key figures above it count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
+Each table lists the first 50 rows of its sort and says how many more are not shown; the key figures above it count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
 
 ## The checks of the application
 

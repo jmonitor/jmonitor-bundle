@@ -27,7 +27,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
 final class ExceptionsScreen implements StorageScreenInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const OTHER_EXCEPTIONS = 'Other exceptions';
 
     public function __construct(

@@ -29,6 +29,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 final class PhpDetail implements DetailInterface
 {
     private const MEMORY_WORDS = ['Healthy', 'Almost full', 'Full'];
+    private const TOO_FEW_LOOKUPS = 'too few lookups yet';
     private const E_ALL = 32767;
     private const ERROR_LEVELS = [
         'E_ERROR' => 1, 'E_WARNING' => 2, 'E_PARSE' => 4, 'E_NOTICE' => 8, 'E_CORE_ERROR' => 16, 'E_CORE_WARNING' => 32,
@@ -160,6 +161,8 @@ final class PhpDetail implements DetailInterface
         $directives = is_array($data['opcache']['config']['directives'] ?? null) ? $data['opcache']['config']['directives'] : [];
         $memory = is_array($data['opcache']['status']['memory_usage'] ?? null) ? $data['opcache']['status']['memory_usage'] : [];
         $hitRate = $php->opcacheHitRate;
+        $hitRateChecked = $this->checks->judges('php.opcache_hit_rate');
+        $hitRateJudged = $hitRateChecked && StackChecks::judgesOpcacheHitRate($php);
         $taken = $php->opcacheUsed === null || $php->opcacheWasted === null ? null : $php->opcacheUsed + $php->opcacheWasted;
         $preload = Values::string($directives['opcache.preload'] ?? null);
         $files = Values::int($directives['opcache.max_accelerated_files'] ?? null);
@@ -183,10 +186,13 @@ final class PhpDetail implements DetailInterface
             new DetailZone([Sections::gauge(
                 'Hit rate',
                 $hitRate->value,
-                $this->checks->judges('php.opcache_hit_rate') && $hitRate->total !== null && $hitRate->total >= PhpReading::OPCACHE_HIT_RATE_LOOKUPS,
+                $hitRateJudged,
                 Sections::mark($findings, 'php.opcache_hit_rate'),
                 ['Optimal', 'Inefficient', 'Inefficient'],
-                hint: Sections::span($hitRate, $snapshot, 'php'),
+                hint: implode(', ', array_filter([
+                    Sections::span($hitRate, $snapshot, 'php'),
+                    $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::TOO_FEW_LOOKUPS : null,
+                ])) ?: null,
             )], 2),
             new DetailZone([new FigureList([
                 self::bytes('memory_consumption', Values::int($directives['opcache.memory_consumption'] ?? null), true),

@@ -278,19 +278,19 @@ final class MessagesSectionTest extends TestCase
         }
     }
 
-    public function testTheTableShowsAHundredMessagesAndCountsTheOthers(): void
+    public function testTheTableShowsFiftyMessagesAndCountsTheOthers(): void
     {
         $rows = [];
-        for ($i = 1; $i <= 105; ++$i) {
+        for ($i = 1; $i <= 55; ++$i) {
             $rows[] = self::message('h' . $i, sprintf('App\M%03d', $i), $i);
         }
 
         $table = $this->table($this->build($rows));
 
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame(5, $table->remaining);
-        static::assertSame('App\M105', $table->rows[0]->attributes['data-jm-message']);
-        static::assertSame('App\M006', $table->rows[99]->attributes['data-jm-message']);
+        static::assertSame('App\M055', $table->rows[0]->attributes['data-jm-message']);
+        static::assertSame('App\M006', $table->rows[49]->attributes['data-jm-message']);
     }
 
     public function testTheViewIsTilesAndOneTable(): void

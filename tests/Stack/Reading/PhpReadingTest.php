@@ -46,6 +46,8 @@ final class PhpReadingTest extends TestCase
         self::assertSame(90.83, $reading->opcacheHitRate->value, 'the 100 lookups between the two samples are too few: the counters tell');
         self::assertSame(RateSource::SinceStart, $reading->opcacheHitRate->source);
         self::assertSame(1_200, $reading->opcacheHitRate->total);
+        self::assertSame(1_200, $reading->opcacheLookups);
+        self::assertSame(10, $reading->opcacheScripts);
 
         self::assertTrue($reading->apcuEnabled);
         self::assertSame(25_165_824, $reading->apcuUsed);

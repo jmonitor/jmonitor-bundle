@@ -263,11 +263,11 @@ final class CacheScreenTest extends TestCase
 
     public function testThePoolsBeyondTheLimitAreCountedAsNotShown(): void
     {
-        $rows = array_map(static fn(int $i): ReportRow => self::pool('h' . $i, sprintf('app.pool%03d', $i), 1, 0), range(1, 101));
+        $rows = array_map(static fn(int $i): ReportRow => self::pool('h' . $i, sprintf('app.pool%03d', $i), 1, 0), range(1, 51));
 
         $table = $this->build($rows)->tables[0];
 
-        static::assertCount(100, $table->rows);
+        static::assertCount(50, $table->rows);
         static::assertSame(1, $table->remaining);
     }
 

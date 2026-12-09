@@ -69,6 +69,8 @@ final class StackChecksTest extends TestCase
         yield 'OPcache hit rate 84.9 % of 1,000' => [Component::Php, ['php' => self::hitRate(849, 151)], [], 'php.opcache_hit_rate', Severity::Warning];
         yield 'OPcache hit rate 84.9 % of 999' => [Component::Php, ['php' => self::hitRate(848, 151)], [], 'php.opcache_hit_rate', null];
         yield 'OPcache hit rate 85 %' => [Component::Php, ['php' => self::hitRate(850, 150)], [], 'php.opcache_hit_rate', null];
+        yield 'OPcache hit rate 50 % of 100 lookups per script' => [Component::Php, ['php' => self::hitRate(5_000, 5_000, 100)], [], 'php.opcache_hit_rate', Severity::Warning];
+        yield 'OPcache hit rate 50 % of fewer than 100 lookups per script' => [Component::Php, ['php' => self::hitRate(5_000, 4_999, 100)], [], 'php.opcache_hit_rate', null];
         yield 'OPcache hit rate 84.9 % of 1,000 in debug' => [Component::Php, ['php' => self::hitRate(849, 151)], [], 'php.opcache_hit_rate', null, true];
         yield 'OPcache hit rate 10 % in debug' => [Component::Php, ['php' => self::hitRate(100_000, 900_000)], [], 'php.opcache_hit_rate', null, true];
 
@@ -224,6 +226,19 @@ final class StackChecksTest extends TestCase
         $finding = self::find(self::checks()->health(Snapshots::stack(Snapshots::of(Component::Php, ['php' => self::hitRate($hits, $misses)], deltas: $deltas))), 'php.opcache_hit_rate');
 
         self::assertSame($expected, $finding?->sentence);
+    }
+
+    public function testACacheThatStillFillsIsNotJudgedOnItsLastSample(): void
+    {
+        $deltas = ['php' => Snapshots::delta(
+            ['opcache' => ['status' => ['opcache_statistics' => ['hits' => 0, 'misses' => 0]]]],
+            ['opcache' => ['status' => ['opcache_statistics' => ['hits' => 500, 'misses' => 2_000]]]],
+        )];
+        $filling = Snapshots::of(Component::Php, ['php' => self::hitRate(500, 2_000, 2_000)], deltas: $deltas);
+        $filled = Snapshots::of(Component::Php, ['php' => self::hitRate(500, 2_000, 25)], deltas: $deltas);
+
+        self::assertNull(self::find(self::checks()->health(Snapshots::stack($filling)), 'php.opcache_hit_rate'));
+        self::assertSame("OPcache hit rate is 20\u{00A0}% over the last 60\u{00A0}s", self::find(self::checks()->health(Snapshots::stack($filled)), 'php.opcache_hit_rate')?->sentence);
     }
 
     public function testTheLoadIsOnlyInformativeInAContainer(): void
@@ -1648,9 +1663,9 @@ final class StackChecksTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private static function hitRate(int $hits, int $misses): array
+    private static function hitRate(int $hits, int $misses, int $scripts = 0): array
     {
-        return self::php(['opcache' => ['status' => ['opcache_statistics' => ['hits' => $hits, 'misses' => $misses]]]]);
+        return self::php(['opcache' => ['status' => ['opcache_statistics' => ['hits' => $hits, 'misses' => $misses, 'num_cached_scripts' => $scripts]]]]);
     }
 
     /**
