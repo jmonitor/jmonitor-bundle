@@ -17,7 +17,7 @@ final class MessagesQueuesTest extends WebTestCase
 {
     use PollsThePage;
 
-    private const COUNTING = ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => true]];
+    private const COUNTING = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => true]];
     private const LISTED = '{"transports":["async","batch"]}';
     private const OUTPUT = self::LISTED . "\n" . '{"name":"async","count":12}' . "\n" . '{"name":"batch","count":null}' . "\n";
     private const RUNNER = 'jmonitor.tests.queues_runner';

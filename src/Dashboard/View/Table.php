@@ -12,6 +12,7 @@ final class Table
      * @param bool         $titled whether it shows its line of title; without it, its title is only read aloud
      * @param ?string      $hint   read on hover of its title
      * @param ?BoxAge      $age    how old its rows are, shown beside its title
+     * @param ?ValueBadge  $badge  what its rows amount to, shown beside its title
      */
     public function __construct(
         public readonly string $id,
@@ -24,11 +25,12 @@ final class Table
         public readonly bool $titled = true,
         public readonly ?string $hint = null,
         public readonly ?BoxAge $age = null,
+        public readonly ?ValueBadge $badge = null,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age);
+        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age, $this->badge);
     }
 
     public function nounFor(int $count): string

@@ -24,6 +24,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailNote;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
@@ -202,6 +203,61 @@ final class TemplatesTest extends TestCase
         );
         static::assertStringContainsString('<code class="jm-sql">SELECT 1</code>', $html);
         static::assertSame(1, substr_count($html, '<details'));
+    }
+
+    public function testATagThatLeadsOutOfThePageIsALinkWithItsHintAndAnIdentifierOfItsOwn(): void
+    {
+        $table = $this->table([
+            new Row('k1', ['name' => Cell::tags([
+                new Tag('CVE-2026-1001 · high', 'bad', href: 'https://symfony.com/cve-2026-1001?a=1&b="2"', hint: 'Profiler <left> open'),
+                new Tag('CVE-2026-1002', 'warn', href: 'https://symfony.com/cve-2026-1002'),
+                new Tag('PKSA-abcd', 'warn', hint: 'No page'),
+                new Tag('CVE-2026-1003', 'warn', href: 'https://symfony.com/cve-2026-1002'),
+            ])]),
+        ]);
+
+        $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]));
+        $tags = $crawler->filter('tbody th .jm-tag');
+
+        static::assertSame(['a', 'a', 'span', 'a'], $tags->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn', 'jm-tag jm-tag--warn', 'jm-tag jm-tag--warn'], $tags->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        static::assertSame(['https://symfony.com/cve-2026-1001?a=1&b="2"', 'https://symfony.com/cve-2026-1002', null, 'https://symfony.com/cve-2026-1002'], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('href')));
+        static::assertSame(['noreferrer', 'noreferrer', null, 'noreferrer'], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('rel')), 'the site of an advisory does not learn where the page is');
+        static::assertSame(['Profiler <left> open', null, 'No page', null], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('title')));
+        static::assertSame(['CVE-2026-1001 · high Profiler <left> open', 'CVE-2026-1002', 'PKSA-abcd No page', 'CVE-2026-1003'], $tags->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame(['Profiler <left> open', 'No page'], $crawler->filter('tbody th .jm-tag .jm-visually-hidden')->each(static fn(Crawler $hint): string => $hint->text()));
+
+        $ids = $tags->each(static fn(Crawler $tag): ?string => $tag->attr('id'));
+        static::assertSame('jm-stubs-k1-tag-' . rawurlencode('https://symfony.com/cve-2026-1001?a=1&b="2"'), $ids[0], 'the keyboard focus stays on it across a refresh');
+        static::assertNotSame($ids[0], $ids[1]);
+        static::assertNull($ids[2]);
+        static::assertSame($ids[1] . '-2', $ids[3], 'two tags of a cell that lead to the same address are told apart by their rank');
+    }
+
+    public function testATableSaysWhatItsRowsAmountToBesideItsTitle(): void
+    {
+        $render = fn(?ValueBadge $badge): Crawler => new Crawler($this->render('block/table.html.twig', [
+            'page' => $this->page(new ScreenView([])),
+            'block' => Block::table(new Table('stubs', 'Stubs', [new Column('name', 'Name', false)], [new Row('k1', ['name' => new Cell('a')])], badge: $badge)),
+        ]));
+
+        static::assertCount(0, $render(null)->filter('.jm-panel__badge'));
+
+        $badge = $render(new ValueBadge('3 <advisories>', 'warn'))->filter('.jm-panel__header > .jm-panel__badge');
+        static::assertSame(['span', 'jm-tag jm-panel__badge jm-tag--warn', '3 <advisories>'], [$badge->nodeName(), $badge->attr('class'), $badge->text()]);
+        static::assertSame('h2', $badge->previousAll()->first()->nodeName(), 'beside the title');
+    }
+
+    public function testANoteOfACardWritesItsCauseBeforeItsText(): void
+    {
+        $card = static fn(?string $cause): DetailCard => new DetailCard('flex', 'Flex recipes', [new DetailZone([new DetailNote('Runs <composer> recipes.', $cause)])]);
+        $render = fn(?string $cause): Crawler => new Crawler($this->render('_detail_card.html.twig', ['card' => $card($cause), 'placed' => '']));
+
+        static::assertSame(
+            ['jm-dnote__cause "composer" <cannot> be run', 'jm-dnote__text Runs <composer> recipes.'],
+            $render('"composer" <cannot> be run')->filter('#jm-detail-flex .jm-dnote > p')->each(static fn(Crawler $line): string => $line->attr('class') . ' ' . $line->text()),
+        );
+        static::assertSame(['jm-dnote__text'], $render(null)->filter('#jm-detail-flex .jm-dnote > p')->each(static fn(Crawler $line): string => (string) $line->attr('class')));
     }
 
     public function testOnlySortableColumnsLinkAndHiddenRowsAreCounted(): void

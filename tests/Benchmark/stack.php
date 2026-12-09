@@ -148,7 +148,7 @@ function engine(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInte
     $detectors = [
         'system' => new SystemDetector(),
         'php' => $endOfLife === null ? new PhpDetector(false) : new PhpDetector(true, $endOfLife),
-        'symfony' => $endOfLife === null ? new SymfonyDetector($kernel, new ProcessRunner(), false, false) : new SymfonyDetector($kernel, new ProcessRunner(), false, true, $endOfLife),
+        'symfony' => $endOfLife === null ? new SymfonyDetector($kernel, new ProcessRunner(), false, false, false) : new SymfonyDetector($kernel, new ProcessRunner(), false, false, true, $endOfLife),
     ];
     $queues = null;
     if ($web !== null) {
@@ -396,7 +396,7 @@ function millis(callable $operation): float
     return (hrtime(true) - $start) / 1e6;
 }
 
-$kernel = new TestKernel('prod', false, ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false]]], withDoctrine: false, withHttpClient: false);
+$kernel = new TestKernel('prod', false, ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]]], withDoctrine: false, withHttpClient: false);
 $kernel->boot();
 $dirs = [$kernel->getVarDir()];
 $clock = new NativeClock();
@@ -643,7 +643,7 @@ if (!is_string($mysqlUrl) || $mysqlUrl === '') {
     exit;
 }
 
-$stackConfig = ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false]]];
+$stackConfig = ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]]];
 $kernel = new TestKernel('prod', false, $stackConfig, withHttpClient: false, withPublicInternals: true, connections: ['main' => ['url' => $mysqlUrl]]);
 $kernel->boot();
 $dirs[] = $kernel->getVarDir();

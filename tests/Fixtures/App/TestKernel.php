@@ -58,6 +58,8 @@ use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\CountedTransportFactory;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\Ping;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\PingHandler;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\QueueTransportFactory;
+use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeInstalledPackages;
+use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakePackagistAdvisories;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeProcessRunner;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeStatusPages;
 use Psr\Log\LogLevel;
@@ -100,6 +102,7 @@ final class TestKernel extends Kernel
      * @param ?string               $queuesOutput   what the command counting the queues prints, never started but by fromEnvironment()
      * @param array<string, array<string, mixed>> $connections name => DoctrineBundle configuration, added to the "default" connection
      * @param bool                  $probeFirst     the probe of the host, which has an action, comes before every screen of the bundle
+     * @param ?array<string, mixed> $auditReport    what "composer audit" reports, each package it names installed in version 1.0.0; packagist.org does not answer
      */
     public function __construct(
         string $environment,
@@ -127,6 +130,7 @@ final class TestKernel extends Kernel
         private readonly array $connections = [],
         private readonly ?string $redisProvider = null,
         private readonly bool $probeFirst = false,
+        private readonly ?array $auditReport = null,
     ) {
         if ($withEasyAdmin && !$withDoctrine) {
             throw new \LogicException('The EasyAdmin back office needs Doctrine.');
@@ -147,10 +151,10 @@ final class TestKernel extends Kernel
         parent::__construct($environment, $debug);
 
         $this->withSecurity = $withSecurity || $withEasyAdmin;
-        $this->jmonitorConfig = ($jmonitorConfig ?: self::environmentConfig($withEasyAdmin)) + ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => false]]];
+        $this->jmonitorConfig = ($jmonitorConfig ?: self::environmentConfig($withEasyAdmin)) + ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => false]]];
 
         $this->varDir = sys_get_temp_dir() . '/jmonitor-bundle-tests/'
-            . hash('xxh128', serialize([$environment, $debug, $this->jmonitorConfig, $withDoctrine, $withSecurity, $withTwig, $withConnectionLogger, $withHttpClient, $withProfiler, $withMessenger, $withScheduler, $withPublicInternals, $withEmbedHost, $withCsrf, $withEasyAdmin, $withCspNonce, $withOpenBackOffice, $cacheApp, $withGallery, $fakeWebServer, $transports, $queuesOutput, $connections, $redisProvider, $probeFirst]));
+            . hash('xxh128', serialize([$environment, $debug, $this->jmonitorConfig, $withDoctrine, $withSecurity, $withTwig, $withConnectionLogger, $withHttpClient, $withProfiler, $withMessenger, $withScheduler, $withPublicInternals, $withEmbedHost, $withCsrf, $withEasyAdmin, $withCspNonce, $withOpenBackOffice, $cacheApp, $withGallery, $fakeWebServer, $transports, $queuesOutput, $connections, $redisProvider, $probeFirst, $auditReport]));
     }
 
     public static function fromEnvironment(): self
@@ -166,7 +170,7 @@ final class TestKernel extends Kernel
 
         $withEasyAdmin = \in_array('easyadmin', $features, true);
         $countsQueues = \in_array('queues', $features, true);
-        $stack = ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => $countsQueues]];
+        $stack = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => $countsQueues]];
         $frankenPhpEndpoint = self::environmentValue('JMONITOR_FIXTURE_FRANKENPHP_ENDPOINT');
         if ($frankenPhpEndpoint !== '') {
             $stack['frankenphp'] = ['endpoint' => $frankenPhpEndpoint];
@@ -303,6 +307,35 @@ final class TestKernel extends Kernel
                         ->addMethodCall('answer', [null, $this->output])
                         ->setPublic(true);
                     $container->getDefinition(QueuesCollector::class)->setArgument(0, new Reference('jmonitor.tests.queues_runner'));
+                }
+            });
+        }
+
+        if ($this->auditReport !== null) {
+            $container->addCompilerPass(new class ($this->auditReport) implements CompilerPassInterface {
+                /**
+                 * @param array<string, mixed> $report
+                 */
+                public function __construct(
+                    private readonly array $report,
+                ) {}
+
+                public function process(ContainerBuilder $container): void
+                {
+                    if (!$container->hasDefinition(SymfonyDetector::class)) {
+                        return;
+                    }
+                    $container->register('jmonitor.tests.audit_runner', FakeProcessRunner::class)
+                        ->addMethodCall('answer', [null, '', 127, 'not found'])
+                        ->addMethodCall('answer', [['composer', 'audit', '--no-dev', '--no-plugins', '--format=json'], json_encode($this->report, \JSON_THROW_ON_ERROR), 1])
+                        ->setPublic(true);
+                    $container->register(FakeInstalledPackages::class, FakeInstalledPackages::class)
+                        ->setArguments([array_fill_keys(array_keys(\is_array($this->report['advisories'] ?? null) ? $this->report['advisories'] : []), '1.0.0')]);
+                    $container->register(FakePackagistAdvisories::class, FakePackagistAdvisories::class);
+                    $container->getDefinition(SymfonyDetector::class)
+                        ->setArgument(1, new Reference('jmonitor.tests.audit_runner'))
+                        ->setArgument('$installed', new Reference(FakeInstalledPackages::class))
+                        ->setArgument('$packagist', new Reference(FakePackagistAdvisories::class));
                 }
             });
         }

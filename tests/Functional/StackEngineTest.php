@@ -41,7 +41,7 @@ use Symfony\Component\Routing\RouterInterface;
 
 final class StackEngineTest extends WebTestCase
 {
-    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false]];
+    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]];
 
     private const SERVICES = [
         'jmonitor.stack.cache',

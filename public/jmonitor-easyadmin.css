@@ -211,7 +211,6 @@
 .jm--easyadmin .jm-method {
     border-radius: var(--badge-border-radius);
     font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-medium);
 }
 
 .jm--easyadmin .jm-tag.jm-tag--warn,
@@ -263,7 +262,6 @@
     border-radius: var(--badge-border-radius);
     background: var(--badge-secondary-bg);
     color: var(--badge-secondary-color);
-    font-weight: var(--font-weight-medium);
 }
 
 .jm--easyadmin .jm-columns__grid,

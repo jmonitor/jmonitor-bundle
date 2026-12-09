@@ -1463,7 +1463,7 @@ final class StylesheetTest extends TestCase
     {
         static::assertSame([['display', 'flex'], ['margin-bottom', '20px']], self::declarationsOf('.jm-server', null));
         static::assertSame(
-            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['font-weight', '500'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
+            [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '5px'], ['min-width', '0'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)'], ['font-size', '12px'], ['font-weight', '400'], ['line-height', '16px'], ['overflow-wrap', 'anywhere']],
             self::declarationsOf('.jm-server__tag', null),
         );
         static::assertSame([['width', '13px'], ['height', '13px']], self::declarationsOf('.jm-server__tag .jm-icon', null));
@@ -1498,20 +1498,20 @@ final class StylesheetTest extends TestCase
         static::assertSame([], array_filter($easyAdmin('.jm.jm--easyadmin[data-jm-theme]'), static fn(array $declaration): bool => $declaration[0] === '--jm-card-dot-warn'), 'a warning gauge takes the colour of the text of a warning, the tone of EasyAdmin has 1.9:1 on white');
         static::assertContains(['--jm-card-dot-bad', 'var(--badge-danger-tone)'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]'));
         static::assertSame([], $easyAdmin('.jm--easyadmin .jm-card__mark'), 'it is a tag: it takes the shape of every badge');
-        static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)'], ['font-weight', 'var(--font-weight-medium)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
+        static::assertSame([['border-color', 'transparent'], ['border-radius', 'var(--badge-border-radius)'], ['background', 'var(--badge-secondary-bg)'], ['color', 'var(--badge-secondary-color)']], $easyAdmin('.jm--easyadmin .jm-server__tag'));
         static::assertSame([['border-color', 'color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-tag.jm-tag--ok'));
     }
 
     public function testEveryBadgeHasTheShapeOfABadgeOfEasyAdminTwentyPixelsHigh(): void
     {
-        $shape = [['display', 'inline-flex'], ['align-items', 'center'], ['justify-content', 'center'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['font-size', '12px'], ['font-weight', '500'], ['letter-spacing', 'normal'], ['line-height', '16px'], ['white-space', 'nowrap']];
+        $shape = [['display', 'inline-flex'], ['align-items', 'center'], ['justify-content', 'center'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['font-size', '12px'], ['font-weight', '400'], ['letter-spacing', 'normal'], ['line-height', '16px'], ['white-space', 'nowrap']];
         foreach (['.jm-tag', '.jm-mark', '.jm-nav__badge'] as $badge) {
             static::assertSame($shape, \array_slice(self::declarationsOf($badge, null), 0, \count($shape)), $badge);
         }
         static::assertSame(20.0, self::badgeHeight());
 
         $server = array_column(self::declarationsOf('.jm-server__tag', null), 1, 0);
-        static::assertSame(['1px 6px', '1px solid var(--jm-border)', '6px', '12px', '16px'], [$server['padding'], $server['border'], $server['border-radius'], $server['font-size'], $server['line-height']], 'the tag of the web server has the shape of a badge');
+        static::assertSame(['1px 6px', '1px solid var(--jm-border)', '6px', '12px', '400', '16px'], [$server['padding'], $server['border'], $server['border-radius'], $server['font-size'], $server['font-weight'], $server['line-height']], 'the tag of the web server has the shape of a badge');
 
         static::assertSame([['flex', 'none'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)']], \array_slice(self::declarationsOf('.jm-mark', null), \count($shape)));
         static::assertSame([['position', 'relative'], ['min-width', '20px'], ['font-variant-numeric', 'tabular-nums']], \array_slice(self::declarationsOf('.jm-nav__badge', null), \count($shape)));
@@ -1521,7 +1521,7 @@ final class StylesheetTest extends TestCase
         static::assertSame('6px', $method['border-radius']);
         static::assertSame('16px', $method['line-height']);
         static::assertSame('var(--jm-font-mono)', $method['font-family']);
-        static::assertSame('700', $method['font-weight']);
+        static::assertSame('400', $method['font-weight']);
         static::assertArrayNotHasKey('border', $method);
         static::assertSame(20.0, 2 * (float) explode(' ', $method['padding'])[0] + (float) $method['line-height'], 'a method is as high as a badge');
     }
@@ -1543,14 +1543,14 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testUnderEasyAdminEveryBadgeTakesTheRadiusTheSizeAndTheWeightOfItsBadges(): void
+    public function testUnderEasyAdminEveryBadgeTakesTheRadiusAndTheSizeOfItsBadgesAndKeepsItsRegularWeight(): void
     {
         $easyAdmin = self::rules('jmonitor-easyadmin.css');
         $shape = array_values(array_filter($easyAdmin, static fn(array $rule): bool => \in_array('.jm--easyadmin .jm-nav__badge', $rule['selectors'], true)));
 
         static::assertCount(1, $shape);
         static::assertSame(['.jm--easyadmin .jm-tag', '.jm--easyadmin .jm-mark', '.jm--easyadmin .jm-nav__badge', '.jm--easyadmin .jm-method'], $shape[0]['selectors']);
-        static::assertSame([['border-radius', 'var(--badge-border-radius)'], ['font-size', 'var(--font-size-xs)'], ['font-weight', 'var(--font-weight-medium)']], $shape[0]['declarations']);
+        static::assertSame([['border-radius', 'var(--badge-border-radius)'], ['font-size', 'var(--font-size-xs)']], $shape[0]['declarations']);
 
         foreach ($easyAdmin as $rule) {
             foreach ($rule['declarations'] as [, $value]) {

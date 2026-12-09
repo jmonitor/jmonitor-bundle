@@ -102,6 +102,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service('kernel'),
             service(ProcessRunner::class),
             param('jmonitor.stack.symfony.flex'),
+            param('jmonitor.stack.symfony.advisories'),
             param('jmonitor.stack.end_of_life'),
         ])
         ->tag('jmonitor.stack.detector', ['index' => Component::Symfony->value]);
