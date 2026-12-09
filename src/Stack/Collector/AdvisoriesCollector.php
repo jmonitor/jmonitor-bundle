@@ -42,7 +42,7 @@ final readonly class AdvisoriesCollector implements CollectorInterface
             return ['advisories' => self::advisories($report['advisories'], $versions, false), 'abandoned' => self::abandoned($report['abandoned'] ?? null)];
         } catch (\RuntimeException $composer) {
             try {
-                return ['advisories' => self::advisories($this->packagist->of(array_keys($versions)), $versions, true), 'abandoned' => []];
+                return ['advisories' => self::advisories($this->packagist->of(array_keys($versions)), $versions, true, $this->installed->aliases()), 'abandoned' => []];
             } catch (\RuntimeException $packagist) {
                 throw new \RuntimeException(sprintf('%s; then %s', $composer->getMessage(), $packagist->getMessage()), 0, $packagist);
             }
@@ -77,17 +77,26 @@ final readonly class AdvisoriesCollector implements CollectorInterface
             throw new \RuntimeException($details === '' ? $message : $message . ': ' . $details);
         }
 
+        $unreachable = $report['unreachable-repositories'] ?? [];
+
+        if ($unreachable !== []) {
+            $first = is_array($unreachable) ? reset($unreachable) : $unreachable;
+
+            throw new \RuntimeException('composer audit could not reach a repository' . (is_string($first) && $first !== '' ? ': ' . $first : ''));
+        }
+
         return $report;
     }
 
     /**
-     * @param array<mixed>          $byPackage the advisories of each package, by its name
-     * @param array<string, string> $versions
-     * @param bool                  $filter    whether to leave out the advisories that do not affect the version installed
+     * @param array<mixed>                $byPackage the advisories of each package, by its name
+     * @param array<string, string>       $versions
+     * @param bool                        $filter    whether to leave out the advisories that do not affect the version installed
+     * @param array<string, list<string>> $aliases   the versions a package installed from a branch stands for
      *
      * @return list<array{package: string, version: ?string, id: ?string, title: string, cve: ?string, link: ?string, severity: ?string}>
      */
-    private static function advisories(array $byPackage, array $versions, bool $filter): array
+    private static function advisories(array $byPackage, array $versions, bool $filter, array $aliases = []): array
     {
         $kept = [];
 
@@ -103,7 +112,7 @@ final readonly class AdvisoriesCollector implements CollectorInterface
                     continue;
                 }
 
-                if ($filter && !self::affects($advisory['affectedVersions'] ?? null, $version)) {
+                if ($filter && !self::affects($advisory['affectedVersions'] ?? null, [$version, ...$aliases[$package] ?? []])) {
                     continue;
                 }
 
@@ -127,17 +136,25 @@ final readonly class AdvisoriesCollector implements CollectorInterface
         return $kept;
     }
 
-    private static function affects(mixed $constraint, ?string $version): bool
+    /**
+     * @param list<?string> $versions
+     */
+    private static function affects(mixed $constraint, array $versions): bool
     {
-        if (!is_string($constraint) || $version === null) {
+        if (!is_string($constraint)) {
             return false;
         }
 
-        try {
-            return Semver::satisfies($version, $constraint);
-        } catch (\UnexpectedValueException) {
-            return false;
+        foreach ($versions as $version) {
+            try {
+                if ($version !== null && Semver::satisfies($version, $constraint)) {
+                    return true;
+                }
+            } catch (\UnexpectedValueException) {
+            }
         }
+
+        return false;
     }
 
     /**

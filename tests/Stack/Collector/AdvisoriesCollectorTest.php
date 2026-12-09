@@ -90,6 +90,7 @@ final class AdvisoriesCollectorTest extends TestCase
         yield 'an older Composer without the command' => [(new FakeProcessRunner())->answer(null, '', 1, 'Command "audit" is not defined.')];
         yield 'no composer.json' => [(new FakeProcessRunner())->answer(null, 'Composer could not find a composer.json file in /srv/app', 1)];
         yield 'a report without advisories' => [(new FakeProcessRunner())->answer(null, '{"abandoned": []}', 0)];
+        yield 'a report of a repository that could not be reached' => [(new FakeProcessRunner())->answer(null, '{"advisories": [], "unreachable-repositories": ["curl error 6 while downloading https://repo.packagist.org/packages.json"], "abandoned": []}', 0)];
     }
 
     #[DataProvider('composerThatDoesNotAnswer')]
@@ -129,6 +130,42 @@ final class AdvisoriesCollectorTest extends TestCase
         $collector = new AdvisoriesCollector(self::withoutComposer(), '/srv/app', new FakeInstalledPackages(['symfony/http-kernel' => $installed]), $packagist);
 
         self::assertCount($kept ? 1 : 0, $collector->collect()['advisories']);
+    }
+
+    public function testOfPackagistAPackageInstalledFromABranchIsJudgedOnTheVersionsItStandsFor(): void
+    {
+        $packagist = new FakePackagistAdvisories(['symfony/http-kernel' => [['affectedVersions' => '>=7.0,<8.0'] + self::KERNEL]]);
+        $collect = static fn(array $aliases): array => (new AdvisoriesCollector(
+            self::withoutComposer(),
+            '/srv/app',
+            new FakeInstalledPackages(['symfony/http-kernel' => 'dev-fix'], $aliases),
+            $packagist,
+        ))->collect()['advisories'];
+
+        self::assertSame(['dev-fix'], array_column($collect(['symfony/http-kernel' => ['8.0.x-dev', '7.4.x-dev']]), 'version'), 'the version shown stays the one installed');
+        self::assertSame([], $collect(['symfony/http-kernel' => ['8.0.x-dev']]));
+        self::assertSame([], $collect(['symfony/http-kernel' => ['not a version']]));
+        self::assertSame([], $collect(['twig/twig' => ['7.4.x-dev']]), 'the aliases of another package');
+        self::assertSame([], $collect([]));
+    }
+
+    public function testAReportOfARepositoryThatCouldNotBeReachedSaysSoWhenPackagistDoesNotAnswerEither(): void
+    {
+        $runner = (new FakeProcessRunner())->answer(null, '{"advisories": [], "unreachable-repositories": ["curl error 6 while downloading https://repo.packagist.org/packages.json"]}', 0);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('composer audit could not reach a repository: curl error 6 while downloading https://repo.packagist.org/packages.json; then Failed to fetch');
+
+        (new AdvisoriesCollector($runner, '/srv/app', new FakeInstalledPackages(self::INSTALLED), new FakePackagistAdvisories()))->collect();
+    }
+
+    public function testAReportThatReachedEveryRepositoryIsKept(): void
+    {
+        $runner = (new FakeProcessRunner())->answer(null, '{"advisories": [], "unreachable-repositories": [], "abandoned": []}', 0);
+        $packagist = new FakePackagistAdvisories(['symfony/http-kernel' => [self::KERNEL]]);
+
+        self::assertSame(['advisories' => [], 'abandoned' => []], (new AdvisoriesCollector($runner, '/srv/app', new FakeInstalledPackages(self::INSTALLED), $packagist))->collect());
+        self::assertSame([], $packagist->calls);
     }
 
     public function testAPackageThatIsNotInstalledHasNoAdvisory(): void

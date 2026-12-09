@@ -32,4 +32,22 @@ class InstalledPackages
 
         return $versions;
     }
+
+    /**
+     * @return array<string, list<string>> the versions a package installed from a branch stands for, by its name
+     */
+    public function aliases(): array
+    {
+        $aliases = [];
+
+        foreach (InstalledVersions::getAllRawData() as $installed) {
+            foreach ($installed['versions'] as $name => $package) {
+                if (($package['aliases'] ?? []) !== []) {
+                    $aliases[$name] = [...$aliases[$name] ?? [], ...array_values($package['aliases'])];
+                }
+            }
+        }
+
+        return $aliases;
+    }
 }

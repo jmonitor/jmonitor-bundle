@@ -212,23 +212,26 @@ final class TemplatesTest extends TestCase
                 new Tag('CVE-2026-1001 · high', 'bad', href: 'https://symfony.com/cve-2026-1001?a=1&b="2"', hint: 'Profiler <left> open'),
                 new Tag('CVE-2026-1002', 'warn', href: 'https://symfony.com/cve-2026-1002'),
                 new Tag('PKSA-abcd', 'warn', hint: 'No page'),
+                new Tag('CVE-2026-1003', 'warn', href: 'https://symfony.com/cve-2026-1002'),
             ])]),
         ]);
 
         $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]));
         $tags = $crawler->filter('tbody th .jm-tag');
 
-        static::assertSame(['a', 'a', 'span'], $tags->each(static fn(Crawler $tag): string => $tag->nodeName()));
-        static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn', 'jm-tag jm-tag--warn'], $tags->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
-        static::assertSame(['https://symfony.com/cve-2026-1001?a=1&b="2"', 'https://symfony.com/cve-2026-1002', null], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('href')));
-        static::assertSame(['Profiler <left> open', null, 'No page'], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('title')));
-        static::assertSame(['CVE-2026-1001 · high Profiler <left> open', 'CVE-2026-1002', 'PKSA-abcd No page'], $tags->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertSame(['a', 'a', 'span', 'a'], $tags->each(static fn(Crawler $tag): string => $tag->nodeName()));
+        static::assertSame(['jm-tag jm-tag--bad', 'jm-tag jm-tag--warn', 'jm-tag jm-tag--warn', 'jm-tag jm-tag--warn'], $tags->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        static::assertSame(['https://symfony.com/cve-2026-1001?a=1&b="2"', 'https://symfony.com/cve-2026-1002', null, 'https://symfony.com/cve-2026-1002'], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('href')));
+        static::assertSame(['noreferrer', 'noreferrer', null, 'noreferrer'], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('rel')), 'the site of an advisory does not learn where the page is');
+        static::assertSame(['Profiler <left> open', null, 'No page', null], $tags->each(static fn(Crawler $tag): ?string => $tag->attr('title')));
+        static::assertSame(['CVE-2026-1001 · high Profiler <left> open', 'CVE-2026-1002', 'PKSA-abcd No page', 'CVE-2026-1003'], $tags->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['Profiler <left> open', 'No page'], $crawler->filter('tbody th .jm-tag .jm-visually-hidden')->each(static fn(Crawler $hint): string => $hint->text()));
 
         $ids = $tags->each(static fn(Crawler $tag): ?string => $tag->attr('id'));
         static::assertSame('jm-stubs-k1-tag-' . rawurlencode('https://symfony.com/cve-2026-1001?a=1&b="2"'), $ids[0], 'the keyboard focus stays on it across a refresh');
         static::assertNotSame($ids[0], $ids[1]);
         static::assertNull($ids[2]);
+        static::assertSame($ids[1] . '-2', $ids[3], 'two tags of a cell that lead to the same address are told apart by their rank');
     }
 
     public function testATableSaysWhatItsRowsAmountToBesideItsTitle(): void
