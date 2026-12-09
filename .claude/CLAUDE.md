@@ -201,6 +201,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - The percentages and byte sizes a check judges and a screen shows are formatted by `Figures`, so that both show the same value.
 - `Ratios::percent()` and `Ratios::complement()` give no rate when the part exceeds its total, between two samples as since the start: a MariaDB from 11.4 on that just started counts more `Innodb_buffer_pool_reads` than `Innodb_buffer_pool_read_requests`.
 - A rate since the server started is never judged on the uptime alone: its counters hold a volume of their own first, 100 requests per page of the buffer pool for its hit rate (a pool loaded again at startup counts up to a quarter of its pages as disk reads, without a request), 100 tables for the temporary tables on disk.
+- The OPcache hit rate is only judged once OPcache has looked up 100 times the scripts it caches since it started (`StackChecks::judgesOpcacheHitRate()`), over the last two samples as since the start: every script is a miss the first time, and a restart of OPcache puts its counters back to zero.
 - A block of `src/Dashboard/View/` names no type of `src/Stack/`.
 - A `Mark` always carries a word: a verdict or a severity is never told by colour alone.
 - Where a Doctrine connection leads is read by `DoctrineConnections`, from its parameters, never by building the connection.

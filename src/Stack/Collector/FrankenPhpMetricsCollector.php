@@ -17,6 +17,19 @@ use Jmonitor\Utils\UrlFetcher;
  */
 final readonly class FrankenPhpMetricsCollector implements CollectorInterface
 {
+    /**
+     * FrankenPHP only exports these for a worker from its first request, crash, restart or queued request on.
+     */
+    private const UNTOUCHED = [
+        'busy_workers' => 0,
+        'ready_workers' => 0,
+        'worker_request_count' => 0,
+        'worker_request_time' => 0.0,
+        'worker_crashes' => 0,
+        'worker_restarts' => 0,
+        'worker_queue_depth' => 0,
+    ];
+
     public function __construct(
         private string $endpoint,
         private UrlFetcher $fetcher,
@@ -43,6 +56,7 @@ final readonly class FrankenPhpMetricsCollector implements CollectorInterface
         }
 
         unset($payload['version']);
+        $payload['workers'] = array_map(static fn(array $worker): array => $worker + self::UNTOUCHED, $payload['workers']);
 
         return $payload;
     }

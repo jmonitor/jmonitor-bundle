@@ -33,7 +33,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
  */
 final class TasksSection implements SectionInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const NONE = '—';
     private const CHECK = 'tasks.failed';
 

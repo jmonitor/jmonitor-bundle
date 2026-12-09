@@ -26,7 +26,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
 final class CacheScreen implements StorageScreenInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const CHECK = 'cache.low_hit_rate';
     private const OTHER_POOLS = 'Other pools';
     private const NO_RATE = Tile::NO_VALUE;

@@ -32,7 +32,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
  */
 final class MessagesSection implements SectionInterface, BlockSourceInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const NONE = '—';
     private const CHECK = 'messages.failed';
     private const HANDLED = 'Times a worker handled a message, failed and retried attempts included.';

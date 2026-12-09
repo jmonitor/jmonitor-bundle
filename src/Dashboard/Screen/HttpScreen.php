@@ -25,7 +25,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
 final class HttpScreen implements StorageScreenInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';

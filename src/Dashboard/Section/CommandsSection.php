@@ -27,7 +27,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
  */
 final class CommandsSection implements SectionInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const CHECK = 'commands.failed';
 
     public function __construct(

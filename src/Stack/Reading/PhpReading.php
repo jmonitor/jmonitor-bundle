@@ -24,6 +24,7 @@ final readonly class PhpReading
      * @param ?bool  $opcacheRunning                null when nothing tells
      * @param ?float $opcacheMemoryPercent          wasted memory counts as taken: it is only freed by a restart
      * @param Rate   $opcacheHitRate                the variation between the two samples when it holds enough lookups, else since the server started
+     * @param ?int   $opcacheLookups                since OPcache started, or restarted
      * @param ?int   $maxExecutionTime              in seconds, 0 for no limit
      * @param ?int   $fpmMaxChildrenReached         since PHP-FPM started
      * @param ?float $fpmMaxChildrenReachedRecently between the last two samples
@@ -47,6 +48,8 @@ final readonly class PhpReading
         public ?float $opcacheMemoryPercent,
         public bool $opcacheFull,
         public Rate $opcacheHitRate,
+        public ?int $opcacheLookups,
+        public ?int $opcacheScripts,
         public bool $apcuEnabled,
         public ?int $apcuUsed,
         public ?int $apcuTotal,
@@ -122,6 +125,8 @@ final readonly class PhpReading
             $opcacheRecentHitRate->total !== null && $opcacheRecentHitRate->total >= self::OPCACHE_HIT_RATE_LOOKUPS
                 ? $opcacheRecentHitRate
                 : Ratios::share(null, self::OPCACHE_HITS, self::OPCACHE_MISSES, $opcacheHits, $opcacheMisses),
+            $opcacheHits === null || $opcacheMisses === null ? null : Values::int($opcacheHits + $opcacheMisses),
+            Values::int($opcacheStatistics['num_cached_scripts'] ?? null),
             Values::bool($apcu['config']['apc.enabled'] ?? null) === true,
             $apcuUsed,
             $apcuTotal,

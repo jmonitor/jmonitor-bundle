@@ -30,7 +30,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 
 final class QueriesScreen implements StorageScreenInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
     private const SLOW = 'queries.slow';
     private const REPEATED = 'queries.repeated';

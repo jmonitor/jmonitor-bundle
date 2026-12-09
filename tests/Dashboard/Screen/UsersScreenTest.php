@@ -80,7 +80,7 @@ final class UsersScreenTest extends TestCase
                 static::assertSame($metric, $query->sortMetric, $sort);
                 static::assertSame($field, $query->sortField, $sort);
                 static::assertSame($descending, $query->descending, $sort . ' ' . $direction);
-                static::assertSame(100, $query->limit);
+                static::assertSame(50, $query->limit);
                 static::assertNull($query->seriesMetric);
                 static::assertSame([], $reader->labelRequests);
             }
@@ -219,8 +219,8 @@ final class UsersScreenTest extends TestCase
         static::assertSame(['u030', 'u145', 'u140', 'u141', 'u142', 'u143', 'u144', 'u146', 'u147', 'u148', 'u149'], \array_slice($users($bySlowness), 0, 11));
         static::assertSame(['u030', 'u145', 'u010', 'u020'], \array_slice($users($byErrors), 0, 4));
         foreach ([$bySlowness, $byErrors] as $view) {
-            static::assertCount(100, $view->tables[0]->rows);
-            static::assertSame(50, $view->tables[0]->remaining);
+            static::assertCount(50, $view->tables[0]->rows);
+            static::assertSame(100, $view->tables[0]->remaining);
             static::assertSame(['150', '150', '4', '11'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
         }
     }

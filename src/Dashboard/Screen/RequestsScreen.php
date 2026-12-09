@@ -33,7 +33,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
  */
 final class RequestsScreen implements StorageScreenInterface
 {
-    private const LIMIT = 100;
+    private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
     private const SLOW = 'requests.slow';
     private const REPEATED = 'queries.repeated';

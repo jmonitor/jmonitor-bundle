@@ -2385,8 +2385,8 @@ body.jm .jm-table-wrap {
     outline-offset: -2px;
 }
 
-.jm .jm-dcard__head--tabs {
-    padding-top: 6px;
+.jm .jm-dcard__head.jm-dcard__head--tabs {
+    padding-top: 9px;
     padding-bottom: 0;
 }
 

@@ -45,6 +45,33 @@ final class FrankenPhpMetricsCollectorTest extends TestCase
         self::assertSame(1, $collector->getVersion());
     }
 
+    public function testAWorkerThatNeverCrashedNorQueuedCountsZero(): void
+    {
+        $export = <<<'PROM'
+            frankenphp_total_threads 8
+            frankenphp_busy_threads 4
+            frankenphp_queue_depth 0
+            frankenphp_total_workers{worker="/app/public/index.php"} 4
+            frankenphp_ready_workers{worker="/app/public/index.php"} 4
+            frankenphp_worker_request_count{worker="/app/public/index.php"} 12
+            frankenphp_worker_request_time{worker="/app/public/index.php"} 1.5
+            PROM;
+
+        $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, new FakeUrlFetcher($export)))->collect();
+
+        self::assertSame([[
+            'name' => '/app/public/index.php',
+            'total_workers' => 4,
+            'worker_request_time' => 1.5,
+            'worker_request_count' => 12,
+            'ready_workers' => 4,
+            'busy_workers' => 0,
+            'worker_crashes' => 0,
+            'worker_restarts' => 0,
+            'worker_queue_depth' => 0,
+        ]], $payload['workers']);
+    }
+
     public function testItReadsTheClassicMode(): void
     {
         $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, new FakeUrlFetcher(self::export('classic'))))->collect();
