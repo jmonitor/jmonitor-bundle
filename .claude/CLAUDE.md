@@ -197,7 +197,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - A collector that failed renders nothing in its place: its check `<collector>.failed` tells it, with its cause, but for an end-of-life date, which raises none, and for a failure that came with its server, which the check of the server tells. An instance without a value whose cause no check carries shows a notice with it.
 - The boxes and the tables of a collector other than the main one that shows an older value of its own, not one that is old with its server, carry its age beside their title (`BoxAge`), in the warning tone and with the reason once its renewal failed; the age of the main value is told by the head.
 - The end-to-end scripts find the head, a check card, a box and a figure of a detail by their stable attributes (`data-jm-component`, `data-jm-verdict`, `data-jm-read-at`, `data-jm-check`, `data-jm-severity`, `data-jm-figure`, `data-jm-value`) and by the name of the box (`aria-label`), not by a class.
-- Every check of `StackChecks` has a stable identifier, which users put in `stack.ignore_checks` and the README lists, and a case at its threshold and just below in `StackChecksTest`.
+- Every check of `StackChecks` has a stable identifier, which users put in `stack.ignore_checks` and `docs/stack.md` lists, and a case at its threshold and just below in `StackChecksTest`.
 - The percentages and byte sizes a check judges and a screen shows are formatted by `Figures`, so that both show the same value.
 - `Ratios::percent()` and `Ratios::complement()` give no rate when the part exceeds its total, between two samples as since the start: a MariaDB from 11.4 on that just started counts more `Innodb_buffer_pool_reads` than `Innodb_buffer_pool_read_requests`.
 - A rate since the server started is never judged on the uptime alone: its counters hold a volume of their own first, 100 requests per page of the buffer pool for its hit rate (a pool loaded again at startup counts up to a quarter of its pages as disk reads, without a request), 100 tables for the temporary tables on disk.
@@ -227,4 +227,10 @@ Never write a version number or a date in `CHANGELOG.md`, even when the task nam
 
 ## Documentation
 
-`README.md` is the public documentation for this bundle. You can read it if you need context on how the bundle works or how it is configured. Keep it up to date whenever changes affect the end user (new options, changed behavior, etc.).
+The public documentation is `README.md`, the pages of `docs/` and `UPGRADE-3.0.md`. Read them for context on how the bundle works or is configured, and keep them up to date whenever a change affects the end user (new option, changed behaviour, new check).
+
+- `README.md` stays short: what the bundle is, its requirements, the installation, the access, what is recorded, the options but those of `stack`, the backward compatibility. A detail goes to its page of `docs/`.
+- `docs/screens.md` holds the screens, the checks of the application and the queues; `docs/recording.md` what is recorded, the buffer, the tables and the logs; `docs/stack.md` what the stack reads, its options and the identifiers of its checks; `docs/stack-servers.md` what each server needs before it is read; `docs/limits.md` what is known not to work, one line each.
+- The documentation says what a screen cannot say itself: what to install or grant, what is read and stored, what it costs, the thresholds, the identifiers, the limits. It does not describe the layout of a screen nor quote its labels.
+- An option is written in the block of `README.md`, or of `docs/stack.md` under `stack`, with its default.
+- `docs/images/` is left out of the Composer archive (`.gitattributes`).
