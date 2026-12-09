@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailNote;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
@@ -223,7 +224,7 @@ trait DescribesSections
     }
 
     /**
-     * @param list<Gauge|FigureList|BigValue|NameList> $parts
+     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote> $parts
      *
      * @return array<string, string|list<string>>
      */
@@ -238,6 +239,8 @@ trait DescribesSections
                 foreach ($part->figures as $figure) {
                     $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']');
                 }
+            } elseif ($part instanceof DetailNote) {
+                $values['note'] = $part->cause === null ? $part->text : $part->cause . ' / ' . $part->text;
             } elseif ($part instanceof BigValue) {
                 $values[$part->label] = $part->value . ($part->note === null ? '' : ' (' . $part->note . ')') . ($part->mark === null ? '' : ' [' . $part->mark->label . ']');
             } else {

@@ -24,7 +24,7 @@ final class EasyAdminPageTest extends WebTestCase
     private const USER = ['PHP_AUTH_USER' => 'user', 'PHP_AUTH_PW' => 'test'];
     private const SUPER = ['PHP_AUTH_USER' => 'super', 'PHP_AUTH_PW' => 'test'];
     private const SAME_ORIGIN = ['HTTP_SEC_FETCH_SITE' => 'same-origin'];
-    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false]];
+    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]];
 
     private const VARIABLES = ['JMONITOR_TEST_PERMISSION', 'JMONITOR_TEST_ABSENT'];
 
@@ -464,7 +464,7 @@ final class EasyAdminPageTest extends WebTestCase
     public function testTheQueuesShowUnderEasyAdmin(): void
     {
         $client = $this->client([
-            'jmonitor' => ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => true]]],
+            'jmonitor' => ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => true]]],
             'messenger' => true,
             'queuesOutput' => '{"transports":["async"]}' . "\n" . '{"name":"async","count":12}' . "\n",
         ]);

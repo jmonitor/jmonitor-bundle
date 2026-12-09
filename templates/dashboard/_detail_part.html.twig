@@ -30,6 +30,13 @@
 {% endfor %}
     </dl>
 </div>
+{% elseif part.cause is defined %}
+<div class="jm-dnote">
+{% if part.cause is not null %}
+    <p class="jm-dnote__cause">{{ part.cause }}</p>
+{% endif %}
+    <p class="jm-dnote__text">{{ part.text }}</p>
+</div>
 {% elseif part.names is defined %}
 {% if part.inline %}
 <p class="jm-names jm-names--inline{{ part.mono ? ' jm-names--mono' }}">{{ part.names|join(', ') }}</p>

@@ -15,6 +15,7 @@
     "prefer-stable": true,
     "require": {
         "php": "^8.2",
+        "composer/semver": "^3.0",
         "jmonitor/collector": "^2.5.1",
         "symfony/console": "^6.4|^7.0|^8.0",
         "symfony/framework-bundle": "^6.4|^7.0|^8.0",

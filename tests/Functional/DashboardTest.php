@@ -1175,7 +1175,7 @@ final class DashboardTest extends WebTestCase
 
     public function testTheNavigationIsTheSameWithTheQueuesCounted(): void
     {
-        $counting = ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => true]]];
+        $counting = ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => true]]];
         $client = static::createClient(['jmonitor' => $this->recording() + $counting, 'messenger' => true]);
         $spaces = ['Overview', 'Application', 'Stack'];
         $tabs = ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Background'];

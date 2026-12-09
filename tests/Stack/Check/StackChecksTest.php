@@ -98,6 +98,21 @@ final class StackChecksTest extends TestCase
         yield 'PHP supported, not ended' => [Component::Php, ['php' => self::php(['version' => '8.4.1']), 'eol.php' => Snapshots::cycles()], [], 'php.end_of_life', null];
         yield 'PHP ended' => [Component::Php, ['php' => self::php(['version' => '8.1.5']), 'eol.php' => Snapshots::cycles()], [], 'php.end_of_life', Severity::Critical];
 
+        $advisories = static fn(?string ...$severities): array => ['symfony' => Snapshots::symfony(), 'symfony.advisories' => [
+            'advisories' => array_map(static fn(?string $severity): array => ['package' => 'twig/twig', 'version' => 'v3.31.0', 'title' => 'Sandbox bypass', 'severity' => $severity], $severities),
+            'abandoned' => [],
+        ]];
+        yield 'no advisory' => [Component::Symfony, $advisories(), [], 'symfony.advisories', null];
+        yield 'one advisory that is not rated' => [Component::Symfony, $advisories(null), [], 'symfony.advisories', Severity::Warning];
+        yield 'one low advisory' => [Component::Symfony, $advisories('low'), [], 'symfony.advisories', Severity::Warning];
+        yield 'one medium advisory' => [Component::Symfony, $advisories('medium'), [], 'symfony.advisories', Severity::Warning];
+        yield 'one high advisory' => [Component::Symfony, $advisories('high'), [], 'symfony.advisories', Severity::Critical];
+        yield 'one critical advisory among others' => [Component::Symfony, $advisories(null, 'medium', 'critical'), [], 'symfony.advisories', Severity::Critical];
+        yield 'advisories not read' => [Component::Symfony, ['symfony' => Snapshots::symfony()], [], 'symfony.advisories', null];
+
+        yield 'no abandoned package' => [Component::Symfony, $advisories(), [], 'symfony.abandoned', null];
+        yield 'one abandoned package' => [Component::Symfony, ['symfony' => Snapshots::symfony(), 'symfony.advisories' => ['advisories' => [], 'abandoned' => ['swiftmailer/swiftmailer' => 'symfony/mailer']]], [], 'symfony.abandoned', Severity::Info];
+
         yield 'Symfony supported' => [Component::Symfony, ['symfony' => Snapshots::symfony(), 'eol.symfony' => Snapshots::cycles()], [], 'symfony.security_only', null];
         yield 'Symfony security fixes only' => [Component::Symfony, ['symfony' => ['version' => '6.4.1'] + Snapshots::symfony(), 'eol.symfony' => Snapshots::cycles()], [], 'symfony.security_only', Severity::Warning];
         yield 'Symfony supported, not ended' => [Component::Symfony, ['symfony' => Snapshots::symfony(), 'eol.symfony' => Snapshots::cycles()], [], 'symfony.end_of_life', null];
@@ -129,6 +144,25 @@ final class StackChecksTest extends TestCase
             self::assertSame($finding->sentence, $finding->headline, 'a check that judges a value has no cause to tell apart');
             self::assertNull($finding->cause);
         }
+    }
+
+    public function testTheAdvisoriesAreCountedByPackage(): void
+    {
+        $advisory = static fn(string $package): array => ['package' => $package, 'version' => 'v1.0.0', 'title' => 'Something'];
+        $sentences = static function (array $advisories, array $abandoned): array {
+            $health = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony(), 'symfony.advisories' => ['advisories' => $advisories, 'abandoned' => $abandoned]])));
+
+            return [self::find($health, 'symfony.advisories')?->sentence, self::find($health, 'symfony.abandoned')?->sentence];
+        };
+
+        self::assertSame(
+            ['1 package has known vulnerabilities', '1 package is abandoned'],
+            $sentences([$advisory('twig/twig'), $advisory('twig/twig')], ['acme/old' => null]),
+        );
+        self::assertSame(
+            ['2 packages have known vulnerabilities', '2 packages are abandoned'],
+            $sentences([$advisory('twig/twig'), $advisory('symfony/routing'), $advisory('twig/twig')], ['acme/old' => null, 'acme/older' => 'acme/new']),
+        );
     }
 
     public function testTheSentenceCarriesTheValue(): void
@@ -210,12 +244,14 @@ final class StackChecksTest extends TestCase
         $health = self::checks()->health(Snapshots::stack(
             Snapshots::of(Component::System, [], ['system' => ResultState::Failed]),
             Snapshots::of(Component::Php, [], ['php' => ResultState::Failed]),
-            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed]),
+            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.advisories' => ResultState::Failed, 'symfony.flex' => ResultState::Failed]),
         ));
 
         self::assertSame(Severity::Warning, self::find($health, 'system.failed')?->severity);
         self::assertSame(Severity::Warning, self::find($health, 'php.failed')?->severity);
-        self::assertSame(Severity::Info, self::find($health, 'symfony.flex.failed')?->severity);
+        self::assertSame(Severity::Info, self::find($health, 'symfony.advisories.failed')?->severity);
+        self::assertNull(self::find($health, 'symfony.flex.failed'), 'the card of the recipes says why they could not be checked');
+        self::assertSame(['symfony.advisories.failed'], array_map(static fn(Finding $finding): string => $finding->id, $health->of(Component::Symfony)));
         self::assertStringContainsString(Snapshots::FAILURE, self::find($health, 'php.failed')->sentence, 'the sentence gives the reason');
         self::assertNull(self::find($health, 'php.opcache_disabled'), 'nothing is judged without a value');
         self::assertSame(Verdict::Unknown, $health->verdict(Component::Php));
@@ -1476,7 +1512,7 @@ final class StackChecksTest extends TestCase
         yield 'a secondary collector that fails' => [Snapshots::stack(Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus()], ['nginx.config' => ResultState::Failed])), 'nginx.config.failed', Severity::Info, 'The Nginx settings could not be read', Snapshots::FAILURE];
         yield 'the version of Apache' => [Snapshots::stack(Snapshots::of(Component::Apache, ['apache' => WebServerPayloads::apache()], ['apache.software' => ResultState::Failed])), 'apache.software.failed', Severity::Info, 'The Apache version could not be read', Snapshots::FAILURE];
         yield 'the version of FrankenPHP' => [Snapshots::stack(Snapshots::of(Component::FrankenPhp, ['frankenphp' => WebServerPayloads::frankenphpClassic()], ['frankenphp.version' => ResultState::Failed])), 'frankenphp.version.failed', Severity::Info, 'The FrankenPHP version could not be read', Snapshots::FAILURE];
-        yield 'the recipes of Flex' => [Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed])), 'symfony.flex.failed', Severity::Info, 'The Flex recipes could not be checked', Snapshots::FAILURE];
+        yield 'the security advisories' => [Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.advisories' => ResultState::Failed])), 'symfony.advisories.failed', Severity::Info, 'The security advisories could not be checked', Snapshots::FAILURE];
     }
 
     #[DataProvider('failures')]
@@ -1495,7 +1531,7 @@ final class StackChecksTest extends TestCase
     {
         $health = self::checks()->health(Snapshots::stack(
             Snapshots::of(Component::System, ['system' => self::memory(960)]),
-            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.flex' => ResultState::Failed]),
+            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.advisories' => ResultState::Failed]),
             new ComponentSnapshot(Component::Mysql, ['mysql' => new CollectorResult('mysql', ['Threads_connected' => '85'] + DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 120, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable)]),
         ));
 
@@ -1505,11 +1541,11 @@ final class StackChecksTest extends TestCase
         self::assertSame($memory->sentence, $memory->headline);
         self::assertNull($memory->cause);
 
-        $flex = self::find($health, 'symfony.flex.failed');
+        $advisories = self::find($health, 'symfony.advisories.failed');
 
-        self::assertSame('The Flex recipes could not be checked: ' . Snapshots::FAILURE, $flex?->sentence, 'the sentence of the recipes reads as it always did');
-        self::assertSame(['The Flex recipes could not be checked', Snapshots::FAILURE, Severity::Info], [$flex->headline, $flex->cause, $flex->severity]);
-        self::assertSame('Outdated recipes cannot be told until this check works. It runs composer recipes in the project directory, so composer must be available to the web server.', $flex->explanation);
+        self::assertSame('The security advisories could not be checked: ' . Snapshots::FAILURE, $advisories?->sentence);
+        self::assertSame(['The security advisories could not be checked', Snapshots::FAILURE, Severity::Info], [$advisories->headline, $advisories->cause, $advisories->severity]);
+        self::assertSame('Known vulnerabilities of the installed packages cannot be told until this check works. It runs composer audit in the project directory, or else asks packagist.org.', $advisories->explanation);
         self::assertSame(['MySQL cannot be reached', 'Nothing answers.'], [self::find($health, 'mysql.failed')?->headline, self::find($health, 'mysql.failed')?->cause]);
     }
 

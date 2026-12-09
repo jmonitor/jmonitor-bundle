@@ -31,7 +31,7 @@ final class StackScreenTest extends WebTestCase
 {
     use PollsThePage;
 
-    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false]];
+    private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]];
     private const SAME_ORIGIN = ['HTTP_SEC_FETCH_SITE' => 'same-origin'];
     private const NGINX = ['SERVER_SOFTWARE' => 'nginx/1.26.2'];
     private const MYSQL_URL = 'JMONITOR_TEST_MYSQL_URL';
@@ -348,6 +348,50 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['Recommendations', 'Bundles'], $symfony->filter('#jm-detail-application [role="tab"]')->each(static fn(Crawler $tab): string => trim($tab->text('', false), " \n0123456789")));
         static::assertContains('JmonitorBundle', explode(', ', $symfony->filter('#jm-detail-application .jm-names--inline')->text()));
         static::assertCount(0, $symfony->filter('.jm-screen table'), 'the bundles are a list of names, not a table');
+    }
+
+    public function testTheDetailOfSymfonyListsTheAdvisoriesAndTheAbandonedPackages(): void
+    {
+        $advisory = static fn(string $package, string $cve, ?string $severity): array => ['packageName' => $package, 'title' => $cve . ': Something <wrong>', 'cve' => $cve, 'link' => 'https://example.org/' . strtolower($cve), 'severity' => $severity, 'affectedVersions' => '<2.0'];
+        $client = $this->client([
+            'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'symfony' => ['advisories' => true]]],
+            'auditReport' => [
+                'advisories' => ['twig/twig' => [$advisory('twig/twig', 'CVE-2026-1001', null), $advisory('twig/twig', 'CVE-2026-1002', 'high')], 'symfony/routing' => [$advisory('symfony/routing', 'CVE-2026-1003', 'medium')]],
+                'abandoned' => ['swiftmailer/swiftmailer' => 'symfony/mailer'],
+            ],
+        ]);
+        $client->disableReboot();
+
+        $first = $client->request('GET', '/jmonitor/stack/symfony');
+        static::assertCount(0, $first->filter('#jm-symfony-advisories-wrap, #jm-detail-abandoned'), 'the first display does not wait for Composer');
+
+        $detail = self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', '#jm-symfony-advisories-wrap tbody tr:nth-child(2)');
+
+        static::assertSame(
+            [
+                ['twig/twig', '1.0.0', 'CVE-2026-1002 · high Something <wrong> CVE-2026-1001 Something <wrong>'],
+                ['symfony/routing', '1.0.0', 'CVE-2026-1003 · medium Something <wrong>'],
+            ],
+            $detail->filter('#jm-symfony-advisories-wrap tbody tr')->each(static fn(Crawler $row): array => $row->filter('th, td')->each(static fn(Crawler $cell): string => $cell->text())),
+        );
+        static::assertSame(
+            [['https://example.org/cve-2026-1002', 'jm-tag jm-tag--bad'], ['https://example.org/cve-2026-1001', 'jm-tag jm-tag--warn'], ['https://example.org/cve-2026-1003', 'jm-tag jm-tag--warn']],
+            $detail->filter('#jm-symfony-advisories-wrap tbody a')->each(static fn(Crawler $link): array => [$link->attr('href'), $link->attr('class')]),
+        );
+        static::assertSame(['3 advisories', 'jm-tag jm-panel__badge jm-tag--bad'], [$detail->filter('#jm-symfony-advisories-wrap .jm-panel__badge')->text(), $detail->filter('#jm-symfony-advisories-wrap .jm-panel__badge')->attr('class')]);
+        static::assertSame('swiftmailer/swiftmailer (use symfony/mailer)', $detail->filter('#jm-detail-abandoned .jm-names')->text());
+
+        $checks = $detail->filter('.jm-cchecks li[data-jm-check]')->each(static fn(Crawler $check): array => [$check->attr('data-jm-check'), $check->attr('data-jm-severity')]);
+        static::assertContains(['symfony.advisories', 'bad'], $checks);
+        static::assertContains(['symfony.abandoned', 'info'], $checks);
+        static::assertStringContainsString('2 packages have known vulnerabilities', $detail->filter('li[data-jm-check="symfony.advisories"] .jm-ccheck__title')->text());
+
+        $runner = $client->getContainer()->get('jmonitor.tests.audit_runner');
+        static::assertInstanceOf(FakeProcessRunner::class, $runner);
+        static::assertSame([['composer', 'audit', '--no-dev', '--no-plugins', '--format=json']], array_column($runner->calls, 'command'), 'read once, whatever the number of displays');
+
+        $overview = $client->request('GET', '/jmonitor/stack');
+        static::assertSame('bad', $overview->filter('[data-jm-component="symfony"]')->attr('data-jm-verdict'));
     }
 
     public function testUnknownDetailsAreNotFound(): void
@@ -994,7 +1038,7 @@ final class StackScreenTest extends WebTestCase
     }
 
     /**
-     * @param array{jmonitor?: array<string, mixed>, doctrine?: bool, internals?: bool, fakeWebServer?: string, connections?: array<string, array<string, mixed>>} $options
+     * @param array{jmonitor?: array<string, mixed>, doctrine?: bool, internals?: bool, fakeWebServer?: string, connections?: array<string, array<string, mixed>>, auditReport?: array<string, mixed>} $options
      */
     private function client(array $options = []): KernelBrowser
     {
@@ -1007,7 +1051,7 @@ final class StackScreenTest extends WebTestCase
     }
 
     /**
-     * @param array{jmonitor?: array<string, mixed>, doctrine?: bool, internals?: bool, fakeWebServer?: string, connections?: array<string, array<string, mixed>>} $options
+     * @param array{jmonitor?: array<string, mixed>, doctrine?: bool, internals?: bool, fakeWebServer?: string, connections?: array<string, array<string, mixed>>, auditReport?: array<string, mixed>} $options
      */
     protected static function createKernel(array $options = []): KernelInterface
     {
@@ -1019,6 +1063,7 @@ final class StackScreenTest extends WebTestCase
             withPublicInternals: $options['internals'] ?? false,
             fakeWebServer: $options['fakeWebServer'] ?? null,
             connections: $options['connections'] ?? [],
+            auditReport: $options['auditReport'] ?? null,
         );
         self::$varDirs[] = $kernel->getVarDir();
 

@@ -10,8 +10,8 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class DetailZone
 {
     /**
-     * @param list<Gauge|FigureList|BigValue|NameList> $parts
-     * @param int<1, 3>                                $weight its share of the width of the card
+     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote> $parts
+     * @param int<1, 3>                                           $weight its share of the width of the card
      */
     public function __construct(
         public readonly array $parts,

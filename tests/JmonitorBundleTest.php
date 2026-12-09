@@ -591,6 +591,7 @@ class JmonitorBundleTest extends TestCase
         static::assertTrue($container->getParameter('jmonitor.stack.enabled'));
         static::assertTrue($container->getParameter('jmonitor.stack.end_of_life'));
         static::assertTrue($container->getParameter('jmonitor.stack.symfony.flex'));
+        static::assertTrue($container->getParameter('jmonitor.stack.symfony.advisories'));
         static::assertSame(
             ['system' => ['enabled' => 'auto'], 'php' => ['enabled' => 'auto'], 'symfony' => ['enabled' => 'auto'], 'frankenphp' => ['enabled' => 'auto'], 'apache' => ['enabled' => 'auto'], 'nginx' => ['enabled' => 'auto'], 'mysql' => ['enabled' => 'auto'], 'postgresql' => ['enabled' => 'auto'], 'redis' => ['enabled' => 'auto']],
             $container->getParameter('jmonitor.stack.components'),
@@ -652,7 +653,7 @@ class JmonitorBundleTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, array<string, array{enabled: 'auto'|bool}>, bool}>
+     * @return iterable<string, array{0: array<string, mixed>, 1: array<string, array{enabled: 'auto'|bool}>, 2: bool, 3?: bool}>
      */
     public static function stackComponentProvider(): iterable
     {
@@ -662,6 +663,7 @@ class JmonitorBundleTest extends TestCase
         yield 'php: true' => [['php' => true], array_replace($auto, ['php' => ['enabled' => true]]), true];
         yield 'symfony: false' => [['symfony' => false], array_replace($auto, ['symfony' => ['enabled' => false]]), true];
         yield 'symfony: { flex: false }' => [['symfony' => ['flex' => false]], $auto, false];
+        yield 'symfony: { advisories: false }' => [['symfony' => ['advisories' => false]], $auto, true, false];
         yield 'symfony: { enabled: true }' => [['symfony' => ['enabled' => true]], array_replace($auto, ['symfony' => ['enabled' => true]]), true];
     }
 
@@ -670,12 +672,13 @@ class JmonitorBundleTest extends TestCase
      * @param array<string, array{enabled: 'auto'|bool}> $components
      */
     #[DataProvider('stackComponentProvider')]
-    public function testAComponentTakesAutoTrueOrFalse(array $stack, array $components, bool $flex): void
+    public function testAComponentTakesAutoTrueOrFalse(array $stack, array $components, bool $flex, bool $advisories = true): void
     {
         $container = $this->loadBundle(['stack' => $stack]);
 
         static::assertSame($components, $container->getParameter('jmonitor.stack.components'));
         static::assertSame($flex, $container->getParameter('jmonitor.stack.symfony.flex'));
+        static::assertSame($advisories, $container->getParameter('jmonitor.stack.symfony.advisories'));
     }
 
     public function testEachWebServerHasItsSwitchAndItsEndpoint(): void

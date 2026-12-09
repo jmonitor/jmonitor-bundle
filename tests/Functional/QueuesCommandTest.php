@@ -20,7 +20,7 @@ use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 
 final class QueuesCommandTest extends KernelTestCase
 {
-    private const COUNTING = ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => true]];
+    private const COUNTING = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => true]];
 
     /** @var list<string> */
     private static array $removed = [];
@@ -92,7 +92,7 @@ final class QueuesCommandTest extends KernelTestCase
 
     public function testWithTheCountingOffThereIsNoCommand(): void
     {
-        $this->console(['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'messenger' => false]]]);
+        $this->console(['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => false]]]);
 
         self::assertFalse((new Application(static::$kernel))->has('jmonitor:stack:queues'));
     }

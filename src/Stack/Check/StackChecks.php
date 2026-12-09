@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Stack\Reading\ApacheReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\FrankenPhpReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\MysqlReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\NginxReading;
+use Jmonitor\JmonitorBundle\Stack\Reading\PackageAdvisory;
 use Jmonitor\JmonitorBundle\Stack\Reading\PhpReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\PostgresqlReading;
 use Jmonitor\JmonitorBundle\Stack\Reading\RedisReading;
@@ -176,7 +177,7 @@ final class StackChecks
                     );
             }
 
-            if ($result->state !== ResultState::Failed || str_starts_with($name, 'eol.') || $snapshot->failedWithItsServer($name)) {
+            if ($result->state !== ResultState::Failed || str_starts_with($name, 'eol.') || $name === 'symfony.flex' || $snapshot->failedWithItsServer($name)) {
                 continue;
             }
 
@@ -193,12 +194,12 @@ final class StackChecks
                         Component::System, Component::Php, Component::Symfony, Component::Mysql, Component::Postgresql, Component::Redis => 'None of its checks can run without its values. Fix the cause given, then refresh.',
                     },
                 ),
-                'symfony.flex' => $fail(
+                'symfony.advisories' => $fail(
                     $name . '.failed',
                     Severity::Info,
-                    'The Flex recipes could not be checked',
+                    'The security advisories could not be checked',
                     $reason,
-                    'Outdated recipes cannot be told until this check works. It runs composer recipes in the project directory, so composer must be available to the web server.',
+                    'Known vulnerabilities of the installed packages cannot be told until this check works. It runs composer audit in the project directory, or else asks packagist.org.',
                 ),
                 default => $fail(
                     $name . '.failed',
@@ -465,6 +466,31 @@ final class StackChecks
                 $outdated === 1 ? '1 Flex recipe is outdated' : sprintf('%d Flex recipes are outdated', $outdated),
                 'Recipes carry the configuration that newer versions of the packages expect. Run composer recipes to list the changes, and composer recipes:update to apply them.',
                 'symfony.flex',
+            );
+        }
+
+        $vulnerable = count(array_unique(array_map(static fn(PackageAdvisory $advisory): string => $advisory->package, $symfony->advisories)));
+
+        if ($vulnerable > 0) {
+            $severe = array_filter($symfony->advisories, static fn(PackageAdvisory $advisory): bool => $advisory->isSevere()) !== [];
+            $findings[] = $raise(
+                'symfony.advisories',
+                $severe ? Severity::Critical : Severity::Warning,
+                $vulnerable === 1 ? '1 package has known vulnerabilities' : sprintf('%d packages have known vulnerabilities', $vulnerable),
+                'A security advisory is published for the installed version of each package listed. Update them: composer audit names the advisories, and composer update installs the versions that fix them.',
+                'symfony.advisories',
+            );
+        }
+
+        $abandoned = count($symfony->abandoned);
+
+        if ($abandoned > 0) {
+            $findings[] = $raise(
+                'symfony.abandoned',
+                Severity::Info,
+                $abandoned === 1 ? '1 package is abandoned' : sprintf('%d packages are abandoned', $abandoned),
+                'An abandoned package gets no fix anymore, security fixes included. Replace it, by the package its author suggests when there is one.',
+                'symfony.advisories',
             );
         }
 

@@ -42,6 +42,7 @@ jmonitor:
         symfony:
             enabled: auto        # `symfony: false` does the same
             flex: true           # run `composer recipes` once an hour to list the outdated Flex recipes
+            advisories: true     # look up the security advisories of the installed packages, once an hour
             messenger: true      # count the messages waiting in each transport, on the Background screen
         frankenphp:
             enabled: auto
@@ -76,6 +77,7 @@ Each with its switch under `stack`:
 | The status page of the web server | 2 s | at most once every 10 seconds on each web server | `frankenphp`, `apache`, `nginx` |
 | An HTTPS request to `endoflife.date` for PHP, Symfony, Apache, Nginx, MySQL, MariaDB, PostgreSQL, Redis and Valkey | 3 s | once a day for each, shared by all your web servers | `end_of_life` |
 | `composer recipes`, in the project directory, when `symfony/flex` is installed | 5 s | once an hour on each web server | `symfony.flex` |
+| `composer audit --no-dev --no-plugins`, in the project directory; when Composer gives no report, an HTTPS request to `packagist.org` | 10 s, then 5 s | once an hour on each web server | `symfony.advisories` |
 | `nginx -V`, `nginx -T` and `getconf _NPROCESSORS_ONLN`, when Nginx serves the page | 3 s each | once an hour on each web server | `nginx` |
 | `frankenphp version`, when FrankenPHP serves the page | 3 s | once an hour on each web server | `frankenphp` |
 | `bin/console jmonitor:stack:queues`, when the Background screen is displayed | 3 s | at most once every 30 seconds, shared by all your web servers | `symfony.messenger` |
@@ -84,14 +86,16 @@ Each with its switch under `stack`:
 | `INFO` on each Redis or Valkey server | 1 s to connect, 2 s for the answer | at most once every 10 seconds | `redis` |
 
 - None of these delays the first display of the screen: they run when the page reads what it still lacks or what has gone out of date.
-- A command runs in the environment of PHP, without the headers of the web request, as its user, who must be able to run it. When it cannot, the screen says so: an `Info` check on the detail of its component, a notice on the detail of Nginx when `nginx -T` gives no settings, or `Not counted` in `Queues`. A command that cannot be found is tried again an hour later.
-- Turned off, `end_of_life` skips the end-of-life and security-fixes checks, and `symfony.flex` hides the Flex recipes.
+- A command runs in the environment of PHP, without the headers of the web request, as its user, who must be able to run it. When it cannot, the screen says so: an `Info` check on the detail of its component, the card of the Flex recipes for `composer recipes`, a notice on the detail of Nginx when `nginx -T` gives no settings, or `Not counted` in `Queues`. A command that cannot be found is tried again an hour later.
+- Turned off, `end_of_life` skips the end-of-life and security-fixes checks, `symfony.flex` hides the Flex recipes, and `symfony.advisories` hides the security advisories and the abandoned packages.
+- The request to `packagist.org` sends the names of the installed packages, those of private repositories included, without their versions; it leaves out the application itself and the packages only required for development. `composer audit` asks the repositories of your `composer.json`, as it does from a terminal.
+- Composer applies the `audit` section of your `composer.json`, such as the advisories it ignores, and names the abandoned packages. `packagist.org` does neither: every advisory that affects an installed version is listed, and no abandoned package is.
 
 ## The cache of the stack
 
 The values live in the `jmonitor.stack.cache` pool, built on `cache.app` with keys of their own. It shows in `cache:pool:list` and in the Cache panel of the profiler, `cache:pool:clear jmonitor.stack.cache` empties it, and its reads are not counted on the Cache screen.
 
-The stack needs a cache that keeps its values from one request to the next. With `cache.app` on the `array` or `null` adapter, or a cache that is down, the screen says so and only shows what PHP reads in its own process, without the end-of-life dates, the Flex recipes or the queues.
+The stack needs a cache that keeps its values from one request to the next. With `cache.app` on the `array` or `null` adapter, or a cache that is down, the screen says so and only shows what PHP reads in its own process, without the end-of-life dates, the Flex recipes, the security advisories or the queues.
 
 ## Several web servers
 
@@ -119,6 +123,8 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `php.realpath_cache_ttl` | `realpath_cache_ttl` is below 600 seconds (`Info`) |
 | `symfony.debug_in_prod` | debug mode is on in the `prod` environment (`Critical`) |
 | `symfony.flex_recipes` | Flex recipes are outdated (`Info`) |
+| `symfony.advisories` | a security advisory affects the installed version of a package (`Critical` when one is rated `high` or `critical`) |
+| `symfony.abandoned` | an installed package is abandoned (`Info`) |
 | `frankenphp.queue` | requests are waiting for a FrankenPHP thread |
 | `frankenphp.worker_queue` | requests are waiting for a worker of a worker script |
 | `frankenphp.worker_crashes` | a worker crashed between two readings (`Info` when only since FrankenPHP started) |
@@ -149,7 +155,7 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `system.failed`, `php.failed`, `symfony.failed` | the component could not be read |
 | `mysql.failed`, `postgresql.failed`, `redis.failed` | the server cannot be reached (`Critical`), or could not be read |
 | `frankenphp.failed`, `apache.failed`, `nginx.failed` | the metrics or the status page could not be read (`Info`; a `Warning` when the component itself could not be read) |
-| `symfony.flex.failed` | `composer recipes` could not run (`Info`) |
+| `symfony.advisories.failed` | neither `composer audit` nor `packagist.org` gave the security advisories (`Info`) |
 | `nginx.config.failed` | `nginx -V` or `nginx -T` ran longer than its time limit (`Info`) |
 | `frankenphp.version.failed` | `frankenphp version` could not run (`Info`) |
 | `apache.software.failed` | the request that read the version Apache gives PHP was stopped before its end (`Info`); a version that Apache hides raises nothing |

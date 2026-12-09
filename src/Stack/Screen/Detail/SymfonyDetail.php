@@ -6,8 +6,11 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailNote;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
@@ -16,7 +19,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
@@ -25,6 +30,7 @@ use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Screen\Marks;
+use Jmonitor\JmonitorBundle\Stack\Reading\PackageAdvisory;
 use Jmonitor\JmonitorBundle\Stack\Reading\SymfonyReading;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
@@ -32,6 +38,8 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 final class SymfonyDetail implements DetailInterface
 {
     private const FLEX = 'symfony.flex';
+    private const ADVISORIES = 'symfony.advisories';
+    private const FLEX_FAILED = 'Runs composer recipes in the project directory: composer must be available to the web server. Setting stack.symfony.flex to false hides this card.';
 
     public function __construct(
         private readonly StackChecks $checks,
@@ -49,11 +57,19 @@ final class SymfonyDetail implements DetailInterface
         $application = Sections::of($snapshot, 'symfony', $now, $reading, fn(): array => [$this->application($symfony, $snapshot, $findings, $now)]);
         $recipes = match ($snapshot->result(self::FLEX)?->state) {
             null => [],
-            ResultState::Failed => [new DetailRow([new DetailCard('flex', 'Flex recipes', badges: [new ValueBadge('Not checked')], weight: 3)])],
+            ResultState::Failed => [new DetailRow([new DetailCard(
+                'flex',
+                'Flex recipes',
+                [new DetailZone([new DetailNote(self::FLEX_FAILED, $snapshot->result(self::FLEX)->error)])],
+                badges: [new ValueBadge('Not checked')],
+                weight: 3,
+            )])],
             default => Sections::of($snapshot, self::FLEX, $now, $reading, static fn(): array => self::recipes($symfony)),
         };
 
-        return self::besides($application, $recipes);
+        $packages = $snapshot->result(self::ADVISORIES) === null ? [] : Sections::of($snapshot, self::ADVISORIES, $now, $reading, static fn(): array => self::packages($symfony));
+
+        return self::besides($application, $recipes, $packages);
     }
 
     /**
@@ -123,20 +139,100 @@ final class SymfonyDetail implements DetailInterface
     }
 
     /**
-     * The card of the recipes set in the row of the application, when both have one.
+     * @return list<DetailRow|Table>
+     */
+    private static function packages(SymfonyReading $symfony): array
+    {
+        $sections = [];
+
+        if ($symfony->abandoned !== []) {
+            $names = array_map(
+                static fn(string $package, ?string $replacement): string => $replacement === null ? $package : sprintf('%s (use %s)', $package, $replacement),
+                array_keys($symfony->abandoned),
+                $symfony->abandoned,
+            );
+            $sections[] = new DetailRow([new DetailCard('abandoned', 'Abandoned packages', [new DetailZone([new NameList($names, mono: true)])], bounded: true, weight: 3)]);
+        }
+
+        if ($symfony->advisories !== []) {
+            $byPackage = [];
+
+            foreach ($symfony->advisories as $advisory) {
+                $byPackage[$advisory->package][] = $advisory;
+            }
+
+            $count = count($symfony->advisories);
+            $sections[] = new Table(
+                'symfony-advisories',
+                'Security advisories',
+                [
+                    new Column('package', 'Package', false),
+                    new Column('installed', 'Installed', false),
+                    new Column('advisories', 'Advisories', false),
+                ],
+                array_map(static fn(string $package, array $advisories): Row => new Row(hash('xxh128', $package), [
+                    'package' => new Cell($package, kind: 'code'),
+                    'installed' => new Cell(Sections::value($advisories[0]->version === null ? null : preg_replace('/^v(?=\d)/', '', $advisories[0]->version))),
+                    'advisories' => Cell::tags(array_map(self::advisory(...), $advisories)),
+                ]), array_keys($byPackage), $byPackage),
+                noun: 'package',
+                hint: 'published for the versions installed, the packages only required for development left out',
+                badge: new ValueBadge($count === 1 ? '1 advisory' : $count . ' advisories', $symfony->advisories[0]->isSevere() ? 'bad' : 'warn'),
+            );
+        }
+
+        return $sections;
+    }
+
+    /**
+     * An advisory under its identifier, with its severity when it is rated, leading to its page.
+     */
+    private static function advisory(PackageAdvisory $advisory): Tag
+    {
+        $title = $advisory->cve === null ? $advisory->title : preg_replace('/^' . preg_quote($advisory->cve, '/') . '\s*:\s*/', '', $advisory->title) ?? $advisory->title;
+        $name = $advisory->cve ?? $advisory->id ?? 'Advisory';
+
+        return new Tag(
+            $advisory->severity === null ? $name : $name . ' · ' . $advisory->severity,
+            $advisory->isSevere() ? 'bad' : 'warn',
+            href: $advisory->link,
+            hint: $title,
+        );
+    }
+
+    /**
+     * The cards that open the sets, set in the row of the application: stacked in one column when there are several.
      *
      * @param list<FigureBox|Notice|Table|DetailRow> $application
-     * @param list<FigureBox|Notice|Table|DetailRow> $recipes
+     * @param list<FigureBox|Notice|Table|DetailRow> ...$sets
      *
      * @return list<FigureBox|Notice|Table|DetailRow>
      */
-    private static function besides(array $application, array $recipes): array
+    private static function besides(array $application, array ...$sets): array
     {
-        if (($application[0] ?? null) instanceof DetailRow && ($recipes[0] ?? null) instanceof DetailRow) {
-            return [new DetailRow([...$application[0]->items, ...$recipes[0]->items]), ...array_slice($application, 1), ...array_slice($recipes, 1)];
+        $cards = [];
+        $rest = [];
+
+        foreach ($sets as $set) {
+            if (($set[0] ?? null) instanceof DetailRow) {
+                array_push($cards, ...array_filter($set[0]->items, static fn(DetailCard|DetailColumn $item): bool => $item instanceof DetailCard));
+                $set = array_slice($set, 1);
+            }
+
+            array_push($rest, ...$set);
         }
 
-        return [...$application, ...$recipes];
+        $side = count($cards) > 1 ? [new DetailColumn($cards, 3)] : $cards;
+
+        if ($side === []) {
+            return [...$application, ...$rest];
+        }
+
+        if (($application[0] ?? null) instanceof DetailRow) {
+            return [new DetailRow([...$application[0]->items, ...$side]), ...array_slice($application, 1), ...$rest];
+        }
+
+        return [...$application, new DetailRow($side), ...$rest];
     }
 
     /**
