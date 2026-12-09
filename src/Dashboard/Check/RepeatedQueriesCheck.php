@@ -34,7 +34,7 @@ final class RepeatedQueriesCheck implements CheckInterface
 
     public static function query(Period $period, int $now): ReportQuery
     {
-        return new ReportQuery($period, $now, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 100);
+        return new ReportQuery($period, $now, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 50);
     }
 
     /** the repeated queries of a report read by query(), those beyond its lines included and the (other) line as one */

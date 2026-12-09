@@ -29,7 +29,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 final class PhpDetail implements DetailInterface
 {
     private const MEMORY_WORDS = ['Healthy', 'Almost full', 'Full'];
-    private const TOO_FEW_LOOKUPS = 'too few lookups yet';
+    private const STILL_FILLING = 'not judged while the cache fills';
     private const E_ALL = 32767;
     private const ERROR_LEVELS = [
         'E_ERROR' => 1, 'E_WARNING' => 2, 'E_PARSE' => 4, 'E_NOTICE' => 8, 'E_CORE_ERROR' => 16, 'E_CORE_WARNING' => 32,
@@ -191,7 +191,7 @@ final class PhpDetail implements DetailInterface
                 ['Optimal', 'Inefficient', 'Inefficient'],
                 hint: implode(', ', array_filter([
                     Sections::span($hitRate, $snapshot, 'php'),
-                    $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::TOO_FEW_LOOKUPS : null,
+                    $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::STILL_FILLING : null,
                 ])) ?: null,
             )], 2),
             new DetailZone([new FigureList([

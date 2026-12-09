@@ -37,7 +37,7 @@ final class RepeatedQueriesCheckTest extends TestCase
     public function testItReadsTheRepeatedQueriesAsTheQueriesScreenDoes(): void
     {
         static::assertEquals(
-            new ReportQuery(Period::OneHour, self::NOW, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 100),
+            new ReportQuery(Period::OneHour, self::NOW, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 50),
             RepeatedQueriesCheck::query(Period::OneHour, self::NOW),
         );
     }

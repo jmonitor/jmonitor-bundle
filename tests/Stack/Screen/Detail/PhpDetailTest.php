@@ -180,7 +180,7 @@ final class PhpDetailTest extends TestCase
 
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'));
         self::assertSame('60 % (info)', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
-        self::assertSame('since server start, too few lookups yet', self::cardHints($sections)['opcache / Hit rate']);
+        self::assertSame('since server start, not judged while the cache fills', self::cardHints($sections)['opcache / Hit rate']);
     }
 
     public function testOnAQuietSiteTheGaugeAndTheCheckShowTheSameHitRate(): void
