@@ -10,7 +10,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 final class StackState
 {
     /**
-     * @param list<ComponentState>  $components  the available ones, in the order of Component::cases()
+     * @param list<ComponentState>  $components  those the read covers, in the order of Component::cases()
      * @param array<string, string> $notDetected component value => why it was not found
      * @param ?string               $error       why the engine failed, without credentials; the components are then empty
      * @param list<Component>       $available   every component that has an instance, read or not, in the order of Component::cases()
