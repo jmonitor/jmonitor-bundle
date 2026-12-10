@@ -55,6 +55,17 @@ final readonly class StackHealth
         return Verdict::Unknown;
     }
 
+    /**
+     * @return list<?string> the ids of the instances of the component that were judged
+     */
+    public function instances(Component $component): array
+    {
+        return array_map(
+            static fn(array $verdict): ?string => $verdict['instance'],
+            array_values(array_filter($this->verdicts, static fn(array $verdict): bool => $verdict['component'] === $component)),
+        );
+    }
+
     public function componentVerdict(Component $component): Verdict
     {
         return Verdict::worst(...array_map(

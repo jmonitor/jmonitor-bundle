@@ -115,7 +115,14 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         $health = $this->parts->health($state);
-        $blocks = [Block::subnav($this->subnav($health->componentVerdict($this->component), $state->node))];
+
+        if (!$state->isReading()) {
+            $this->parts->summary()->update($this->component, $state, $health);
+        }
+
+        $verdict = $health->componentVerdict($this->component);
+        $remembered = $this->remembered()[$this->component->value] ?? null;
+        $blocks = [Block::subnav($this->subnav($remembered === null ? $verdict : Verdict::worst($verdict, $remembered), $state->node))];
         $component = $state->component($this->component);
         $instance = $component === null ? null : self::shown($component, $asked);
 
@@ -332,16 +339,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
     private function subnav(Verdict $verdict, ?string $node): SubNav
     {
-        $last = [];
-
-        foreach ($this->parts->summary()->last()['components'] ?? [] as $component => $lastVerdict) {
-            $known = Verdict::tryFrom($lastVerdict);
-
-            if ($known !== null && Component::tryFrom($component) !== null) {
-                $last[$component] = $known;
-            }
-        }
-
+        $last = $this->remembered();
         $items = [StackScreenParts::overview(false)];
 
         foreach (Component::cases() as $component) {
@@ -353,5 +351,21 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         return new SubNav(Space::Stack->label(), $items, $node);
+    }
+
+    /**
+     * @return array<string, Verdict> the verdict of each component at the last read of the stack, by its value
+     */
+    private function remembered(): array
+    {
+        $last = [];
+
+        foreach ($this->parts->summary()->last()['components'] ?? [] as $component => $verdict) {
+            if (Component::tryFrom($component) !== null) {
+                $last[$component] = Verdict::from($verdict);
+            }
+        }
+
+        return $last;
     }
 }

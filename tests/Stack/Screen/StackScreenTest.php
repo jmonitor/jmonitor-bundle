@@ -21,6 +21,7 @@ use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
+use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
 use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Detection\Server;
@@ -925,7 +926,10 @@ final class StackScreenTest extends TestCase
             $findings[] = new Finding('system.disk_' . $i, Component::System, null, Severity::Warning, 'Disk', 'Disk almost full');
         }
 
-        $this->summary()->remember(self::healthy(), new StackHealth($findings, []));
+        $this->summary()->remember(self::healthy(), new StackHealth($findings, [
+            ['component' => Component::System, 'instance' => null, 'verdict' => Verdict::Warning],
+            ['component' => Component::Symfony, 'instance' => null, 'verdict' => Verdict::Critical],
+        ]));
 
         $badge = $this->screen(new FakeStackReader(self::healthy()))->navBadge();
 

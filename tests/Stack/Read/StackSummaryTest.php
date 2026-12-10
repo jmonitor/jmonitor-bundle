@@ -7,9 +7,11 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Read;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Component;
+use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
 use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
+use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\CountingCachePool;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
@@ -29,6 +31,15 @@ final class StackSummaryTest extends TestCase
         'critical' => 1,
         'warning' => 1,
         'components' => ['system' => 'warning', 'php' => 'healthy', 'symfony' => 'critical'],
+    ];
+
+    private const KEPT = [
+        'at' => Snapshots::NOW,
+        'components' => [
+            'system' => ['' => ['verdict' => 'warning', 'critical' => 0, 'warning' => 1]],
+            'php' => ['' => ['verdict' => 'healthy', 'critical' => 0, 'warning' => 0]],
+            'symfony' => ['' => ['verdict' => 'critical', 'critical' => 1, 'warning' => 0]],
+        ],
     ];
 
     private MockClock $clock;
@@ -105,22 +116,105 @@ final class StackSummaryTest extends TestCase
         self::assertSame(1, $pool->roundTrips());
     }
 
+    public function testTheDetailOfAComponentReplacesWhatIsKeptOfIt(): void
+    {
+        $pool = new CountingCachePool();
+        [$state, $health] = $this->visit();
+        $this->summary($pool)->remember($state, $health);
+        $this->clock->sleep(60);
+        $pool->reset();
+
+        $summary = $this->summary($pool);
+        $summary->update(Component::Symfony, ...$this->read(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()])));
+
+        $expected = ['at' => Snapshots::NOW, 'critical' => 0, 'warning' => 1, 'components' => ['system' => 'warning', 'php' => 'healthy', 'symfony' => 'healthy']];
+        self::assertSame($expected, $summary->last());
+        self::assertSame($expected, $this->summary($pool)->last(), 'it keeps the date of the read of the whole stack');
+        self::assertSame(['getItem' => 3, 'save' => 1], $pool->calls);
+    }
+
+    public function testADetailThatFindsNothingNewWritesNothing(): void
+    {
+        $pool = new CountingCachePool();
+        [$state, $health] = $this->visit();
+        $this->summary($pool)->remember($state, $health);
+        $pool->reset();
+
+        $this->summary($pool)->update(Component::Symfony, ...$this->read(Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()])));
+
+        self::assertSame(['getItem' => 1], $pool->calls);
+    }
+
+    public function testADetailAddsNeitherASummaryNorAComponentNorAnInstance(): void
+    {
+        $pool = new CountingCachePool();
+        $php = $this->read(Snapshots::of(Component::Php, ['php' => ['display_errors' => '1'] + Snapshots::php()]));
+
+        $this->summary($pool)->update(Component::Php, ...$php);
+        self::assertNull($this->summary($pool)->last());
+
+        $this->summary($pool)->remember(...$this->read(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()])));
+        $this->summary($pool)->update(Component::Php, ...$php);
+        $this->summary($pool)->update(Component::Symfony, ...$this->read(new InstanceState('other', null, 'No such kernel', null)));
+
+        self::assertSame(['at' => Snapshots::NOW, 'critical' => 0, 'warning' => 0, 'components' => ['symfony' => 'healthy']], $this->summary($pool)->last());
+        self::assertSame(1, $pool->calls['save'] ?? 0);
+    }
+
+    public function testADetailLeavesTheOtherInstancesOfItsComponent(): void
+    {
+        $pool = new ArrayAdapter();
+        $healthy = Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]);
+        $this->summary($pool)->remember(...$this->read(
+            new InstanceState('main', null, null, $healthy),
+            new InstanceState('reports', null, 'Connection refused', null),
+        ));
+
+        $this->summary($pool)->update(Component::Symfony, ...$this->read(new InstanceState('main', null, null, Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()]))));
+
+        self::assertSame(['at' => Snapshots::NOW, 'critical' => 1, 'warning' => 1, 'components' => ['symfony' => 'critical']], $this->summary($pool)->last());
+    }
+
+    public function testADetailUpdatesNothingOfAnEngineFailureACacheOutOfOrderNorASummaryForgotten(): void
+    {
+        $pool = new CountingCachePool();
+        [$state, $health] = $this->visit();
+        $this->summary($pool)->remember($state, $health);
+        [$read, $healthy] = $this->read(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]));
+        $pool->reset();
+
+        $this->summary($pool)->update(Component::Symfony, new StackState('web-1', Snapshots::NOW, CacheState::Working, $read->components, [], 'Cannot reach redis://cache'), $healthy);
+        $this->summary($pool)->update(Component::Symfony, new StackState('web-1', Snapshots::NOW, CacheState::OutOfOrder, $read->components, []), $healthy);
+
+        self::assertSame(self::EXPECTED, $this->summary($pool)->last());
+
+        $this->clock->sleep(901);
+        $this->summary($pool)->update(Component::Symfony, $read, $healthy);
+
+        self::assertSame(0, $pool->calls['save'] ?? 0);
+    }
+
     /**
      * @return iterable<string, array{mixed}>
      */
     public static function payloadsOfUnknownShape(): iterable
     {
+        $instance = self::KEPT['components']['php'][''];
+
         yield 'a string' => ['2 critical'];
         yield 'an empty array' => [[]];
-        yield 'a date as a string' => [['at' => '1780000000'] + self::EXPECTED];
-        yield 'a count as a float' => [['critical' => 1.0] + self::EXPECTED];
-        yield 'a negative critical count' => [['critical' => -1] + self::EXPECTED];
-        yield 'a negative warning count' => [['warning' => -2] + self::EXPECTED];
-        yield 'no warning count' => [array_diff_key(self::EXPECTED, ['warning' => true])];
-        yield 'no components' => [array_diff_key(self::EXPECTED, ['components' => true])];
-        yield 'components as a string' => [['components' => 'php'] + self::EXPECTED];
-        yield 'a component without name' => [['components' => ['healthy']] + self::EXPECTED];
-        yield 'a verdict as a number' => [['components' => ['php' => 1]] + self::EXPECTED];
+        yield 'a date as a string' => [['at' => '1780000000'] + self::KEPT];
+        yield 'no components' => [array_diff_key(self::KEPT, ['components' => true])];
+        yield 'components as a string' => [['components' => 'php'] + self::KEPT];
+        yield 'a component without name' => [['components' => [['' => $instance]]] + self::KEPT];
+        yield 'a component without its instances' => [['components' => ['php' => 'healthy']] + self::KEPT];
+        yield 'an instance as a string' => [['components' => ['php' => ['' => 'healthy']]] + self::KEPT];
+        yield 'a verdict as a number' => [['components' => ['php' => ['' => ['verdict' => 1] + $instance]]] + self::KEPT];
+        yield 'a verdict that is none' => [['components' => ['php' => ['' => ['verdict' => 'flaky'] + $instance]]] + self::KEPT];
+        yield 'a count as a float' => [['components' => ['php' => ['' => ['critical' => 1.0] + $instance]]] + self::KEPT];
+        yield 'a negative critical count' => [['components' => ['php' => ['' => ['critical' => -1] + $instance]]] + self::KEPT];
+        yield 'a negative warning count' => [['components' => ['php' => ['' => ['warning' => -2] + $instance]]] + self::KEPT];
+        yield 'no warning count' => [['components' => ['php' => ['' => array_diff_key($instance, ['warning' => true])]]] + self::KEPT];
     }
 
     #[DataProvider('payloadsOfUnknownShape')]
@@ -135,7 +229,9 @@ final class StackSummaryTest extends TestCase
     public function testAPayloadIsReadWhateverTheOrderOfItsKeysAndWithoutItsExtraKeys(): void
     {
         $pool = new ArrayAdapter();
-        $payload = ['components' => self::EXPECTED['components'], 'warning' => 1, 'node' => 'web-1', 'critical' => 1, 'at' => Snapshots::NOW];
+        $components = self::KEPT['components'];
+        $components['php'][''] = ['warning' => 0, 'hint' => 'none', 'critical' => 0, 'verdict' => 'healthy'];
+        $payload = ['components' => $components, 'warning' => 7, 'node' => 'web-1', 'at' => Snapshots::NOW];
         $pool->save($pool->getItem('jmonitor.stack.summary.' . (new WebNode('web-1'))->keyPrefix() . 'last')->set($payload));
 
         self::assertSame(self::EXPECTED, $this->summary($pool)->last());
@@ -188,6 +284,19 @@ final class StackSummaryTest extends TestCase
             Snapshots::of(Component::Php, ['php' => Snapshots::php()]),
             Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()]),
         );
+
+        return [$state, (new StackChecks([], false, $this->clock))->health($state)];
+    }
+
+    /**
+     * @param ComponentSnapshot|InstanceState ...$instances snapshots of any component, or instances of Symfony
+     *
+     * @return array{StackState, StackHealth}
+     */
+    private function read(ComponentSnapshot|InstanceState ...$instances): array
+    {
+        $symfony = array_values(array_filter($instances, static fn(ComponentSnapshot|InstanceState $instance): bool => $instance instanceof InstanceState));
+        $state = $symfony === [] ? Snapshots::stack(...$instances) : Snapshots::state(['symfony' => $symfony]);
 
         return [$state, (new StackChecks([], false, $this->clock))->health($state)];
     }
