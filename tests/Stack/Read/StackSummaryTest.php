@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Stack\Read\StackState;
 use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
+use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\CountingCachePool;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
@@ -173,6 +174,25 @@ final class StackSummaryTest extends TestCase
         $this->summary($pool)->update(Component::Symfony, ...$this->read(new InstanceState('main', null, null, Snapshots::of(Component::Symfony, ['symfony' => ['debug' => true] + Snapshots::symfony()]))));
 
         self::assertSame(['at' => Snapshots::NOW, 'critical' => 1, 'warning' => 1, 'components' => ['symfony' => 'critical']], $this->summary($pool)->last());
+    }
+
+    public function testADetailStillReadingOnlyWorsensWhatIsKept(): void
+    {
+        $pool = new ArrayAdapter();
+        [$state, $health] = $this->visit();
+        $this->summary($pool)->remember($state, $health);
+        $reading = fn(array $symfony, array $states = []): array => $this->read(Snapshots::of(Component::Symfony, ['symfony' => $symfony], $states + ['symfony.advisories' => ResultState::Pending]));
+
+        $this->summary($pool)->update(Component::Symfony, ...$reading(Snapshots::symfony()));
+        $this->summary($pool)->update(Component::Symfony, ...$reading([], ['symfony' => ResultState::Pending]));
+        self::assertSame(self::EXPECTED, $this->summary($pool)->last(), 'neither a healthy verdict nor an unknown one replaces a critical one');
+
+        $this->summary($pool)->remember(...$this->read(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()])));
+        $this->summary($pool)->update(Component::Symfony, ...$reading([], ['symfony' => ResultState::Pending]));
+        self::assertSame(['symfony' => 'healthy'], $this->summary($pool)->last()['components'] ?? null, 'a value not read yet tells nothing');
+
+        $this->summary($pool)->update(Component::Symfony, ...$reading(['debug' => true] + Snapshots::symfony()));
+        self::assertSame(['at' => Snapshots::NOW, 'critical' => 1, 'warning' => 0, 'components' => ['symfony' => 'critical']], $this->summary($pool)->last());
     }
 
     public function testADetailUpdatesNothingOfAnEngineFailureACacheOutOfOrderNorASummaryForgotten(): void

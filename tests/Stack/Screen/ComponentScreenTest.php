@@ -256,18 +256,26 @@ final class ComponentScreenTest extends TestCase
         self::assertSame(['getItem' => 1], $this->pool->calls, 'nothing new, nothing written');
     }
 
-    public function testADetailStillReadingLeavesTheSummary(): void
+    public function testADetailStillReadingOnlyWorsensTheSummary(): void
     {
         $this->remember(['symfony' => 'warning']);
-        $state = self::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.advisories' => ResultState::Pending]));
+        $reading = static fn(array $symfony): StackState => self::stack(Snapshots::of(Component::Symfony, ['symfony' => $symfony], ['symfony.advisories' => ResultState::Pending]));
 
-        $blocks = $this->screen(new FakeStackReader($state), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
+        $blocks = $this->screen(new FakeStackReader($reading(Snapshots::symfony())), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertSame(['getItem' => 1], $this->pool->calls);
         self::assertEquals(new SubNav('Stack', [
             new SubNavItem('All components', 'stack', icon: 'stack'),
             new SubNavItem('Symfony', 'stack/symfony', true, new Mark('warn', 'Warning'), icon: 'symfony'),
         ], 'web-1'), $blocks[0]->content, 'its tab keeps what the last read of the stack found');
+
+        $this->screen(new FakeStackReader($reading(['debug' => true] + Snapshots::symfony())), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame(
+            ['at' => Snapshots::NOW - 60, 'critical' => 1, 'warning' => 1, 'components' => ['symfony' => 'critical']],
+            $this->summary()->last(),
+            'what it already found is told before the end of its read',
+        );
     }
 
     public function testTheTabOfTheComponentCountsItsOtherInstances(): void

@@ -640,7 +640,8 @@ final class StackScreenTest extends TestCase
         $health = (new StackChecks([], false, $this->clock))->health($state);
         $summary = $this->summary()->last();
 
-        self::assertSame([$health->count(Severity::Critical), $health->count(Severity::Warning)], [$lines['bad'], $lines['warn']]);
+        $found = array_count_values(array_map(static fn(Finding $finding): string => $finding->severity->name, $health->findings));
+        self::assertSame([$found['Critical'] ?? 0, $found['Warning'] ?? 0], [$lines['bad'], $lines['warn']]);
         self::assertSame($state->error === null && $state->cache !== CacheState::OutOfOrder, $summary !== null, 'the badge keeps nothing of a stack that could not be read or kept');
 
         if ($summary !== null) {

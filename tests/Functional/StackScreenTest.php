@@ -368,7 +368,7 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $before->filter($tab));
         static::assertCount(0, $before->filter($tab . ' .jm-mark, ' . $badge), 'the Overview starts no slow read');
 
-        self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', 'li[data-jm-check="symfony.advisories"]');
+        self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', $badge . '--bad');
 
         $other = $client->request('GET', '/jmonitor/stack/php');
         static::assertSame('Critical', $other->filter($tab . ' .jm-mark')->text());

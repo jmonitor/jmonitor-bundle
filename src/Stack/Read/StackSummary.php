@@ -62,8 +62,9 @@ final class StackSummary implements ResetInterface
     }
 
     /**
-     * Replaces what is kept of the instances of one component by what was just read of them. An instance, a component
-     * or a summary that is not kept is not added, and the date of the summary stays the one of the whole stack.
+     * Replaces what is kept of the instances of one component by what was just read of them; a read still going only
+     * worsens them. An instance, a component or a summary that is not kept is not added, and the date of the summary
+     * stays the one of the whole stack.
      */
     public function update(Component $component, StackState $state, StackHealth $health): void
     {
@@ -74,7 +75,15 @@ final class StackSummary implements ResetInterface
             return;
         }
 
-        $instances = array_replace($known, array_intersect_key(self::instances($component, $health), $known));
+        $read = array_intersect_key(self::instances($component, $health), $known);
+
+        if ($state->isReading()) {
+            foreach ($read as $id => $instance) {
+                $read[$id] = self::worse($known[$id], $instance);
+            }
+        }
+
+        $instances = array_replace($known, $read);
 
         if ($instances !== $known) {
             $kept['components'][$component->value] = $instances;
@@ -127,6 +136,23 @@ final class StackSummary implements ResetInterface
         }
 
         return $instances;
+    }
+
+    /**
+     * @param array{verdict: string, critical: int, warning: int} $kept
+     * @param array{verdict: string, critical: int, warning: int} $read
+     *
+     * @return array{verdict: string, critical: int, warning: int}
+     */
+    private static function worse(array $kept, array $read): array
+    {
+        $verdict = Verdict::from($read['verdict']);
+
+        return [
+            'verdict' => $verdict === Verdict::Unknown ? $kept['verdict'] : Verdict::worst($verdict, Verdict::from($kept['verdict']))->value,
+            'critical' => max($kept['critical'], $read['critical']),
+            'warning' => max($kept['warning'], $read['warning']),
+        ];
     }
 
     /**

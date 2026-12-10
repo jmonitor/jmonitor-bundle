@@ -115,11 +115,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         $health = $this->parts->health($state);
-
-        if (!$state->isReading()) {
-            $this->parts->summary()->update($this->component, $state, $health);
-        }
-
+        $this->parts->summary()->update($this->component, $state, $health);
         $verdict = $health->componentVerdict($this->component);
         $remembered = $this->remembered()[$this->component->value] ?? null;
         $blocks = [Block::subnav($this->subnav($remembered === null ? $verdict : Verdict::worst($verdict, $remembered), $state->node))];

@@ -32,9 +32,6 @@ final class StackHealthTest extends TestCase
             ['php.end_of_life', 'symfony.debug_in_prod', 'system.disk', 'php.display_errors', 'php.opcache_memory', 'symfony.flex_recipes'],
             array_map(static fn(Finding $finding): string => $finding->id, $health->findings),
         );
-        self::assertSame(2, $health->count(Severity::Critical));
-        self::assertSame(3, $health->count(Severity::Warning));
-        self::assertSame(1, $health->count(Severity::Info));
         self::assertSame(['php.end_of_life', 'php.display_errors', 'php.opcache_memory'], array_map(static fn(Finding $finding): string => $finding->id, $health->of(Component::Php)));
     }
 

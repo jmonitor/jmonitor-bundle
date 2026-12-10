@@ -28,11 +28,6 @@ final readonly class StackHealth
         $this->findings = $findings;
     }
 
-    public function count(Severity $severity): int
-    {
-        return count(array_filter($this->findings, static fn(Finding $finding): bool => $finding->severity === $severity));
-    }
-
     /**
      * @return list<Finding>
      */
