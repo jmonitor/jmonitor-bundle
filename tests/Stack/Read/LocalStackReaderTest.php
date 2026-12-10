@@ -158,17 +158,44 @@ final class LocalStackReaderTest extends TestCase
         self::assertSame([], $state->notDetected);
     }
 
-    public function testReadingAComponentOnlyDetectsThatComponent(): void
+    public function testReadingAComponentDetectsThemAllAndOnlyCollectsItsOwn(): void
     {
-        $system = self::detector(Component::System, self::spec(new FakeCollector('system.server')));
-        $php = self::detector(Component::Php, self::spec(new FakeCollector('php.status')));
-        $symfony = self::detector(Component::Symfony, self::spec(new FakeCollector('symfony.kernel')));
-        $registry = Detectors::registry(['system' => $system, 'php' => $php, 'symfony' => $symfony], self::settings());
+        $system = new FakeCollector('system.server');
+        $php = new FakeCollector('php.status');
+        $symfony = new FakeCollector('symfony.kernel');
+        $detectors = [
+            'system' => self::detector(Component::System, self::spec($system)),
+            'php' => self::detector(Component::Php, self::spec($php)),
+            'symfony' => self::detector(Component::Symfony, self::spec($symfony)),
+        ];
 
-        $state = $this->reader($registry)->component(Component::Php, null, ReadMode::Page);
+        $state = $this->reader(Detectors::registry($detectors, self::settings()))->component(Component::Php, null, ReadMode::Page);
 
         self::assertSame([Component::Php], array_map(static fn(ComponentState $component): Component => $component->component, $state->components));
-        self::assertSame([0, 1, 0], [$system->calls, $php->calls, $symfony->calls]);
+        self::assertSame([Component::System, Component::Php, Component::Symfony], $state->available);
+        self::assertSame([1, 1, 1], array_map(static fn(StaticDetector $detector): int => $detector->calls, array_values($detectors)));
+        self::assertSame([0, 1, 0], [$system->collects, $php->collects, $symfony->collects]);
+    }
+
+    public function testADetailListsTheComponentsOfTheOverviewWhateverItReads(): void
+    {
+        $registry = Detectors::registry([
+            'symfony' => self::detector(Component::Symfony, self::spec(new FakeCollector('symfony.kernel'))),
+            'system' => new StaticDetector(Component::System, Detection::unavailable('Not on Linux.')),
+            'php' => new StaticDetector(Component::Php, Detection::unavailable('No PHP binary here.')),
+            'redis' => new StaticDetector(Component::Redis, Detection::unavailable('No Redis DSN found.')),
+        ], self::settings(['php' => true, 'redis' => 'auto', 'mysql' => 'auto']));
+        $reader = $this->reader($registry);
+
+        $overview = $reader->overview(ReadMode::Page);
+        $listed = array_map(static fn(ComponentState $component): Component => $component->component, $overview->components);
+
+        self::assertSame([Component::Php, Component::Symfony], $listed, 'a forced component that is not found is listed, one left to auto is not');
+        self::assertSame($listed, $overview->available);
+
+        foreach ([[Component::Symfony, null], [Component::Php, null], [Component::System, null], [Component::Redis, null], [Component::Symfony, 'unknown']] as [$component, $instance]) {
+            self::assertSame($listed, $reader->component($component, $instance, ReadMode::Page)->available);
+        }
     }
 
     public function testReadingAComponentOnlyCollectsTheAskedInstance(): void

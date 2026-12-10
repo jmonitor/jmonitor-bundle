@@ -62,7 +62,7 @@ final readonly class LocalStackReader implements StackReaderInterface
                 }
             }
 
-            return $this->state($cache, $components, self::notDetected($statuses));
+            return $this->state($cache, $components, self::notDetected($statuses), $this->registry->available());
         } catch (\Throwable $e) {
             return $this->failed($e, $cache);
         }
@@ -79,13 +79,13 @@ final readonly class LocalStackReader implements StackReaderInterface
 
             if ($read === null) {
                 return $status->instances === [] || $component->isNodeLocal()
-                    ? $this->state($cache, [], self::notDetected([$status]))
-                    : $this->state($cache, [self::componentState($status, [])], []);
+                    ? $this->state($cache, [], self::notDetected([$status]), $this->registry->available())
+                    : $this->state($cache, [self::componentState($status, [])], [], $this->registry->available());
             }
 
             $snapshots = $this->snapshots->read([$read], $this->budget($mode), $cache, detail: true);
 
-            return $this->state($cache, [self::componentState($status, $snapshots)], []);
+            return $this->state($cache, [self::componentState($status, $snapshots)], [], $this->registry->available());
         } catch (\Throwable $e) {
             return $this->failed($e, $cache);
         }
@@ -110,7 +110,7 @@ final readonly class LocalStackReader implements StackReaderInterface
                 $snapshots[$instance->key()] ?? null,
             );
 
-            return $this->state($cache, [new ComponentState(Component::Symfony, [$state], 0)], []);
+            return $this->state($cache, [new ComponentState(Component::Symfony, [$state], 0)], [], []);
         } catch (\Throwable $e) {
             return $this->failed($e, $cache);
         }
@@ -250,10 +250,11 @@ final readonly class LocalStackReader implements StackReaderInterface
     /**
      * @param list<ComponentState>  $components
      * @param array<string, string> $notDetected
+     * @param list<Component>       $available
      */
-    private function state(CacheState $cache, array $components, array $notDetected): StackState
+    private function state(CacheState $cache, array $components, array $notDetected, array $available): StackState
     {
-        return new StackState($this->node->name, $this->now(), $cache, $components, $notDetected);
+        return new StackState($this->node->name, $this->now(), $cache, $components, $notDetected, available: $available);
     }
 
     private function failed(\Throwable $e, CacheState $cache): StackState

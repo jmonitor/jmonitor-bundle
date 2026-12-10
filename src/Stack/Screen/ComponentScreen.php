@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\ComponentState;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
+use Jmonitor\JmonitorBundle\Stack\Read\StackState;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
@@ -109,7 +110,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
         if ($state->error !== null) {
             return [
-                Block::subnav($this->subnav(Verdict::Unknown, $state->node)),
+                Block::subnav($this->subnav(Verdict::Unknown, $state)),
                 Block::notice(StackScreenParts::engineFailure($state->error)),
             ];
         }
@@ -118,7 +119,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $this->parts->summary()->update($this->component, $state, $health);
         $verdict = $health->componentVerdict($this->component);
         $remembered = $this->remembered()[$this->component->value] ?? null;
-        $blocks = [Block::subnav($this->subnav($remembered === null ? $verdict : Verdict::worst($verdict, $remembered), $state->node))];
+        $blocks = [Block::subnav($this->subnav($remembered === null ? $verdict : Verdict::worst($verdict, $remembered), $state))];
         $component = $state->component($this->component);
         $instance = $component === null ? null : self::shown($component, $asked);
 
@@ -333,7 +334,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         return $verdict === Verdict::Healthy ? null : Marks::verdict($verdict);
     }
 
-    private function subnav(Verdict $verdict, ?string $node): SubNav
+    private function subnav(Verdict $verdict, StackState $state): SubNav
     {
         $last = $this->remembered();
         $items = [StackScreenParts::overview(false)];
@@ -341,12 +342,12 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         foreach (Component::cases() as $component) {
             if ($component === $this->component) {
                 $items[] = StackScreenParts::tab($component, true, $verdict);
-            } elseif (isset($last[$component->value])) {
-                $items[] = StackScreenParts::tab($component, false, $last[$component->value]);
+            } elseif (in_array($component, $state->available, true)) {
+                $items[] = StackScreenParts::tab($component, false, $last[$component->value] ?? Verdict::Healthy);
             }
         }
 
-        return new SubNav(Space::Stack->label(), $items, $node);
+        return new SubNav(Space::Stack->label(), $items, $state->node);
     }
 
     /**
