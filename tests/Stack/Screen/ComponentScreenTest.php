@@ -228,7 +228,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame(['component php Page', 'component php Fragment'], $reader->calls);
     }
 
-    public function testTheDetailDoesNotWriteTheSummary(): void
+    public function testWithoutASummaryTheDetailWritesNone(): void
     {
         $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]))), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
@@ -236,9 +236,78 @@ final class ComponentScreenTest extends TestCase
         self::assertNull($this->summary()->last());
     }
 
+    public function testTheDetailTellsTheSummaryWhatItFound(): void
+    {
+        $this->remember(['php' => 'healthy', 'symfony' => 'healthy']);
+        $php = Snapshots::php();
+        $php['display_errors'] = '1';
+
+        $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Php, ['php' => $php]))), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW, true));
+
+        self::assertSame(['getItem' => 2, 'save' => 1], $this->pool->calls);
+        self::assertSame(
+            ['at' => Snapshots::NOW - 60, 'critical' => 0, 'warning' => 1, 'components' => ['php' => 'warning', 'symfony' => 'healthy']],
+            $this->summary()->last(),
+        );
+
+        $this->pool->reset();
+        $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Php, ['php' => $php]))), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame(['getItem' => 1], $this->pool->calls, 'nothing new, nothing written');
+    }
+
+    public function testADetailStillReadingOnlyWorsensTheSummary(): void
+    {
+        $this->remember(['symfony' => 'warning']);
+        $reading = static fn(array $symfony): StackState => self::stack(Snapshots::of(Component::Symfony, ['symfony' => $symfony], ['symfony.advisories' => ResultState::Pending]));
+
+        $blocks = $this->screen(new FakeStackReader($reading(Snapshots::symfony())), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame(['getItem' => 1], $this->pool->calls);
+        self::assertEquals(new SubNav('Stack', [
+            new SubNavItem('All components', 'stack', icon: 'stack'),
+            new SubNavItem('Symfony', 'stack/symfony', true, new Mark('warn', 'Warning'), icon: 'symfony'),
+        ], 'web-1'), $blocks[0]->content, 'its tab keeps what the last read of the stack found');
+
+        $this->screen(new FakeStackReader($reading(['debug' => true] + Snapshots::symfony())), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
+
+        self::assertSame(
+            ['at' => Snapshots::NOW - 60, 'critical' => 1, 'warning' => 1, 'components' => ['symfony' => 'critical']],
+            $this->summary()->last(),
+            'what it already found is told before the end of its read',
+        );
+    }
+
+    public function testTheTabOfTheComponentCountsItsOtherInstances(): void
+    {
+        $main = Snapshots::of(Component::Mysql, ['mysql' => DatabasePayloads::mysqlStatus(), 'mysql.variables' => DatabasePayloads::mysqlVariables()]);
+        $state = Snapshots::state(['mysql' => [
+            new InstanceState('main', 'shop', null, $main, new Server('db1:3306', 'db1:3306')),
+            new InstanceState('reports', 'reports', null, null, new Server('db2:3306', 'db2:3306')),
+        ]]);
+        $tab = function () use ($state): SubNavItem {
+            $tabs = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW))[0]->content;
+            self::assertInstanceOf(SubNav::class, $tabs);
+
+            return $tabs->items[1];
+        };
+
+        $this->remember(['mysql' => ['main' => 'healthy', 'reports' => 'critical']]);
+        self::assertEquals(new SubNavItem('MySQL', 'stack/mysql', true, new Mark('bad', 'Critical'), icon: 'mysql'), $tab());
+        self::assertSame(['getItem' => 1], $this->pool->calls);
+
+        $this->remember(['mysql' => ['main' => 'warning', 'reports' => 'healthy']]);
+        self::assertEquals(new SubNavItem('MySQL', 'stack/mysql', true, icon: 'mysql'), $tab());
+        self::assertSame(['mysql' => 'healthy'], $this->summary()->last()['components'] ?? null);
+
+        $this->remember(['mysql' => ['reports' => 'healthy']]);
+        $tab();
+        self::assertSame(['getItem' => 1], $this->pool->calls, 'an instance the stack did not read is not added');
+    }
+
     public function testTheSecondNavigationComesFromTheLastVisit(): void
     {
-        $this->remember(['system' => 'warning', 'php' => 'healthy', 'memcached' => 'critical', 'symfony' => 'flaky']);
+        $this->remember(['system' => 'warning', 'php' => 'healthy', 'memcached' => 'critical']);
         $php = Snapshots::php();
         $php['display_errors'] = '1';
         $state = self::stack(Snapshots::of(Component::Php, ['php' => $php]));
@@ -938,15 +1007,17 @@ final class ComponentScreenTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $components
+     * @param array<string, string|array<string, string>> $components the verdict of each component, or of each of its instances by its id
      */
     private function remember(array $components): void
     {
         $this->pool->save($this->pool->getItem('jmonitor.stack.summary.' . (new WebNode('web-1'))->keyPrefix() . 'last')->set([
             'at' => Snapshots::NOW - 60,
-            'critical' => 1,
-            'warning' => 1,
-            'components' => $components,
+            'components' => array_map(static fn(string|array $verdicts): array => array_map(static fn(string $verdict): array => [
+                'verdict' => $verdict,
+                'critical' => (int) ($verdict === 'critical'),
+                'warning' => (int) ($verdict === 'warning'),
+            ], is_array($verdicts) ? $verdicts : ['' => $verdicts]), $components),
         ]));
         $this->pool->reset();
     }

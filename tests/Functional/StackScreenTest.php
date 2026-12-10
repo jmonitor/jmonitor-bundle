@@ -350,6 +350,32 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(0, $symfony->filter('.jm-screen table'), 'the bundles are a list of names, not a table');
     }
 
+    public function testWhatADetailFindsShowsOnEveryOtherScreen(): void
+    {
+        $client = $this->client([
+            'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'symfony' => ['advisories' => true]]],
+            'auditReport' => [
+                'advisories' => ['twig/twig' => [['packageName' => 'twig/twig', 'title' => 'Something wrong', 'cve' => 'CVE-2026-1002', 'link' => 'https://example.org/cve-2026-1002', 'severity' => 'high', 'affectedVersions' => '<2.0']]],
+                'abandoned' => [],
+            ],
+        ]);
+        $client->disableReboot();
+        $tab = '[data-jm-slot="subnav"] .jm-subnav__item[href="/jmonitor/stack/symfony"]';
+        $badge = '[data-jm-slot="nav-stack"] .jm-nav__badge';
+
+        $client->request('GET', '/jmonitor/');
+        $before = $client->request('GET', '/jmonitor/stack/php');
+        static::assertCount(1, $before->filter($tab));
+        static::assertCount(0, $before->filter($tab . ' .jm-mark, ' . $badge), 'the Overview starts no slow read');
+
+        self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', $badge . '--bad');
+
+        $other = $client->request('GET', '/jmonitor/stack/php');
+        static::assertSame('Critical', $other->filter($tab . ' .jm-mark')->text());
+        static::assertSame('jm-nav__badge jm-nav__badge--bad', $other->filter($badge)->attr('class'));
+        static::assertSame('jm-nav__badge jm-nav__badge--bad', $client->request('GET', '/jmonitor/requests')->filter($badge)->attr('class'));
+    }
+
     public function testTheDetailOfSymfonyListsTheAdvisoriesAndTheAbandonedPackages(): void
     {
         $advisory = static fn(string $package, string $cve, ?string $severity): array => ['packageName' => $package, 'title' => $cve . ': Something <wrong>', 'cve' => $cve, 'link' => 'https://example.org/' . strtolower($cve), 'severity' => $severity, 'affectedVersions' => '<2.0'];
