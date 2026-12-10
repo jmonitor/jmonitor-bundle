@@ -305,23 +305,25 @@ final class ComponentScreenTest extends TestCase
         self::assertSame(['getItem' => 1], $this->pool->calls, 'an instance the stack did not read is not added');
     }
 
-    public function testTheSecondNavigationComesFromTheLastVisit(): void
+    public function testTheSecondNavigationListsTheAvailableComponentsWithTheBadgesOfTheLastVisit(): void
     {
-        $this->remember(['system' => 'warning', 'php' => 'healthy', 'memcached' => 'critical']);
+        $this->remember(['system' => 'warning', 'php' => 'healthy', 'redis' => 'critical', 'memcached' => 'critical']);
         $php = Snapshots::php();
         $php['display_errors'] = '1';
         $state = self::stack(Snapshots::of(Component::Php, ['php' => $php]));
+        $available = self::available($state, Component::Symfony, Component::Php, Component::System);
 
-        $blocks = $this->screen(new FakeStackReader($state), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
+        $blocks = $this->screen(new FakeStackReader($available), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertEquals(new SubNav('Stack', [
             new SubNavItem('All components', 'stack', icon: 'stack'),
             new SubNavItem('Server', 'stack/system', false, new Mark('warn', 'Warning'), icon: 'system'),
             new SubNavItem('PHP', 'stack/php', true, new Mark('warn', 'Warning'), icon: 'php'),
-        ], 'web-1'), $blocks[0]->content);
+            new SubNavItem('Symfony', 'stack/symfony', false, icon: 'symfony'),
+        ], 'web-1'), $blocks[0]->content, 'a component the last visit did not read has no badge, one that is no longer available has no tab');
 
         $this->remember(['symfony' => 'critical', 'system' => 'healthy']);
-        $blocks = $this->screen(new FakeStackReader($state), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
+        $blocks = $this->screen(new FakeStackReader($available), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertEquals(new SubNav('Stack', [
             new SubNavItem('All components', 'stack', icon: 'stack'),
@@ -331,14 +333,22 @@ final class ComponentScreenTest extends TestCase
         ], 'web-1'), $blocks[0]->content);
     }
 
-    public function testWithoutLastVisitTheSecondNavigationOnlyHasTheComponent(): void
+    public function testWithoutLastVisitTheSecondNavigationKeepsItsTabsWithoutABadge(): void
     {
-        $blocks = $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::System, ['system' => Snapshots::system()]))), Component::System)->blocks(new ScreenRequest(Snapshots::NOW));
-
-        self::assertEquals(new SubNav('Stack', [
+        $state = self::available(self::stack(Snapshots::of(Component::System, ['system' => Snapshots::system()])), Component::System, Component::Php, Component::Mysql);
+        $tabs = new SubNav('Stack', [
             new SubNavItem('All components', 'stack', icon: 'stack'),
             new SubNavItem('Server', 'stack/system', true, icon: 'system'),
-        ], 'web-1'), $blocks[0]->content);
+            new SubNavItem('PHP', 'stack/php', false, icon: 'php'),
+            new SubNavItem('MySQL', 'stack/mysql', false, icon: 'mysql'),
+        ], 'web-1');
+
+        self::assertEquals($tabs, $this->screen(new FakeStackReader($state), Component::System)->blocks(new ScreenRequest(Snapshots::NOW))[0]->content);
+
+        $this->remember(['system' => 'healthy', 'php' => 'warning', 'mysql' => 'critical']);
+        $this->clock->sleep(901);
+
+        self::assertEquals($tabs, $this->screen(new FakeStackReader($state), Component::System)->blocks(new ScreenRequest(Snapshots::NOW))[0]->content, 'a summary too old gives no badge and takes no tab away');
     }
 
     public function testAComponentThatIsNotPartOfTheStackSaysSo(): void
@@ -1004,6 +1014,11 @@ final class ComponentScreenTest extends TestCase
         $state = $snapshots === [] ? Snapshots::state([]) : Snapshots::stack(...$snapshots);
 
         return new StackState('web-1', $state->readAt, $state->cache, $state->components, $state->notDetected, $state->error);
+    }
+
+    private static function available(StackState $state, Component ...$components): StackState
+    {
+        return new StackState($state->node, $state->readAt, $state->cache, $state->components, $state->notDetected, $state->error, array_values($components));
     }
 
     /**

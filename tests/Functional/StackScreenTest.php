@@ -376,6 +376,23 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('jm-nav__badge jm-nav__badge--bad', $client->request('GET', '/jmonitor/requests')->filter($badge)->attr('class'));
     }
 
+    public function testWithoutASummaryADetailKeepsTheTabsOfTheStackWithoutABadge(): void
+    {
+        $client = $this->client(['jmonitor' => ['stack' => ['redis' => ['enabled' => true]]]]);
+        $tabs = static fn(Crawler $crawler): array => $crawler->filter('[data-jm-slot="subnav"] .jm-subnav__item')->each(static fn(Crawler $tab): string => (string) $tab->attr('href'));
+
+        $detail = $client->request('GET', '/jmonitor/stack/php');
+        $unread = $client->request('GET', '/jmonitor/stack/redis');
+
+        static::assertCount(0, $detail->filter('[data-jm-slot="subnav"] .jm-subnav__item:not([aria-current]) .jm-mark, [data-jm-slot="nav-stack"] .jm-nav__badge'));
+
+        $stack = $tabs($client->request('GET', '/jmonitor/stack'));
+
+        static::assertContains('/jmonitor/stack/redis', $stack, 'a component none of whose instances is read has its tab');
+        static::assertSame($stack, $tabs($detail));
+        static::assertSame($stack, $tabs($unread));
+    }
+
     public function testTheDetailOfSymfonyListsTheAdvisoriesAndTheAbandonedPackages(): void
     {
         $advisory = static fn(string $package, string $cve, ?string $severity): array => ['packageName' => $package, 'title' => $cve . ': Something <wrong>', 'cve' => $cve, 'link' => 'https://example.org/' . strtolower($cve), 'severity' => $severity, 'affectedVersions' => '<2.0'];
