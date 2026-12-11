@@ -39,6 +39,11 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
         return $this->label;
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return $this->heading;
@@ -73,7 +78,7 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
 
         usort($failures, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
 
-        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names, $alerts);
+        return new Digest($this->id, $this->digestTitle(), $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names, $alerts);
     }
 
     /** @return list<SectionInterface> the available ones */

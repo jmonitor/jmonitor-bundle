@@ -217,8 +217,9 @@ expect_overview() {
             screens=/jmonitor
             ;;
     esac
-    requests="$(digest_of "$1" requests)"
-    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card of $2 does not count 30 requests: $requests"
+    flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited>' || fail "$2 does not frame the cards it awaits"
+    requests="$(digest_of "$3" requests)"
+    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card that $2 awaits does not count 30 requests: $requests"
     printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
     for component in frankenphp php; do
         components_of "$1" | grep -qw "$component" || fail "$2 has no pill for $component: $(components_of "$1")"
@@ -241,15 +242,16 @@ expect_total() {
 
 counted=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if [ "$(figure_value "$(digest_of "$page" requests)" Requests)" = 30 ]; then
+    cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+    if [ "$(figure_value "$(digest_of "$cards" requests)" Requests)" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
 [ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Requests card within 30 s'
-expect_overview "$page" /jmonitor/
+page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
+expect_overview "$page" /jmonitor/ "$cards"
 if printf '%s\n' "$page" | grep -q 'class="jm-nav"'; then
     fail "the Overview still shows a menu in its header"
 fi
@@ -257,7 +259,8 @@ hit /jmonitor/overview 200
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor answered $status instead of 200"
-expect_overview "$admin" /admin/jmonitor
+cards="$(curl -sf -u "$ADMIN" "$BASE/admin/jmonitor/_fragment?cards=1")" || fail "GET /admin/jmonitor/_fragment?cards=1 did not return 2xx"
+expect_overview "$admin" /admin/jmonitor "$cards"
 calls="$(release_calls)"
 [ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
 
@@ -727,8 +730,10 @@ printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 Ã
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
 printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
-digest_of "$page" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card behind the modal is not critical with a server error: $(digest_of "$page" requests)"
-digest_of "$page" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card behind the modal is not a warning with a repeated query: $(digest_of "$page" queries)"
+digest_of "$page" requests | grep -q 'jm-digest--awaited' || fail "the Requests card behind the modal does not arrive after the page: $(digest_of "$page" requests)"
+cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+digest_of "$cards" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card is not critical with a server error: $(digest_of "$cards" requests)"
+digest_of "$cards" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card is not a warning with a repeated query: $(digest_of "$cards" queries)"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
@@ -837,4 +842,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its first displays start no slow read of the stack, which its refresh starts, its pages ask no release and its refreshes ask once; the Requests screen opens as a modal over the page, counts the period in its totals, raises nothing, then raises the server errors in its totals, also inside EasyAdmin, its card behind it critical, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the stack live on the page with FrankenPHP, as the card of the server and one pill per component, each with its version, /jmonitor/stack being the page, also inside EasyAdmin, keeps PHP 10 s and reads it again by the button of its modal and by no other; it shows one pill for two connections of a MySQL server, one for two PostgreSQL connections, one for a Redis server, and the modal of each connection, opened over the page, also inside EasyAdmin, titled by the name of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once, on its pill, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its modal only, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the pill unknown, its cause in its modal, and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its first displays start no slow read of the stack, which its refresh starts, its pages ask no release and its refreshes ask once; the Requests screen opens as a modal over the page, counts the period in its totals, raises nothing, then raises the server errors in its totals, also inside EasyAdmin, its card critical once the cards arrive after the page, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the stack live on the page with FrankenPHP, as the card of the server and one pill per component, each with its version, /jmonitor/stack being the page, also inside EasyAdmin, keeps PHP 10 s and reads it again by the button of its modal and by no other; it shows one pill for two connections of a MySQL server, one for two PostgreSQL connections, one for a Redis server, and the modal of each connection, opened over the page, also inside EasyAdmin, titled by the name of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once, on its pill, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its modal only, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the pill unknown, its cause in its modal, and the Requests screen untouched"

@@ -59,6 +59,11 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
         return 'HTTP';
     }
 
+    public function digestTitle(): string
+    {
+        return 'HTTP calls';
+    }
+
     public function heading(): string
     {
         return 'Outgoing calls per host';
@@ -104,12 +109,12 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
 
         return new Digest(
             $this->id(),
-            'HTTP calls',
+            $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Calls'), DigestFigure::ofTile($tiles, 'Time in calls')]],
             array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::duration($row->max(Metric::HTTP_DURATION)), 'max'), \array_slice($hosts, 0, Digest::MAX_LINES)),
             $report->rows === [] && $report->other === null,
-            alerts: $context->alerts($this->id(), 'HTTP calls', $tiles),
+            alerts: $context->alerts($this->id(), $this->digestTitle(), $tiles),
         );
     }
 

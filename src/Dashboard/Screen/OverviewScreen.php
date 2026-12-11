@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
@@ -90,11 +91,21 @@ final class OverviewScreen implements RecordedScreenInterface
         return new OverviewRead($raised, $digests);
     }
 
+    /** @return list<AwaitedDigest> one per available screen of the application, in the order of their digests */
+    public function awaited(): array
+    {
+        return array_values(array_map(
+            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle()),
+            array_filter($this->sources, static fn(DigestSourceInterface $source): bool => $source->isAvailable()),
+        ));
+    }
+
     /**
      * @param bool            $refresh the page is asked again: the slow reads of the stack may start
      * @param ?ReaderInterface $reader  where the curves of the server are read, null when the storage cannot be read
+     * @param bool            $silent  a failure to read the curves is left for a later read to tell
      */
-    public function stack(bool $refresh = false, ?ReaderInterface $reader = null, Period $period = Period::OneHour, int $now = 0): ?StackGlance
+    public function stack(bool $refresh = false, ?ReaderInterface $reader = null, Period $period = Period::OneHour, int $now = 0, bool $silent = false): ?StackGlance
     {
         $glance = $this->stack?->glance($refresh);
         $server = $glance?->server;
@@ -106,7 +117,9 @@ final class OverviewScreen implements RecordedScreenInterface
         try {
             return $glance->withServer($server->withCurves(...ServerCurves::read($reader, $period, $now, $glance->node)));
         } catch (\Throwable $e) {
-            $this->logger?->error('JMonitor could not read the curves of the server: ' . $e->getMessage(), ['exception' => $e]);
+            if (!$silent) {
+                $this->logger?->error('JMonitor could not read the curves of the server: ' . $e->getMessage(), ['exception' => $e]);
+            }
 
             return $glance;
         }

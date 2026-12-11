@@ -226,7 +226,7 @@ final class PageRendererTest extends TestCase
         $renderer = $this->renderer([self::overview(self::checks()), self::tableScreen('requests'), new StubScreen('background', view: static fn(): ScreenView => self::tableView())], reader: $reader, checks: self::checks());
 
         foreach ([
-            'page' => $renderer->page(Request::create('/'), '', new FakeHostUrls())->html,
+            'page' => $renderer->page(Request::create('/', parameters: ['rest' => '1']), '', new FakeHostUrls())->html,
             'fragment' => (string) $renderer->fragment(Request::create('/'), '', new FakeHostUrls())->getContent(),
         ] as $kind => $html) {
             static::assertCount(1, (new Crawler($html))->filter('.jm-state'), $kind);
@@ -237,29 +237,7 @@ final class PageRendererTest extends TestCase
 
     public function testOnlyAStorageScreenFlushesTheBuffer(): void
     {
-        $this->dir = sys_get_temp_dir() . '/jmonitor-renderer-' . bin2hex(random_bytes(6));
-        mkdir($this->dir);
-        $clock = new MockClock('@1000');
-        $directory = new BufferDirectory($this->dir, 'app');
-        $buffer = new FileBuffer($directory, 10, $clock);
-        $buffer->append(new Entry(Entry::TYPE_REQUEST, 'GET app_home', 1000.0, 20.0, ['status' => 200]));
-        $clock->sleep(11);
-        $storage = new class implements StorageInterface {
-            public int $stores = 0;
-
-            public function prepare(): bool
-            {
-                return false;
-            }
-
-            public function store(array $aggregates, int $now, array $labels = []): void
-            {
-                ++$this->stores;
-            }
-
-            public function purge(int $now): void {}
-        };
-        $flusher = new Flusher($buffer, new Aggregator(500), $storage, new FlushLock($directory, 10, $clock), $clock);
+        [$flusher, $storage] = $this->bufferedFlusher();
         $renderer = $this->renderer([new StubScreen(), new StubBlockScreen()], $flusher);
 
         $renderer->page(Request::create('/'), 'probe', new FakeHostUrls());
@@ -268,6 +246,36 @@ final class PageRendererTest extends TestCase
 
         $renderer->page(Request::create('/'), 'stub', new FakeHostUrls());
         static::assertSame(1, $storage->stores);
+    }
+
+    public function testThePageOfTheOverviewAwaitsItsCardsWhichTheirOwnRequestFlushesAndReads(): void
+    {
+        [$flusher, $storage] = $this->bufferedFlusher();
+        $reader = new FixedReader();
+        $stack = new FixedGlance();
+        $renderer = $this->renderer([self::overview(sources: [new RequestsScreen(new ApplicationChecks([]), 1000)], stack: $stack), self::tableScreen('requests'), new StubBlockScreen('stack')], $flusher, $reader);
+
+        $page = new Crawler($renderer->page(Request::create('/'), '', new FakeHostUrls())->html);
+
+        static::assertSame([0, [], [false]], [$storage->stores, $reader->queries, $stack->refreshes], 'the page neither flushes nor reads its cards, and reads the stack without its slow reads');
+        static::assertSame(['Requests'], $page->filter('.jm-digests[data-jm-awaited] > .jm-digest--awaited h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertCount(0, $page->filter('[data-jm-figure], .jm-raised__toggle'));
+        static::assertCount(1, $page->filter('.jm-screen[data-jm-reading]'));
+        static::assertStringContainsString('rest=1', (string) $page->filter('a[data-jm-rest]')->attr('href'));
+
+        $cards = new Crawler((string) $renderer->fragment(Request::create('/', parameters: ['cards' => '1']), '', new FakeHostUrls())->getContent());
+
+        static::assertSame([1, [false, false]], [$storage->stores, $stack->refreshes], 'the cards are read after a flush, without the slow reads of the stack');
+        static::assertNotSame([], $reader->queries);
+        static::assertCount(1, $cards->filter('.jm-digest--requests [data-jm-figure="Requests"]'));
+        static::assertCount(0, $cards->filter('[data-jm-awaited], [data-jm-reading], a[data-jm-rest]'));
+
+        $renderer->fragment(Request::create('/'), '', new FakeHostUrls());
+        $whole = new Crawler($renderer->page(Request::create('/', parameters: ['rest' => '1']), '', new FakeHostUrls())->html);
+
+        static::assertSame([false, false, true, true], $stack->refreshes, 'a refresh and the whole page start them');
+        static::assertCount(1, $whole->filter('.jm-digest--requests [data-jm-figure="Requests"]'));
+        static::assertCount(0, $whole->filter('[data-jm-awaited]'));
     }
 
     public function testABlockScreenHasNoPeriodSelector(): void
@@ -1096,7 +1104,7 @@ final class PageRendererTest extends TestCase
 
         foreach (['', 'requests', 'background'] as $path) {
             $reader->totalRequests = [];
-            $renderer->page(Request::create('/'), $path, new FakeHostUrls());
+            $renderer->page(Request::create('/', parameters: ['rest' => '1']), $path, new FakeHostUrls());
 
             static::assertCount(1, $reader->totalRequests, $path . ': the page and its modal share one read');
 
@@ -1419,14 +1427,44 @@ final class PageRendererTest extends TestCase
     }
 
     /** @param list<DigestSourceInterface> $sources */
-    private static function overview(?ApplicationChecks $checks = null, array $sources = []): OverviewScreen
+    private static function overview(?ApplicationChecks $checks = null, array $sources = [], ?FixedGlance $stack = null): OverviewScreen
     {
         return new OverviewScreen(
             $checks ?? new ApplicationChecks([]),
             $sources,
             new PackageVersions(new Releases(new ArrayAdapter(), new FakeReleaseSource()), installed: []),
             new OverviewSettings(true, 10, 604800, 'default', 1000, 100, 10, null, null, []),
+            $stack,
         );
+    }
+
+    /** @return array{Flusher, object{stores: int}} a flusher whose buffer holds one entry, and the storage it counts its writes in */
+    private function bufferedFlusher(): array
+    {
+        $this->dir = sys_get_temp_dir() . '/jmonitor-renderer-' . bin2hex(random_bytes(6));
+        mkdir($this->dir);
+        $clock = new MockClock('@1000');
+        $directory = new BufferDirectory($this->dir, 'app');
+        $buffer = new FileBuffer($directory, 10, $clock);
+        $buffer->append(new Entry(Entry::TYPE_REQUEST, 'GET app_home', 1000.0, 20.0, ['status' => 200]));
+        $clock->sleep(11);
+        $storage = new class implements StorageInterface {
+            public int $stores = 0;
+
+            public function prepare(): bool
+            {
+                return false;
+            }
+
+            public function store(array $aggregates, int $now, array $labels = []): void
+            {
+                ++$this->stores;
+            }
+
+            public function purge(int $now): void {}
+        };
+
+        return [new Flusher($buffer, new Aggregator(500), $storage, new FlushLock($directory, 10, $clock), $clock), $storage];
     }
 
     private static function tableScreen(string $id): StubScreen

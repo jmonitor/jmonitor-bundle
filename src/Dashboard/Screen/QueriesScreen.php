@@ -66,6 +66,11 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
         return 'Queries';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'SQL queries run through Doctrine DBAL';
@@ -121,7 +126,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION));
 
         if ($report->rows === [] && $report->other === null) {
-            return new Digest($this->id(), $this->label(), $context->tone($this->id()), [[new DigestFigure('Queries', '0'), new DigestFigure('SQL time', Tile::NO_VALUE)]], empty: true);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [[new DigestFigure('Queries', '0'), new DigestFigure('SQL time', Tile::NO_VALUE)]], empty: true);
         }
 
         $repeats = $context->repeats();
@@ -140,7 +145,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
 
         return new Digest(
             $this->id(),
-            $this->label(),
+            $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Queries'), DigestFigure::ofTile($tiles, 'SQL time')]],
             array_map(static fn(array $query): DigestLine => DigestLine::of(self::sqlCell($query['row']->label), self::tags($query['slow'], $query['nPlusOne']), Format::duration($query['total']), 'total'), \array_slice($queries, 0, Digest::MAX_LINES)),

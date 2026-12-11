@@ -147,6 +147,16 @@ final class OverviewScreenTest extends TestCase
         static::assertSame(['JMonitor could not read the curves of the server: Storage is down'], array_map(static fn(array $log): string => $log[1], $logger->cleanLogs()));
     }
 
+    public function testAPageThatAwaitsItsCardsLeavesAFailedCurveToTheirRead(): void
+    {
+        $logger = new BufferingLogger();
+        $glance = new StackGlance(new ServerCard('ok', [new Gauge('CPU', '7 %', 7.0, 'ok')]));
+        $screen = new OverviewScreen(self::checks(), [], self::versions(null), self::settings(), new FixedGlance($glance), $logger);
+
+        static::assertSame($glance, $screen->stack(false, new ThrowingTotals(new \RuntimeException('Storage is down')), Period::OneHour, self::NOW, true));
+        static::assertSame([], $logger->cleanLogs());
+    }
+
     public function testItReadsTheTotalsOfTheChecksOnceThenTheReportsOfItsDigests(): void
     {
         $reader = new FixedReader();
@@ -460,6 +470,11 @@ final class OverviewScreenTest extends TestCase
             }
 
             public function label(): string
+            {
+                return ucfirst($this->id);
+            }
+
+            public function digestTitle(): string
             {
                 return ucfirst($this->id);
             }

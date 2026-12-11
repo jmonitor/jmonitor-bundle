@@ -52,11 +52,13 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('#jm-modal[open] > [data-jm-modal-content][data-jm-reading]'));
         self::assertCount(1, $crawler->filter('#jm-modal ' . self::QUEUES . '[data-jm-reading]'));
-        self::assertCount(2, $crawler->filter('[data-jm-reading]'), 'the page behind the modal counts nothing');
+        self::assertCount(2, $crawler->filter('#jm-modal [data-jm-reading]'));
+        self::assertCount(0, $crawler->filter('#jm-main ' . self::QUEUES), 'the page behind the modal counts nothing');
         self::assertSame(['Queues', 'Counting…'], [$crawler->filter(self::QUEUES . ' h3')->text(), $crawler->filter(self::QUEUES . ' .jm-mtally__status')->text()]);
         self::assertSame('The messages waiting in each transport are being counted.', $crawler->filter(self::QUEUES)->attr('title'));
         self::assertCount(0, $crawler->filter(self::QUEUES . ' .jm-tag, ' . self::QUEUES . ' [data-jm-figure], .jm-state, [data-jm-notice], .jm-facts'));
-        $rest = (string) $crawler->filter('a[data-jm-rest]')->attr('href');
+        self::assertCount(1, $crawler->filter('a[data-jm-rest]'), 'the page behind the modal is loaded by its script alone');
+        $rest = (string) $crawler->filter('#jm-modal a[data-jm-rest]')->attr('href');
         self::assertStringStartsWith('/jmonitor/background?', $rest);
         self::assertStringContainsString('period=1h', $rest);
         self::assertStringContainsString('rest=1', $rest);
@@ -70,7 +72,7 @@ final class MessagesQueuesTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/background', ['period' => '6h', 'sort' => 'commands.runs', 'dir' => 'asc']);
 
         self::assertResponseIsSuccessful();
-        $rest = parse_url((string) $crawler->filter('a[data-jm-rest]')->attr('href'));
+        $rest = parse_url((string) $crawler->filter('#jm-modal a[data-jm-rest]')->attr('href'));
         self::assertSame('/jmonitor/background', $rest['path'] ?? null);
         parse_str($rest['query'] ?? '', $query);
         self::assertSame(['period' => '6h', 'sort' => 'commands.runs', 'dir' => 'asc', 'rest' => '1'], $query);
@@ -96,8 +98,8 @@ final class MessagesQueuesTest extends WebTestCase
             self::assertSame('jm-card jm-mtally', $crawler->filter(self::QUEUES)->attr('class'));
             self::assertCount(0, $crawler->filter('.jm-facts, [data-jm-notice], .jm-mtally__status'));
         }
-        self::assertCount(0, $page->filter('[data-jm-reading]'));
-        self::assertCount(0, $page->filter('a[data-jm-rest]'));
+        self::assertCount(0, $page->filter('#jm-modal [data-jm-reading]'));
+        self::assertCount(0, $page->filter('#jm-modal a[data-jm-rest]'));
         self::assertCount(1, self::runner($client)->calls);
     }
 
@@ -219,7 +221,7 @@ final class MessagesQueuesTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['Commands'], $crawler->filter('#jm-modal[open] .jm-modal__aside > section h3')->each(static fn(Crawler $title): string => $title->text()));
-        self::assertCount(0, $crawler->filter('section#jm-messages, .jm-mtally, [data-jm-reading]'));
+        self::assertCount(0, $crawler->filter('section#jm-messages, .jm-mtally, #jm-modal [data-jm-reading]'));
         self::assertSame('Background', $crawler->filter('h2#jm-modal-title')->text());
     }
 
@@ -266,7 +268,7 @@ final class MessagesQueuesTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('.jm-mtally, .jm-tally, .jm-facts'));
-        self::assertCount(0, $crawler->filter('[data-jm-reading]'));
+        self::assertCount(0, $crawler->filter('#jm-modal [data-jm-reading]'));
         self::assertSame(['Sent 0', 'Handled 0', 'Failed 0'], $crawler->filter('#jm-modal[open] section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
         self::assertCount(0, $crawler->filter('#jm-modal table'));
         self::assertFalse($client->getContainer()->has(self::RUNNER));

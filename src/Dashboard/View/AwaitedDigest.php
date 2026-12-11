@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+/** The frame of a digest that the page shows before the digest is read. */
+final class AwaitedDigest
+{
+    /**
+     * @param string $id the id of the screen it opens
+     */
+    public function __construct(
+        public readonly string $id,
+        public readonly string $title,
+    ) {}
+}

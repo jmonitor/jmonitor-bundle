@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -44,10 +45,11 @@ final class PageRenderer
             $storageFailed = $this->flushFor($home, $screen);
             $display = $this->builder->display();
             $detail = $this->build($request, $screen, $rest, $storageFailed, $display);
-            $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display);
+            $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display, !$rest);
             $shown = '';
         } else {
-            $page = $this->build($request, $screen, $rest, $this->flushFor($screen));
+            $deferred = !$rest && $screen instanceof OverviewScreen;
+            $page = $this->build($request, $screen, $rest, !$deferred && $this->flushFor($screen), deferred: $deferred);
             $shown = $path;
         }
 
@@ -88,7 +90,8 @@ final class PageRenderer
     {
         $twig = $this->twig();
         [$screen, $path] = $this->resolve($path);
-        $page = $this->build($request, $screen, true, $this->flushFor($screen));
+        $cards = self::query($request, 'cards') === '1' && $screen instanceof OverviewScreen;
+        $page = $this->build($request, $screen, !$cards, $this->flushFor($screen));
         $detail = $this->isDetail($screen);
         [$actions, $token] = $detail ? $this->guarded($request, $screen, $path) : [[], null];
 
@@ -100,6 +103,7 @@ final class PageRenderer
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
+            'under_modal' => false,
         ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
@@ -245,7 +249,7 @@ final class PageRenderer
         return $this->flusher->lastFailure() !== null;
     }
 
-    private function build(Request $request, ScreenInterface $screen, bool $fragment, bool $storageFailed, ?Display $display = null): Page
+    private function build(Request $request, ScreenInterface $screen, bool $fragment, bool $storageFailed, ?Display $display = null, bool $deferred = false): Page
     {
         return $this->builder->create(
             $screen,
@@ -256,6 +260,7 @@ final class PageRenderer
             $fragment,
             self::nonEmpty(self::query($request, ScreenRequest::INSTANCE)),
             $display,
+            $deferred,
         );
     }
 

@@ -141,7 +141,7 @@ final class StackScreenTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['recording' => ['flush_interval' => 1]]]);
 
         $client->request('GET', '/hello/world');
-        $crawler = self::requestUntil($client, '/jmonitor/overview', '.jm-digest--requests [data-jm-figure="Requests"][data-jm-value="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--requests [data-jm-figure="Requests"][data-jm-value="1"]');
 
         static::assertResponseIsSuccessful();
         $pills = $crawler->filter('.jm-pills a.jm-pill');
@@ -213,7 +213,7 @@ final class StackScreenTest extends WebTestCase
     {
         $client = $this->client(['jmonitor' => ['recording' => ['enabled' => false]]]);
 
-        $crawler = $client->request('GET', '/jmonitor/');
+        $crawler = $client->request('GET', '/jmonitor/?rest=1');
 
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());

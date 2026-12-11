@@ -65,8 +65,9 @@ The two counters of the header add up the critical checks and the warnings raise
 - **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.
 
-Four things to know:
+Five things to know:
 
+- The page is shown without reading the database. Its cards follow in one more request, which first writes what the buffer holds, then reads them with the counters of the header. Without JavaScript, `Load the rest` displays the whole page at once.
 - Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then opened by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
 - Gravatar is off until it is chosen in a browser. Then, for each user whose identifier is an email address, that browser asks `gravatar.com` for a picture, with the SHA-256 hash of the address and without a referrer: Gravatar sees the address of the browser and the hash it knows the user by. A user without a picture keeps its initial, and so does every user when the Content Security Policy of the application does not allow images from `gravatar.com`.

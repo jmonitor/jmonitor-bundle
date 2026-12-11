@@ -27,7 +27,7 @@
 </{{ header }}>
 <{{ main }} id="jm-main" class="jm-main" data-jm-live data-jm-fragment-url="{{ urls.fragment(path, page.query) }}">
     <div data-jm-content>
-        {{ include('@Jmonitor/dashboard/_screen.html.twig') }}
+        {{ include('@Jmonitor/dashboard/_screen.html.twig', {under_modal: detail is not null}) }}
     </div>
 </{{ main }}>
 {% if hosts_modal %}

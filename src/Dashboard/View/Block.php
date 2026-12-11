@@ -21,6 +21,7 @@ final class Block
     public const CARDS = 'cards';
     public const SERVER = 'server';
     public const DIGESTS = 'digests';
+    public const AWAITED_DIGESTS = 'awaited_digests';
     public const STACK = 'stack';
 
     private function __construct(
@@ -101,6 +102,12 @@ final class Block
     public static function digests(array $digests): self
     {
         return new self(self::DIGESTS, BlockState::Ready, $digests);
+    }
+
+    /** @param non-empty-list<AwaitedDigest> $digests */
+    public static function awaitedDigests(array $digests): self
+    {
+        return new self(self::AWAITED_DIGESTS, BlockState::Ready, $digests, reading: true);
     }
 
     public static function stack(StackGlance $stack): self

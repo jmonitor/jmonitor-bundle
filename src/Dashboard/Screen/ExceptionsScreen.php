@@ -49,6 +49,11 @@ final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInte
         return 'Exceptions';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Errors per exception class';
@@ -104,7 +109,7 @@ final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInte
 
         return new Digest(
             $this->id(),
-            $this->label(),
+            $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Exceptions'), DigestFigure::ofTile($tiles, 'Last one')]],
             array_map(static fn(ReportRow $class): DigestLine => DigestLine::valued(new Cell($class->key, kind: 'code'), Format::number($class->count(Metric::EXCEPTION_COUNT))), \array_slice(self::sorted($report->rows, 'count', 'desc'), 0, Digest::MAX_LINES)),

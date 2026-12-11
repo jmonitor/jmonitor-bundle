@@ -414,7 +414,15 @@
             }
         }
 
+        if (isAwaited()) {
+            fragment.searchParams.set('cards', '1');
+        }
+
         return fragment.toString();
+    }
+
+    function isAwaited() {
+        return pageContent.querySelector('[data-jm-awaited]') !== null;
     }
 
     function isCurrent(target) {
@@ -516,6 +524,7 @@
         var body = content.querySelector('[data-jm-modal-body]');
         var shownModal = body ? frame().getAttribute('data-jm-modal-content') : null;
         var scrollTop = body ? body.scrollTop : 0;
+        var awaited = content === pageContent && isAwaited();
 
         content.innerHTML = html;
 
@@ -560,7 +569,7 @@
         tickAge();
         restartProgress();
 
-        if (!isReading()) {
+        if (awaited || !isReading()) {
             fastTries = 0;
         }
     }
@@ -671,8 +680,8 @@
         load(true);
     }
 
-    function settle() {
-        scheduleFastTry(FAST_DELAY);
+    function settle(delay) {
+        scheduleFastTry(delay === undefined ? FAST_DELAY : delay);
         showRestLink();
     }
 
@@ -911,7 +920,7 @@
         tickAge();
         start();
         refresh();
-        settle();
+        settle(isAwaited() ? 0 : FAST_DELAY);
     }
 
     if (dialog) {

@@ -663,14 +663,14 @@ function keepCheckTypes(Connection $connection, array $kept): void
 /**
  * @return array{float, int, array<string, float>} median milliseconds of the whole screen, checks raised, milliseconds of each kind of read in the median run
  */
-function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen $screen, Period $period): array
+function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen $screen, Period $period, bool $deferred = false): array
 {
     $runs = [];
     for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
         $reader = new TimedReader(new DbalReader($connection));
         $builder = new ScreenBuilder($reader, true, new MockClock('@' . $now));
         $start = hrtime(true);
-        $page = $builder->create($screen, $period->label(), null, null);
+        $page = $builder->create($screen, $period->label(), null, null, deferred: $deferred);
         $runs[] = [(hrtime(true) - $start) / 1_000_000, $page, $reader->millis];
     }
     usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
@@ -690,7 +690,7 @@ function detailDisplayMillis(Connection $connection, int $now, OverviewScreen $h
         $start = hrtime(true);
         $display = $builder->display();
         $builder->create($detail, $period->label(), null, null, display: $display);
-        $builder->create($home, $period->label(), null, null, display: $display);
+        $builder->create($home, $period->label(), null, null, display: $display, deferred: true);
         $runs[] = [(hrtime(true) - $start) / 1_000_000, $reader->millis];
     }
     usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
@@ -922,9 +922,17 @@ foreach ($bases as $name => $connection) {
             keepCheckTypes($connection, $kept);
         }
         foreach ([Period::OneHour, Period::SevenDays] as $period) {
+            [$milliseconds, , $reads] = overviewDisplayMillis($connection, $now, $overview, $period, true);
+            report(
+                sprintf('display, overview awaiting its cards, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                $milliseconds,
+                'ms',
+                100,
+                sprintf('(%s)', implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
+            );
             [$milliseconds, $raised, $reads] = overviewDisplayMillis($connection, $now, $overview, $period);
             report(
-                sprintf('display, overview, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                sprintf('display, cards of the overview, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
                 $milliseconds,
                 'ms',
                 100,
@@ -932,7 +940,7 @@ foreach ($bases as $name => $connection) {
             );
             [$milliseconds, $reads] = detailDisplayMillis($connection, $now, $overview, new RequestsScreen($checks, 1000), $period);
             report(
-                sprintf('display, overview under the modal of requests, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                sprintf('display, overview awaiting its cards under the modal of requests, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
                 $milliseconds,
                 'ms',
                 100,

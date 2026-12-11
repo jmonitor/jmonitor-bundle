@@ -58,6 +58,11 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
         return 'Requests';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Traffic and response times per route';
@@ -124,7 +129,7 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
         $totals = self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]);
 
         if ($totals['requests'] === 0) {
-            return new Digest($this->id(), $this->label(), $context->tone($this->id()), [[new DigestFigure('Requests', '0'), new DigestFigure('p95', Tile::NO_VALUE)]], empty: true);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [[new DigestFigure('Requests', '0'), new DigestFigure('p95', Tile::NO_VALUE)]], empty: true);
         }
 
         $repeats = $context->repeats();
@@ -144,7 +149,7 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
 
         return new Digest(
             $this->id(),
-            $this->label(),
+            $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Requests'), DigestFigure::ofTile($tiles, 'p95')]],
             array_map(static fn(array $route): DigestLine => DigestLine::of($route['cell'], self::tags($route), Format::duration($route['p95']), 'p95'), \array_slice($routes, 0, Digest::MAX_LINES)),

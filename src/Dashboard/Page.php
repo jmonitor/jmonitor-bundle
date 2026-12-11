@@ -48,12 +48,16 @@ final class Page
         return $this->tabs() !== null ? \array_slice($this->blocks, 1) : $this->blocks;
     }
 
-    /** The checks raised on its cards and on the stack, null when none is */
+    /** The checks raised on its cards and on the stack, null when none is or while its cards are awaited */
     public function alerts(): ?Alerts
     {
         $alerts = [];
 
         foreach ($this->blocks as $block) {
+            if ($block->type === Block::AWAITED_DIGESTS) {
+                return null;
+            }
+
             if ($block->content instanceof StackGlance) {
                 array_push($alerts, ...$block->content->alerts);
             } elseif ($block->type === Block::DIGESTS && $block->state === BlockState::Ready) {
