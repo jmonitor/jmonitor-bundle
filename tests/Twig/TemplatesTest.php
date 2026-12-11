@@ -44,6 +44,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -104,8 +107,8 @@ final class TemplatesTest extends TestCase
 
         $outputs = [
             $this->render('block/table.html.twig', ['page' => $this->page($view), 'block' => Block::table($table)]),
-            $this->render('page.html.twig', ['page' => $this->page($view), 'spaces' => [['id' => '<b>', 'label' => '<b>', 'path' => '<b>', 'current' => true]], 'periods' => Period::cases()]),
-            $this->render('page.html.twig', ['page' => $this->page($view), 'spaces' => [['id' => '<b>', 'label' => '<b>', 'path' => '<b>', 'current' => true]], 'periods' => Period::cases(), 'standalone' => true]),
+            $this->render('page.html.twig', ['page' => $this->page($view), 'periods' => Period::cases()]),
+            $this->render('page.html.twig', ['page' => $this->page($view), 'periods' => Period::cases(), 'standalone' => true]),
         ];
 
         foreach ($outputs as $html) {
@@ -151,8 +154,8 @@ final class TemplatesTest extends TestCase
             $page = $this->sectionPage($section, $view, (string) array_key_first($section->sorts()), 'desc');
 
             foreach ([
-                $this->render('_screen.html.twig', ['page' => $page, 'path' => 'background', 'badges' => []]),
-                $this->render('page.html.twig', ['page' => $page, 'spaces' => [], 'periods' => Period::cases()]),
+                $this->render('_screen.html.twig', ['page' => $page, 'path' => 'background']),
+                $this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases()]),
             ] as $html) {
                 static::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html, $section->id());
                 static::assertStringNotContainsString(self::HOSTILE_SQL, $html, $section->id());
@@ -177,8 +180,8 @@ final class TemplatesTest extends TestCase
 
         static::assertCount(2, $view->tables[0]->rows);
         foreach ([
-            $this->render('_screen.html.twig', ['page' => $page, 'path' => 'background', 'badges' => []]),
-            $this->render('page.html.twig', ['page' => $page, 'spaces' => [], 'periods' => Period::cases()]),
+            $this->render('_screen.html.twig', ['page' => $page, 'path' => 'background']),
+            $this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases()]),
         ] as $html) {
             static::assertStringContainsString('app:work --note=&quot;&lt;script&gt;alert(1)&lt;/script&gt;&quot;', $html);
             static::assertStringNotContainsString(self::HOSTILE_SQL, $html);
@@ -289,7 +292,7 @@ final class TemplatesTest extends TestCase
     {
         $page = new Page(new StubScreen(), [], Period::SevenDays, 'name', 'asc', (new StubScreen())->sorts());
 
-        $html = $this->render('page.html.twig', ['page' => $page, 'spaces' => [], 'periods' => Period::cases()]);
+        $html = $this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases()]);
 
         static::assertStringContainsString('Stub heading, last 7 days.', $html);
     }
@@ -342,7 +345,7 @@ final class TemplatesTest extends TestCase
         $screen = new StubScreen('messages');
         $page = new Page($screen, [Block::tiles([new Tile('Hits', '12')])->withReading()], Period::SixHours, 'count', 'asc', $screen->sorts());
 
-        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'messages', 'badges' => []]);
+        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'messages']);
 
         static::assertStringContainsString('<p class="jm-rest"><a data-jm-rest href="/host/page/messages?menu=3&amp;period=6h&amp;sort=count&amp;dir=asc&amp;rest=1">Load the rest</a></p>', $html);
     }
@@ -351,63 +354,63 @@ final class TemplatesTest extends TestCase
     {
         $page = new Page(new StubBlockScreen('stack'), [Block::tiles([new Tile('Hits', '12')])->withReading()], null, '', '', []);
 
-        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stack', 'badges' => []]);
+        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stack']);
 
         static::assertStringContainsString('<p class="jm-rest"><a data-jm-rest href="/host/page/stack?menu=3&amp;rest=1">Load the rest</a></p>', $html);
     }
 
-    public function testABadgeIsEscaped(): void
-    {
-        $page = new Page(new StubBlockScreen(), [], null, '', '', []);
-        $badges = ['stack' => NavBadge::of(0, 2, '"><script>')];
-        $context = ['page' => $page, 'path' => 'probe', 'badges' => $badges, 'spaces' => [['id' => 'stack', 'label' => 'Stack', 'path' => 'stack', 'current' => false]], 'periods' => Period::cases()];
-
-        foreach (['page.html.twig', '_screen.html.twig'] as $template) {
-            $html = $this->render($template, $context);
-
-            static::assertStringContainsString('<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings &quot;&gt;&lt;script&gt;">2<span class="jm-visually-hidden"> warnings &quot;&gt;&lt;script&gt;</span></span></span>', $html, $template);
-            static::assertStringNotContainsString('<script>', $html, $template);
-        }
-    }
-
     public function testABadgeShowsOnePillPerCountTheCriticalFirstEachWithItsWordAndMoment(): void
     {
-        $page = new Page(new StubBlockScreen(), [], null, '', '', []);
-        $context = [
-            'page' => $page,
-            'path' => 'probe',
-            'badges' => ['application' => NavBadge::of(2, 5, 'in the last 6 hours'), 'stack' => NavBadge::of(0, 1, 'at the last read of the stack, 12 s ago')],
-            'spaces' => [['id' => 'application', 'label' => 'Application', 'path' => 'probe', 'current' => true], ['id' => 'stack', 'label' => 'Stack', 'path' => 'stack', 'current' => false]],
-            'periods' => Period::cases(),
-        ];
-        $application = '<span class="jm-nav__badges">'
+        $tabs = new SubNav('Application', [
+            new SubNavItem('Requests', 'probe', true, badge: NavBadge::of(2, 5, 'in the last 6 hours')),
+            new SubNavItem('Stack', 'stack', badge: NavBadge::of(0, 1, 'at the last read of the stack, 12 s ago')),
+        ]);
+        $context = ['page' => (new Page(new StubBlockScreen(), [], null, '', '', []))->withTabs($tabs), 'path' => 'probe', 'periods' => Period::cases()];
+        $requests = '<span class="jm-nav__badges">'
             . '<span class="jm-nav__badge jm-nav__badge--bad" title="2 critical in the last 6 hours">2<span class="jm-visually-hidden"> critical in the last 6 hours</span></span>'
             . ' <span class="jm-nav__badge jm-nav__badge--warn" title="5 warnings in the last 6 hours">5<span class="jm-visually-hidden"> warnings in the last 6 hours</span></span>'
             . '</span>';
         $stack = '<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="1 warning at the last read of the stack, 12 s ago">1<span class="jm-visually-hidden"> warning at the last read of the stack, 12 s ago</span></span></span>';
 
-        foreach (['page.html.twig' => '<span data-jm-slot="nav-%s">%s</span>', '_screen.html.twig' => '<template data-jm-slot-content="nav-%s">%s</template>'] as $template => $slot) {
+        foreach (['page.html.twig', '_screen.html.twig'] as $template) {
             $html = $this->render($template, $context);
 
-            static::assertStringContainsString(sprintf($slot, 'application', $application), $html, $template);
-            static::assertStringContainsString(sprintf($slot, 'stack', $stack), $html, $template);
+            static::assertStringContainsString($requests, $html, $template);
+            static::assertStringContainsString($stack, $html, $template);
 
             foreach (['a string', new \ArrayObject(['pills' => [], 'tone' => 'bad', 'count' => 9, 'words' => 'x', 'mention' => 'x']), new \stdClass(), true, null] as $global) {
                 static::assertSame($html, $this->render($template, $context, array_fill_keys(['badge', 'pill', 'pills'], $global)), $template);
             }
         }
 
-        $nav = (new Crawler($this->render('page.html.twig', $context)))->filter('.jm-nav__item');
+        $items = (new Crawler($this->render('page.html.twig', $context)))->filter('.jm-header__screens .jm-subnav__item');
 
-        static::assertSame(['2', '5'], $nav->eq(0)->filter('.jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->getNode(0)?->firstChild?->textContent));
-        static::assertSame('Application 2 critical in the last 6 hours 5 warnings in the last 6 hours', $nav->eq(0)->text());
-        static::assertSame('Stack 1 warning at the last read of the stack, 12 s ago', $nav->eq(1)->text());
+        static::assertSame(['2', '5'], $items->eq(0)->filter('.jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->getNode(0)?->firstChild?->textContent));
+        static::assertSame('Requests 2 critical in the last 6 hours 5 warnings in the last 6 hours', $items->eq(0)->text());
+        static::assertSame('Stack 1 warning at the last read of the stack, 12 s ago', $items->eq(1)->text());
+    }
+
+    public function testTheHeaderHoldsNoMenuAndTheRefreshedPartNoBadgeOfIt(): void
+    {
+        $context = ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', []), 'path' => 'probe', 'periods' => Period::cases()];
+
+        foreach ([false, true] as $standalone) {
+            $html = $this->render('page.html.twig', $context + ['standalone' => $standalone]);
+
+            static::assertStringNotContainsString('jm-nav', $html);
+            static::assertSame(['subnav'], array_values(array_unique((new Crawler($html))->filter('[data-jm-slot], [data-jm-slot-content]')->each(static fn(Crawler $slot): string => (string) ($slot->attr('data-jm-slot') ?? $slot->attr('data-jm-slot-content'))))));
+        }
+
+        $hosted = new Crawler($this->render('page.html.twig', $context + ['host_header' => true]));
+
+        static::assertCount(0, $hosted->filter('.jm-header__inner, .jm-toolbar'), 'the host shows the toolbar in its own header');
+        static::assertSame('', $hosted->filter('.jm-header > .jm-header__screens')->html());
     }
 
     public function testTheToolbarOfAScreenWithoutPeriodHoldsNoParagraph(): void
     {
         $page = new Page(new StubBlockScreen('stack'), [], null, '', '', []);
-        $context = ['page' => $page, 'path' => 'stack', 'spaces' => [['id' => 'stack', 'label' => 'Stack', 'path' => 'stack', 'current' => true]], 'periods' => Period::cases(), 'actions' => ['refresh' => 'Refresh']];
+        $context = ['page' => $page, 'path' => 'stack', 'periods' => Period::cases(), 'actions' => ['refresh' => 'Refresh']];
         $toolbar = (new Crawler($this->render('page.html.twig', $context)))->filter('.jm-toolbar');
 
         static::assertSame('Read right now, no period', $toolbar->filter('.jm-toolbar__note')->text());
@@ -418,7 +421,7 @@ final class TemplatesTest extends TestCase
     public function testTheLiveIndicatorIsAHiddenButtonWithAStateAndAnAge(): void
     {
         $page = new Page(new StubBlockScreen(), [], Period::OneHour, '', '', []);
-        $context = ['page' => $page, 'path' => 'probe', 'spaces' => [['id' => 'application', 'label' => 'Application', 'path' => 'probe', 'current' => true]], 'periods' => Period::cases()];
+        $context = ['page' => $page, 'path' => 'probe', 'periods' => Period::cases()];
 
         foreach ([false, true] as $standalone) {
             $crawler = new Crawler($this->render('page.html.twig', $context + ['standalone' => $standalone]));
@@ -453,7 +456,7 @@ final class TemplatesTest extends TestCase
         $tabs = new SubNav($h, [new SubNavItem($h, 'probe', true, null, ['period' => $h], NavBadge::of(1, 0, $h)), new SubNavItem('Other', 'other')]);
         $page = (new Page(new StubBlockScreen(), [], null, '', '', []))->withTabs($tabs);
 
-        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'probe', 'badges' => []]);
+        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'probe']);
         $tab = (new Crawler($html))->filter('.jm-subnav__item')->eq(0);
 
         static::assertSame($h, (new Crawler($html))->filter('nav.jm-subnav')->attr('aria-label'));
@@ -561,7 +564,7 @@ final class TemplatesTest extends TestCase
             new SubNavItem('Memcached', 'stack/memcached'),
         ], 'web-1'));
         $tabs = new SubNav('Application', [new SubNavItem('Requests', 'requests', true, badge: NavBadge::of(1, 2, 'in the last hour'), icon: 'requests'), new SubNavItem('Other', 'other')]);
-        $context = ['page' => (new Page(new StubBlockScreen('stack'), [$stack], null, '', '', []))->withTabs($tabs), 'path' => 'stack', 'badges' => []];
+        $context = ['page' => (new Page(new StubBlockScreen('stack'), [$stack], null, '', '', []))->withTabs($tabs), 'path' => 'stack'];
         $expected = $this->render('_screen.html.twig', $context);
 
         static::assertSame(3, substr_count($expected, '<svg class="jm-icon'));
@@ -804,7 +807,7 @@ final class TemplatesTest extends TestCase
         $html = $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('php'), [
             Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('PHP', 'stack/php', true)], '<b>&"x')),
             Block::componentHead(new ComponentHead('php', 'PHP', 'ok')),
-        ], null, '', '', []), 'path' => 'stack/php', 'badges' => []]);
+        ], null, '', '', []), 'path' => 'stack/php']);
         $lines = (new Crawler($html))->filter('[data-jm-node]');
 
         static::assertCount(1, $lines);
@@ -921,7 +924,7 @@ final class TemplatesTest extends TestCase
         $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
         foreach (['screen' => [$screen->withTabs($tabs), 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
-            $context = ['page' => $page, 'path' => $path, 'badges' => []];
+            $context = ['page' => $page, 'path' => $path];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('aria-sort=', $expected, $kind);
@@ -1008,7 +1011,7 @@ final class TemplatesTest extends TestCase
         ]);
         $page = new Page(new StubScreen('stub'), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
 
-        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]);
+        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub']]);
 
         static::assertStringContainsString('&lt;b&gt;&amp;&quot;x', $html);
         static::assertStringNotContainsString('<b>', $html);
@@ -1029,7 +1032,7 @@ final class TemplatesTest extends TestCase
         $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
         foreach (['screen' => [$screen, 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
-            $context = ['page' => $page, 'path' => $path, 'badges' => [], 'screens' => ['stub', 'stack']];
+            $context = ['page' => $page, 'path' => $path, 'screens' => ['stub', 'stack']];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('jm-split', $expected, $kind);
@@ -1067,7 +1070,7 @@ final class TemplatesTest extends TestCase
         ]);
         $section = new Section('messages', 'Messages', [Block::notice(new Notice('info', 'No transport to count')), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
         $page = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]), [Block::section($section)], Period::OneHour, '', '', []);
-        $context = ['page' => $page, 'path' => 'background', 'badges' => [], 'screens' => ['background']];
+        $context = ['page' => $page, 'path' => 'background', 'screens' => ['background']];
         $expected = $this->render('_screen.html.twig', $context);
 
         static::assertStringContainsString('class="jm-row--nested"', $expected);
@@ -1111,7 +1114,7 @@ final class TemplatesTest extends TestCase
 
     public function testUnderTheHeaderOfTheHostTheNameIsAHiddenSecondLevelTitleBeforeTheSentenceItKeeps(): void
     {
-        $render = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), array_values($blocks), Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview'], 'host_header' => true]));
+        $render = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), array_values($blocks), Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['overview'], 'host_header' => true]));
 
         $tiles = $render(Block::server('web-1'), Block::tiles([new Tile('Requests', '12')]));
         static::assertCount(0, $tiles->filter('h1, .jm-heading'));
@@ -1127,14 +1130,124 @@ final class TemplatesTest extends TestCase
         static::assertSame(['h2.jm-chead__name jm-visually-hidden PHP'], $head->filter('h2')->each(static fn(Crawler $h2): string => $h2->nodeName() . '.' . $h2->attr('class') . ' ' . $h2->text()));
     }
 
+    public function testAScreenThatOpensOnItsCardsTakesTheWidthOfThePageAndOnlyReadsItsName(): void
+    {
+        $digests = Block::digests([new Digest('requests', 'Requests', 'ok', [[new DigestFigure('Requests', '12')]])]);
+        $render = fn(bool $hostHeader, Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), array_values($blocks), Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['overview'], 'host_header' => $hostHeader]));
+
+        $standalone = $render(false, Block::server('web-1'), $digests);
+        static::assertSame('jm-screen jm-screen--wide', $standalone->filter('.jm-screen')->attr('class'));
+        static::assertSame(['h1.jm-visually-hidden Overview'], $standalone->filter('.jm-screen > h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()));
+        static::assertCount(0, $standalone->filter('.jm-heading, .jm-heading__text'));
+        static::assertSame(['Requests'], $standalone->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+
+        $hosted = $render(true, $digests);
+        static::assertSame('jm-screen jm-screen--wide', $hosted->filter('.jm-screen')->attr('class'));
+        static::assertCount(0, $hosted->filter('h1, .jm-heading'));
+        static::assertSame(['Overview', 'Requests'], $hosted->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+
+        $cause = $render(false, Block::unavailable(Block::DIGESTS, BlockState::NoConnection));
+        static::assertSame('jm-screen', $cause->filter('.jm-screen')->attr('class'));
+        static::assertSame(['h1.jm-heading__title Overview', 'p.jm-heading__text Stub heading, last hour.'], $cause->filter('.jm-heading')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+    }
+
+    public function testACardOfAScreenTellsItsToneItsFiguresAndItsLinesAndOpensItsScreen(): void
+    {
+        $requests = new Digest('requests', 'Requests', 'bad', [[
+            new DigestFigure('Requests', '3,814', 'Requests answered', [1, 4, 2]),
+            new DigestFigure('p95', '23 ms'),
+            new DigestFigure('Server errors', '50', tone: 'bad'),
+        ]], [
+            DigestLine::tagged(Cell::route('GET app_boom'), new Tag('50 × 5xx', 'bad', 'exceptions')),
+            DigestLine::valued(Cell::route('POST app_save', true), '975 ms', 'p95'),
+            DigestLine::valued(new Cell('SELECT 1', kind: 'sql'), '12'),
+            DigestLine::valued(new Cell('never shown'), '1'),
+        ]);
+        $background = new Digest('background', 'Background', 'ok', [
+            [new DigestFigure('Messages sent', '276', series: [0, 0]), new DigestFigure('Failed', '0', series: [3, 1])],
+            [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
+        ], [DigestLine::valued(new Cell('App\Message\Ping'), '3')], true, ['Messages', 'Commands']);
+        $cache = new Digest('cache', 'Cache', 'warn', [[new DigestFigure('Hit rate', '76 %', share: 0.756), new DigestFigure('Reads', '798')]]);
+
+        $crawler = new Crawler($this->mapScreen(['requests', 'cache'], Block::digests([$requests, $background, $cache])));
+        $cards = $crawler->filter('.jm-digests > section.jm-card.jm-digest');
+
+        static::assertSame(['jm-card jm-digest jm-digest--requests', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
+        static::assertSame(['Critical Requests', 'Healthy Background', 'Warning Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
+        static::assertSame(['jm-card__dot jm-card__dot--bad', 'jm-card__dot jm-card__dot--ok', 'jm-card__dot jm-card__dot--warn'], $cards->each(static fn(Crawler $card): string => (string) $card->filter('.jm-digest__head .jm-card__dot')->attr('class')));
+        foreach (['requests', 'background', 'cache'] as $index => $id) {
+            static::assertSame('jm-digest-' . $id, $cards->eq($index)->attr('aria-labelledby'));
+            static::assertSame('jm-digest-' . $id, $cards->eq($index)->filter('h2.jm-card__title')->attr('id'));
+        }
+
+        $open = $cards->eq(0)->filter('a.jm-digest__open');
+        static::assertSame(['jm-digest-requests-open', '/host/page/requests?menu=3&period=1h', 'Requests details', ''], [$open->attr('id'), $open->attr('href'), $open->attr('aria-label'), $open->text()]);
+        static::assertSame('true', $open->filter('svg')->attr('aria-hidden'));
+        static::assertCount(0, $cards->eq(1)->filter('a'), 'a card whose screen is not available opens nothing');
+        static::assertSame('/host/page/cache?menu=3&period=1h', $cards->eq(2)->filter('a')->attr('href'));
+
+        $figures = $cards->eq(0)->filter('.jm-digest__figure');
+        static::assertSame(['Requests 3,814', 'p95 23 ms', 'Server errors 50'], $figures->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertSame(['Requests answered', null, null], $figures->each(static fn(Crawler $figure): ?string => $figure->attr('title')));
+        static::assertSame(['Requests=3,814', 'p95=23 ms', 'Server errors=50'], $figures->each(static fn(Crawler $figure): string => $figure->attr('data-jm-figure') . '=' . $figure->attr('data-jm-value')));
+        static::assertSame(['jm-digest__value', 'jm-digest__value', 'jm-digest__value jm-digest__value--bad'], $figures->each(static fn(Crawler $figure): string => (string) $figure->filter('p')->attr('class')));
+        static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group'));
+        static::assertSame([null, null], [$cards->eq(0)->filter('.jm-digest__group')->attr('role'), $cards->eq(0)->filter('.jm-digest__group')->attr('aria-label')], 'a lone group needs no name');
+        static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group > svg.jm-sparkline'));
+
+        static::assertSame([2, 1], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): int => $group->filter('.jm-digest__figure')->count()));
+        static::assertSame([['group', 'Messages'], ['group', 'Commands']], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): array => [$group->attr('role'), $group->attr('aria-label')]));
+        static::assertSame(['jm-digest__value', 'jm-digest__value jm-digest__value--zero', 'jm-digest__value jm-digest__value--zero'], $cards->eq(1)->filter('.jm-digest__value')->each(static fn(Crawler $value): string => (string) $value->attr('class')));
+        static::assertCount(1, $cards->eq(1)->filter('svg.jm-sparkline'), 'a figure at zero draws no curve');
+        static::assertSame('Not recorded', $cards->eq(1)->filter('.jm-digest__figure')->eq(2)->attr('title'));
+
+        $share = $cards->eq(2)->filter('.jm-digest__figure--share');
+        static::assertSame('Hit rate 76 %', $share->text());
+        static::assertSame(['100', '76'], $share->filter('svg.jm-digest__bar rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('width')));
+        static::assertSame('true', $share->filter('svg')->attr('aria-hidden'));
+        static::assertCount(0, $cards->eq(2)->filter('.jm-digest__lines'));
+
+        $lines = $cards->eq(0)->filter('ul.jm-digest__lines > li.jm-digest__line');
+        static::assertSame(['GETapp_boom 50 × 5xx', 'POSTapp_save p95 975 ms', 'SELECT 1 12'], $lines->each(static fn(Crawler $line): string => $line->text()), 'the first three');
+        static::assertSame(['app_boom', 'app_save', 'SELECT 1'], $lines->each(static fn(Crawler $line): ?string => $line->filter('.jm-digest__name')->attr('title')));
+        static::assertSame(['jm-method jm-method--get', 'jm-method jm-method--post'], $lines->filter('.jm-method')->each(static fn(Crawler $method): string => (string) $method->attr('class')));
+        static::assertSame(['app_boom', 'app_save', 'SELECT 1'], $lines->filter('code.jm-digest__code')->each(static fn(Crawler $code): string => $code->text()));
+        static::assertSame('jm-tag jm-tag--bad', $lines->eq(0)->children()->last()->attr('class'));
+        static::assertSame('p95', $lines->eq(1)->filter('.jm-digest__fact > .jm-digest__unit')->text());
+        static::assertCount(0, $lines->eq(2)->filter('.jm-digest__unit'));
+        static::assertCount(0, $lines->filter('a'), 'a line is not a link');
+        static::assertSame('App\Message\Ping 3', $cards->eq(1)->filter('.jm-digest__line')->text());
+    }
+
+    public function testACardOfAScreenIsEscapedAndReadsNoHostGlobal(): void
+    {
+        $h = self::HOSTILE;
+        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, [1, 2], 0.5)]], [
+            DigestLine::tagged(new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), new Tag($h, 'bad')),
+            DigestLine::valued(new Cell($h, kind: 'sql'), $h, $h),
+            DigestLine::valued(new Cell($h), $h),
+        ], names: [$h]);
+        $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
+        $html = $this->render('_screen.html.twig', $context);
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('&"x', $html);
+        static::assertSame(20, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
+
+        foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => [], 'lines' => []]), new \stdClass(), true, false, null] as $global) {
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested'], $global)));
+        }
+    }
+
     public function testAHostGlobalDoesNotStandInForTheVariablesOfTheNameOfTheScreen(): void
     {
-        foreach ([[Block::server('web-1'), Block::tiles([new Tile('Requests', '12')])], [Block::unavailable(Block::TABLE, BlockState::NoConnection)]] as $blocks) {
+        foreach ([[Block::server('web-1'), Block::tiles([new Tile('Requests', '12')])], [Block::unavailable(Block::TABLE, BlockState::NoConnection)], [Block::server('web-1'), Block::digests([new Digest('requests', 'Requests', 'ok', [[new DigestFigure('Requests', '12')]])])]] as $blocks) {
             foreach ([false, true] as $hostHeader) {
-                $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview'], 'host_header' => $hostHeader];
+                $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['overview'], 'host_header' => $hostHeader];
                 $expected = $this->render('_screen.html.twig', $context);
                 foreach (['a string', ['overview'], new \ArrayObject(['type' => 'notice', 'state' => 'error']), new \stdClass(), true, false, null] as $global) {
-                    static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['opening', 'explained', 'headed', 'framed', 'heading', 'host_header', 'screens'], $global)));
+                    static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['opening', 'explained', 'headed', 'digested', 'framed', 'heading', 'host_header', 'screens'], $global)));
                 }
             }
         }
@@ -1208,7 +1321,7 @@ final class TemplatesTest extends TestCase
     public function testATileLeadsToThePathOfThePageRatherThanToTheIdOfItsScreen(): void
     {
         $page = new Page(new StubScreen(), [Block::tiles([new Tile('Server errors', '12', tag: new Tag('Critical', 'bad'), sort: 'problems')])], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts());
-        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub/mirror', 'badges' => [], 'screens' => ['stub']]));
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub/mirror', 'screens' => ['stub']]));
 
         static::assertSame('/host/page/stub/mirror?menu=3&period=1h&sort=problems&dir=desc', $crawler->filter('a.jm-tile')->attr('href'));
     }
@@ -1257,7 +1370,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-tile jm-tile--warn', 'jm-tile jm-tile--warn'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
 
         $ascending = new Page(new StubScreen(), $blocks, Period::SixHours, 'avg', 'asc', (new StubScreen())->sorts());
-        $tile = (new Crawler($this->render('_screen.html.twig', ['page' => $ascending, 'path' => 'stub/mirror', 'badges' => [], 'screens' => ['stub']])))->filter('.jm-tile')->first();
+        $tile = (new Crawler($this->render('_screen.html.twig', ['page' => $ascending, 'path' => 'stub/mirror', 'screens' => ['stub']])))->filter('.jm-tile')->first();
 
         static::assertSame('/host/page/stub/mirror?menu=3&period=6h&sort=avg&dir=asc#jm-nplus1-wrap', $tile->attr('href'));
 
@@ -1274,7 +1387,7 @@ final class TemplatesTest extends TestCase
             Block::table(self::repeatedTable()),
         ];
         $page = new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts(), ['connection' => 'cache']);
-        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub']]));
 
         static::assertSame('/host/page/stub?menu=3&period=1h&sort=count&dir=desc&connection=cache#jm-nplus1-wrap', $crawler->filter('a.jm-tile')->attr('href'));
         static::assertSame('/host/page/stub?menu=3&period=1h&sort=count&dir=desc&connection=cache#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
@@ -1288,7 +1401,7 @@ final class TemplatesTest extends TestCase
             Block::table(self::repeatedTable()),
         ];
         $page = new Page(new StubScreen(), $blocks, Period::SixHours, '', '', []);
-        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub']]));
 
         static::assertSame('/host/page/stub?menu=3&period=6h#jm-nplus1-wrap', $crawler->filter('a.jm-tile')->attr('href'));
         static::assertSame('/host/page/stub?menu=3&period=6h#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
@@ -1298,7 +1411,7 @@ final class TemplatesTest extends TestCase
     {
         $titled = self::repeatedTable();
         $page = new Page(new StubScreen(), [Block::table(self::slimTable()), Block::table($titled)], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts());
-        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']]));
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub']]));
 
         $panel = $crawler->filter('#jm-nplus1-wrap');
         static::assertSame(['section', 'jm-card jm-panel', 'jm-nplus1-title'], [$panel->nodeName(), $panel->attr('class'), $panel->attr('aria-labelledby')]);
@@ -1339,7 +1452,7 @@ final class TemplatesTest extends TestCase
     {
         $table = self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1'), new Tag('slow', 'warn', table: 'missing')]);
         $page = new Page(new StubScreen(), [Block::table($table), Block::table(self::repeatedTable())], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
-        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub/mirror', 'badges' => [], 'screens' => ['stub']])))->filter('#jm-stubs-wrap td.jm-col-problems');
+        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub/mirror', 'screens' => ['stub']])))->filter('#jm-stubs-wrap td.jm-col-problems');
 
         static::assertSame(['a', 'span'], $cell->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertSame('/host/page/stub/mirror?menu=3&period=1h&sort=name&dir=asc#jm-nplus1-wrap', $cell->filter('a')->attr('href'));
@@ -1347,13 +1460,13 @@ final class TemplatesTest extends TestCase
         static::assertSame('N+1 slow', $cell->text());
 
         $withoutPeriod = new Page(new StubBlockScreen('stack'), [Block::table($table), Block::table(self::repeatedTable())], null, '', '', [], ['connection' => 'cache']);
-        $bare = (new Crawler($this->render('_screen.html.twig', ['page' => $withoutPeriod, 'path' => 'stack', 'badges' => []])))->filter('#jm-stubs-wrap td.jm-col-problems a');
+        $bare = (new Crawler($this->render('_screen.html.twig', ['page' => $withoutPeriod, 'path' => 'stack'])))->filter('#jm-stubs-wrap td.jm-col-problems a');
 
         static::assertSame('/host/page/stack?menu=3&connection=cache#jm-nplus1-wrap', $bare->attr('href'));
 
         foreach ([[], [Block::unavailable(Block::TABLE, BlockState::Error)]] as $others) {
             $missing = new Page(new StubScreen(), [Block::table($table), ...$others], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
-            $spans = (new Crawler($this->render('_screen.html.twig', ['page' => $missing, 'path' => 'stub', 'badges' => [], 'screens' => ['stub']])))->filter('td.jm-col-problems');
+            $spans = (new Crawler($this->render('_screen.html.twig', ['page' => $missing, 'path' => 'stub', 'screens' => ['stub']])))->filter('td.jm-col-problems');
 
             static::assertSame(['span', 'span'], $spans->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
         }
@@ -1366,7 +1479,7 @@ final class TemplatesTest extends TestCase
             Block::section(new Section('commands', 'Commands', [Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1')]))], 'runs', 'asc', ['runs' => 'desc'])),
             Block::section(new Section('messages', 'Messages', [Block::table(self::repeatedTable())])),
         ], Period::OneHour, 'commands.runs', 'asc', []);
-        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'background', 'badges' => [], 'screens' => ['background']]));
+        $crawler = new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'background', 'screens' => ['background']]));
 
         static::assertSame('/host/page/background?menu=3&period=1h&sort=commands.runs&dir=asc#jm-nplus1-wrap', $crawler->filter('#jm-stubs-wrap a.jm-tag')->attr('href'));
         static::assertCount(1, $crawler->filter('#jm-messages #jm-nplus1-wrap'));
@@ -1376,11 +1489,11 @@ final class TemplatesTest extends TestCase
     {
         $table = self::taggedTable([new Tag('N+1', 'warn', 'queries', 'nplus1'), new Tag('12 × 5xx', 'bad', 'exceptions')]);
         $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
-        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'queries', 'exceptions']])))->filter('td.jm-col-problems');
+        $cell = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub', 'queries', 'exceptions']])))->filter('td.jm-col-problems');
 
         static::assertSame(['/host/page/queries?menu=3&period=1h#jm-nplus1-wrap', '/host/page/exceptions?menu=3&period=1h'], $cell->filter('a')->each(static fn(Crawler $a): string => (string) $a->attr('href')));
 
-        $unavailable = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'exceptions']])))->filter('td.jm-col-problems');
+        $unavailable = (new Crawler($this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub', 'exceptions']])))->filter('td.jm-col-problems');
 
         static::assertSame(['span', 'a'], $unavailable->children()->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertSame('jm-tag jm-tag--warn', $unavailable->filter('span')->attr('class'));
@@ -1411,7 +1524,7 @@ final class TemplatesTest extends TestCase
             Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1'), new Tag('slow', 'warn', table: 'missing'), new Tag('N+1', 'warn', 'queries', 'nplus1')])),
             Block::table(self::repeatedTable()),
         ];
-        $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'queries']];
+        $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'screens' => ['stub', 'queries']];
         $expected = $this->render('_screen.html.twig', $context);
 
         static::assertStringContainsString('href="/host/page/stub?menu=3&amp;period=1h&amp;sort=count&amp;dir=desc#jm-nplus1-wrap"', $expected);
@@ -1559,14 +1672,14 @@ final class TemplatesTest extends TestCase
         $columns = [new Column('name', 'Name', false, 'name'), new Column('problems', 'Problems', false)];
         $part = static fn(string $id): Block => Block::section(new Section($id, ucfirst($id), [Block::table(new Table($id, ucfirst($id), $columns, $rows(), titled: false))], 'name', 'asc', ['name' => 'asc']));
         $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]);
-        $html = $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages'), $part('commands')], Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background', 'exceptions']]);
+        $html = $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages'), $part('commands')], Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background', 'exceptions']]);
         $crawler = new Crawler($html);
 
         static::assertSame(['jm-messages-3f2a9c-tag-exceptions', 'jm-commands-3f2a9c-tag-exceptions'], $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('id')));
         static::assertSame(['/host/page/exceptions?menu=3&period=1h', '/host/page/exceptions?menu=3&period=1h'], $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('href')));
         $ids = $crawler->filter('[id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
         static::assertSame($ids, array_values(array_unique($ids)));
-        static::assertStringContainsString('<span class="jm-tag jm-tag--bad">1 failed</span>', $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages')], Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']]));
+        static::assertStringContainsString('<span class="jm-tag jm-tag--bad">1 failed</span>', $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages')], Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background']]));
     }
 
     public function testTheKeyOfARowIsEscapedInTheIdOfItsTag(): void
@@ -1657,7 +1770,7 @@ final class TemplatesTest extends TestCase
 
     public function testAHostGlobalDoesNotStandInForAVariableOfTheTilesOrOfTheBareTable(): void
     {
-        $context = ['page' => new Page(new StubScreen(), [Block::tiles(self::requestTiles()), Block::table(self::slimTable())], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'exceptions']];
+        $context = ['page' => new Page(new StubScreen(), [Block::tiles(self::requestTiles()), Block::table(self::slimTable())], Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'screens' => ['stub', 'exceptions']];
         $expected = $this->render('_screen.html.twig', $context);
 
         static::assertStringContainsString('<span class="jm-tile__label">Requests</span>', $expected);
@@ -1754,7 +1867,7 @@ final class TemplatesTest extends TestCase
         $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('cache')]);
 
         foreach ([[self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 0)], [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)]] as $i => $blocks) {
-            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']];
+            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background']];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('id="jm-cache-tile-3" href="/host/page/background?menu=3&amp;period=1h&amp;sort=cache.problems&amp;dir=desc#jm-cache"', $expected, (string) $i);
@@ -1847,7 +1960,7 @@ final class TemplatesTest extends TestCase
             'at zero' => [Block::tiles(self::zeroTiles())],
             'without curve' => [Block::tiles([new Tile('Users', '12'), new Tile('Server errors', '2', tag: new Tag('Critical', 'bad'), sort: 'problems')]), Block::table(self::slimTable())],
         ] as $case => $blocks) {
-            $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'badges' => [], 'screens' => ['stub']];
+            $context = ['page' => new Page(new StubScreen(), $blocks, Period::OneHour, 'count', 'desc', (new StubScreen())->sorts()), 'path' => 'stub', 'screens' => ['stub']];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('<section class="jm-tiles jm-tiles--compact" aria-label="Summary">', $expected, $case);
@@ -2096,7 +2209,7 @@ final class TemplatesTest extends TestCase
             'alone in a row' => [Block::section(new Section('messages', 'Messages', [Block::tiles([])], tallies: $tallies))],
             'in a frame' => [Block::section(new Section('messages', 'Messages', $tallies))],
         ] as $case => $blocks) {
-            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'badges' => [], 'screens' => ['background']];
+            $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background']];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertSame(3, substr_count($expected, 'class="jm-tile jm-tally'), $case);
@@ -2366,7 +2479,7 @@ final class TemplatesTest extends TestCase
         $tiles = Block::componentTiles(new ComponentTiles([new ComponentTile('php', 'PHP', 'ok', [new Vital('OPcache memory', '38.2 %')], path: 'stack/php')], absent: [new AbsentComponent('Redis', 'No Redis DSN found.')]));
         $notice = Block::notice(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown.'));
         $absent = Block::componentTiles(new ComponentTiles([], absent: [new AbsentComponent('Symfony', 'No kernel')]));
-        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), array_values($blocks), null, '', '', []), 'path' => 'stack', 'badges' => []]));
+        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), array_values($blocks), null, '', '', []), 'path' => 'stack']));
 
         foreach (['after the tabs' => $page($subnav, $tiles), 'reading' => $page($subnav, $tiles->withReading()), 'without tabs' => $page($tiles), 'another block first' => $page($subnav, Block::tiles([new Tile('Hits', '12')]), $tiles)] as $case => $crawler) {
             static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $case);
@@ -2388,7 +2501,7 @@ final class TemplatesTest extends TestCase
         $subnav = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack', true)], 'web-1'));
 
         foreach ([BlockState::Error, BlockState::Empty] as $state) {
-            $crawler = new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), [$subnav, Block::unavailable(Block::COMPONENT_TILES, $state, 'The components could not be shown', 'Why.')], null, '', '', []), 'path' => 'stack', 'badges' => []]));
+            $crawler = new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), [$subnav, Block::unavailable(Block::COMPONENT_TILES, $state, 'The components could not be shown', 'Why.')], null, '', '', []), 'path' => 'stack']));
 
             static::assertSame(['jm-heading__title'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => (string) $h1->attr('class')), $state->value);
             static::assertSame('Stack', $crawler->filter('.jm-heading > h1')->text(), $state->value);
@@ -2411,7 +2524,7 @@ final class TemplatesTest extends TestCase
         $names = ['row', 'footed', 'tile', 'element', 'figure', 'line', 'absent', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'card', 'components', 'tiles', 'more', 'reading', 'tone', 'hint', 'class'];
 
         foreach ($rows as $case => $row) {
-            $context = ['page' => new Page(new StubBlockScreen('stack'), [Block::componentTiles($row)->withReading()], null, '', '', []), 'path' => 'stack', 'badges' => []];
+            $context = ['page' => new Page(new StubBlockScreen('stack'), [Block::componentTiles($row)->withReading()], null, '', '', []), 'path' => 'stack'];
             $expected = $this->render('_screen.html.twig', $context);
 
             static::assertStringContainsString('class="jm-ctiles"', $expected, $case);
@@ -2495,7 +2608,7 @@ final class TemplatesTest extends TestCase
 
     public function testUnderTheHeaderOfTheHostAHeadOnlyShowsTheAgeTheNextTryOrReadingAndTakesNoRoomWithoutThem(): void
     {
-        $render = fn(Block $head, bool $hostHeader): Crawler => (new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), [$head], null, '', '', []), 'path' => 'stack/mysql', 'badges' => [], 'host_header' => $hostHeader])))->filter('.jm-chead');
+        $render = fn(Block $head, bool $hostHeader): Crawler => (new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), [$head], null, '', '', []), 'path' => 'stack/mysql', 'host_header' => $hostHeader])))->filter('.jm-chead');
         $older = ["read 2\u{00A0}min ago"];
         $failed = ["read 2\u{00A0}min ago", "next try in 30\u{00A0}s"];
 
@@ -2900,7 +3013,7 @@ final class TemplatesTest extends TestCase
         $nav = Block::instances(new InstanceNav([new InstanceNavRow('Databases', [new InstanceNavItem('main', 'stack/mysql', ['connection' => 'main'], true), new InstanceNavItem('reports', 'stack/mysql', ['connection' => 'reports'])])]));
         $boxes = Block::figureBoxes([FigureBox::ofFigures('Usage', [new Figure('Connections', '9 / 151', share: 6.0)])]);
         $table = Block::table(new Table('mysql-slow-queries', 'Slowest queries', [new Column('query', 'Query', false)], [new Row('k1', ['query' => new Cell('SELECT 1', kind: 'sql')])]));
-        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), array_values($blocks), null, '', '', []), 'path' => 'stack/mysql', 'badges' => []]));
+        $page = fn(Block ...$blocks): Crawler => new Crawler($this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('mysql'), array_values($blocks), null, '', '', []), 'path' => 'stack/mysql']));
 
         foreach ([
             'alone' => $page($subnav, $head, $boxes, $table),
@@ -3026,7 +3139,7 @@ final class TemplatesTest extends TestCase
         $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
 
         foreach ($blocks as $case => [$class, $block]) {
-            $context = ['page' => new Page(new StubBlockScreen('stack'), [$block], null, '', '', []), 'path' => 'stack', 'badges' => []];
+            $context = ['page' => new Page(new StubBlockScreen('stack'), [$block], null, '', '', []), 'path' => 'stack'];
             $expected = $this->render('_screen.html.twig', $context);
             $alone = ['block' => $block, 'page_title' => true];
             $titled = $this->render('block/' . $block->type . '.html.twig', $alone);
@@ -3274,7 +3387,7 @@ final class TemplatesTest extends TestCase
     public function testAHostGlobalDoesNotStandInForAVariableOfTheCardsOrOfTheWebServer(): void
     {
         $blocks = [Block::server('web-1'), Block::cards(new Cards([self::componentsCard(), Card::ofRows('application', 'Application', [])], [self::versionsCard(), self::settingsCard()]))];
-        $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => ['overview', 'stack']];
+        $context = ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['overview', 'stack']];
         $expected = $this->render('_screen.html.twig', $context);
         $names = ['cards', 'column', 'card', 'words', 'mention', 'row', 'linked', 'element', 'message', 'mark', 'name', 'notice', 'block', 'section', 'page_title', 'screens', 'opening', 'lead_titles', 'tone', 'class'];
         $object = new \ArrayObject(['main' => [], 'side' => [], 'id' => 'x', 'title' => 'x', 'shape' => 'settings', 'rows' => [], 'mention' => 'x', 'code' => true, 'notice' => null, 'more' => 'x', 'name' => 'x', 'tone' => 'bad', 'detail' => 'x', 'value' => 'x', 'reading' => true, 'path' => 'stack', 'query' => [], 'text' => 'x', 'label' => 'x', 'hint' => 'x', 'mark' => null, 'link' => 'x', 'content' => null]);
@@ -3406,13 +3519,13 @@ final class TemplatesTest extends TestCase
     {
         $page = new Page(new StubScreen(), $blocks, $period, $period === null ? '' : 'count', $period === null ? '' : 'desc', $period === null ? [] : (new StubScreen())->sorts());
 
-        return $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'badges' => [], 'screens' => ['stub', 'exceptions']]);
+        return $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stub', 'screens' => ['stub', 'exceptions']]);
     }
 
     /** @param list<string> $screens */
     private function mapScreen(array $screens, Block ...$blocks): string
     {
-        return $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'badges' => [], 'screens' => $screens]);
+        return $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('overview'), $blocks, Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => $screens]);
     }
 
     private function cells(Column $column, Cell ...$cells): string
@@ -3430,7 +3543,7 @@ final class TemplatesTest extends TestCase
     {
         $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]);
 
-        return $this->render('_screen.html.twig', ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'badges' => []]);
+        return $this->render('_screen.html.twig', ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background']);
     }
 
     private function sectionPage(SectionInterface $section, ScreenView $view, string $sort, string $direction): Page
@@ -3443,7 +3556,7 @@ final class TemplatesTest extends TestCase
 
     private function screen(Block ...$blocks): string
     {
-        return $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), $blocks, null, '', '', []), 'path' => 'stack', 'badges' => []]);
+        return $this->render('_screen.html.twig', ['page' => new Page(new StubBlockScreen('stack'), $blocks, null, '', '', []), 'path' => 'stack']);
     }
 
     /**

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
-use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
@@ -50,9 +49,7 @@ final class PageRenderer
             }
         }
 
-        $spaces = $this->spaces();
-        $raised = $page->raised ?? $this->builder->raisedChecks($page);
-        $page = $this->withTabs($page, $root, $spaces, $raised);
+        $page = $this->withTabs($page, $root);
         $toolbar = [
             'page' => $page,
             'path' => $path,
@@ -64,8 +61,6 @@ final class PageRenderer
 
         return new PageContent(
             $twig->render('@Jmonitor/dashboard/page.html.twig', $toolbar + [
-                'spaces' => $this->entries($spaces, $root),
-                'badges' => $this->slots($spaces, $raised),
                 'standalone' => $standalone,
                 'host_header' => $hostHeader,
                 'screens' => $this->availableIds(),
@@ -83,14 +78,11 @@ final class PageRenderer
         $twig = $this->twig();
         [$root, $screen, $path] = $this->resolve($path);
         $page = $this->build($request, $screen, true);
-        $spaces = $this->spaces();
-        $raised = $page->raised ?? $this->builder->raisedChecks($page);
 
         return new Response($twig->render('@Jmonitor/dashboard/_screen.html.twig', [
-            'page' => $this->withTabs($page, $root, $spaces, $raised),
+            'page' => $this->withTabs($page, $root),
             'urls' => $urls,
             'path' => $path,
-            'badges' => $this->slots($spaces, $raised),
             'host_header' => $hostHeader,
             'screens' => $this->availableIds(),
         ]), Response::HTTP_OK, self::HEADERS);
@@ -194,73 +186,15 @@ final class PageRenderer
         return array_map(static fn(ScreenInterface $screen): string => $screen->id(), $this->screens->available());
     }
 
-    /** @return array<string, non-empty-list<ScreenInterface>> by the value of the space */
-    private function spaces(): array
+    private function withTabs(Page $page, ScreenInterface $root): Page
     {
-        $spaces = [];
-
-        foreach ($this->screens->spaces() as $space) {
-            $screens = $this->screens->in($space);
-
-            if ($screens !== []) {
-                $spaces[$space->value] = $screens;
-            }
-        }
-
-        return $spaces;
-    }
-
-    /**
-     * @param array<string, non-empty-list<ScreenInterface>> $spaces
-     *
-     * @return list<array{id: string, label: string, path: string, current: bool}>
-     */
-    private function entries(array $spaces, ScreenInterface $root): array
-    {
-        $entries = [];
-        $default = $this->screens->default();
-
-        foreach ($spaces as $value => $screens) {
-            $space = Space::from($value);
-            $entries[] = ['id' => $value, 'label' => $space->label(), 'path' => $screens[0] === $default ? '' : $screens[0]->id(), 'current' => $space === $root->space()];
-        }
-
-        return $entries;
-    }
-
-    /**
-     * @param array<string, non-empty-list<ScreenInterface>> $spaces
-     *
-     * @return array<string, ?NavBadge> the badge of every entry that can carry one, by the value of the space
-     */
-    private function slots(array $spaces, ?RaisedChecks $raised): array
-    {
-        $badges = [];
-
-        foreach ($spaces as $value => $screens) {
-            $space = Space::from($value);
-
-            if ($space === Space::Stack) {
-                if (\count($screens) === 1 && $screens[0] instanceof NavBadgeScreenInterface) {
-                    $badges[$value] = $this->badge($screens[0]);
-                }
-            } elseif ($space !== Space::Overview) {
-                $badges[$value] = $raised?->badge(...array_map(static fn(ScreenInterface $screen): string => $screen->id(), $screens));
-            }
-        }
-
-        return $badges;
-    }
-
-    /** @param array<string, non-empty-list<ScreenInterface>> $spaces */
-    private function withTabs(Page $page, ScreenInterface $root, array $spaces, ?RaisedChecks $raised): Page
-    {
-        $screens = $spaces[$root->space()->value] ?? [];
+        $screens = $this->screens->in($root->space());
 
         if (\count($screens) < 2) {
             return $page;
         }
 
+        $raised = $page->raised ?? $this->builder->raisedChecks($page);
         $query = $page->period === null ? [] : ['period' => $page->period->label()];
 
         return $page->withTabs(new SubNav($root->space()->label(), array_map(fn(ScreenInterface $screen): SubNavItem => new SubNavItem(

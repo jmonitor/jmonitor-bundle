@@ -28,14 +28,6 @@ final class ScreenRegistry
         return $available;
     }
 
-    /** @return list<Space> */
-    public function spaces(): array
-    {
-        $available = array_map(static fn(ScreenInterface $screen): Space => $screen->space(), $this->available());
-
-        return array_values(array_filter(Space::cases(), static fn(Space $space): bool => \in_array($space, $available, true)));
-    }
-
     /** @return list<ScreenInterface> */
     public function in(Space $space): array
     {

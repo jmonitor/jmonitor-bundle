@@ -11,26 +11,30 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\BlockSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
  * Duration figures are -1 for a class that was only sent, which sorts it below every handled one.
  *
  * @phpstan-type Message array{row: ReportRow, sent: int, handled: int, avg: float, p95: float, failed: int, retried: int}
  */
-final class MessagesSection implements SectionInterface, BlockSourceInterface
+final class MessagesSection implements SectionInterface, BlockSourceInterface, DigestPartInterface
 {
     private const LIMIT = 50;
     private const NONE = '—';
@@ -110,6 +114,29 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface
                 new Column('problems', 'Problems', false, 'problems'),
             ], $rows, max(0, \count($messages) - self::LIMIT), 'message', titled: false)],
             tiles: $this->tiles($report),
+        );
+    }
+
+    public function digestPart(DigestContext $context): ?DigestPart
+    {
+        if (!$this->recorded) {
+            return null;
+        }
+
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Message));
+        $tiles = $this->tiles($report);
+        $failures = [];
+
+        foreach (array_map(self::message(...), $report->rows) as $message) {
+            if ($message['failed'] > 0) {
+                $failures[] = [$message['failed'], DigestLine::tagged(Cell::entryPoint(Entry::TYPE_MESSAGE, $message['row']->key), self::tags($message)[0])];
+            }
+        }
+
+        return new DigestPart(
+            [DigestFigure::ofTile($tiles, 'Sent', 'Messages sent'), DigestFigure::ofTile($tiles, 'Handled'), DigestFigure::ofTile($tiles, 'Failed')],
+            $failures,
+            $report->rows === [] && $report->other === null,
         );
     }
 

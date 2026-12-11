@@ -67,10 +67,8 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(1, $crawler->filter('[data-jm-component="php"]'));
         static::assertCount(1, $crawler->filter('[data-jm-component="symfony"]'));
         static::assertSame('JMonitor — Stack', $crawler->filter('title')->text());
-        $entries = $crawler->filter('.jm-nav__item');
-        static::assertMatchesRegularExpression('/^Stack\b/', $entries->last()->text());
-        static::assertSame($entries->last()->attr('href'), $crawler->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
-        static::assertSame('/jmonitor/stack', $crawler->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
+        static::assertCount(0, $crawler->filter('.jm-nav'));
+        static::assertSame('/jmonitor/stack', $crawler->filter('.jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame('All components', $crawler->filter('.jm-subnav__item[aria-current="page"]')->text());
         static::assertCount(1, $crawler->filter('form[action="/jmonitor/_action/stack"] button'));
     }
@@ -160,8 +158,8 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('/jmonitor/stack/php', $paths['PHP'] ?? null);
         static::assertSame('/jmonitor/stack/symfony', $paths['Symfony'] ?? null);
         static::assertSame('jm-component-php', $card->filter('a.jm-card__row[href="/jmonitor/stack/php"]')->attr('id'));
-        static::assertSame('1', $crawler->filter('a#jm-screen-requests .jm-card__value')->text());
-        static::assertSame('Overview', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
+        static::assertSame('Requests 1', $crawler->filter('.jm-digest--requests .jm-digest__figure')->first()->text());
+        static::assertSame(['jm-server', 'jm-digests', 'jm-columns'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]), 'the components stand under the cards of the application');
     }
 
     public function testAnApplicationWithoutDatabaseArrivesOnTheOverviewWithItsStack(): void
@@ -174,7 +172,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame(['No storage configured'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame('jm-component-php', $crawler->filter('a.jm-card__row[href="/jmonitor/stack/php"]')->attr('id'));
-        static::assertCount(0, $crawler->filter('#jm-card-application'), 'the application cannot be read');
+        static::assertCount(0, $crawler->filter('.jm-digests'), 'the application cannot be read');
     }
 
     public function testAnApplicationWithoutMysqlHasNoMysqlCardAndSaysWhy(): void
@@ -307,13 +305,14 @@ final class StackScreenTest extends WebTestCase
         static::assertSame($readAt, $client->request('GET', '/jmonitor/stack')->filter('[data-jm-component="php"]')->attr('data-jm-read-at'));
     }
 
-    public function testTheStackOffRemovesTheEntryAndTheScreen(): void
+    public function testTheStackOffRemovesItsCardAndTheScreen(): void
     {
         $client = $this->client(['jmonitor' => ['stack' => false]]);
 
-        $crawler = $client->request('GET', '/jmonitor/requests');
+        $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
-        static::assertNotContains('Stack', $crawler->filter('.jm-nav__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertCount(0, $crawler->filter('#jm-card-components, a[href^="/jmonitor/stack"]'));
+        static::assertCount(1, $crawler->filter('#jm-card-versions'));
 
         $client->request('GET', '/jmonitor/stack');
         static::assertResponseStatusCodeSame(404);
@@ -331,7 +330,6 @@ final class StackScreenTest extends WebTestCase
 
             static::assertResponseStatusCodeSame(200);
             static::assertSame('JMonitor — ' . $label, $crawler->filter('title')->text());
-            static::assertSame('/jmonitor/stack', $crawler->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
             static::assertSame('/jmonitor/stack/' . $id, $crawler->filter('.jm-subnav__item[aria-current="page"]')->attr('href'));
             static::assertSame('/jmonitor/stack', $crawler->filter('.jm-subnav__item')->first()->attr('href'));
             static::assertCount(1, $crawler->filter('[data-jm-component="' . $id . '"]'));
@@ -350,7 +348,7 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(0, $symfony->filter('.jm-screen table'), 'the bundles are a list of names, not a table');
     }
 
-    public function testWhatADetailFindsShowsOnEveryOtherScreen(): void
+    public function testWhatADetailFindsShowsOnTheTabsOfTheOtherDetails(): void
     {
         $client = $this->client([
             'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'symfony' => ['advisories' => true]]],
@@ -361,19 +359,17 @@ final class StackScreenTest extends WebTestCase
         ]);
         $client->disableReboot();
         $tab = '[data-jm-slot="subnav"] .jm-subnav__item[href="/jmonitor/stack/symfony"]';
-        $badge = '[data-jm-slot="nav-stack"] .jm-nav__badge';
 
         $client->request('GET', '/jmonitor/');
         $before = $client->request('GET', '/jmonitor/stack/php');
         static::assertCount(1, $before->filter($tab));
-        static::assertCount(0, $before->filter($tab . ' .jm-mark, ' . $badge), 'the Overview starts no slow read');
+        static::assertCount(0, $before->filter($tab . ' .jm-mark'), 'the Overview starts no slow read');
 
-        self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', $badge . '--bad');
+        self::requestUntil($client, '/jmonitor/stack/symfony?rest=1', $tab . ' .jm-mark--bad');
 
         $other = $client->request('GET', '/jmonitor/stack/php');
         static::assertSame('Critical', $other->filter($tab . ' .jm-mark')->text());
-        static::assertSame('jm-nav__badge jm-nav__badge--bad', $other->filter($badge)->attr('class'));
-        static::assertSame('jm-nav__badge jm-nav__badge--bad', $client->request('GET', '/jmonitor/requests')->filter($badge)->attr('class'));
+        static::assertSame('jm-mark jm-mark--bad', $other->filter($tab . ' .jm-mark')->attr('class'));
     }
 
     public function testWithoutASummaryADetailKeepsTheTabsOfTheStackWithoutABadge(): void
@@ -384,7 +380,7 @@ final class StackScreenTest extends WebTestCase
         $detail = $client->request('GET', '/jmonitor/stack/php');
         $unread = $client->request('GET', '/jmonitor/stack/redis');
 
-        static::assertCount(0, $detail->filter('[data-jm-slot="subnav"] .jm-subnav__item:not([aria-current]) .jm-mark, [data-jm-slot="nav-stack"] .jm-nav__badge'));
+        static::assertCount(0, $detail->filter('[data-jm-slot="subnav"] .jm-subnav__item:not([aria-current]) .jm-mark'));
 
         $stack = $tabs($client->request('GET', '/jmonitor/stack'));
 
@@ -489,7 +485,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['PHP'], $fragment->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
     }
 
-    public function testAnApplicationScreenBuildsNothingOfTheStackButItsPool(): void
+    public function testAnApplicationScreenBuildsNothingOfTheStack(): void
     {
         $client = $this->client(['internals' => true]);
         $client->disableReboot();
@@ -501,8 +497,8 @@ final class StackScreenTest extends WebTestCase
         foreach ([ComponentRegistry::class, SnapshotProvider::class, LocalStackReader::class, CacheProbe::class, SystemDetector::class, PhpDetector::class, SymfonyDetector::class, StackChecks::class] as $id) {
             static::assertFalse($container->initialized($id), $id);
         }
-        static::assertTrue($container->initialized(StackSummary::class));
-        static::assertTrue($container->initialized('jmonitor.stack.cache'));
+        static::assertFalse($container->initialized(StackSummary::class));
+        static::assertFalse($container->initialized('jmonitor.stack.cache'));
     }
 
     public function testAnEndpointReadFromAMissingVariableLeavesTheWebServerOutNotTheApplication(): void
@@ -573,7 +569,6 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseStatusCodeSame(200);
         static::assertSame('JMonitor — ' . $label, $crawler->filter('title')->text());
-        static::assertSame('/jmonitor/stack', $crawler->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/jmonitor/stack/' . $id, $crawler->filter('.jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertCount(1, $crawler->filter('[data-jm-component="' . $id . '"]'));
         static::assertContains($section, $crawler->filter('.jm-fbox__title, .jm-panel__title, .jm-dcard .jm-card__title')->each(static fn(Crawler $title): string => $title->text()));
@@ -773,11 +768,6 @@ final class StackScreenTest extends WebTestCase
         static::assertStringContainsString('Connection refused', (string) $check->attr('title'));
         static::assertSame($check->attr('title'), $check->filter('.jm-visually-hidden')->last()->text());
         static::assertSame('Critical MySQL · dead Critical MySQL cannot be reached ' . $check->attr('title'), preg_replace('/^(Critical MySQL · dead) (?:MySQL|MariaDB) \S+ /', '$1 ', $card->text()));
-        $badge = $crawler->filter('[data-jm-slot="nav-stack"] .jm-nav__badge');
-        static::assertCount(1, $badge);
-        static::assertSame('jm-nav__badge jm-nav__badge--bad', $badge->attr('class'));
-        static::assertSame('1', $badge->getNode(0)?->firstChild?->textContent);
-        static::assertStringStartsWith('1 critical at the last read of the stack', (string) $badge->attr('title'));
 
         $crawler = $client->request('GET', '/jmonitor/stack/mysql?connection=dead');
 
@@ -815,7 +805,6 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['mysql.failed', 'unknown', 'Unknown', 'MySQL could not be read'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity'), $line->filter('.jm-visually-hidden')->first()->text(), $line->filter('.jm-ctile__title')->text()]);
         static::assertStringContainsString('Connection refused', (string) $line->attr('title'));
         static::assertSame($line->attr('title'), $line->filter('.jm-visually-hidden')->last()->text());
-        static::assertCount(0, $crawler->filter('[data-jm-slot="nav-stack"] .jm-nav__badge'));
     }
 
     public function testADeadPostgresqlSaysWhyOnTheTileOfEachOfItsConnections(): void
@@ -868,16 +857,7 @@ final class StackScreenTest extends WebTestCase
         $line = $ghost->filter('.jm-ctile__line');
         static::assertSame(['postgresql.failed', 'warn', 'Warning', 'PostgreSQL is not available', 'Unknown Doctrine connection "ghost".'], [$line->attr('data-jm-check'), $line->attr('data-jm-severity'), $line->filter('.jm-visually-hidden')->first()->text(), $line->filter('.jm-ctile__title')->text(), $line->attr('title')]);
         static::assertCount(0, $crawler->filter('.jm-ctiles__more'), 'the connection shown is not one more');
-        $warnings = $crawler->filter('.jm-ctile__line[data-jm-severity="warn"]')->count();
-        $critical = $crawler->filter('.jm-ctile__line[data-jm-severity="bad"]')->count();
-        static::assertGreaterThanOrEqual(1, $warnings);
-
-        $badge = $client->request('GET', '/jmonitor/stack?rest=1')->filter('[data-jm-slot="nav-stack"] .jm-nav__badge');
-        static::assertSame(
-            array_values(array_filter([$critical > 0 ? $critical . ' critical' : null, $warnings === 1 ? '1 warning' : $warnings . ' warnings'])),
-            $badge->each(static fn(Crawler $pill): string => (string) preg_replace('/ at the last read.*$/', '', (string) $pill->attr('title'))),
-            'the badge of the Stack entry counts what the tiles show',
-        );
+        static::assertGreaterThanOrEqual(1, $crawler->filter('.jm-ctile__line[data-jm-severity="warn"]')->count());
 
         $client->request('GET', '/jmonitor/stack/postgresql?connection=ghost');
         static::assertResponseIsSuccessful();

@@ -1,0 +1,58 @@
+{% autoescape 'html' %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical'} %}
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}" aria-labelledby="jm-digest-{{ digest.id }}">
+    <div class="jm-card__head jm-digest__head">
+        <span class="jm-visually-hidden">{{ words[digest.tone] }}</span>
+        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: digest.tone, class: null}, with_context = false) }}
+        <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
+{% if digest.id in screens %}
+        <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, period ? {period: period.label} : {}) }}" aria-label="{{ digest.title }} details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>
+{% endif %}
+    </div>
+    <div class="jm-digest__figures">
+        <div class="jm-digest__groups">
+{% for group in digest.groups %}
+{% set name = digest.names[loop.index0] ?? null %}
+            <div class="jm-digest__group"{% if name is not null %} role="group" aria-label="{{ name }}"{% endif %}>
+{% for figure in group %}
+                <div class="jm-digest__figure{{ figure.share is not null ? ' jm-digest__figure--share' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
+                    <span class="jm-digest__label">{{ figure.label }}</span>
+                    <p class="jm-digest__value{{ figure.muted ? ' jm-digest__value--zero' }}{{ figure.tone is not null ? ' jm-digest__value--' ~ figure.tone }}">{{ figure.value }}</p>
+{% if figure.share is not null %}
+                    <svg class="jm-digest__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-digest__fill" width="{{ figure.percent }}" height="6"/></svg>
+{% endif %}
+                </div>
+{% if figure.series is not empty and not figure.muted %}
+                {{ jmonitor_sparkline(figure.series, figure.label) }}
+{% endif %}
+{% endfor %}
+            </div>
+{% endfor %}
+        </div>
+    </div>
+{% if digest.lines is not empty %}
+    <ul class="jm-digest__lines">
+{% for line in digest.lines %}
+{% set cell = line.name %}
+        <li class="jm-digest__line">
+            <span class="jm-digest__name{{ cell.tone ? ' jm-digest__name--' ~ cell.tone }}" title="{{ cell.data.title ?? cell.text }}">
+                {%- if cell.kind == 'route' -%}
+                    {% set method = (cell.data.method ?? '')|lower %}
+                    <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ cell.data.method ?? '' }}</span><code class="jm-digest__code{{ cell.text == '(unmatched)' ? ' jm-route--unmatched' }}">{{ cell.text }}</code>
+                {%- elseif cell.kind == 'code' or cell.kind == 'sql' -%}
+                    <code class="jm-digest__code">{{ cell.text }}</code>
+                {%- else -%}
+                    {{ cell.text }}
+                {%- endif -%}
+            </span>
+{% if line.tag is not null %}
+            <span class="jm-tag jm-tag--{{ line.tag.tone }}">{{ line.tag.text }}</span>
+{% else %}
+            <span class="jm-digest__fact">{% if line.label is not null %}<span class="jm-digest__unit">{{ line.label }}</span> {% endif %}{{ line.value }}</span>
+{% endif %}
+        </li>
+{% endfor %}
+    </ul>
+{% endif %}
+</section>
+{% endautoescape %}

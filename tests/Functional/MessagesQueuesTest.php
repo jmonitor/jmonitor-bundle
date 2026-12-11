@@ -151,25 +151,22 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertSame(['jm-heading', 'jm-state jm-state--bad', 'jm-part jm-card'], $crawler->filter('.jm-screen > :not(template)')->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         self::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
         self::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
-        self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
 
         $home = $client->request('GET', '/jmonitor/');
         self::assertResponseIsSuccessful();
         self::assertSame('JMonitor — Overview', $home->filter('title')->text());
     }
 
-    public function testWithoutStorageTheApplicationEntryOpensRequestsAndItsBackgroundCardLeadsToTheQueues(): void
+    public function testWithoutStorageTheTabsOfAnApplicationScreenLeadToTheQueues(): void
     {
         $client = $this->client(['doctrine' => false]);
 
         $home = $client->request('GET', '/jmonitor/');
         self::assertResponseIsSuccessful();
-        $entry = $home->filter('.jm-nav__item')->reduce(static fn(Crawler $item): bool => $item->text() === 'Application');
-        self::assertSame('/jmonitor/requests?period=1h', $entry->attr('href'));
+        self::assertCount(0, $home->filter('.jm-digests, .jm-nav'), 'no card without storage');
 
         $requests = $client->request('GET', '/jmonitor/requests?period=1h');
         self::assertResponseIsSuccessful();
-        self::assertSame('Application', $requests->filter('.jm-nav__item[aria-current="page"]')->text());
         self::assertSame('Requests', $requests->filter('.jm-subnav__item[aria-current="page"]')->text());
         self::assertSame(['No storage configured'], $requests->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         self::assertCount(0, $requests->filter('.jm-nav__badge'));
@@ -212,7 +209,6 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertSame(['jm-messages', 'jm-commands'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $part): string => (string) $part->attr('id')));
         self::assertSame(['Background'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
         self::assertCount(0, $crawler->filter('.jm-state, .jm-section__empty, section#jm-messages table, section#jm-messages .jm-cards'));
-        self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
     }
 
     public function testWithoutMessageRecordingNorTransportToCountTheMessagesPartIsLeftOut(): void

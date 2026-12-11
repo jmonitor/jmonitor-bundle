@@ -2,11 +2,11 @@
 
 ![The Requests screen](images/requests.png)
 
-The page has three entries, **Overview**, **Application** and **Stack**, then the period and the `Live` button.
+The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. The screens of the application are tabs of one another, and so are those of the stack.
 
 | Screen | Address | What it shows |
 |---|---|---|
-| Overview | `/jmonitor` | the components of the stack and the screens of the application, each with its state, beside the versions and the settings of the bundle |
+| Overview | `/jmonitor` | one card per screen of the application, with its key figures and what needs a look, then the components of the stack, the versions and the settings of the bundle |
 | Requests | `/jmonitor/requests` | per route: requests, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | per SQL query: executions, total, average and maximum time, slow executions; then the queries repeated within one request, command, message or task (N+1), with where they run |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes |
@@ -50,19 +50,20 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 - No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the Stack screen.
 - `cache.low_hit_rate` leaves aside the pools added up on the `Other pools` row.
 - Exceptions shows no check of its own: the errors behind its exceptions show on Requests and Background. Users shows the two checks of Requests for the signed-in users; they count in the badge of Requests.
-- A badge counts the critical checks and the warnings apart. The badge of the `Application` entry adds up those of its tabs. On a screen of the stack, which never reads the database, that entry has no badge.
+- A badge counts the critical checks and the warnings apart.
 
 ## The Overview
 
-`/jmonitor` opens on the Overview, whatever is recorded. It has four cards:
+`/jmonitor` opens on the Overview, whatever is recorded. It shows:
 
+- **One card per screen of the application**: its key figures over the period, the state of its checks and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed, Cache the pools under the threshold of the hit rate. The button of a card opens its screen.
 - **Components**: one row per component of the Stack screen, read right now, with its state and its version. The components that were looked for and not found follow, with the reason.
-- **Application**: one row per screen of the application, with its count over the period and the state of its checks.
 - **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show.
 
-Two things to know:
+Three things to know:
 
+- Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then reached by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
 - The Overview never starts the slow readings of the stack, such as the end-of-life dates or the outdated Flex recipes, and does not count the queues: those show once the Stack screen or the Background screen has read them.
 

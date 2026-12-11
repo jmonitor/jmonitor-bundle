@@ -28,11 +28,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
@@ -567,11 +569,11 @@ function composedDisplayMillis(Connection $connection, int $now, ComposedScreen 
     return [$timings[intdiv(DISPLAY_RUNS, 2)], $rows];
 }
 
-/** Times each kind of read of the Overview: the totals and the Request family. */
+/** Times each kind of read of the Overview: the totals, then the reports of each family. */
 final class TimedReader implements ReaderInterface
 {
-    /** @var array{totals: float, requests: float} milliseconds */
-    public array $millis = ['totals' => 0.0, 'requests' => 0.0];
+    /** @var array<string, float> milliseconds, by `totals` or by the name of a family */
+    public array $millis = ['totals' => 0.0];
 
     public function __construct(private readonly ReaderInterface $reader) {}
 
@@ -579,7 +581,7 @@ final class TimedReader implements ReaderInterface
     {
         $start = hrtime(true);
         $report = $this->reader->read($query);
-        $this->millis['requests'] += (hrtime(true) - $start) / 1_000_000;
+        $this->millis[$query->family->name] = ($this->millis[$query->family->name] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $report;
     }
@@ -625,7 +627,7 @@ function keepCheckTypes(Connection $connection, array $kept): void
 }
 
 /**
- * @return array{float, int, array{totals: float, requests: float}} median milliseconds of the whole screen, checks raised, milliseconds of each kind of read in the median run
+ * @return array{float, int, array<string, float>} median milliseconds of the whole screen, checks raised, milliseconds of each kind of read in the median run
  */
 function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen $screen, Period $period): array
 {
@@ -840,8 +842,17 @@ foreach ($bases as $name => $connection) {
     report(sprintf('purge, five one-minute buckets, loaded database (%s)', $name), $milliseconds, 'ms', null, sprintf('(%d of %d rows deleted)', $deleted, $stored));
     $overview = new OverviewScreen(
         $checks,
-        [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)],
-        [new QueriesScreen(true, $checks, 100, 10), new CacheScreen(true, $checks), new HttpScreen(true, $checks), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)],
+        [
+            new RequestsScreen($checks, 1000),
+            new QueriesScreen(true, $checks, 100, 10),
+            new ExceptionsScreen(true, $checks),
+            new HttpScreen(true, $checks),
+            new UsersScreen(true, $checks, 1000),
+            new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
+            new CacheScreen(true, $checks),
+        ],
+        new PackageVersions(null),
+        new OverviewSettings(true, 1, 604_800, 'default', 1000, 100, 10, null, null, []),
     );
     fillPeriods($connection, $now, DISPLAYED);
     raiseEveryCheck($connection, $now);
@@ -856,7 +867,7 @@ foreach ($bases as $name => $connection) {
                 $milliseconds,
                 'ms',
                 100,
-                sprintf('(%d raised; totals %.1f ms, requests %.1f ms)', $raised, $reads['totals'], $reads['requests']),
+                sprintf('(%d raised; %s)', $raised, implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
             );
         }
     }

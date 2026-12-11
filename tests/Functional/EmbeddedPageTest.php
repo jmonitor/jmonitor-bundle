@@ -50,9 +50,6 @@ final class EmbeddedPageTest extends WebTestCase
 
             static::assertResponseIsSuccessful($id);
             $current = $crawler->filter('.jm .jm-subnav__item[aria-current="page"]');
-            if ($current->count() === 0) {
-                $current = $crawler->filter('.jm .jm-nav__item[aria-current="page"]');
-            }
             static::assertStringStartsWith('/back-office/monitoring/' . $id . '?', (string) $current->attr('href'), $id);
 
             $urls = [
@@ -634,6 +631,28 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
     }
 
+    public function testTheGalleryShowsTheCardsOfTheScreensWithTheirFiguresAndTheirFirstLines(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $cards = $crawler->filter('.jm-screen > .jm-digests > section.jm-card.jm-digest');
+        static::assertSame(['Requests', 'Queries', 'Exceptions', 'Users', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
+        static::assertSame(['bad', 'warn', 'ok', 'bad', 'bad', 'warn'], $cards->each(static fn(Crawler $card): string => substr((string) $card->filter('.jm-card__dot')->attr('class'), \strlen('jm-card__dot jm-card__dot--'))));
+        static::assertSame(['a', 'a', '', '', 'a', 'a'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__head > a')->each(static fn(Crawler $open): string => $open->nodeName()))), 'the card of a screen that is not available opens nothing');
+        static::assertSame(['/back-office/monitoring/gallery?menu=3', 'Requests details'], [$cards->eq(0)->filter('a.jm-digest__open')->attr('href'), $cards->eq(0)->filter('a.jm-digest__open')->attr('aria-label')]);
+        static::assertSame([3, 2, 0, 3, 2], \array_slice($cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()), 0, 5), 'never more than three lines');
+        static::assertSame([1, 1, 1, 1, 3, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
+        static::assertSame(['0', '—'], $cards->eq(2)->filter('.jm-digest__value--zero')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['3', '1'], $cards->eq(4)->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['MSG', 'CLI'], $cards->eq(4)->filter('.jm-digest__line .jm-method')->each(static fn(Crawler $method): string => $method->text()));
+        static::assertSame('42', $cards->eq(5)->filter('.jm-digest__bar .jm-digest__fill')->attr('width'));
+        static::assertCount(2, $cards->filter('svg.jm-sparkline'));
+        static::assertCount(0, $cards->filter('.jm-digest__line a'));
+    }
+
     public function testTheGalleryShowsTheSelectorOfAConnection(): void
     {
         $client = static::createClient(['gallery' => true]);
@@ -706,20 +725,20 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', '/back-office/monitoring/');
 
         static::assertResponseIsSuccessful();
-        $current = $crawler->filter('.jm-nav__item[aria-current="page"]');
-        static::assertSame('Overview', $current->text());
+        static::assertSame('Overview', $crawler->filter('h1')->text());
+        static::assertCount(0, $crawler->filter('.jm-nav'));
         static::assertSame($state === null ? [] : [$state], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['Versions', 'Configuration'], \array_slice($crawler->filter('.jm-columns .jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()), -2));
-        static::assertSame($state === null ? 1 : 0, $crawler->filter('#jm-card-application')->count());
+        static::assertSame($state === null ? 1 : 0, $crawler->filter('.jm-screen--wide > .jm-digests')->count());
         static::assertStringNotContainsString('.permission"', (string) $client->getResponse()->getContent(), 'another back office checks its own permission');
-        $href = (string) $current->attr('href');
+        $href = (string) $crawler->filter('.jm-segmented__item')->first()->attr('href');
         static::assertStringStartsWith('/back-office/monitoring', $href);
         static::assertStringNotContainsString('overview', $href);
 
         $again = $client->request('GET', $href);
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Overview', $again->filter('.jm-nav__item[aria-current="page"]')->text());
+        static::assertSame('Overview', $again->filter('h1')->text());
     }
 
     /**

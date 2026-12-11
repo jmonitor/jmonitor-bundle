@@ -173,7 +173,7 @@ final class ScreenBuilder
         }
 
         try {
-            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $period, $fragment, $this->reader !== null));
+            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $fragment, $this->reader !== null));
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not display the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
             $blocks = [Block::unavailable(Block::TABLE, BlockState::Error)];
@@ -339,6 +339,10 @@ final class ScreenBuilder
 
         if ($view->server !== null) {
             $blocks[] = Block::server($view->server);
+        }
+
+        if ($view->digests !== []) {
+            $blocks[] = Block::digests($view->digests);
         }
 
         if ($view->cards !== null) {

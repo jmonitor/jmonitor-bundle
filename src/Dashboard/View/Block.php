@@ -20,6 +20,7 @@ final class Block
     public const TALLY = 'tally';
     public const CARDS = 'cards';
     public const SERVER = 'server';
+    public const DIGESTS = 'digests';
 
     private function __construct(
         public readonly string $type,
@@ -93,6 +94,12 @@ final class Block
     public static function cards(Cards $cards): self
     {
         return new self(self::CARDS, BlockState::Ready, $cards);
+    }
+
+    /** @param non-empty-list<Digest> $digests */
+    public static function digests(array $digests): self
+    {
+        return new self(self::DIGESTS, BlockState::Ready, $digests);
     }
 
     /** The name of the web server that answered. */

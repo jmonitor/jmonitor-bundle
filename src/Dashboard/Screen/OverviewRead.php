@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 
 /**
  * @internal what the Overview read of the application in a period
@@ -12,11 +13,11 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 final class OverviewRead
 {
     /**
-     * @param list<string> $counted the types of the totals that count an activity
+     * @param list<Digest> $digests
      */
     public function __construct(
         public readonly RaisedChecks $raised,
-        private readonly array $counted,
+        public readonly array $digests,
     ) {}
 
     public function isEmpty(): bool
@@ -25,18 +26,12 @@ final class OverviewRead
             return false;
         }
 
-        foreach ($this->counted as $type) {
-            if ($this->count($type) > 0) {
+        foreach ($this->digests as $digest) {
+            if (!$digest->empty) {
                 return false;
             }
         }
 
         return true;
-    }
-
-    /** the count of a type in the read that raised the checks, zero when it counted nothing */
-    public function count(string $metric): int
-    {
-        return $this->raised->total($metric)->count ?? 0;
     }
 }

@@ -8,22 +8,27 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class HttpScreen implements StorageScreenInterface
+final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const FAILURES = 'http.failures';
@@ -90,6 +95,26 @@ final class HttpScreen implements StorageScreenInterface
         return new ScreenView(
             tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host')],
             tiles: $this->tiles($report),
+        );
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Http, Metric::HTTP_DURATION, 'sum', true, Family::Http->cap()));
+        $hosts = $report->rows;
+        $rank = static fn(ReportRow $row): array => [$row->count(Metric::HTTP_FAILED), $row->count(self::SERVER_ERRORS), $row->count(self::CLIENT_ERRORS), $row->max(Metric::HTTP_DURATION)];
+
+        usort($hosts, static fn(ReportRow $a, ReportRow $b): int => $rank($b) <=> $rank($a) ?: strcmp($a->key, $b->key));
+
+        $tiles = $this->tiles($report);
+
+        return new Digest(
+            $this->id(),
+            'HTTP calls',
+            $context->tone($this->id()),
+            [[DigestFigure::ofTile($tiles, 'Calls'), DigestFigure::ofTile($tiles, 'Time in calls')]],
+            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::duration($row->max(Metric::HTTP_DURATION)), 'max'), \array_slice($hosts, 0, Digest::MAX_LINES)),
+            $report->rows === [] && $report->other === null,
         );
     }
 

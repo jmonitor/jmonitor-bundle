@@ -11,27 +11,32 @@ use Jmonitor\JmonitorBundle\Aggregation\Percentile;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
  * @phpstan-type Route array{row: ReportRow, cell: Cell, requests: int, total: float, avg: float, p95: float, errors: int, slow: int, nPlusOne: bool}
  * @phpstan-type Totals array{requests: int, total: float, errors: int, slow: int, p95: float}
  */
-final class RequestsScreen implements StorageScreenInterface
+final class RequestsScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
@@ -116,6 +121,39 @@ final class RequestsScreen implements StorageScreenInterface
             tables: [self::table($rows, max(0, \count($routes) - self::LIMIT))],
             raised: $raised,
             tiles: $this->tiles(self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]), $report->series),
+        );
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
+        $totals = self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]);
+
+        if ($totals['requests'] === 0) {
+            return new Digest($this->id(), $this->label(), $context->tone($this->id()), [[new DigestFigure('Requests', '0'), new DigestFigure('p95', Tile::NO_VALUE)]], empty: true);
+        }
+
+        $repeats = $context->repeats();
+        $repeating = $repeats === null ? [] : self::repeatingRoutes($repeats);
+        $routes = [];
+
+        foreach ($report->rows as $row) {
+            if ($row->count(Metric::REQUEST_DURATION) > 0) {
+                $routes[] = self::route($row, isset($repeating[$row->key]));
+            }
+        }
+
+        usort($routes, static fn(array $a, array $b): int
+            => [$b['errors'], $b['slow'], $b['nPlusOne'], $b['p95']] <=> [$a['errors'], $a['slow'], $a['nPlusOne'], $a['p95']] ?: strcmp($a['row']->key, $b['row']->key));
+
+        $tiles = $this->tiles($totals, $report->series);
+
+        return new Digest(
+            $this->id(),
+            $this->label(),
+            $context->tone($this->id()),
+            [[DigestFigure::ofTile($tiles, 'Requests'), DigestFigure::ofTile($tiles, 'p95')]],
+            array_map(static fn(array $route): DigestLine => DigestLine::of($route['cell'], self::tags($route), Format::duration($route['p95']), 'p95'), \array_slice($routes, 0, Digest::MAX_LINES)),
         );
     }
 

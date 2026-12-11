@@ -127,18 +127,17 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(['a', 'span'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertSame('/jmonitor/exceptions?period=1h', $row->filter('a.jm-tag')->attr('href'));
         static::assertMatchesRegularExpression('/^jm-messages-[0-9a-f]{16}-tag-exceptions$/', (string) $row->filter('a.jm-tag')->attr('id'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-nav__item[aria-current="page"] [data-jm-slot="nav-application"] .jm-nav__badge')->attr('title'));
         static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
-    public function testAFailedMessageBadgesTheApplicationEntryOnEveryApplicationScreen(): void
+    public function testAFailedMessageBadgesTheBackgroundTabOnEveryApplicationScreen(): void
     {
         $client = static::createClient($this->options(messenger: true));
 
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $badge = '[data-jm-slot="nav-application"] .jm-nav__badge[title="1 critical in the last hour"]';
+        $badge = '#jm-tab-background .jm-nav__badge[title="1 critical in the last hour"]';
         $crawler = self::requestUntil($client, '/jmonitor/requests', $badge);
         $screens = $crawler->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static fn(Crawler $tab): string => (string) $tab->attr('href'));
 
@@ -150,24 +149,26 @@ final class MessengerRecordingTest extends WebTestCase
 
             static::assertResponseIsSuccessful();
             static::assertSame('1', $crawler->filter($badge)->getNode(0)?->firstChild?->textContent, $screen);
-            static::assertSame(['Overview', 'Application'], \array_slice($crawler->filter('.jm-nav__item')->each(static fn(Crawler $item): string => trim((string) $item->getNode(0)?->firstChild?->textContent)), 0, 2), $screen);
-            static::assertNotContains('Background', $crawler->filter('.jm-nav__item')->each(static fn(Crawler $item): string => trim((string) $item->getNode(0)?->firstChild?->textContent)), $screen);
+            static::assertCount(1, $crawler->filter('.jm-header .jm-nav__badge'), $screen);
         }
     }
 
-    public function testAFailedMessageIsCriticalOnTheOverviewWithItsLink(): void
+    public function testAFailedMessageIsCriticalOnTheCardOfBackgroundWithItsLine(): void
     {
         $client = static::createClient($this->options(messenger: true));
 
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $crawler = self::requestUntil($client, '/jmonitor/overview', '[data-jm-slot="nav-application"] .jm-nav__badge[title="1 critical in the last hour"]');
+        $crawler = self::requestUntil($client, '/jmonitor/overview', '.jm-digest--background .jm-digest__line .jm-tag--bad:contains("1 failed")');
 
-        $row = $crawler->filter('a#jm-screen-background');
-        static::assertCount(1, $row);
-        static::assertSame('/jmonitor/background?period=1h', $row->attr('href'));
-        static::assertCount(1, $row->filter('.jm-card__dot--bad'));
+        $card = $crawler->filter('section.jm-digest--background');
+        static::assertCount(1, $card);
+        static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
+        static::assertSame('Critical Background', $card->filter('.jm-digest__head')->text());
+        static::assertCount(1, $card->filter('.jm-digest__head .jm-card__dot--bad'));
+        static::assertSame(['MSG' . Ping::class . ' 1 failed'], $card->filter('.jm-digest__line')->each(static fn(Crawler $line): string => $line->text()));
+        static::assertSame(['1'], $card->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
     }
 
     public function testAMessageSentWhileHandlingAnotherIsCounted(): void

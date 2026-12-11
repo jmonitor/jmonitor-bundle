@@ -76,9 +76,6 @@ final class EasyAdminPageTest extends WebTestCase
 
             static::assertResponseIsSuccessful($id);
             $current = $crawler->filter('.jm .jm-subnav__item[aria-current="page"]');
-            if ($current->count() === 0) {
-                $current = $crawler->filter('.jm .jm-nav__item[aria-current="page"]');
-            }
             static::assertMatchesRegularExpression('#^/admin/jmonitor/' . $id . '(\?|$)#', (string) $current->attr('href'), $id);
 
             $urls = self::urlsOf($crawler->filter('.jm'));
@@ -119,11 +116,12 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $jmonitor = $crawler->filter('.jm');
-        static::assertSame('Overview', $jmonitor->filter('.jm-nav__item[aria-current="page"]')->text());
-        static::assertSame('/admin/jmonitor?period=1h', $jmonitor->filter('.jm-nav__item[aria-current="page"]')->attr('href'));
+        static::assertCount(0, $jmonitor->filter('.jm-nav, .jm-subnav, .jm-header__inner'));
+        static::assertSame('/admin/jmonitor?period=1h', $jmonitor->filter('.jm-segmented__item')->eq(0)->attr('href'));
         static::assertSame('/admin/jmonitor?period=24h', $jmonitor->filter('.jm-segmented__item')->eq(2)->attr('href'));
         static::assertSame('/admin/jmonitor/_fragment', $jmonitor->filter('[data-jm-fragment-url]')->attr('data-jm-fragment-url'));
-        static::assertSame('/admin/jmonitor/requests?period=1h', $jmonitor->filter('a#jm-screen-requests')->attr('href'));
+        static::assertSame('/admin/jmonitor/requests?period=1h', $jmonitor->filter('a#jm-digest-requests-open')->attr('href'));
+        static::assertSame('jm-screen jm-screen--wide', $jmonitor->filter('.jm-screen')->attr('class'));
         static::assertCount(1, $jmonitor->filter('.jm-columns'));
         $permission = $jmonitor->filter('section[aria-labelledby="jm-card-configuration"] .jm-card__setting')->reduce(static fn(Crawler $setting): bool => $setting->filter('.jm-card__label')->text() === 'Permission');
         static::assertSame(['jmonitor.easyadmin.permission', 'Permission access_control only'], [$permission->attr('title'), $permission->text()], 'the permission of the host that shows the page');
@@ -197,7 +195,8 @@ final class EasyAdminPageTest extends WebTestCase
             static::assertCount(1, $crawler->filter('.content-header .page-actions > .jm > .jm-toolbar > [data-jm-live-toggle]'), $path);
             static::assertCount(0, $crawler->filter('#main .jm-toolbar, #main .jm-heading__title'), $path);
             static::assertCount(1, $crawler->filter('#main .jm-screen h2.jm-visually-hidden'), $path);
-            static::assertSame(['Overview', 'Application', 'Stack'], $crawler->filter('#main .jm-header .jm-nav__item')->each(static fn(Crawler $item): string => trim((string) $item->getNode(0)?->firstChild?->textContent)), $path);
+            static::assertCount(0, $crawler->filter('#main .jm-nav, #main .jm-header__inner'), $path);
+            static::assertCount(1, $crawler->filter('#main .jm-header > [data-jm-slot="subnav"]'), $path);
         }
     }
 
@@ -348,7 +347,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame(['down.example.com', 'api.example.com:8443'], $sorted->filter('.jm #jm-hosts-wrap tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
     }
 
-    public function testTheNavigationHasThreeEntriesAndBackgroundIsACardOfApplicationUnderEasyAdmin(): void
+    public function testBackgroundIsATabOfTheApplicationUnderEasyAdmin(): void
     {
         $client = $this->client();
         $application = new Application($client->getKernel());
@@ -357,13 +356,11 @@ final class EasyAdminPageTest extends WebTestCase
         $client->request('GET', '/boom');
         static::assertResponseStatusCodeSame(500);
         static::assertSame(1, (new ApplicationTester($application))->run(['command' => 'app:work', '--fail' => true]));
-        $badge = '.jm [data-jm-slot="nav-application"] .jm-nav__badge--bad[title="2 critical in the last hour"]';
-        $crawler = self::requestUntil($client, '/admin/jmonitor/requests', $badge);
+        self::requestUntil($client, '/admin/jmonitor/requests', '.jm #jm-tab-requests .jm-nav__badge--bad[title="1 critical in the last hour"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/requests', '.jm #jm-tab-background .jm-nav__badge--bad[title="1 critical in the last hour"]');
 
         $jmonitor = $crawler->filter('.jm');
-        static::assertSame(['Overview', 'Application', 'Stack'], $jmonitor->filter('.jm-nav__item')->each(static fn(Crawler $item): string => trim((string) $item->getNode(0)?->firstChild?->textContent)));
-        static::assertSame(['/admin/jmonitor?period=1h', '/admin/jmonitor/requests?period=1h', '/admin/jmonitor/stack?period=1h'], $jmonitor->filter('.jm-nav__item')->each(static fn(Crawler $item): string => (string) $item->attr('href')));
-        static::assertSame(['2'], $jmonitor->filter('[data-jm-slot="nav-application"] .jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->getNode(0)?->firstChild?->textContent));
+        static::assertCount(0, $jmonitor->filter('.jm-nav'));
 
         $cards = $jmonitor->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item');
         static::assertSame(
@@ -387,12 +384,12 @@ final class EasyAdminPageTest extends WebTestCase
 
         $background = $client->request('GET', '/admin/jmonitor/background');
         static::assertResponseIsSuccessful();
-        static::assertSame('Application', trim((string) $background->filter('.jm .jm-nav__item[aria-current="page"]')->getNode(0)?->firstChild?->textContent));
         static::assertSame('Background', $background->filter('.jm .jm-subnav__item[aria-current="page"] span:first-of-type')->text());
 
         $fragment = $client->request('GET', '/admin/jmonitor/_fragment/background');
         static::assertResponseIsSuccessful();
-        static::assertSame(['2 critical in the last hour'], $fragment->filter('template[data-jm-slot-content="nav-application"] .jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title')));
+        static::assertSame(['subnav'], $fragment->filter('template[data-jm-slot-content]')->each(static fn(Crawler $slot): string => (string) $slot->attr('data-jm-slot-content')));
+        static::assertSame(['1 critical in the last hour', '1 critical in the last hour'], $fragment->filter('template[data-jm-slot-content="subnav"] .jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title')));
     }
 
     public function testTheFragmentIsRelayedAsIs(): void
@@ -448,7 +445,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="php"]'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="symfony"]'));
-        static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
+        static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertSame(['a', '/admin/jmonitor/stack/php', 'jm-component-php'], [$crawler->filter('.jm [data-jm-component="php"]')->nodeName(), $crawler->filter('.jm [data-jm-component="php"]')->attr('href'), $crawler->filter('.jm [data-jm-component="php"]')->attr('id')]);
         static::assertCount(0, $crawler->filter('.jm h1'));
         static::assertSame(['Stack'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
@@ -500,7 +497,6 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="php"]'));
-        static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/admin/jmonitor/stack/php', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertCount(1, $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/php"] button'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
@@ -528,7 +524,6 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
         static::assertCount(1, $crawler->filter('.jm [data-jm-component="nginx"]'));
-        static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-nav__item[aria-current="page"]')->attr('href'));
         static::assertSame('/admin/jmonitor/stack/nginx', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
         static::assertContains('Connections', $crawler->filter('.jm section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
         static::assertSame(['Nginx'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));

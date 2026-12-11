@@ -14,7 +14,7 @@ Coming from 2.x or from `jmonitor/easyadmin-bundle`: see [UPGRADE-3.0.md](UPGRAD
 - Application screens: Requests, Queries with the repeated queries (N+1), Cache, HTTP, Exceptions, Users, and Background for the messages, the scheduled tasks and the commands.
 - Checks on the application: server errors, slow requests and queries, N+1, failed calls, messages, tasks and commands, with a badge on each tab.
 - Stack screen: the server, PHP, Symfony, the web server, MySQL, MariaDB, PostgreSQL, Redis and Valkey read live, with their checks and a detail per component.
-- Overview: what needs a look across the stack and the application, with the installed versions and the settings.
+- Overview: one card per screen of the application, with its key figures and what needs a look, then the components of the stack, the installed versions and the settings. It leads to every other screen.
 - Symfony detail: the security advisories that affect the installed packages, and the abandoned packages.
 - Background screen: the messages waiting in each Messenger transport.
 - `easyadmin` option: shows the screens inside an EasyAdmin back office, in place of `jmonitor/easyadmin-bundle`.

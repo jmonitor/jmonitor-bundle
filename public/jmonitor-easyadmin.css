@@ -35,6 +35,7 @@
     --jm-radius: var(--border-radius-lg);
     --jm-radius-sm: var(--border-radius);
     --jm-gutter: 0px;
+    --jm-grid-gap: var(--ea-sp-10);
     --jm-max-width: none;
     --jm-font: var(--font-family-base);
     --jm-font-mono: var(--font-family-monospace);
@@ -46,55 +47,13 @@
 }
 
 .jm--easyadmin .jm-header {
-    margin-bottom: calc(var(--ea-sp-12) + var(--ea-sp-6));
     border-bottom: 0;
-}
-
-.jm--easyadmin .jm-header__inner {
-    display: block;
-    min-height: 0;
-    padding: 0;
-}
-
-.jm--easyadmin .jm-nav {
-    gap: 2px;
-    width: auto;
-    margin: -4px -4px 0;
-    padding: 4px 4px 0;
-    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--border-color);
-}
-
-.jm--easyadmin .jm-nav__item {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    gap: var(--ea-sp-3);
-    padding: var(--ea-sp-4) var(--ea-sp-8);
-    border: var(--border-width) solid transparent;
-    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: var(--font-size-base);
-    font-weight: inherit;
-    line-height: 20px;
-}
-
-.jm--easyadmin .jm-nav__item:hover {
-    border-color: var(--table-cell-border-color) var(--table-cell-border-color) var(--border-color);
-    color: var(--text-color);
-}
-
-.jm--easyadmin .jm-nav__item[aria-current="page"] {
-    border-color: var(--border-color) var(--border-color) var(--content-bg);
-    background: var(--content-bg);
-    color: var(--text-color);
-    font-weight: var(--font-weight-medium);
 }
 
 .jm--easyadmin .jm-header__screens {
     max-width: none;
-    margin: 0;
-    padding: var(--ea-sp-8) 0 var(--ea-sp-4);
+    margin: 0 0 calc(var(--ea-sp-12) + var(--ea-sp-6));
+    padding: 0;
 }
 
 .jm--easyadmin .jm-subnav {
@@ -255,6 +214,10 @@
 .jm--easyadmin .jm-server,
 .jm--easyadmin .jm-columns {
     margin-bottom: var(--ea-sp-10);
+}
+
+.jm--easyadmin .jm-digest .jm-digest__head {
+    padding: 0 var(--ea-sp-2) 0 var(--ea-sp-8);
 }
 
 .jm--easyadmin .jm-server__tag {
