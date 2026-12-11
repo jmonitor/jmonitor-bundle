@@ -42,6 +42,46 @@
         }
     }, true);
 
+    function isOpen(popover) {
+        try {
+            return popover.matches(':popover-open');
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function placeAlerts(list) {
+        var toggler = document.querySelector('[popovertarget="' + list.id + '"]');
+
+        if (!toggler) {
+            return;
+        }
+
+        var rect = toggler.getBoundingClientRect();
+        var width = document.documentElement.clientWidth;
+        var listWidth = Math.min(400, width - 32);
+
+        list.parentNode.style.setProperty('--jm-raised-top', Math.round(rect.bottom + 8) + 'px');
+        list.parentNode.style.setProperty('--jm-raised-right', Math.round(Math.max(16, Math.min(width - rect.right, width - 16 - listWidth))) + 'px');
+    }
+
+    function placeOpenAlerts() {
+        var list = document.querySelector('[data-jm-raised]');
+
+        if (list && isOpen(list)) {
+            placeAlerts(list);
+        }
+    }
+
+    document.addEventListener('beforetoggle', function (event) {
+        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-raised]')) {
+            placeAlerts(event.target);
+        }
+    }, true);
+
+    window.addEventListener('resize', placeOpenAlerts);
+    window.addEventListener('scroll', placeOpenAlerts, { capture: true, passive: true });
+
     function revealCurrentScreen(nav) {
         reveal(nav, nav ? nav.querySelector('[aria-current="page"]') : null);
     }
@@ -444,7 +484,7 @@
         var templates = content.querySelectorAll('template[data-jm-slot-content]');
 
         for (var i = 0; i < templates.length; i++) {
-            var slot = findIn(scope, '[data-jm-slot]', 'data-jm-slot', templates[i].getAttribute('data-jm-slot-content'));
+            var slot = findIn(document, '[data-jm-slot]', 'data-jm-slot', templates[i].getAttribute('data-jm-slot-content'));
 
             if (slot && slot.innerHTML !== templates[i].innerHTML) {
                 fillSlot(slot, templates[i].innerHTML);
@@ -457,8 +497,17 @@
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
         var row = focused ? active.closest(ROWS) : null;
         var scrollLeft = row ? row.scrollLeft : 0;
+        var popover = slot.querySelector('[popover]');
+        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
 
         slot.innerHTML = html;
+
+        popover = opened ? findIn(slot, '[popover]', 'id', opened.id) : null;
+
+        if (popover) {
+            popover.showPopover();
+            popover.scrollTop = opened.scrollTop;
+        }
 
         var element = focused && focused.id ? findIn(slot, '[id]', 'id', focused.id) : null;
 
@@ -692,6 +741,11 @@
 
     function openModal(fragment, address, hash) {
         var current = frame();
+        var alerts = document.querySelector('[data-jm-raised]');
+
+        if (alerts && isOpen(alerts)) {
+            alerts.hidePopover();
+        }
 
         if (content === dialog && current && sameAddress(current.getAttribute('data-jm-fragment-url'), fragment)) {
             shown(fragment, address, hash);
@@ -808,7 +862,7 @@
             if (close && dialog.contains(close)) {
                 event.preventDefault();
                 closeModal(dialog.getAttribute('data-jm-page-url'));
-            } else if (link && scope.contains(link)) {
+            } else if (link && (scope.contains(link) || link.closest('[data-jm-slot="alerts"]'))) {
                 event.preventDefault();
                 openModal(link.getAttribute('data-jm-modal'), link.href, link.hash);
             }

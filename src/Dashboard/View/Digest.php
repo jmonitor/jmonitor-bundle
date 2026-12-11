@@ -19,6 +19,7 @@ final class Digest
      * @param list<DigestLine>         $lines  the first ones are kept
      * @param bool                     $empty  whether its screen recorded nothing in the period
      * @param list<string>             $names  the name of each group, by its rank, when its figures need one
+     * @param list<Alert>              $alerts the checks of its screen that its figures raise
      */
     public function __construct(
         public readonly string $id,
@@ -28,6 +29,7 @@ final class Digest
         array $lines = [],
         public readonly bool $empty = false,
         public readonly array $names = [],
+        public readonly array $alerts = [],
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
     }

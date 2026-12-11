@@ -272,7 +272,7 @@ final class CommandsSectionTest extends TestCase
     {
         $reader = $this->reader([self::command('h1', 'app:import', 4, failed: 3), self::command('h2', 'app:purge', 1, failed: 1)]);
         $check = new FailedCommandsCheck();
-        $raised = new RaisedChecks([$check->id() => $check], [Metric::COMMAND_FAILED => new MetricValue(4, 4.0, 1.0)], Period::OneHour);
+        $raised = new RaisedChecks([$check->id() => $check], [Metric::COMMAND_FAILED => new MetricValue(4, 4.0, 1.0)]);
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'last', 'desc', $raised);
 
@@ -305,7 +305,7 @@ final class CommandsSectionTest extends TestCase
 
     private static function raised(): RaisedChecks
     {
-        return new RaisedChecks([], [], Period::OneHour);
+        return new RaisedChecks([], []);
     }
 
     /**

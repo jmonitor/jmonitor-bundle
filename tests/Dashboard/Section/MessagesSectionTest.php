@@ -395,14 +395,14 @@ final class MessagesSectionTest extends TestCase
 
     private static function raised(): RaisedChecks
     {
-        return new RaisedChecks([], [], Period::OneHour);
+        return new RaisedChecks([], []);
     }
 
     private static function raisedBy(int $failed): RaisedChecks
     {
         $check = new FailedMessagesCheck();
 
-        return new RaisedChecks([$check->id() => $check], [Metric::MESSAGE_FAILED => new MetricValue($failed, (float) $failed, 1.0)], Period::OneHour);
+        return new RaisedChecks([$check->id() => $check], [Metric::MESSAGE_FAILED => new MetricValue($failed, (float) $failed, 1.0)]);
     }
 
     /**

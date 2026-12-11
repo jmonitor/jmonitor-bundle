@@ -359,7 +359,7 @@ final class TasksSectionTest extends TestCase
             self::task('h2', new TaskKey('default', 'b', 'app:purge', 'every 1 day'), runs: 1, last: self::NOW - 60, failed: 1, lastFailed: self::NOW - 60),
         ]);
         $check = new FailedTasksCheck();
-        $raised = new RaisedChecks([$check->id() => $check], [Metric::TASK_FAILED => new MetricValue(4, 0.0, (float) (self::NOW - 60))], Period::OneHour);
+        $raised = new RaisedChecks([$check->id() => $check], [Metric::TASK_FAILED => new MetricValue(4, 0.0, (float) (self::NOW - 60))]);
 
         $view = self::section(new DeclaredTasks())->build($reader, Period::OneHour, self::NOW, 'next', 'asc', $raised);
 
@@ -406,7 +406,7 @@ final class TasksSectionTest extends TestCase
 
     private static function raised(): RaisedChecks
     {
-        return new RaisedChecks([], [], Period::OneHour);
+        return new RaisedChecks([], []);
     }
 
     /**

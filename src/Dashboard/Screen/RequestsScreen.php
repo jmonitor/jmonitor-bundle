@@ -148,6 +148,7 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Requests'), DigestFigure::ofTile($tiles, 'p95')]],
             array_map(static fn(array $route): DigestLine => DigestLine::of($route['cell'], self::tags($route), Format::duration($route['p95']), 'p95'), \array_slice($routes, 0, Digest::MAX_LINES)),
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
         );
     }
 

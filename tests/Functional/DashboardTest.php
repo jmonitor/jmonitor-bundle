@@ -549,9 +549,13 @@ final class DashboardTest extends WebTestCase
             $crawler = $client->request('GET', $uri);
             static::assertResponseIsSuccessful($uri);
 
-            static::assertCount(0, $crawler->filter('[data-jm-check], .jm-mchecks, .jm-nav__badge'), $uri);
+            static::assertCount(0, $crawler->filter('[data-jm-check], .jm-mchecks'), $uri);
             static::assertCount(1, $crawler->filter('.jm-modal__head .jm-card__dot--ok'), $uri);
         }
+
+        $alert = $client->request('GET', '/jmonitor/cache')->filter('.jm-toolbar [data-jm-alert="requests.server_errors"]');
+        static::assertSame(['1 server error', 'Requests'], [$alert->filter('.jm-raised__headline')->text(), $alert->filter('.jm-raised__source')->text()]);
+        static::assertSame(['/jmonitor/requests?period=1h&sort=problems&dir=desc', '/jmonitor/_fragment/requests?period=1h&sort=problems&dir=desc'], [$alert->attr('href'), $alert->attr('data-jm-modal')]);
     }
 
     public function testTheModalOfRequestsKeepsItsEmptyState(): void

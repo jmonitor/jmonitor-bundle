@@ -532,7 +532,7 @@ function displayMillis(Connection $connection, int $now, StorageScreenInterface|
     $rows = 0;
     for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
         $start = hrtime(true);
-        $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [], $period)) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
+        $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [])) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
         $timings[] = (hrtime(true) - $start) / 1_000_000;
         $rows = array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables));
     }
@@ -561,7 +561,7 @@ function composedDisplayMillis(Connection $connection, int $now, ComposedScreen 
     foreach ($screen->sections() as $section) {
         $sorts = $section->sorts();
         $sort = (string) array_key_first($sorts);
-        $view = $section->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [], $period));
+        $view = $section->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], []));
         $rows += array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables));
     }
 
@@ -640,13 +640,7 @@ function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen 
     }
     usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
     [$milliseconds, $page, $reads] = $runs[intdiv(DISPLAY_RUNS, 2)];
-    $raised = 0;
-    foreach (['requests', 'queries', 'cache', 'http', 'background'] as $screenId) {
-        $badge = $page->raised?->badge($screenId);
-        $raised += $badge === null ? 0 : $badge->critical + $badge->warning;
-    }
-
-    return [$milliseconds, $raised, $reads];
+    return [$milliseconds, \count($page->alerts()->alerts ?? []), $reads];
 }
 
 /**

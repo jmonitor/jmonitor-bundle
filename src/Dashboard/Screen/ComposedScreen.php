@@ -55,6 +55,7 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
         $names = [];
         $failures = [];
         $empty = true;
+        $alerts = [];
 
         foreach ($this->sections() as $section) {
             $part = $section instanceof DigestPartInterface ? $section->digestPart($context) : null;
@@ -67,11 +68,12 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
             $names[] = $section->title();
             $empty = $empty && $part->empty;
             array_push($failures, ...$part->failures);
+            array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));
         }
 
         usort($failures, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
 
-        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names);
+        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names, $alerts);
     }
 
     /** @return list<SectionInterface> the available ones */

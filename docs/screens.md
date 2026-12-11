@@ -2,7 +2,7 @@
 
 ![The Requests screen](images/requests.png)
 
-The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. So does a component of the stack, from its name on the page.
+The page opens on the **Overview**, which leads to every other screen; its header holds the counters of the raised checks, the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. So does a component of the stack, from its name on the page.
 
 | Screen | Address | What it shows |
 |---|---|---|
@@ -35,6 +35,8 @@ Each table lists the first 50 rows of its sort and says how many more are not sh
 ## The checks of the application
 
 A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier at the top of its screen, shows on a key figure and on the tag of its row, and gives its tone to the card of its screen on the Overview.
+
+The two counters of the header add up the critical checks and the warnings raised: those of the application over the period shown, and those of the stack at its last read, an `Info` check of the stack not counting. A click lists them, the critical ones first; each line opens the screen or the component that raised it. Under EasyAdmin, the counters stand beside the period, in the actions of the page.
 
 | Check | Severity | Screen | Raised by | Threshold |
 |---|---|---|---|---|

@@ -337,7 +337,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $screen = $crawler->filter('.jm-screen');
         static::assertCount(1, $crawler->filter('.jm-header nav.jm-subnav[aria-label="Stack"]'), 'the tabs a screen brings are those of the page');
-        static::assertCount(0, $crawler->filter('.jm-header .jm-nav__badge--bad, #jm-modal'));
+        static::assertCount(0, $crawler->filter('#jm-modal'));
         foreach (['.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
             static::assertGreaterThan(0, $screen->filter($selector)->count(), $selector);
         }
@@ -723,18 +723,13 @@ final class EmbeddedPageTest extends WebTestCase
         $counter = $this->bufferDir . '/gallery-requests';
         $gallery = new GalleryScreen($counter);
 
-        $gallery->navBadge();
         $gallery->blocks(new ScreenRequest(1800000000));
-        static::assertSame(1, $gallery->navBadge()?->warning);
+        $gallery->blocks(new ScreenRequest(1800000000));
         static::assertSame('1', file_get_contents($counter));
 
         $gallery->reset();
         $gallery->blocks(new ScreenRequest(1800000000));
         static::assertSame('2', file_get_contents($counter));
-
-        $gallery->reset();
-        static::assertSame(3, $gallery->navBadge()?->warning);
-        static::assertSame('3', file_get_contents($counter));
     }
 
     /**

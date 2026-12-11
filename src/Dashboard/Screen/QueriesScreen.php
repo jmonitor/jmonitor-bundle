@@ -144,6 +144,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Queries'), DigestFigure::ofTile($tiles, 'SQL time')]],
             array_map(static fn(array $query): DigestLine => DigestLine::of(self::sqlCell($query['row']->label), self::tags($query['slow'], $query['nPlusOne']), Format::duration($query['total']), 'total'), \array_slice($queries, 0, Digest::MAX_LINES)),
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
         );
     }
 

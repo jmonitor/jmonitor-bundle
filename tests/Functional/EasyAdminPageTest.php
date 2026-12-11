@@ -365,7 +365,12 @@ final class EasyAdminPageTest extends WebTestCase
         $crawler = self::requestUntil($client, '/admin/jmonitor', '.jm .jm-digest--background .jm-digest__head .jm-card__dot--bad');
 
         $jmonitor = $crawler->filter('.jm');
-        static::assertCount(0, $jmonitor->filter('.jm-nav, .jm-subnav, .jm-nav__badge'));
+        static::assertCount(0, $jmonitor->filter('.jm-nav, .jm-subnav'));
+        static::assertSame(
+            ['requests.server_errors', 'commands.failed'],
+            $crawler->filter('.jm .jm-toolbar a[data-jm-alert]:not([href*="/stack/"])')->each(static fn(Crawler $alert): string => (string) $alert->attr('data-jm-alert')),
+            'the counters stand with the period, in the actions of the page; the checks of the stack depend on the machine',
+        );
         static::assertCount(1, $jmonitor->filter('dialog#jm-modal'));
         static::assertCount(0, $jmonitor->filter('dialog#jm-modal[open]'));
 

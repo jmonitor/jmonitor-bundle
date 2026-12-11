@@ -10,7 +10,6 @@ use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
-use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
 use Jmonitor\JmonitorBundle\Dashboard\Page;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
@@ -44,6 +43,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
@@ -152,7 +152,7 @@ final class TemplatesTest extends TestCase
         $reader = new FixedReader(new Report([$hostile], keyCount: 1));
 
         foreach ([new CommandsSection(true, new ApplicationChecks([])), new MessagesSection(true, true, null, new ApplicationChecks([]))] as $section) {
-            $view = $section->build($reader, Period::OneHour, 1800000000, (string) array_key_first($section->sorts()), 'desc', new RaisedChecks([], [], Period::OneHour));
+            $view = $section->build($reader, Period::OneHour, 1800000000, (string) array_key_first($section->sorts()), 'desc', new RaisedChecks([], []));
             $page = $this->sectionPage($section, $view, (string) array_key_first($section->sorts()), 'desc');
 
             foreach ([
@@ -177,7 +177,7 @@ final class TemplatesTest extends TestCase
             Metric::TASK_LAST_RUN => new MetricValue(1, 0.0, 1799999990.0),
         ]);
         $section = new TasksSection(true, $declared, new ApplicationChecks([]));
-        $view = $section->build(new FixedReader(new Report([$stored], keyCount: 1)), Period::OneHour, 1800000000, 'next', 'asc', new RaisedChecks([], [], Period::OneHour));
+        $view = $section->build(new FixedReader(new Report([$stored], keyCount: 1)), Period::OneHour, 1800000000, 'next', 'asc', new RaisedChecks([], []));
         $page = $this->sectionPage($section, $view, 'next', 'asc');
 
         static::assertCount(2, $view->tables[0]->rows);
@@ -361,35 +361,100 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString('<p class="jm-rest"><a data-jm-rest href="/host/page/stack?menu=3&amp;rest=1">Load the rest</a></p>', $html);
     }
 
-    public function testABadgeShowsOnePillPerCountTheCriticalFirstEachWithItsWordAndMoment(): void
+    public function testTheCountersTellTheCriticalAndWarningChecksApartAndOpenTheirListTheCriticalFirst(): void
     {
-        $tabs = new SubNav('Application', [
-            new SubNavItem('Requests', 'probe', true, badge: NavBadge::of(2, 5, 'in the last 6 hours')),
-            new SubNavItem('Stack', 'stack', badge: NavBadge::of(0, 1, 'at the last read of the stack, 12 s ago')),
+        $context = self::alertsContext([
+            new Alert('requests.server_errors', 'bad', '35 server errors', 'Requests', 'requests', ['sort' => 'problems', 'dir' => 'desc']),
+            new Alert('requests.slow', 'warn', '4 slow requests', 'Requests', 'requests', ['sort' => 'slow', 'dir' => 'desc'], 'jm-routes-wrap'),
+        ], [
+            new Alert('redis.end_of_life', 'warn', 'Redis 7.2 only receives security fixes', 'Redis', 'stack/redis', ['connection' => 'cache']),
         ]);
-        $context = ['page' => (new Page(new StubBlockScreen(), [], null, '', '', []))->withTabs($tabs), 'path' => 'probe', 'periods' => Period::cases()];
-        $requests = '<span class="jm-nav__badges">'
-            . '<span class="jm-nav__badge jm-nav__badge--bad" title="2 critical in the last 6 hours">2<span class="jm-visually-hidden"> critical in the last 6 hours</span></span>'
-            . ' <span class="jm-nav__badge jm-nav__badge--warn" title="5 warnings in the last 6 hours">5<span class="jm-visually-hidden"> warnings in the last 6 hours</span></span>'
+        $pills = '<span class="jm-nav__badges">'
+            . '<span class="jm-nav__badge jm-nav__badge--bad" title="1 critical">1<span class="jm-visually-hidden"> critical</span></span>'
+            . ' <span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings">2<span class="jm-visually-hidden"> warnings</span></span>'
             . '</span>';
-        $stack = '<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="1 warning at the last read of the stack, 12 s ago">1<span class="jm-visually-hidden"> warning at the last read of the stack, 12 s ago</span></span></span>';
 
-        foreach (['page.html.twig', '_screen.html.twig'] as $template) {
+        foreach (['page.html.twig' => '.jm-toolbar [data-jm-slot="alerts"]', '_screen.html.twig' => 'template[data-jm-slot-content="alerts"]'] as $template => $slot) {
             $html = $this->render($template, $context);
+            $alerts = (new Crawler($html))->filter($slot);
 
-            static::assertStringContainsString($requests, $html, $template);
-            static::assertStringContainsString($stack, $html, $template);
+            static::assertStringContainsString($pills, $html, $template);
+            static::assertSame('Raised checks: 1 critical 2 warnings', $alerts->filter('button#jm-raised-toggle')->text(), $template);
+            static::assertSame('jm-raised-list', $alerts->filter('button')->attr('popovertarget'), $template);
+            static::assertSame('1 critical · 2 warnings', $alerts->filter('[popover]#jm-raised-list .jm-raised__head')->text(), $template);
+            static::assertSame(
+                ['Critical 35 server errors Requests', 'Warning Redis 7.2 only receives security fixes Redis', 'Warning 4 slow requests Requests'],
+                $alerts->filter('.jm-raised__item')->each(static fn(Crawler $item): string => $item->text()),
+                $template . ': the critical ones first, then in the order of the page',
+            );
+            static::assertSame(
+                [
+                    ['/host/page/requests?menu=3&period=1h&sort=problems&dir=desc', '/host/fragment/requests?menu=3&period=1h&sort=problems&dir=desc', 'jm-alert-requests-requests.server_errors', 'bad'],
+                    ['/host/page/stack/redis?menu=3&period=1h&connection=cache', '/host/fragment/stack/redis?menu=3&period=1h&connection=cache', 'jm-alert-stack%2Fredis-redis.end_of_life', 'warn'],
+                    ['/host/page/requests?menu=3&period=1h&sort=slow&dir=desc#jm-routes-wrap', '/host/fragment/requests?menu=3&period=1h&sort=slow&dir=desc', 'jm-alert-requests-requests.slow', 'warn'],
+                ],
+                $alerts->filter('a.jm-raised__item')->each(static fn(Crawler $link): array => [$link->attr('href'), $link->attr('data-jm-modal'), $link->attr('id'), $link->attr('data-jm-severity')]),
+                $template,
+            );
 
-            foreach (['a string', new \ArrayObject(['pills' => [], 'tone' => 'bad', 'count' => 9, 'words' => 'x', 'mention' => 'x']), new \stdClass(), true, null] as $global) {
-                static::assertSame($html, $this->render($template, $context, array_fill_keys(['badge', 'pill', 'pills'], $global)), $template);
+            foreach (['a string', new \ArrayObject(['alerts' => [], 'pills' => [], 'tone' => 'bad', 'count' => 9, 'words' => 'x', 'mention' => 'x']), new \stdClass(), true, null] as $global) {
+                static::assertSame($html, $this->render($template, $context, array_fill_keys(['alert', 'alerts', 'badge', 'pill', 'words', 'root', 'target', 'period_query'], $global)), $template);
             }
         }
+    }
 
-        $items = (new Crawler($this->render('page.html.twig', $context)))->filter('.jm-header__screens .jm-subnav__item');
+    public function testAnAlertOfAScreenThatIsNotAvailableIsNotALink(): void
+    {
+        $context = self::alertsContext([new Alert('requests.slow', 'warn', '4 slow requests', 'Requests', 'requests')], []);
+        $alerts = (new Crawler($this->render('page.html.twig', ['screens' => ['stack'], 'modals' => []] + $context)))->filter('.jm-toolbar .jm-raised__item');
 
-        static::assertSame(['2', '5'], $items->eq(0)->filter('.jm-nav__badge')->each(static fn(Crawler $badge): string => (string) $badge->getNode(0)?->firstChild?->textContent));
-        static::assertSame('Requests 2 critical in the last 6 hours 5 warnings in the last 6 hours', $items->eq(0)->text());
-        static::assertSame('Stack 1 warning at the last read of the stack, 12 s ago', $items->eq(1)->text());
+        static::assertSame(['span'], $alerts->each(static fn(Crawler $item): string => $item->nodeName()));
+        static::assertSame('Warning 4 slow requests Requests', $alerts->text());
+    }
+
+    public function testWithoutRaisedCheckTheSlotOfTheCountersIsEmpty(): void
+    {
+        $context = self::alertsContext([], []);
+
+        foreach (['page.html.twig' => '<div class="jm-raised" data-jm-slot="alerts"></div>', '_screen.html.twig' => '<template data-jm-slot-content="alerts"></template>'] as $template => $slot) {
+            static::assertStringContainsString($slot, $this->render($template, $context), $template);
+        }
+    }
+
+    public function testTheTextsOfAnAlertAreEscaped(): void
+    {
+        $h = self::HOSTILE;
+        $html = $this->render('page.html.twig', self::alertsContext([new Alert($h, 'bad', $h, $h, 'requests', [$h => $h], $h)], []));
+        $link = (new Crawler($html))->filter('.jm-toolbar a.jm-raised__item');
+
+        static::assertSame('Critical ' . $h . ' ' . $h, $link->text());
+        static::assertSame($h, $link->attr('data-jm-alert'));
+        static::assertSame('/host/page/requests?menu=3&period=1h&%3Cb%3E%26%22x=%3Cb%3E%26%22x#' . $h, $link->attr('href'));
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('&"x', $html);
+    }
+
+    /**
+     * @param list<Alert> $application
+     * @param list<Alert> $stack
+     *
+     * @return array<string, mixed>
+     */
+    private static function alertsContext(array $application, array $stack): array
+    {
+        $blocks = [
+            Block::stack(new StackGlance(alerts: $stack)),
+            Block::digests([new Digest('requests', 'Requests', 'bad', [[new DigestFigure('Requests', '12')]], alerts: $application)]),
+        ];
+
+        return [
+            'page' => new Page(new StubBlockScreen(), $blocks, Period::OneHour, '', '', []),
+            'path' => '',
+            'periods' => Period::cases(),
+            'standalone' => true,
+            'screens' => ['requests', 'stack'],
+            'modals' => ['requests', 'stack'],
+        ];
     }
 
     public function testTheHeaderHoldsNoMenuAndTheRefreshedPartNoBadgeOfIt(): void
@@ -400,7 +465,7 @@ final class TemplatesTest extends TestCase
             $html = $this->render('page.html.twig', $context + ['standalone' => $standalone]);
 
             static::assertStringNotContainsString('jm-nav', $html);
-            static::assertSame(['subnav'], array_values(array_unique((new Crawler($html))->filter('[data-jm-slot], [data-jm-slot-content]')->each(static fn(Crawler $slot): string => (string) ($slot->attr('data-jm-slot') ?? $slot->attr('data-jm-slot-content'))))));
+            static::assertSame(['alerts', 'subnav'], array_values(array_unique((new Crawler($html))->filter('[data-jm-slot], [data-jm-slot-content]')->each(static fn(Crawler $slot): string => (string) ($slot->attr('data-jm-slot') ?? $slot->attr('data-jm-slot-content'))))));
         }
 
         $hosted = new Crawler($this->render('page.html.twig', $context + ['host_header' => true]));
@@ -452,11 +517,11 @@ final class TemplatesTest extends TestCase
         }
     }
 
-    public function testATabLabelAndItsBadgeAreEscaped(): void
+    public function testATabLabelIsEscaped(): void
     {
         $h = self::HOSTILE;
-        $tabs = new SubNav($h, [new SubNavItem($h, 'probe', true, null, ['period' => $h], NavBadge::of(1, 0, $h)), new SubNavItem('Other', 'other')]);
-        $page = (new Page(new StubBlockScreen(), [], null, '', '', []))->withTabs($tabs);
+        $tabs = new SubNav($h, [new SubNavItem($h, 'probe', true, null, ['period' => $h]), new SubNavItem('Other', 'other')]);
+        $page = new Page(new StubBlockScreen(), [Block::subnav($tabs)], null, '', '', []);
 
         $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'probe']);
         $tab = (new Crawler($html))->filter('.jm-subnav__item')->eq(0);
@@ -464,7 +529,6 @@ final class TemplatesTest extends TestCase
         static::assertSame($h, (new Crawler($html))->filter('nav.jm-subnav')->attr('aria-label'));
         static::assertSame($h, $tab->filter('span')->eq(0)->text());
         static::assertSame('/host/page/probe?menu=3&period=%3Cb%3E%26%22x', $tab->attr('href'));
-        static::assertStringContainsString('<span class="jm-nav__badge jm-nav__badge--bad" title="1 critical &lt;b&gt;&amp;&quot;x">1<span class="jm-visually-hidden"> critical &lt;b&gt;&amp;&quot;x</span></span>', $html);
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
     }
@@ -531,27 +595,25 @@ final class TemplatesTest extends TestCase
         }
     }
 
-    public function testACardShowsItsIconItsNameThenItsMarkOrItsBadges(): void
+    public function testACardShowsItsIconItsNameThenItsMark(): void
     {
         $html = $this->screen(Block::subnav(new SubNav('Stack', [
             new SubNavItem('All components', 'stack', true, icon: 'stack'),
             new SubNavItem('PHP', 'stack/php', false, new Mark('warn', 'Warning'), icon: 'php'),
             new SubNavItem('Memcached', 'stack/memcached', false, icon: 'memcached'),
-            new SubNavItem('Requests', 'requests', false, badge: NavBadge::of(2, 5, 'in the last 6 hours'), icon: 'requests'),
+            new SubNavItem('Requests', 'requests', false, icon: 'requests'),
             new SubNavItem('Plain', 'plain'),
         ], 'web-1')));
         $crawler = new Crawler($html);
         $items = $crawler->filter('template[data-jm-slot-content="subnav"] > nav.jm-subnav > a.jm-subnav__item');
 
         static::assertSame(
-            [['svg', 'span'], ['svg', 'span', 'span'], ['span'], ['svg', 'span', 'span'], ['span']],
+            [['svg', 'span'], ['svg', 'span', 'span'], ['span'], ['svg', 'span'], ['span']],
             $items->each(static fn(Crawler $item): array => $item->children()->each(static fn(Crawler $child): string => $child->nodeName())),
         );
-        static::assertSame(['All components', 'PHP Warning', 'Memcached', 'Requests 2 critical in the last 6 hours 5 warnings in the last 6 hours', 'Plain'], $items->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame(['All components', 'PHP Warning', 'Memcached', 'Requests', 'Plain'], $items->each(static fn(Crawler $item): string => $item->text()));
         static::assertSame(['page', null, null, null, null], $items->each(static fn(Crawler $item): ?string => $item->attr('aria-current')));
         static::assertSame('jm-mark jm-mark--warn', $items->eq(1)->children()->eq(2)->attr('class'));
-        static::assertSame('jm-nav__badges', $items->eq(3)->children()->eq(2)->attr('class'));
-        static::assertCount(2, $items->eq(3)->filter('.jm-nav__badge'));
         static::assertSame(['jm-icon jm-icon--line', 'jm-icon jm-icon--logo', 'jm-icon jm-icon--line'], $crawler->filter('.jm-subnav svg')->each(static fn(Crawler $svg): string => (string) $svg->attr('class')));
         static::assertSame(['nav'], $crawler->filter('template[data-jm-slot-content="subnav"]')->children()->each(static fn(Crawler $child): string => $child->nodeName()), 'the web server that answered stays in the content');
         static::assertSame('web-1', $crawler->filter('.jm-screen > p.jm-node strong')->text());
@@ -565,13 +627,12 @@ final class TemplatesTest extends TestCase
             new SubNavItem('PHP', 'stack/php', true, new Mark('warn', 'Warning'), icon: 'php'),
             new SubNavItem('Memcached', 'stack/memcached'),
         ], 'web-1'));
-        $tabs = new SubNav('Application', [new SubNavItem('Requests', 'requests', true, badge: NavBadge::of(1, 2, 'in the last hour'), icon: 'requests'), new SubNavItem('Other', 'other')]);
-        $context = ['page' => (new Page(new StubBlockScreen('stack'), [$stack], null, '', '', []))->withTabs($tabs), 'path' => 'stack'];
+        $context = ['page' => new Page(new StubBlockScreen('stack'), [$stack], null, '', '', []), 'path' => 'stack'];
         $expected = $this->render('_screen.html.twig', $context);
 
-        static::assertSame(3, substr_count($expected, '<svg class="jm-icon'));
-        foreach (['a string', 'requests', 'redis', new \ArrayObject(['icon' => 'redis', 'label' => 'x', 'path' => 'x', 'current' => true, 'mark' => null, 'query' => [], 'badge' => null]), new \stdClass(), true, null] as $global) {
-            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['icon', 'name', 'item', 'badge'], $global)), get_debug_type($global));
+        static::assertSame(2, substr_count($expected, '<svg class="jm-icon'));
+        foreach (['a string', 'requests', 'redis', new \ArrayObject(['icon' => 'redis', 'label' => 'x', 'path' => 'x', 'current' => true, 'mark' => null, 'query' => []]), new \stdClass(), true, null] as $global) {
+            static::assertSame($expected, $this->render('_screen.html.twig', $context, array_fill_keys(['icon', 'name', 'item'], $global)), get_debug_type($global));
         }
     }
 
@@ -921,11 +982,11 @@ final class TemplatesTest extends TestCase
         $table = $this->table([new Row('k1', ['name' => new Cell('a'), 'count' => new Cell('3')])]);
         $stack = Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('PHP', 'stack/php', true)]));
         $tabs = new SubNav('Application', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Other', 'other')]);
-        $screen = new Page(new StubScreen(), [Block::table($table), $stack], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
+        $screen = new Page(new StubScreen(), [Block::subnav($tabs), Block::table($table), $stack], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
         $section = new Section('commands', 'Commands', [Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
         $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
-        foreach (['screen' => [$screen->withTabs($tabs), 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
+        foreach (['screen' => [$screen, 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
             $context = ['page' => $page, 'path' => $path];
             $expected = $this->render('_screen.html.twig', $context);
 
@@ -1029,7 +1090,7 @@ final class TemplatesTest extends TestCase
         ]);
         $blocks = [Block::table($table)];
         $tabs = new SubNav('Application', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Other', 'other')]);
-        $screen = (new Page(new StubScreen(), $blocks, Period::OneHour, 'name', 'asc', (new StubScreen())->sorts()))->withTabs($tabs);
+        $screen = new Page(new StubScreen(), [Block::subnav($tabs), ...$blocks], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
         $section = new Section('commands', 'Commands', $blocks, 'total', 'desc', ['total' => 'desc', 'name' => 'asc']);
         $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 

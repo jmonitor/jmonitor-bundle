@@ -169,7 +169,7 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('Requests', $requests->filter('#jm-modal[open] #jm-modal-title')->text());
         self::assertSame(['No storage configured'], $requests->filter('#jm-modal .jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        self::assertCount(0, $requests->filter('.jm-nav__badge, .jm-mtally'));
+        self::assertCount(0, $requests->filter('.jm-mtally'));
 
         $crawler = self::countTheQueues($client);
         self::assertSame(self::COUNTED, self::figures($crawler));

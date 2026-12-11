@@ -32,6 +32,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
@@ -73,6 +74,10 @@ final class DigestsTest extends TestCase
         static::assertSame('95 % of the requests are faster.', $digest->groups[0][1]->definition);
         static::assertSame([['app_errors', '1 × 5xx', 'bad'], ['app_slow', '2 slow', 'warn'], ['app_repeats', 'N+1', 'warn']], self::lines($digest));
         static::assertSame(['route', ['method' => 'GET', 'title' => 'app_errors']], [$digest->lines[0]->name->kind, $digest->lines[0]->name->data]);
+        static::assertSame([
+            ['requests.server_errors', 'bad', '1 server error', 'Requests', 'requests', ['sort' => 'problems', 'dir' => 'desc'], null],
+            ['requests.slow', 'warn', '6 slow requests', 'Requests', 'requests', ['sort' => 'problems', 'dir' => 'desc'], null],
+        ], self::alerts($digest), 'the check of Queries stays on its own card');
     }
 
     public function testRequestsWithoutAProblemListTheHighestP95(): void
@@ -199,6 +204,7 @@ final class DigestsTest extends TestCase
         static::assertSame(['users', 'Users', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the card takes the tone of the worst problem of its users');
         static::assertSame([[['Users', '5+', null], ['Their requests', '358', null]]], self::figures($digest));
         static::assertSame([['unlucky', '3 × 5xx', 'bad'], ['waiting', '7 slow', 'warn'], ['admin', 'requests', '291']], self::lines($digest));
+        static::assertSame([], $digest->alerts, 'the checks of Requests are counted on their own card');
 
         $query = $reader->queries[0];
         static::assertSame([Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
@@ -224,6 +230,7 @@ final class DigestsTest extends TestCase
         static::assertSame([[['Hit rate', '48 %', null], ['Reads', '191', null]]], self::figures($digest));
         static::assertSame([48, null], [$digest->groups[0][0]->percent(), $digest->groups[0][1]->percent()]);
         static::assertSame([['cache.colder', 'low hit rate', 'warn'], ['cache.cold', 'low hit rate', 'warn']], self::lines($digest));
+        static::assertSame([['cache.low_hit_rate', 'warn', '2 pools under 50 %', 'Cache', 'cache', ['sort' => 'problems', 'dir' => 'desc'], 'jm-pools-wrap']], self::alerts($digest));
     }
 
     public function testAHealthyCacheHasNoLine(): void
@@ -262,6 +269,11 @@ final class DigestsTest extends TestCase
         ], self::figures($digest));
         static::assertSame([['App\\Task\\Nightly', '5 failed', 'bad'], ['App\\Message\\SendInvoice', '3 failed', 'bad'], ['app:import', '1 failed', 'bad']], self::lines($digest));
         static::assertSame(['TASK', 'MSG', 'CLI'], array_map(static fn(DigestLine $line): string => $line->name->data['method'], $digest->lines));
+        static::assertSame([
+            ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
+            ['tasks.failed', 'bad', '5 failed task runs', 'Background', 'background', ['sort' => 'tasks.problems', 'dir' => 'desc'], 'jm-tasks'],
+            ['commands.failed', 'bad', '1 failed command run', 'Background', 'background', ['sort' => 'commands.problems', 'dir' => 'desc'], 'jm-commands'],
+        ], self::alerts($digest), 'each leads to its section, sorted by what failed');
     }
 
     public function testBackgroundWithoutAFailureHasNoLine(): void
@@ -446,6 +458,12 @@ final class DigestsTest extends TestCase
     private static function lines(Digest $digest): array
     {
         return array_map(static fn(DigestLine $line): array => $line->tag === null ? [$line->name->text, $line->label, $line->value] : [$line->name->text, $line->tag->text, $line->tag->tone], $digest->lines);
+    }
+
+    /** @return list<array{string, string, string, string, string, array<string, string>, ?string}> */
+    private static function alerts(Digest $digest): array
+    {
+        return array_map(static fn(Alert $alert): array => [$alert->id, $alert->tone, $alert->headline, $alert->source, $alert->path, $alert->query, $alert->anchor], $digest->alerts);
     }
 
     private static function counted(int $count): MetricValue

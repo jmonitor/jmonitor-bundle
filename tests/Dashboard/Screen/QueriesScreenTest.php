@@ -122,8 +122,9 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], array_map(static fn(Tile $tile): string => $tile->label, $view->tiles));
         static::assertSame(['queries', 'nplus1'], array_map(static fn(Table $table): string => $table->id, $view->tables));
         static::assertNotNull($view->raised);
-        static::assertSame([0, 2], [$view->raised->badge('queries')?->critical, $view->raised->badge('queries')?->warning]);
-        static::assertNull($view->raised->badge('requests'));
+        static::assertTrue($view->raised->has('queries.slow'));
+        static::assertTrue($view->raised->has('queries.repeated'));
+        static::assertFalse($view->raised->has('requests.server_errors'));
     }
 
     public function testTheCellsOfAQuery(): void
@@ -447,7 +448,7 @@ final class QueriesScreenTest extends TestCase
         $view = $this->build([$this->query('h1', 'SELECT 1')], period: Period::SixHours);
 
         static::assertNotNull($view->raised);
-        static::assertNull($view->raised->badge('queries'));
+        static::assertFalse($view->raised->any());
     }
 
     public function testAnEmptyScreenReadsNoCheck(): void

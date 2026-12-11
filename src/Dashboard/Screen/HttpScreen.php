@@ -109,6 +109,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             [[DigestFigure::ofTile($tiles, 'Calls'), DigestFigure::ofTile($tiles, 'Time in calls')]],
             array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::duration($row->max(Metric::HTTP_DURATION)), 'max'), \array_slice($hosts, 0, Digest::MAX_LINES)),
             $report->rows === [] && $report->other === null,
+            alerts: $context->alerts($this->id(), 'HTTP calls', $tiles),
         );
     }
 
