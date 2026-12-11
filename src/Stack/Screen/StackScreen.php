@@ -12,7 +12,6 @@ use Jmonitor\JmonitorBundle\Dashboard\NavBadgeScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ParentScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
@@ -70,11 +69,6 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
         return true;
     }
 
-    public function space(): Space
-    {
-        return Space::Stack;
-    }
-
     public function actions(): array
     {
         return ['refresh' => StackScreenParts::READ_AGAIN];
@@ -112,7 +106,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
 
         if ($state->error !== null) {
             return [
-                Block::subnav(new SubNav(Space::Stack->label(), [StackScreenParts::overview(true)], $state->node)),
+                Block::subnav(new SubNav('Stack', [StackScreenParts::overview(true)], $state->node)),
                 Block::notice(StackScreenParts::engineFailure($state->error)),
             ];
         }
@@ -162,7 +156,7 @@ final class StackScreen implements BlockScreenInterface, ActionScreenInterface, 
             $items[] = StackScreenParts::tab($component->component, false, $health->componentVerdict($component->component));
         }
 
-        return new SubNav(Space::Stack->label(), $items, $state->node);
+        return new SubNav('Stack', $items, $state->node);
     }
 
     private function tiles(StackState $state, StackHealth $health): ComponentTiles

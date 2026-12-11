@@ -7,7 +7,6 @@ namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubSection;
 use PHPUnit\Framework\TestCase;
@@ -16,16 +15,16 @@ final class ComposedScreenTest extends TestCase
 {
     public function testItSaysWhatItWasGiven(): void
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, []);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', []);
 
-        static::assertSame(['background', 'Background', 'Work done in the background', Space::Application], [$screen->id(), $screen->label(), $screen->heading(), $screen->space()]);
+        static::assertSame(['background', 'Background', 'Work done in the background'], [$screen->id(), $screen->label(), $screen->heading()]);
         static::assertInstanceOf(RecordedScreenInterface::class, $screen);
         static::assertNotInstanceOf(StorageScreenInterface::class, $screen);
     }
 
     public function testItKeepsTheAvailableSectionsInTheirOrder(): void
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, (static function () {
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', (static function () {
             yield new StubSection('messages');
             yield new StubSection('tasks', available: false);
             yield new StubSection('commands');
@@ -38,7 +37,7 @@ final class ComposedScreenTest extends TestCase
 
     public function testItIsUnavailableWithoutAnAvailableSection(): void
     {
-        static::assertFalse((new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('tasks', available: false)]))->isAvailable());
-        static::assertFalse((new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, []))->isAvailable());
+        static::assertFalse((new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('tasks', available: false)]))->isAvailable());
+        static::assertFalse((new ComposedScreen('background', 'Background', 'Work done in the background', []))->isAvailable());
     }
 }

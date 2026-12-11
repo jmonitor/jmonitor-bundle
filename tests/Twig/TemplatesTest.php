@@ -17,7 +17,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
@@ -921,7 +920,7 @@ final class TemplatesTest extends TestCase
         $tabs = new SubNav('Application', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Other', 'other')]);
         $screen = new Page(new StubScreen(), [Block::table($table), $stack], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts());
         $section = new Section('commands', 'Commands', [Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
-        $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
+        $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
         foreach (['screen' => [$screen->withTabs($tabs), 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
             $context = ['page' => $page, 'path' => $path];
@@ -1029,7 +1028,7 @@ final class TemplatesTest extends TestCase
         $tabs = new SubNav('Application', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Other', 'other')]);
         $screen = (new Page(new StubScreen(), $blocks, Period::OneHour, 'name', 'asc', (new StubScreen())->sorts()))->withTabs($tabs);
         $section = new Section('commands', 'Commands', $blocks, 'total', 'desc', ['total' => 'desc', 'name' => 'asc']);
-        $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
+        $composed = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]), [Block::section($section)], Period::OneHour, '', '', []);
 
         foreach (['screen' => [$screen, 'stub'], 'composed' => [$composed, 'background']] as $kind => [$page, $path]) {
             $context = ['page' => $page, 'path' => $path, 'screens' => ['stub', 'stack']];
@@ -1069,7 +1068,7 @@ final class TemplatesTest extends TestCase
             new Row('k1-a', ['name' => new Cell('GET app_home'), 'count' => new Cell('3')], nested: true),
         ]);
         $section = new Section('messages', 'Messages', [Block::notice(new Notice('info', 'No transport to count')), Block::table($table)], 'count', 'desc', ['count' => 'desc', 'name' => 'asc']);
-        $page = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]), [Block::section($section)], Period::OneHour, '', '', []);
+        $page = new Page(new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('messages')]), [Block::section($section)], Period::OneHour, '', '', []);
         $context = ['page' => $page, 'path' => 'background', 'screens' => ['background']];
         $expected = $this->render('_screen.html.twig', $context);
 
@@ -1474,7 +1473,7 @@ final class TemplatesTest extends TestCase
 
     public function testATagThatNamesATableInAnotherSectionKeepsTheSortOfThePage(): void
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]);
         $page = new Page($screen, [
             Block::section(new Section('commands', 'Commands', [Block::table(self::taggedTable([new Tag('N+1', 'warn', table: 'nplus1')]))], 'runs', 'asc', ['runs' => 'desc'])),
             Block::section(new Section('messages', 'Messages', [Block::table(self::repeatedTable())])),
@@ -1671,7 +1670,7 @@ final class TemplatesTest extends TestCase
         $rows = static fn(): array => [new Row('3f2a9c', ['name' => new Cell('a'), 'problems' => Cell::tags([new Tag('1 failed', 'bad', 'exceptions')])])];
         $columns = [new Column('name', 'Name', false, 'name'), new Column('problems', 'Problems', false)];
         $part = static fn(string $id): Block => Block::section(new Section($id, ucfirst($id), [Block::table(new Table($id, ucfirst($id), $columns, $rows(), titled: false))], 'name', 'asc', ['name' => 'asc']));
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('messages')]);
         $html = $this->render('_screen.html.twig', ['page' => new Page($screen, [$part('messages'), $part('commands')], Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background', 'exceptions']]);
         $crawler = new Crawler($html);
 
@@ -1864,7 +1863,7 @@ final class TemplatesTest extends TestCase
 
     public function testAHostGlobalDoesNotStandInForAVariableOfATiledSection(): void
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('cache')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('cache')]);
 
         foreach ([[self::tiledPart('cache', 'Cache', rows: 2), self::tiledPart('http', 'HTTP', rows: 0)], [Block::unavailable(Block::TABLE, BlockState::RecordingDisabled), self::tiledPart('cache', 'Cache', rows: 1)]] as $i => $blocks) {
             $context = ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background', 'screens' => ['background']];
@@ -2201,7 +2200,7 @@ final class TemplatesTest extends TestCase
             Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'warn', definition: 'No reason given.')),
         ];
         $tiles = Block::tiles([new Tile('Sent', '667'), new Tile('Failed', '2', tag: new Tag('Critical', 'bad'), sort: 'messages.problems')]);
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('messages')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('messages')]);
 
         foreach ([
             'alone on a page' => $tallies,
@@ -3541,14 +3540,14 @@ final class TemplatesTest extends TestCase
 
     private function composed(Block ...$blocks): string
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new StubSection('commands')]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [new StubSection('commands')]);
 
         return $this->render('_screen.html.twig', ['page' => new Page($screen, $blocks, Period::OneHour, '', '', []), 'path' => 'background']);
     }
 
     private function sectionPage(SectionInterface $section, ScreenView $view, string $sort, string $direction): Page
     {
-        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [$section]);
+        $screen = new ComposedScreen('background', 'Background', 'Work done in the background', [$section]);
         $block = Block::section(new Section($section->id(), $section->title(), array_map(Block::table(...), $view->tables), $sort, $direction, $section->sorts()));
 
         return new Page($screen, [$block], Period::OneHour, '', '', []);
@@ -3573,7 +3572,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack']]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null]);
     }
 
     private function page(ScreenView $view): Page

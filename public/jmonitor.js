@@ -128,11 +128,14 @@
     }
 
     var url = root.getAttribute('data-jm-fragment-url');
-    var content = root.querySelector('[data-jm-content]');
+    var pageContent = root.querySelector('[data-jm-content]');
+    var content = pageContent;
     var toggle = document.querySelector('[data-jm-live-toggle]');
     var enabled = readPreference();
     var failed = false;
     var receivedAt = Date.now();
+    var pageReceivedAt = receivedAt;
+    var generation = 0;
     var ageTimer = null;
     var timer = null;
     var inFlight = false;
@@ -146,6 +149,12 @@
     }
 
     var scope = root.closest('.jm') || document;
+    var dialog = scope.querySelector('dialog[data-jm-dialog]');
+    var pressedOutside = false;
+
+    if (dialog && typeof dialog.showModal !== 'function') {
+        dialog = null;
+    }
 
     function readPreference() {
         try {
@@ -263,7 +272,15 @@
         }
     }
 
+    function frame() {
+        return dialog ? dialog.querySelector('[data-jm-modal-content]') : null;
+    }
+
     function fragmentUrl() {
+        if (content === dialog) {
+            return new URL(frame().getAttribute('data-jm-fragment-url'), window.location.href).toString();
+        }
+
         var fragment = new URL(url, window.location.href);
         var page = new URL(window.location.href).searchParams;
 
@@ -364,8 +381,17 @@
         var row = focusedRow();
         var opened = openKeys();
         var node = currentNode();
+        var body = content.querySelector('[data-jm-modal-body]');
+        var shownModal = body ? frame().getAttribute('data-jm-modal-content') : null;
+        var scrollTop = body ? body.scrollTop : 0;
 
         content.innerHTML = html;
+
+        body = content.querySelector('[data-jm-modal-body]');
+        if (body && shownModal === frame().getAttribute('data-jm-modal-content')) {
+            body.scrollTop = scrollTop;
+        }
+
         reopen(opened);
         foldChecks(content);
 
@@ -395,6 +421,9 @@
         fillSlots();
         tellNodeChange(node);
         receivedAt = Date.now();
+        if (content === pageContent) {
+            pageReceivedAt = receivedAt;
+        }
         tickAge();
         restartProgress();
 
@@ -529,6 +558,7 @@
 
     function load(forced) {
         var target;
+        var asked = generation;
 
         function mark(failed) {
             if (enabled || !forced) {
@@ -580,7 +610,7 @@
                 return response.ok ? response.text() : null;
             })
             .then(function (html) {
-                if (html !== null && (enabled || forced) && !hasSelectionInside(content)) {
+                if (html !== null && asked === generation && (enabled || forced) && !hasSelectionInside(content)) {
                     replaceContent(html);
                 }
             })
@@ -589,6 +619,11 @@
             })
             .then(function () {
                 inFlight = false;
+
+                if (asked !== generation) {
+                    refresh();
+                }
+
                 settle();
             });
     }
@@ -606,6 +641,184 @@
             window.clearInterval(timer);
             timer = null;
         }
+    }
+
+    function sameAddress(a, b) {
+        return new URL(a, window.location.href).toString() === new URL(b, window.location.href).toString();
+    }
+
+    function showAnchor(hash) {
+        var anchor = hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+
+        if (anchor && dialog.contains(anchor)) {
+            anchor.scrollIntoView({ block: 'start' });
+        }
+    }
+
+    function shown(fragment, address, hash) {
+        var current = frame();
+
+        content = dialog;
+        document.title = (current && current.getAttribute('data-jm-title')) || document.title;
+
+        if (address) {
+            var entry = { jmModal: fragment };
+
+            if (new URL(address, window.location.href).pathname === window.location.pathname) {
+                window.history.replaceState(entry, '', address);
+            } else {
+                window.history.pushState(entry, '', address);
+            }
+        }
+
+        if (!dialog.contains(document.activeElement)) {
+            var close = dialog.querySelector('[data-jm-modal-close]');
+            (close || dialog).focus({ preventScroll: true });
+        }
+
+        showAnchor(hash);
+        fastTries = 0;
+        start();
+        settle();
+    }
+
+    function openModal(fragment, address, hash) {
+        var current = frame();
+
+        if (content === dialog && current && sameAddress(current.getAttribute('data-jm-fragment-url'), fragment)) {
+            shown(fragment, address, hash);
+
+            return;
+        }
+
+        var asked = ++generation;
+
+        fetch(new URL(fragment, window.location.href).toString(), {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            redirect: 'manual',
+            headers: { Accept: 'text/html' },
+        })
+            .then(function (response) {
+                return response.ok ? response.text() : null;
+            })
+            .catch(function () {
+                return null;
+            })
+            .then(function (html) {
+                if (asked !== generation) {
+                    return;
+                }
+
+                if (html === null) {
+                    window.location.assign(address || window.location.href);
+
+                    return;
+                }
+
+                if (content === dialog) {
+                    replaceContent(html);
+                } else {
+                    content = dialog;
+                    dialog.innerHTML = html;
+                    foldChecks(dialog);
+                    dialog.showModal();
+                    receivedAt = Date.now();
+                    tickAge();
+                    restartProgress();
+                }
+
+                shown(fragment, address, hash);
+            });
+    }
+
+    function closeModal(address) {
+        if (content !== dialog) {
+            return;
+        }
+
+        var current = frame();
+        var opener = current ? document.getElementById('jm-digest-' + current.getAttribute('data-jm-modal-content') + '-open') : null;
+
+        content = pageContent;
+        generation++;
+
+        if (dialog.open) {
+            dialog.close();
+        }
+
+        dialog.innerHTML = '';
+        document.title = dialog.getAttribute('data-jm-page-title') || document.title;
+
+        if (address) {
+            window.history.pushState({ jmModal: null }, '', address);
+        }
+
+        if (opener) {
+            opener.focus({ preventScroll: true });
+        }
+
+        receivedAt = pageReceivedAt;
+        fastTries = 0;
+        tickAge();
+        start();
+        refresh();
+        settle();
+    }
+
+    if (dialog) {
+        if (dialog.hasAttribute('open') && frame()) {
+            dialog.removeAttribute('open');
+            dialog.showModal();
+            content = dialog;
+        }
+
+        window.history.replaceState({ jmModal: content === dialog ? frame().getAttribute('data-jm-fragment-url') : null }, '');
+
+        dialog.addEventListener('close', function () {
+            closeModal(dialog.getAttribute('data-jm-page-url'));
+        });
+
+        dialog.addEventListener('mousedown', function (event) {
+            pressedOutside = event.target === dialog;
+        });
+
+        dialog.addEventListener('click', function (event) {
+            if (event.target === dialog && pressedOutside) {
+                closeModal(dialog.getAttribute('data-jm-page-url'));
+            }
+        });
+
+        document.addEventListener('click', function (event) {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !event.target.closest) {
+                return;
+            }
+
+            var close = event.target.closest('[data-jm-modal-close]');
+            var link = event.target.closest('a[data-jm-modal]');
+
+            if (close && dialog.contains(close)) {
+                event.preventDefault();
+                closeModal(dialog.getAttribute('data-jm-page-url'));
+            } else if (link && scope.contains(link)) {
+                event.preventDefault();
+                openModal(link.getAttribute('data-jm-modal'), link.href, link.hash);
+            }
+        });
+
+        window.addEventListener('popstate', function (event) {
+            var state = event.state;
+
+            if (!state || !Object.prototype.hasOwnProperty.call(state, 'jmModal')) {
+                return;
+            }
+
+            if (state.jmModal) {
+                openModal(state.jmModal, null, window.location.hash);
+            } else {
+                closeModal(null);
+            }
+        });
     }
 
     if (toggle) {

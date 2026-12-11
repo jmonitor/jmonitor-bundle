@@ -537,7 +537,7 @@ final class PostgresqlDetailTest extends TestCase
         $twig->addExtension(new JmonitorExtension());
 
         return implode('', array_map(
-            static fn(Block $block): string => $twig->render('@Jmonitor/dashboard/block/' . $block->type . '.html.twig', ['block' => $block]),
+            static fn(Block $block): string => $twig->render('@Jmonitor/dashboard/block/' . $block->type . '.html.twig', ['block' => $block, 'in_modal' => false]),
             $blocks,
         ));
     }

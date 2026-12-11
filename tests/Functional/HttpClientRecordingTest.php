@@ -49,7 +49,7 @@ final class HttpClientRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('HTTP', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('HTTP', $crawler->filter('#jm-modal[open] #jm-modal-title')->text());
         $rows = self::hostRows($crawler);
         static::assertSame(['api.example.com:8443'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host')));
         static::assertSame(['2'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-calls')));
@@ -80,7 +80,7 @@ final class HttpClientRecordingTest extends WebTestCase
         static::assertSame('', trim($row->filter('td.jm-col-problems')->text()));
     }
 
-    public function testACallWithoutAnswerIsCriticalOnCacheAndHttp(): void
+    public function testACallWithoutAnswerIsCriticalOnHttp(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
@@ -94,28 +94,24 @@ final class HttpClientRecordingTest extends WebTestCase
         self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
         $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="2"]');
 
-        static::assertCount(0, $crawler->filter('[data-jm-check], .jm-lead, .jm-guide, .jm-card:not(.jm-panel)'));
-        static::assertSame(['HTTP'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        $tiles = $crawler->filter('.jm-tiles > .jm-tile');
-        static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $tiles->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['3', '0', '2'], [$tiles->eq(0)->filter('.jm-tile__value')->text(), $tiles->eq(2)->filter('.jm-tile__value')->text(), $tiles->eq(3)->filter('.jm-tile__value')->text()]);
-        static::assertSame(['div', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('jm-tile jm-tile--bad', $tiles->eq(3)->attr('class'));
-        static::assertSame('Critical', $tiles->eq(3)->filter('.jm-tag--bad')->text());
-        static::assertSame('/jmonitor/http?period=1h&sort=problems&dir=desc#jm-hosts-wrap', $tiles->eq(3)->attr('href'));
-        static::assertSame('jm-tile-4', $tiles->eq(3)->attr('id'));
+        $modal = $crawler->filter('#jm-modal[open]');
+        static::assertSame(['HTTP'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--bad'));
+        $figures = $modal->filter('.jm-mtotals [data-jm-figure]');
+        static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame(['3', '0', '2'], [$figures->eq(0)->attr('data-jm-value'), $figures->eq(2)->attr('data-jm-value'), $figures->eq(3)->attr('data-jm-value')]);
+        static::assertSame(['jm-dlist__value jm-mtotals__value--bad', '2 Critical'], [$figures->eq(3)->filter('dd')->attr('class'), $figures->eq(3)->filter('dd')->text()]);
+        $checks = $modal->filter('.jm-mchecks [data-jm-check]');
+        static::assertSame([['http.failures', 'bad', 'Critical 2 calls without an answer http.failures']], $checks->each(static fn(Crawler $check): array => [(string) $check->attr('data-jm-check'), (string) $check->attr('data-jm-severity'), $check->text()]));
+        static::assertSame('1 critical', $modal->filter('.jm-mchecks__count')->text());
+        static::assertSame(['jm-modal-check-http.failures', '/jmonitor/http?period=1h&sort=problems&dir=desc#jm-hosts-wrap'], [$checks->filter('a')->attr('id'), $checks->filter('a')->attr('href')]);
 
         $hosts = self::hostRows($crawler)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host'));
         sort($hosts);
         static::assertSame(['api.example.com:8443', 'down.example.com'], $hosts);
         static::assertSame(['2 no answer'], $crawler->filter('tr[data-jm-host="down.example.com"] .jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame('', trim($crawler->filter('tr[data-jm-host="api.example.com:8443"] td.jm-col-problems')->text()));
-        $badge = $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge');
-        static::assertCount(1, $badge);
-        static::assertSame('1 critical in the last hour', $badge->attr('title'));
-        static::assertStringContainsString('jm-nav__badge--bad', (string) $badge->attr('class'));
-
-        $sorted = $client->request('GET', (string) $tiles->eq(3)->attr('href'));
+        $sorted = $client->request('GET', (string) $checks->filter('a')->attr('href'));
 
         static::assertSame(['down.example.com', 'api.example.com:8443'], self::hostRows($sorted)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host')));
     }

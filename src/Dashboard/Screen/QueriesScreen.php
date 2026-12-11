@@ -15,7 +15,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -75,11 +74,6 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -175,6 +169,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
             sort: $severity === null ? null : $sort,
             table: $severity === null ? null : $table,
+            check: $this->checks->line($check, $count),
         );
     }
 
@@ -188,7 +183,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('max', 'Max', sort: 'max'),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'query', 'queries');
+        ], $rows, $remaining, 'query', 'queries', wide: true);
     }
 
     /**
@@ -281,7 +276,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
             new Column('calls', 'Calls', definition: 'Requests, commands, messages or tasks that repeated it.'),
             new Column('repeats', 'Repeats', definition: 'Executions in one call, on average.'),
             new Column('total', 'Total time'),
-        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries');
+        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries', wide: true);
     }
 
     /** @param array<string, Cell> $cells */

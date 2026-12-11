@@ -29,6 +29,11 @@ final class CacheHitRateCheck implements KeyedCheckInterface
         return 'cache';
     }
 
+    public function headline(int $count): string
+    {
+        return Format::count($count, 'pool under ' . Format::percent(self::LOW_RATE), 'pools under ' . Format::percent(self::LOW_RATE));
+    }
+
     public function metrics(): array
     {
         return [Metric::CACHE_HIT, Metric::CACHE_MISS];

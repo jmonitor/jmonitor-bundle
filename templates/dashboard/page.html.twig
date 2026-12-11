@@ -30,4 +30,13 @@
         {{ include('@Jmonitor/dashboard/_screen.html.twig') }}
     </div>
 </{{ main }}>
+{% if hosts_modal %}
+{% set page_url = urls.page('', page.period ? {period: page.period.label} : {}) %}
+<dialog class="jm-modal" id="jm-modal" aria-labelledby="jm-modal-title" data-jm-dialog data-jm-page-url="{{ page_url }}" data-jm-page-title="JMonitor — {{ page.screen.label }}"{% if detail %} open{% endif %}>
+{% if detail %}
+    {{ include('@Jmonitor/dashboard/_modal.html.twig', {page: detail, modal: modal, path: detail_path, in_modal: true}) }}
+{% endif %}
+</dialog>
+<a class="jm-modal__veil" href="{{ page_url }}" tabindex="-1" aria-hidden="true"></a>
+{% endif %}
 {% endautoescape %}

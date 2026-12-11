@@ -75,8 +75,8 @@ final class EasyAdminPageTest extends WebTestCase
             $crawler = $client->request('GET', '/admin/jmonitor/' . $id);
 
             static::assertResponseIsSuccessful($id);
-            $current = $crawler->filter('.jm .jm-subnav__item[aria-current="page"]');
-            static::assertMatchesRegularExpression('#^/admin/jmonitor/' . $id . '(\?|$)#', (string) $current->attr('href'), $id);
+            static::assertSame($id, $crawler->filter('.jm #jm-modal[open] [data-jm-modal-content]')->attr('data-jm-modal-content'), $id);
+            static::assertSame(['/admin/jmonitor?period=1h', '/admin/jmonitor/_fragment/' . $id . '?period=1h'], [$crawler->filter('.jm a[data-jm-modal-close]')->attr('href'), explode('&', (string) $crawler->filter('.jm [data-jm-modal-content]')->attr('data-jm-fragment-url'))[0]], $id);
 
             $urls = self::urlsOf($crawler->filter('.jm'));
             static::assertNotEmpty($urls, $id);
@@ -94,7 +94,8 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertSame(['jm-messages', 'jm-tasks', 'jm-commands'], $crawler->filter('.jm .jm-screen > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
+        static::assertSame(['jm-modal-totals-messages', 'jm-modal-totals-tasks', 'jm-modal-totals-commands'], $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section')->each(static fn(Crawler $section): string => (string) $section->attr('aria-labelledby')));
+        static::assertSame(['jm-tasks'], $crawler->filter('.jm #jm-modal .jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
 
         foreach (['commands', 'messages', 'scheduler', 'http-client', 'cache-http'] as $address) {
             $client->request('GET', '/admin/jmonitor/' . $address);
@@ -153,7 +154,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(0, $crawler->filter('.jm-brand'));
         static::assertCount(1, $crawler->filter('h1'));
         static::assertSame('Monitoring', trim($crawler->filter('.content-header .content-header-title > h1.title')->text()), 'the title of the page is in the header of EasyAdmin');
-        static::assertSame(['Requests'], $jmonitor->filter('.jm-screen > h2.jm-visually-hidden, .jm-screen > .jm-heading > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()), 'the name of the screen is told to a screen reader only');
+        static::assertSame(['Overview'], $jmonitor->filter('.jm-screen > h2.jm-visually-hidden, .jm-screen > .jm-heading > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()), 'the name of the screen is told to a screen reader only');
+        static::assertSame(['Requests'], $jmonitor->filter('dialog#jm-modal[open] h2#jm-modal-title')->each(static fn(Crawler $title): string => $title->text()), 'the modal sits in the box of the page, where its styles apply');
         static::assertStringContainsString('JMonitor — Requests', $crawler->filter('title')->text());
 
         $actions = $crawler->filter('.content-header .page-actions > .jm');
@@ -164,7 +166,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('[data-jm-live-toggle]'));
         static::assertCount(1, $actions->filter('[data-jm-live-toggle]'));
         static::assertCount(0, $jmonitor->filter('.jm-toolbar'));
-        static::assertSame(['Requests', 'Queries'], \array_slice($jmonitor->filter('.jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav > a')->each(static fn(Crawler $tab): string => $tab->filter('span')->first()->text()), 0, 2));
+        static::assertCount(0, $jmonitor->filter('.jm-subnav'));
 
         $stylesheets = $crawler->filter('head link[rel="stylesheet"]')->each(static fn(Crawler $node): string => (string) $node->attr('href'));
         static::assertGreaterThan(1, \count($stylesheets));
@@ -209,7 +211,7 @@ final class EasyAdminPageTest extends WebTestCase
 
             static::assertResponseIsSuccessful($path);
             static::assertCount(0, $fragment->filter('h1, .jm-heading__title, .jm-toolbar'), $path . ': a refresh shows no title of its own and no actions, the header of EasyAdmin has them');
-            static::assertCount(1, $fragment->filter('.jm-screen h2.jm-visually-hidden'), $path);
+            static::assertCount(1, $fragment->filter(\in_array($path, ['requests', 'background'], true) ? 'h2#jm-modal-title' : '.jm-screen h2.jm-visually-hidden'), $path);
         }
     }
 
@@ -278,50 +280,54 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $standalone->filter($row));
     }
 
-    public function testTheRequestsScreenReadsFromItsTilesToItsTableUnderEasyAdmin(): void
+    public function testTheModalOfRequestsLeadsFromItsCheckToItsTableUnderEasyAdmin(): void
     {
         $client = $this->client();
 
         $client->request('GET', '/boom');
         static::assertResponseStatusCodeSame(500);
         $crawler = self::requestUntil($client, '/admin/jmonitor/requests', 'tr[data-jm-route="GET app_boom"][data-jm-requests="1"]');
+        $modal = $crawler->filter('.jm #jm-modal[open]');
 
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame('Requests', $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->text());
-        static::assertSame(['Requests', 'Average', 'p95', 'Server errors', 'Slow requests'], $crawler->filter('.jm .jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-lead, .jm .jm-checks, .jm [data-jm-check], .jm .jm-guide, .jm .jm-heading'));
-        $tile = $crawler->filter('.jm a.jm-tile.jm-tile--bad');
-        static::assertSame(['1', 'Critical'], [$tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag')->text()]);
-        static::assertSame('/admin/jmonitor/requests?period=1h&sort=problems&dir=desc#jm-routes-wrap', $tile->attr('href'));
-        static::assertSame('/admin/jmonitor/exceptions?period=1h', $crawler->filter('.jm tr[data-jm-route="GET app_boom"] a.jm-tag--bad')->attr('href'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
+        static::assertSame('Requests', $modal->filter('h2#jm-modal-title')->text());
+        static::assertSame(['Requests', 'Average', 'p95', 'Server errors', 'Slow requests'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-tile, .jm .jm-subnav'));
+        $check = $modal->filter('[data-jm-check="requests.server_errors"] a');
+        static::assertSame(['1 server error', '1 Critical'], [$check->text(), $modal->filter('[data-jm-figure="Server errors"] dd')->text()]);
+        static::assertSame(['/admin/jmonitor/requests?period=1h&sort=problems&dir=desc#jm-routes-wrap', '/admin/jmonitor/_fragment/requests?period=1h&sort=problems&dir=desc'], [$check->attr('href'), $check->attr('data-jm-modal')]);
+        $tag = $modal->filter('tr[data-jm-route="GET app_boom"] a.jm-tag--bad');
+        static::assertSame(['/admin/jmonitor/exceptions?period=1h', '/admin/jmonitor/_fragment/exceptions?period=1h'], [$tag->attr('href'), $tag->attr('data-jm-modal')]);
+        static::assertCount(1, $crawler->filter('.jm #jm-main .jm-digest--requests .jm-digest__head .jm-card__dot--bad'));
     }
 
-    public function testTheQueriesScreenLeadsFromItsTilesToItsTablesUnderEasyAdmin(): void
+    public function testTheModalOfQueriesLeadsFromItsCheckToItsTablesUnderEasyAdmin(): void
     {
         $client = $this->client(['jmonitor' => ['recording' => ['sql' => ['slow_threshold' => 60000]]]]);
 
         $client->request('GET', '/n-plus-one');
         static::assertResponseIsSuccessful();
         $crawler = self::requestUntil($client, '/admin/jmonitor/queries', 'tr[data-jm-nplus1="GET app_n_plus_one"][data-jm-repeats-max="12"]');
+        $modal = $crawler->filter('.jm #jm-modal[open]');
 
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame('Queries', $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->text());
-        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $crawler->filter('.jm .jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-lead, .jm .jm-checks, .jm [data-jm-check], .jm .jm-guide, .jm .jm-heading, .jm .jm-cards'));
-        $tile = $crawler->filter('.jm a.jm-tile.jm-tile--warn');
-        static::assertSame(['1', 'Warning'], [$tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag')->text()]);
-        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $tile->attr('href'));
-        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $crawler->filter('.jm tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
-        static::assertSame('Repeated queries (N+1)', $crawler->filter('.jm h2#jm-nplus1-title')->text());
+        static::assertSame('Queries', $modal->filter('h2#jm-modal-title')->text());
+        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-tile, .jm .jm-subnav'));
+        $check = $modal->filter('[data-jm-check="queries.repeated"] a');
+        static::assertSame(['1 repeated query (N+1)', '1 Warning'], [$check->text(), $modal->filter('[data-jm-figure="Repeated queries"] dd')->text()]);
+        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $check->attr('href'));
+        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
+        static::assertSame('Repeated queries (N+1)', $modal->filter('h3#jm-nplus1-title')->text());
         static::assertCount(0, $crawler->filter('.jm .jm-panel__meta'));
 
         $requests = $client->request('GET', '/admin/jmonitor/requests');
         static::assertResponseIsSuccessful();
-        static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $requests->filter('.jm tr[data-jm-route="GET app_n_plus_one"] a.jm-tag--warn')->attr('href'));
+        $tag = $requests->filter('.jm tr[data-jm-route="GET app_n_plus_one"] a.jm-tag--warn');
+        static::assertSame(['/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', '/admin/jmonitor/_fragment/queries?period=1h'], [$tag->attr('href'), $tag->attr('data-jm-modal')]);
     }
 
-    public function testTheCacheAndHttpScreenLeadsFromItsTileToItsTableUnderEasyAdmin(): void
+    public function testTheModalOfHttpLeadsFromItsCheckToItsTableUnderEasyAdmin(): void
     {
         $client = $this->client();
 
@@ -331,23 +337,22 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
         $crawler = self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
+        $modal = $crawler->filter('.jm #jm-modal[open]');
 
         static::assertSame(['Monitoring'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => trim($h1->text())));
-        static::assertSame(['HTTP'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $h2): string => $h2->text()));
-        static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm .jm-guide, .jm [data-jm-check]'));
-        $tile = $crawler->filter('.jm a.jm-tile');
-        static::assertCount(1, $tile);
-        static::assertSame(['No answer', '1', 'Critical'], [$tile->filter('.jm-tile__label')->text(), $tile->filter('.jm-tile__value')->text(), $tile->filter('.jm-tag--bad')->text()]);
-        static::assertSame('/admin/jmonitor/http?period=1h&sort=problems&dir=desc#jm-hosts-wrap', $tile->attr('href'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
+        static::assertSame('HTTP', $modal->filter('h2#jm-modal-title')->text());
+        $check = $modal->filter('[data-jm-check] a');
+        static::assertCount(1, $check);
+        static::assertSame(['http.failures', '1 call without an answer', '1 Critical'], [$check->closest('[data-jm-check]')?->attr('data-jm-check'), $check->text(), $modal->filter('[data-jm-figure="No answer"] dd')->text()]);
+        static::assertSame('/admin/jmonitor/http?period=1h&sort=problems&dir=desc#jm-hosts-wrap', $check->attr('href'));
 
-        $sorted = $client->request('GET', (string) $tile->attr('href'));
+        $sorted = $client->request('GET', (string) $check->attr('href'));
 
         static::assertResponseIsSuccessful();
         static::assertSame(['down.example.com', 'api.example.com:8443'], $sorted->filter('.jm #jm-hosts-wrap tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
     }
 
-    public function testBackgroundIsATabOfTheApplicationUnderEasyAdmin(): void
+    public function testTheCardsTakeTheToneOfTheirChecksAndOpenTheirModalUnderEasyAdmin(): void
     {
         $client = $this->client();
         $application = new Application($client->getKernel());
@@ -356,40 +361,26 @@ final class EasyAdminPageTest extends WebTestCase
         $client->request('GET', '/boom');
         static::assertResponseStatusCodeSame(500);
         static::assertSame(1, (new ApplicationTester($application))->run(['command' => 'app:work', '--fail' => true]));
-        self::requestUntil($client, '/admin/jmonitor/requests', '.jm #jm-tab-requests .jm-nav__badge--bad[title="1 critical in the last hour"]');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/requests', '.jm #jm-tab-background .jm-nav__badge--bad[title="1 critical in the last hour"]');
+        self::requestUntil($client, '/admin/jmonitor', '.jm .jm-digest--requests .jm-digest__head .jm-card__dot--bad');
+        $crawler = self::requestUntil($client, '/admin/jmonitor', '.jm .jm-digest--background .jm-digest__head .jm-card__dot--bad');
 
         $jmonitor = $crawler->filter('.jm');
-        static::assertCount(0, $jmonitor->filter('.jm-nav'));
+        static::assertCount(0, $jmonitor->filter('.jm-nav, .jm-subnav, .jm-nav__badge'));
+        static::assertCount(1, $jmonitor->filter('dialog#jm-modal'));
+        static::assertCount(0, $jmonitor->filter('dialog#jm-modal[open]'));
 
-        $cards = $jmonitor->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item');
-        static::assertSame(
-            [
-                'Requests' => ['1 critical in the last hour'],
-                'Queries' => [],
-                'Cache' => [],
-                'HTTP' => [],
-                'Exceptions' => [],
-                'Users' => [],
-                'Background' => ['1 critical in the last hour'],
-                'Probe' => [],
-            ],
-            array_combine(
-                $cards->each(static fn(Crawler $card): string => $card->filter('span:first-of-type')->text()),
-                $cards->each(static fn(Crawler $card): array => $card->filter('.jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title'))),
-            ),
-        );
-        static::assertSame('/admin/jmonitor/background?period=1h', $cards->eq(6)->attr('href'));
-        static::assertSame([1, 1, 1, 1, 1, 1, 1, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-icon[aria-hidden="true"]')->count()));
+        $open = $jmonitor->filter('#jm-digest-background-open');
+        static::assertSame(['/admin/jmonitor/background?period=1h', '/admin/jmonitor/_fragment/background?period=1h'], [$open->attr('href'), $open->attr('data-jm-modal')]);
 
         $background = $client->request('GET', '/admin/jmonitor/background');
         static::assertResponseIsSuccessful();
-        static::assertSame('Background', $background->filter('.jm .jm-subnav__item[aria-current="page"] span:first-of-type')->text());
+        static::assertSame('Background', $background->filter('.jm #jm-modal[open] h2#jm-modal-title')->text());
 
         $fragment = $client->request('GET', '/admin/jmonitor/_fragment/background');
         static::assertResponseIsSuccessful();
-        static::assertSame(['subnav'], $fragment->filter('template[data-jm-slot-content]')->each(static fn(Crawler $slot): string => (string) $slot->attr('data-jm-slot-content')));
-        static::assertSame(['1 critical in the last hour', '1 critical in the last hour'], $fragment->filter('template[data-jm-slot-content="subnav"] .jm-nav__badge')->each(static fn(Crawler $pill): string => (string) $pill->attr('title')));
+        static::assertCount(0, $fragment->filter('template[data-jm-slot-content], .jm-subnav'));
+        static::assertSame([['commands.failed', 'bad']], $fragment->filter('[data-jm-check]')->each(static fn(Crawler $check): array => [(string) $check->attr('data-jm-check'), (string) $check->attr('data-jm-severity')]));
+        static::assertSame('/admin/jmonitor/background?period=1h&sort=commands.problems&dir=desc#jm-commands', $fragment->filter('[data-jm-check] a')->attr('href'));
     }
 
     public function testTheFragmentIsRelayedAsIs(): void
@@ -401,7 +392,7 @@ final class EasyAdminPageTest extends WebTestCase
         $html = (string) $response->getContent();
 
         static::assertResponseIsSuccessful();
-        static::assertStringContainsString('jm-screen', $html);
+        static::assertStringContainsString('jm-modal__frame', $html);
         static::assertStringNotContainsString('<html', $html);
         static::assertCount(0, (new Crawler($html))->filter('body.ea'));
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
@@ -470,8 +461,8 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-part__body > .jm-tiles > .jm-tally[data-jm-reading]'));
-        static::assertSame('Counting…', $crawler->filter('.jm section#jm-messages .jm-tally__status')->text());
+        static::assertCount(1, $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section.jm-mtally[data-jm-reading]'));
+        static::assertSame('Counting…', $crawler->filter('.jm .jm-mtally__status')->text());
         $rest = (string) $crawler->filter('.jm a[data-jm-rest]')->attr('href');
         static::assertStringStartsWith('/admin/jmonitor/background?', $rest);
         static::assertStringContainsString('period=1h', $rest);
@@ -480,8 +471,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $crawler = $client->request('GET', '/admin/jmonitor/background');
 
-        static::assertSame('Queues', $crawler->filter('.jm .jm-screen > section#jm-messages > .jm-part__body > .jm-tiles > .jm-tally .jm-tile__label')->text());
-        static::assertSame([['async', '12']], $crawler->filter('.jm .jm-tally [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
+        static::assertSame('Queues', $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section.jm-mtally h3')->text());
+        static::assertSame([['async', '12']], $crawler->filter('.jm .jm-mtally [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertCount(0, $crawler->filter('.jm [data-jm-reading]'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
@@ -778,7 +769,8 @@ final class EasyAdminPageTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/jmonitor/requests');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('recording_disabled', $crawler->filter('.jm-screen')->attr('data-jm-state'));
+        static::assertSame('recording_disabled', $crawler->filter('.jm #jm-modal[open] [data-jm-modal-content]')->attr('data-jm-state'));
+        static::assertSame(['Recording is off', 'Recording is off'], $crawler->filter('.jm .jm-state__title')->each(static fn(Crawler $title): string => $title->text()), 'on the page and in its modal');
     }
 
     private static function setVariable(string $name, string $value): void

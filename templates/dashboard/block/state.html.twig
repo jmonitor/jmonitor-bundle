@@ -1,5 +1,6 @@
 {% autoescape 'html' %}
 {% set state = block.state.value %}
+{% set heading = in_modal ? 'h3' : 'h2' %}
 {% set tone = state in ['no_connection', 'storage_error', 'buffer_unavailable', 'error'] ? 'bad' : 'info' %}
 <div class="jm-state jm-state--{{ tone }}">
     <svg class="jm-state__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -12,22 +13,22 @@
         {% endif %}
     </svg>
     {% if state == 'empty' %}
-        <h2 class="jm-state__title">{{ block.title }}</h2>
+        <{{ heading }} class="jm-state__title">{{ block.title }}</{{ heading }}>
         <p class="jm-state__text">{{ block.text }}</p>
     {% elseif state == 'recording_disabled' %}
-        <h2 class="jm-state__title">Recording is off</h2>
+        <{{ heading }} class="jm-state__title">Recording is off</{{ heading }}>
         <p class="jm-state__text">Recording is disabled in this environment (<code>jmonitor.recording.enabled</code>).</p>
     {% elseif state == 'buffer_unavailable' %}
-        <h2 class="jm-state__title">Buffer directory unusable</h2>
+        <{{ heading }} class="jm-state__title">Buffer directory unusable</{{ heading }}>
         <p class="jm-state__text">JMonitor cannot write to its buffer directory (<code>jmonitor.recording.buffer_dir</code>, or the system temporary directory). Nothing is recorded until it can.</p>
     {% elseif state == 'no_connection' %}
-        <h2 class="jm-state__title">No storage configured</h2>
+        <{{ heading }} class="jm-state__title">No storage configured</{{ heading }}>
         <p class="jm-state__text">JMonitor needs a Doctrine DBAL connection to store its data. Install doctrine/doctrine-bundle or set <code>jmonitor.storage.connection</code>.</p>
     {% elseif state == 'error' %}
-        <h2 class="jm-state__title">Section unavailable</h2>
+        <{{ heading }} class="jm-state__title">Section unavailable</{{ heading }}>
         <p class="jm-state__text">JMonitor could not display this section. Check the application logs.</p>
     {% else %}
-        <h2 class="jm-state__title">Storage unavailable</h2>
+        <{{ heading }} class="jm-state__title">Storage unavailable</{{ heading }}>
         <p class="jm-state__text">JMonitor could not read or write its data. Check the application logs.</p>
     {% endif %}
 </div>

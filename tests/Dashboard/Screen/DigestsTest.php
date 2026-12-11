@@ -32,7 +32,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
@@ -197,7 +196,7 @@ final class DigestsTest extends TestCase
 
         $digest = $this->users()->digest($this->context($reader));
 
-        static::assertSame(['users', 'Users', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the checks of the requests tone the card of Requests');
+        static::assertSame(['users', 'Users', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the card takes the tone of the worst problem of its users');
         static::assertSame([[['Users', '5+', null], ['Their requests', '358', null]]], self::figures($digest));
         static::assertSame([['unlucky', '3 × 5xx', 'bad'], ['waiting', '7 slow', 'warn'], ['admin', 'requests', '291']], self::lines($digest));
 
@@ -402,7 +401,7 @@ final class DigestsTest extends TestCase
 
     private function background(bool $messages = true, bool $tasks = true, bool $recorded = true): ComposedScreen
     {
-        return new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', Space::Application, [
+        return new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', [
             new MessagesSection($messages, $recorded, null, self::checks()),
             new TasksSection($tasks, new DeclaredTasks(), self::checks()),
             new CommandsSection(true, self::checks()),

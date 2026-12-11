@@ -12,7 +12,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Collector\CollectorRunner;
 use Jmonitor\JmonitorBundle\Stack\Collector\PhpCli;
@@ -214,7 +213,7 @@ function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInt
             Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(),
             Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(new StackChecks([], false, $clock)),
         ])),
-        new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),
+        new ComposedScreen('background', 'Background', 'Work done in the background', [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),
     ];
 }
 

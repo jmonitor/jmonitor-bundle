@@ -105,7 +105,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
                 new Column('runs', 'Runs', sort: 'runs', definition: 'Runs in the period. A daily task can show 0 over one hour.'),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false)],
+            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, wide: true)],
             tiles: $this->tiles($report),
         );
     }
@@ -151,6 +151,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : $this->id() . '.problems',
                 table: $severity === null ? null : 'tasks',
+                check: $this->checks->line(self::CHECK, $failed),
             ),
         ];
     }

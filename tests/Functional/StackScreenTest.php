@@ -261,7 +261,7 @@ final class StackScreenTest extends WebTestCase
         $cache = self::requestUntil($client, '/jmonitor/cache', 'tr[data-jm-pool="cache.app"][data-jm-reads="1"]');
         static::assertCount(1, $cache->filter('tr[data-jm-pool="cache.app"]'));
         static::assertCount(0, $cache->filter('tr[data-jm-pool="jmonitor.stack.cache"]'));
-        static::assertStringNotContainsString('jmonitor.stack', $cache->filter('.jm-screen')->text());
+        static::assertStringNotContainsString('jmonitor.stack', $cache->filter('#jm-modal[open]')->text());
     }
 
     public function testRefreshIsAProtectedPost(): void
@@ -485,12 +485,12 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['PHP'], $fragment->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
     }
 
-    public function testAnApplicationScreenBuildsNothingOfTheStack(): void
+    public function testTheModalOfAnApplicationScreenBuildsNothingOfTheStack(): void
     {
         $client = $this->client(['internals' => true]);
         $client->disableReboot();
 
-        $client->request('GET', '/jmonitor/requests');
+        $client->request('GET', '/jmonitor/_fragment/requests');
         static::assertResponseIsSuccessful();
 
         $container = $client->getKernel()->getContainer();

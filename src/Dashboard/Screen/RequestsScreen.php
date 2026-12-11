@@ -14,7 +14,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -67,11 +66,6 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
     public function isAvailable(): bool
     {
         return true;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -168,7 +162,7 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
             new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
             new Column('split', 'Where the average goes', false, legend: true),
             new Column('problems', 'Problems', false, 'problems'),
-        ], $rows, $remaining, 'route');
+        ], $rows, $remaining, 'route', wide: true);
     }
 
     /**
@@ -241,6 +235,7 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
             sort: $severity === null ? null : 'problems',
+            check: $this->checks->line($check, $count),
         );
     }
 

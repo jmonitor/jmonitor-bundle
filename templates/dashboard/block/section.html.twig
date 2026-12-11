@@ -1,9 +1,10 @@
 {% autoescape 'html' %}
 {% set section = block.content %}
 {% set title_id = 'jm-section-' ~ section.id ~ '-title' %}
+{% set heading = in_modal ? 'h3' : 'h2' %}
 <section class="jm-part jm-card" id="jm-{{ section.id }}" aria-labelledby="{{ title_id }}">
     <div class="jm-card__head">
-        <h2 class="jm-card__title jm-part__title" id="{{ title_id }}">{{ section.title }}</h2>
+        <{{ heading }} class="jm-card__title jm-part__title" id="{{ title_id }}">{{ section.title }}</{{ heading }}>
     </div>
 {% if section.blocks is not empty %}
     <div class="jm-card__body jm-part__body">

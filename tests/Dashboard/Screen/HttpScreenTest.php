@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -255,8 +256,8 @@ final class HttpScreenTest extends TestCase
         static::assertEquals([
             new Tile('Calls', '250', 'Calls your code makes to other sites and APIs through the Symfony HTTP client.'),
             new Tile('Time in calls', '10 s', 'Time your code waited for other sites.'),
-            new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'problems', table: 'hosts'),
-            new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'problems', table: 'hosts'),
+            new Tile('Error responses', '10', 'Answers with a 4xx or 5xx status.', new Tag('Warning', 'warn'), sort: 'problems', table: 'hosts', check: new CheckLine('http.errors', 'warn', 'Warning', '10 error responses')),
+            new Tile('No answer', '5', 'Timeouts and network errors.', new Tag('Critical', 'bad'), sort: 'problems', table: 'hosts', check: new CheckLine('http.failures', 'bad', 'Critical', '5 calls without an answer')),
         ], $view->tiles);
     }
 

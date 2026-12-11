@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -35,9 +34,23 @@ final class PageRenderer
     public function page(Request $request, string $path, HostUrlsInterface $urls, bool $standalone = false, bool $hostHeader = false): PageContent
     {
         $twig = $this->twig();
-        [$root, $screen, $path] = $this->resolve($path);
-        $page = $this->build($request, $screen, self::query($request, 'rest') === '1');
-        $actions = $this->actions($screen, $path) ?? [];
+        [$screen, $path] = $this->resolve($path);
+        $rest = self::query($request, 'rest') === '1';
+        $detail = null;
+
+        if ($this->isDetail($screen)) {
+            $home = $this->screens->default();
+            $storageFailed = $this->flushFor($home, $screen);
+            $display = $this->builder->display();
+            $detail = $this->build($request, $screen, $rest, $storageFailed, $display);
+            $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display);
+            $shown = '';
+        } else {
+            $page = $this->build($request, $screen, $rest, $this->flushFor($screen));
+            $shown = $path;
+        }
+
+        $actions = $detail === null ? $this->actions($screen, $path) ?? [] : [];
         $token = null;
 
         if ($actions !== []) {
@@ -49,10 +62,9 @@ final class PageRenderer
             }
         }
 
-        $page = $this->withTabs($page, $root);
         $toolbar = [
             'page' => $page,
-            'path' => $path,
+            'path' => $shown,
             'periods' => $this->builder->periods(),
             'urls' => $urls,
             'actions' => $actions,
@@ -64,8 +76,14 @@ final class PageRenderer
                 'standalone' => $standalone,
                 'host_header' => $hostHeader,
                 'screens' => $this->availableIds(),
+                'modals' => $this->detailIds(),
+                'in_modal' => false,
+                'hosts_modal' => $page->screen === $this->screens->default(),
+                'detail' => $detail,
+                'modal' => $detail === null ? null : Modal::of($detail),
+                'detail_path' => $detail === null ? null : $path,
             ]),
-            'JMonitor — ' . $page->screen->label(),
+            'JMonitor — ' . ($detail ?? $page)->screen->label(),
             $this->assets->stylesheets($request),
             $this->assets->scripts($request),
             self::HEADERS,
@@ -76,16 +94,19 @@ final class PageRenderer
     public function fragment(Request $request, string $path, HostUrlsInterface $urls, bool $hostHeader = false): Response
     {
         $twig = $this->twig();
-        [$root, $screen, $path] = $this->resolve($path);
-        $page = $this->build($request, $screen, true);
+        [$screen, $path] = $this->resolve($path);
+        $page = $this->build($request, $screen, true, $this->flushFor($screen));
+        $detail = $this->isDetail($screen);
 
-        return new Response($twig->render('@Jmonitor/dashboard/_screen.html.twig', [
-            'page' => $this->withTabs($page, $root),
+        return new Response($twig->render($detail ? '@Jmonitor/dashboard/_modal.html.twig' : '@Jmonitor/dashboard/_screen.html.twig', [
+            'page' => $page,
             'urls' => $urls,
             'path' => $path,
             'host_header' => $hostHeader,
             'screens' => $this->availableIds(),
-        ]), Response::HTTP_OK, self::HEADERS);
+            'modals' => $this->detailIds(),
+            'in_modal' => $detail,
+        ] + ($detail ? ['modal' => Modal::of($page)] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
     public function action(Request $request, string $path, HostUrlsInterface $urls): Response
@@ -94,7 +115,7 @@ final class PageRenderer
             throw new MethodNotAllowedHttpException(['POST']);
         }
 
-        [, $screen, $path] = $this->resolve($path);
+        [$screen, $path] = $this->resolve($path);
         $action = $request->request->all()['action'] ?? null;
 
         if (!$screen instanceof ActionScreenInterface || !\is_string($action) || !\array_key_exists($action, $this->actions($screen, $path) ?? [])) {
@@ -128,13 +149,13 @@ final class PageRenderer
         return $this->twig ?? throw new NotFoundHttpException();
     }
 
-    /** @return array{ScreenInterface, ScreenInterface, string} the screen of the first segment, the screen shown, its full path */
+    /** @return array{ScreenInterface, string} the screen shown and its full path */
     private function resolve(string $path): array
     {
         if ($path === '') {
             $screen = $this->screens->default();
 
-            return [$screen, $screen, ''];
+            return [$screen, ''];
         }
 
         $segments = explode('/', $path);
@@ -146,7 +167,7 @@ final class PageRenderer
         $root = $this->screens->get($segments[0]) ?? throw new NotFoundHttpException();
 
         if (!isset($segments[1])) {
-            return [$root, $root, $path];
+            return [$root, $path];
         }
 
         if (!$root instanceof ParentScreenInterface) {
@@ -161,7 +182,7 @@ final class PageRenderer
             throw new NotFoundHttpException();
         }
 
-        return [$root, $child ?? throw new NotFoundHttpException(), $path];
+        return [$child ?? throw new NotFoundHttpException(), $path];
     }
 
     /** @return array<string, string>|null null when the screen could not list them */
@@ -186,48 +207,31 @@ final class PageRenderer
         return array_map(static fn(ScreenInterface $screen): string => $screen->id(), $this->screens->available());
     }
 
-    private function withTabs(Page $page, ScreenInterface $root): Page
+    /** @return list<string> the screens that open over the page */
+    private function detailIds(): array
     {
-        $screens = $this->screens->in($root->space());
-
-        if (\count($screens) < 2) {
-            return $page;
-        }
-
-        $raised = $page->raised ?? $this->builder->raisedChecks($page);
-        $query = $page->period === null ? [] : ['period' => $page->period->label()];
-
-        return $page->withTabs(new SubNav($root->space()->label(), array_map(fn(ScreenInterface $screen): SubNavItem => new SubNavItem(
-            $screen->label(),
-            $screen->id(),
-            $screen->id() === $root->id(),
-            null,
-            $query,
-            $screen instanceof NavBadgeScreenInterface ? $this->badge($screen) : $raised?->badge($screen->id()),
-            $screen->id(),
-        ), $screens), $page->tabs()?->node));
+        return array_map(static fn(ScreenInterface $screen): string => $screen->id(), array_values(array_filter($this->screens->available(), $this->isDetail(...))));
     }
 
-    private function badge(NavBadgeScreenInterface $screen): ?NavBadge
+    private function isDetail(ScreenInterface $screen): bool
     {
-        try {
-            return $screen->navBadge();
-        } catch (\Throwable $e) {
-            $this->logger?->error(sprintf('JMonitor could not read the navigation badge of the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
-
-            return null;
-        }
+        return ($screen instanceof StorageScreenInterface || $screen instanceof ComposedScreen) && $screen !== $this->screens->default();
     }
 
-    private function build(Request $request, ScreenInterface $screen, bool $fragment): Page
+    /** Whether the flush that one of these screens needs before it reads failed. */
+    private function flushFor(ScreenInterface ...$screens): bool
     {
-        $storageFailed = false;
-
-        if ($screen instanceof RecordedScreenInterface && $this->flusher !== null) {
-            $this->flusher->flush();
-            $storageFailed = $this->flusher->lastFailure() !== null;
+        if ($this->flusher === null || array_filter($screens, static fn(ScreenInterface $screen): bool => $screen instanceof RecordedScreenInterface) === []) {
+            return false;
         }
 
+        $this->flusher->flush();
+
+        return $this->flusher->lastFailure() !== null;
+    }
+
+    private function build(Request $request, ScreenInterface $screen, bool $fragment, bool $storageFailed, ?Display $display = null): Page
+    {
         return $this->builder->create(
             $screen,
             self::query($request, 'period'),
@@ -236,6 +240,7 @@ final class PageRenderer
             $storageFailed,
             $fragment,
             self::nonEmpty(self::query($request, ScreenRequest::INSTANCE)),
+            $display,
         );
     }
 

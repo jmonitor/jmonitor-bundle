@@ -112,7 +112,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
                 new Column('p95', 'p95', sort: 'p95', definition: '95 % of the messages are faster.'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($messages) - self::LIMIT), 'message', titled: false)],
+            ], $rows, max(0, \count($messages) - self::LIMIT), 'message', titled: false, wide: true)],
             tiles: $this->tiles($report),
         );
     }
@@ -156,6 +156,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : $this->id() . '.problems',
                 table: $severity === null ? null : 'messages',
+                check: $this->checks->line(self::CHECK, $failed),
             ),
         ];
     }

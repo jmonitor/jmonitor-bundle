@@ -9,7 +9,6 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\DigestPartInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 
 final class ComposedScreen implements RecordedScreenInterface, DigestSourceInterface
@@ -25,7 +24,6 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
         private readonly string $id,
         private readonly string $label,
         private readonly string $heading,
-        private readonly Space $space,
         iterable $sections,
     ) {
         $this->sections = array_values([...$sections]);
@@ -49,11 +47,6 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
     public function isAvailable(): bool
     {
         return $this->sections() !== [];
-    }
-
-    public function space(): Space
-    {
-        return $this->space;
     }
 
     public function digest(DigestContext $context): Digest

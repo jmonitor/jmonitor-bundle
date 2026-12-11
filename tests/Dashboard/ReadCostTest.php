@@ -511,7 +511,7 @@ final class ReadCostTest extends KernelTestCase
         $requests = $renderer->page(Request::create('/'), 'requests', $urls)->html;
 
         static::assertNotSame([], $recorder->statements);
-        static::assertStringContainsString('<span class="jm-nav__badge jm-nav__badge--', $requests);
+        static::assertStringContainsString('data-jm-modal-content="requests"', $requests);
 
         $displays = [
             'stack' => static fn(): string => $renderer->page(Request::create('/'), 'stack', $urls)->html,

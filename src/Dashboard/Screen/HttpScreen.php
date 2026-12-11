@@ -11,7 +11,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -68,11 +67,6 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -155,6 +149,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
             sort: $severity === null ? null : 'problems',
             table: $severity === null ? null : 'hosts',
+            check: $this->checks->line($check, $count),
         );
     }
 

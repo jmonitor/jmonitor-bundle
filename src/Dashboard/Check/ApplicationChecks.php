@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class ApplicationChecks
@@ -28,6 +29,18 @@ final class ApplicationChecks
     public function severity(string $id): ?Severity
     {
         return isset($this->checks[$id]) ? $this->checks[$id]->severity() : null;
+    }
+
+    /** The line of a check that a count of the screen raises; null at zero, or when no check has this id. */
+    public function line(string $id, int $count): ?CheckLine
+    {
+        if ($count <= 0 || !isset($this->checks[$id])) {
+            return null;
+        }
+
+        $check = $this->checks[$id];
+
+        return new CheckLine($id, $check->severity()->tone(), $check->severity()->label(), $check->headline($count));
     }
 
     /**

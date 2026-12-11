@@ -28,6 +28,12 @@ final class Format
         return number_format($value, $decimals);
     }
 
+    /** A count before the noun it counts: "1 server error", "1,204 server errors". */
+    public static function count(int $count, string $singular, ?string $plural = null): string
+    {
+        return self::number($count) . ' ' . ($count === 1 ? $singular : $plural ?? $singular . 's');
+    }
+
     public static function percent(int|float $ratio): string
     {
         $percent = $ratio * 100;

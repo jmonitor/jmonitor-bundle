@@ -12,7 +12,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -60,11 +59,6 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -133,7 +127,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
 
         return [
             new Tile('Reads', Format::number($reads), 'Times your code asked the cache.'),
-            new Tile('Hit rate', $reads === 0 ? self::NO_RATE : Format::percent($hits / $reads), self::HIT_RATE),
+            new Tile('Hit rate', $reads === 0 ? self::NO_RATE : Format::percent($hits / $reads), self::HIT_RATE, share: $reads === 0 ? null : $hits / $reads),
             new Tile(
                 CacheHitRateCheck::lowPoolsLabel(),
                 Format::number($low),
@@ -141,6 +135,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : 'problems',
                 table: $severity === null ? null : 'pools',
+                check: $this->checks->line(self::CHECK, $low),
             ),
         ];
     }
