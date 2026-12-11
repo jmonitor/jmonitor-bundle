@@ -14,10 +14,11 @@ final class Cell
     private const PARTS = ['php' => 'PHP', 'sql' => 'SQL', 'http' => 'HTTP out'];
     private const SPLIT_GAP = 2;
     private const SPLIT_MIN_PART = 1.0;
+    private const TINTS = 8;
 
     /**
      * @param 'warn'|'bad'|'zero'|null                         $tone
-     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags' $kind
+     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user' $kind
      * @param array<string, string>                            $data
      * @param array<'php'|'sql'|'http', float>                 $parts the three parts of a split, in ms
      * @param list<Tag>                                        $tags
@@ -98,6 +99,22 @@ final class Cell
         };
 
         return self::split(['php' => $average - $sql - $http, 'sql' => $sql, 'http' => $http], $text);
+    }
+
+    /**
+     * A signed-in user after its avatar: its initial on one of the tints, chosen by its name; an email address also
+     * carries the hash Gravatar knows it by.
+     */
+    public static function user(string $identifier): self
+    {
+        $data = ['initial' => mb_strtoupper(mb_substr($identifier, 0, 1, 'UTF-8'), 'UTF-8'), 'tint' => (string) (crc32($identifier) % self::TINTS)];
+        $email = strtolower(trim($identifier));
+
+        if (filter_var($email, \FILTER_VALIDATE_EMAIL) !== false) {
+            $data['gravatar'] = hash('sha256', $email);
+        }
+
+        return new self($identifier, kind: 'user', data: $data);
     }
 
     /** @param list<Tag> $tags */

@@ -253,3 +253,9 @@
 .jm--easyadmin .jm-tag.jm-tag--ok {
     border-color: color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent);
 }
+
+.jm--easyadmin .jm-drawer__toggle {
+    width: var(--ea-control-height);
+    height: var(--ea-control-height);
+    border-radius: var(--button-border-radius);
+}

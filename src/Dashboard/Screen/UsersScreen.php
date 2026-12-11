@@ -117,7 +117,7 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
             $this->label(),
             Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
             [[DigestFigure::ofTile($tiles, 'Users'), DigestFigure::ofTile($tiles, 'Requests', 'Their requests')]],
-            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests'), \array_slice($users, 0, Digest::MAX_LINES)),
+            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(Cell::user($row->key), self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests'), \array_slice($users, 0, Digest::MAX_LINES)),
             $report->rows === [] && $report->other === null,
         );
     }
@@ -174,7 +174,7 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         $count = $row->count(Metric::USER_DURATION);
 
         return new Row($row->hash, [
-            'user' => new Cell($other ? 'Other users' : $row->key),
+            'user' => $other ? new Cell('Other users') : Cell::user($row->key),
             'requests' => Cell::bar(Format::number($count), $largest > 0 ? $count / $largest : 0.0),
             'avg' => new Cell(Format::duration($count === 0 ? 0 : $row->sum(Metric::USER_DURATION) / $count)),
             'problems' => Cell::tags(self::tags($row)),

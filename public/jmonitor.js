@@ -3,6 +3,8 @@
 
     var STORAGE_KEY = 'jmonitor.live';
     var CHECKS_KEY = 'jmonitor.checks';
+    var AVATARS_KEY = 'jmonitor.avatars';
+    var GRAVATAR = 'https://gravatar.com/avatar/';
     var INTERVAL = 10000;
     var FAST_DELAY = 2000;
     var FAST_TRIES = 5;
@@ -14,6 +16,88 @@
     revealCurrentTabs(document);
     revealCurrentInstances(document);
     foldChecks(document);
+    var missingPhotos = {};
+    var photos = readAvatars() === 'gravatar';
+    showAvatars(document);
+    offerAvatars();
+
+    function readAvatars() {
+        try {
+            return window.localStorage.getItem(AVATARS_KEY);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function offerAvatars() {
+        var display = document.querySelector('[data-jm-display]');
+        if (!display) {
+            return;
+        }
+
+        var choices = display.querySelectorAll('[data-jm-avatars]');
+        for (var i = 0; i < choices.length; i++) {
+            choices[i].checked = choices[i].value === (photos ? 'gravatar' : 'initials');
+        }
+        display.hidden = false;
+    }
+
+    document.addEventListener('change', function (event) {
+        var choice = event.target;
+        if (!choice.matches || !choice.matches('[data-jm-avatars]') || !choice.checked) {
+            return;
+        }
+
+        photos = choice.value === 'gravatar';
+        try {
+            window.localStorage.setItem(AVATARS_KEY, choice.value);
+        } catch (e) {
+            // storage blocked: the choice lasts until the page is left
+        }
+        showAvatars(document);
+    });
+
+    function showAvatars(scope) {
+        var avatars = scope.querySelectorAll('[data-jm-gravatar]');
+
+        for (var i = 0; i < avatars.length; i++) {
+            var avatar = avatars[i];
+            var hash = avatar.getAttribute('data-jm-gravatar');
+            var photo = avatar.querySelector('img');
+
+            if (!photos || missingPhotos[hash]) {
+                if (photo) {
+                    avatar.removeChild(photo);
+                }
+
+                continue;
+            }
+
+            if (photo) {
+                continue;
+            }
+
+            photo = document.createElement('img');
+            photo.className = 'jm-avatar__photo';
+            photo.alt = '';
+            photo.width = 44;
+            photo.height = 44;
+            photo.referrerPolicy = 'no-referrer';
+            photo.addEventListener('error', forgetPhoto);
+            photo.src = GRAVATAR + encodeURIComponent(hash) + '?s=44&d=404';
+            avatar.appendChild(photo);
+        }
+    }
+
+    function forgetPhoto(event) {
+        var photo = event.target;
+        var avatar = photo.parentNode;
+
+        if (avatar) {
+            missingPhotos[avatar.getAttribute('data-jm-gravatar')] = true;
+            avatar.removeChild(photo);
+        }
+    }
 
     function foldChecks(scope) {
         var closed;
@@ -442,6 +526,7 @@
 
         reopen(opened);
         foldChecks(content);
+        showAvatars(content);
 
         for (s = 0; s < tabIds.length; s++) {
             var tab = findIn(content, '[data-jm-tab]', 'id', tabIds[s]);
@@ -784,6 +869,7 @@
                     content = dialog;
                     dialog.innerHTML = html;
                     foldChecks(dialog);
+                    showAvatars(dialog);
                     dialog.showModal();
                     receivedAt = Date.now();
                     tickAge();

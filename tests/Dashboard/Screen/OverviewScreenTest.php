@@ -38,10 +38,10 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -87,7 +87,7 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame('overview', $screen->id());
         static::assertSame('Overview', $screen->label());
-        static::assertSame('The stack, the application, the versions and the settings', $screen->heading());
+        static::assertSame('The stack and the application', $screen->heading());
         static::assertTrue($screen->isAvailable());
     }
 
@@ -134,7 +134,7 @@ final class OverviewScreenTest extends TestCase
         static::assertSame([], $reader->labelRequests);
     }
 
-    public function testThePageIsTheStackThenTheDigestsThenTheVersionsAndTheSettings(): void
+    public function testThePageIsTheStackThenTheDigestsAndTheDrawerHoldsTheVersionsAndTheSettings(): void
     {
         $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
 
@@ -142,11 +142,9 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame($stack, $view->stack);
         static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], self::digestIds($view));
-        static::assertSame([[], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
-        static::assertSame(
-            [['Versions', Card::VERSIONS, null, false], ['Configuration', Card::SETTINGS, 'config/packages/jmonitor.yaml', true]],
-            array_map(static fn(Card $card): array => [$card->title, $card->shape, $card->mention, $card->code], $view->cards->side ?? []),
-        );
+        static::assertNull($view->cards);
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], array_map(static fn(CardSetting $version): string => $version->label, self::drawer($view)->versions));
+        static::assertEquals(self::settings()->settings(), self::drawer($view)->settings);
         static::assertSame([], $view->tables);
         static::assertSame([], $view->tiles);
     }
@@ -248,7 +246,7 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame($stack, $view->stack);
         static::assertSame([], $view->digests);
-        static::assertSame(['versions', 'configuration'], self::ids($view->cards->side ?? []));
+        self::drawer($view);
         static::assertNull($view->raised);
     }
 
@@ -257,7 +255,7 @@ final class OverviewScreenTest extends TestCase
         $view = $this->screen(withStack: false)->view(null, null);
 
         static::assertNull($view->stack);
-        static::assertSame([[], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
+        self::drawer($view);
 
         $read = $this->view(new FixedReader(), withStack: false);
 
@@ -273,7 +271,7 @@ final class OverviewScreenTest extends TestCase
         $page = self::versionsOf($screen->view(null, null));
 
         static::assertSame([], $source->asked);
-        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $page->rows);
+        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $page);
 
         $refresh = self::versionsOf($screen->view(null, null, true));
 
@@ -281,17 +279,15 @@ final class OverviewScreenTest extends TestCase
         static::assertEquals([
             new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
             new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
-        ], $refresh->rows);
-        static::assertEquals($refresh->rows, self::versionsOf($screen->view(null, null))->rows, 'a page then shows what the refresh put in the cache');
+        ], $refresh);
+        static::assertEquals($refresh, self::versionsOf($screen->view(null, null)), 'a page then shows what the refresh put in the cache');
         static::assertCount(2, $source->asked);
     }
 
     public function testTheConfigurationIsTheSettingsOfTheBundle(): void
     {
-        $card = self::configuration($this->view(new FixedReader()));
-
-        static::assertEquals(self::settings()->settings(), $card->rows);
-        static::assertEquals(self::settings()->settings(false), self::configuration($this->screen()->view(null, null, storage: false))->rows, 'without a connection to store the metrics in');
+        static::assertEquals(self::settings()->settings(), self::drawer($this->view(new FixedReader()))->settings);
+        static::assertEquals(self::settings()->settings(false), self::drawer($this->screen()->view(null, null, storage: false))->settings, 'without a connection to store the metrics in');
     }
 
     /**
@@ -466,25 +462,9 @@ final class OverviewScreenTest extends TestCase
         return new ComponentPill($id, ucfirst($id), 'ok', '1.0', path: 'stack/' . $id);
     }
 
-    /**
-     * @param list<Card> $cards
-     *
-     * @return list<string>
-     */
-    private static function ids(array $cards): array
+    private static function drawer(ScreenView $view): Drawer
     {
-        return array_map(static fn(Card $card): string => $card->id, $cards);
-    }
-
-    private static function card(ScreenView $view, string $id): Card
-    {
-        foreach ([...$view->cards->main ?? [], ...$view->cards->side ?? []] as $card) {
-            if ($card->id === $id) {
-                return $card;
-            }
-        }
-
-        static::fail('No ' . $id . ' card.');
+        return $view->drawer ?? static::fail('No drawer.');
     }
 
     /** @return list<string> */
@@ -493,14 +473,10 @@ final class OverviewScreenTest extends TestCase
         return array_map(static fn(Digest $digest): string => $digest->id, $view->digests);
     }
 
-    private static function versionsOf(ScreenView $view): Card
+    /** @return list<CardSetting> */
+    private static function versionsOf(ScreenView $view): array
     {
-        return self::card($view, 'versions');
-    }
-
-    private static function configuration(ScreenView $view): Card
-    {
-        return self::card($view, 'configuration');
+        return self::drawer($view)->versions;
     }
 
     private static function counted(int $count): MetricValue

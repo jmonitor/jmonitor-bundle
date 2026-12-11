@@ -47,6 +47,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -432,6 +433,74 @@ final class TemplatesTest extends TestCase
         static::assertSame('/host/page/requests?menu=3&period=1h&%3Cb%3E%26%22x=%3Cb%3E%26%22x#' . $h, $link->attr('href'));
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
+    }
+
+    public function testTheDrawerHoldsTheChoiceOfTheAvatarsTheVersionsAndTheConfiguration(): void
+    {
+        $drawer = new Drawer(
+            [
+                new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
+                new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
+            ],
+            [new CardSetting('Storage', 'default', 'jmonitor.storage.connection')],
+        );
+        $context = ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', [], drawer: $drawer), 'path' => '', 'periods' => Period::cases(), 'standalone' => true];
+        $html = $this->render('page.html.twig', $context);
+        $toolbar = (new Crawler($html))->filter('.jm-toolbar');
+        $panel = $toolbar->filter('[popover]#jm-drawer');
+
+        static::assertSame('jm-drawer', $toolbar->filter('button#jm-drawer-toggle')->attr('popovertarget'));
+        static::assertGreaterThan(strpos($html, 'data-jm-live-toggle'), strpos($html, 'id="jm-drawer-toggle"'), 'the button closes the toolbar');
+        static::assertSame('Versions and configuration', $toolbar->filter('#jm-drawer-toggle')->attr('aria-label'));
+        static::assertSame(['Display', 'Versions', 'Configuration'], $panel->filter('h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertNotNull($panel->filter('[data-jm-display]')->attr('hidden'), 'the choice is only offered by the script');
+        static::assertSame([['initials', ''], ['gravatar', null]], $panel->filter('input[data-jm-avatars]')->each(static fn(Crawler $input): array => [$input->attr('value'), $input->attr('checked')]));
+        static::assertSame(['span', 'a'], $panel->filter('.jm-drawer__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
+        static::assertSame(['https://github.com/jmonitor/collector/releases/tag/v2.7.0', 'noreferrer'], [$panel->filter('a.jm-drawer__mark')->attr('href'), $panel->filter('a.jm-drawer__mark')->attr('rel')]);
+        static::assertSame('Storage jmonitor.storage.connection default', $panel->filter('[data-jm-setting="Storage"]')->text());
+
+        $refreshed = (new Crawler($this->render('_screen.html.twig', $context)))->filter('template[data-jm-slot-content="drawer"]');
+
+        static::assertSame(trim($panel->filter('[data-jm-slot="drawer"]')->html()), trim($refreshed->html()), 'a refresh that changes nothing leaves the drawer as it is');
+
+        foreach (['a string', new \ArrayObject(['versions' => [], 'settings' => []]), new \stdClass(), true, null] as $global) {
+            static::assertSame($html, $this->render('page.html.twig', $context, array_fill_keys(['drawer', 'version', 'setting', 'mark'], $global)));
+        }
+    }
+
+    public function testWithoutDrawerTheToolbarHasNoButtonForIt(): void
+    {
+        $context = ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', []), 'path' => '', 'periods' => Period::cases(), 'standalone' => true];
+
+        static::assertStringNotContainsString('jm-drawer', $this->render('page.html.twig', $context));
+        static::assertStringNotContainsString('jm-drawer', $this->render('_screen.html.twig', $context));
+    }
+
+    public function testTheTextsOfTheDrawerAreEscaped(): void
+    {
+        $h = self::HOSTILE;
+        $drawer = new Drawer([new CardSetting($h, $h, $h, new Mark('warn', $h), $h)], [new CardSetting($h, $h, $h)]);
+        $html = $this->render('page.html.twig', ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', [], drawer: $drawer), 'path' => '', 'periods' => Period::cases()]);
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('&"x', $html);
+        static::assertSame($h, (new Crawler($html))->filter('[data-jm-setting]')->attr('data-jm-setting'));
+    }
+
+    public function testAUserShowsItsAvatarBeforeItsNameInATableAndInADigest(): void
+    {
+        $user = Cell::user('alice@example.com');
+        $avatar = '<span class="jm-avatar jm-avatar--' . $user->data['tint'] . '" aria-hidden="true" data-jm-gravatar="' . hash('sha256', 'alice@example.com') . '">A</span>alice@example.com';
+        $table = new Table('users', 'Users', [new Column('user', 'User', false)], [new Row('h1', ['user' => $user]), new Row('h2', ['user' => Cell::user('bob')])]);
+        $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]);
+
+        static::assertStringContainsString($avatar, $html);
+        static::assertStringContainsString('aria-hidden="true">B</span>bob', $html, 'a name that is not an email address keeps its initial alone');
+
+        $digest = new Digest('users', 'Users', 'ok', [[new DigestFigure('Users', '1')]], [DigestLine::valued($user, '3', 'requests')]);
+        $html = $this->render('block/digests.html.twig', ['page' => $this->page(new ScreenView()), 'block' => Block::digests([$digest])]);
+
+        static::assertStringContainsString($avatar, $html);
     }
 
     /**
