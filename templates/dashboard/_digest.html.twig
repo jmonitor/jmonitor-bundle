@@ -12,7 +12,8 @@
     <div class="jm-digest__figures">
         <div class="jm-digest__groups">
 {% for group in digest.groups %}
-            <div class="jm-digest__group">
+{% set name = digest.names[loop.index0] ?? null %}
+            <div class="jm-digest__group"{% if name is not null %} role="group" aria-label="{{ name }}"{% endif %}>
 {% for figure in group %}
                 <div class="jm-digest__figure{{ figure.share is not null ? ' jm-digest__figure--share' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
                     <span class="jm-digest__label">{{ figure.label }}</span>

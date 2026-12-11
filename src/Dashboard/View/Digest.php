@@ -18,6 +18,7 @@ final class Digest
      * @param list<list<DigestFigure>> $groups its figures, a rule between two groups
      * @param list<DigestLine>         $lines  the first ones are kept
      * @param bool                     $empty  whether its screen recorded nothing in the period
+     * @param list<string>             $names  the name of each group, by its rank, when its figures need one
      */
     public function __construct(
         public readonly string $id,
@@ -26,6 +27,7 @@ final class Digest
         public readonly array $groups,
         array $lines = [],
         public readonly bool $empty = false,
+        public readonly array $names = [],
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
     }

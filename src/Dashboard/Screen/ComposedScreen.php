@@ -59,6 +59,7 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
     public function digest(DigestContext $context): Digest
     {
         $groups = [];
+        $names = [];
         $failures = [];
         $empty = true;
 
@@ -70,13 +71,14 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
             }
 
             $groups[] = $part->figures;
+            $names[] = $section->title();
             $empty = $empty && $part->empty;
             array_push($failures, ...$part->failures);
         }
 
         usort($failures, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
 
-        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty);
+        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names);
     }
 
     /** @return list<SectionInterface> the available ones */

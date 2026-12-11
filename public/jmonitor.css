@@ -2464,10 +2464,6 @@ body.jm .jm-table-wrap {
     color: var(--jm-faint);
 }
 
-.jm-digest__name .jm-method {
-    min-width: 0;
-}
-
 .jm .jm-digest__code {
     color: var(--jm-text-strong);
     font-size: 13px;

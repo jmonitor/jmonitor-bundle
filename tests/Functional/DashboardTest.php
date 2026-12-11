@@ -494,6 +494,7 @@ final class DashboardTest extends WebTestCase
             [['Messages sent 3', 'Handled 3', 'Failed 0'], ['Task runs 1', 'Failed 0'], ['Command runs 1', 'Failed 0']],
             $card->filter('.jm-digest__group')->each(static fn(Crawler $group): array => $group->filter('.jm-digest__figure')->each(static fn(Crawler $figure): string => $figure->text())),
         );
+        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $card->filter('.jm-digest__group[role="group"]')->each(static fn(Crawler $group): string => (string) $group->attr('aria-label')));
         static::assertCount(0, $card->filter('.jm-digest__lines'), 'nothing failed');
         static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
         static::assertSame('Requests 1', $crawler->filter('.jm-digest--requests .jm-digest__figure')->first()->text());

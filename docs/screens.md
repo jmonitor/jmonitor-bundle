@@ -63,7 +63,7 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 
 Three things to know:
 
-- Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off, the page says why in place of the cards. The screens of the application are then reached by their address.
+- Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then reached by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
 - The Overview never starts the slow readings of the stack, such as the end-of-life dates or the outdated Flex recipes, and does not count the queues: those show once the Stack screen or the Background screen has read them.
 
