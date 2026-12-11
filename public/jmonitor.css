@@ -407,7 +407,7 @@ body.jm .jm-header {
     border-radius: 0;
 }
 
-.jm-raised__dot {
+.jm .jm-raised__dot {
     flex: none;
     margin-top: 3px;
 }

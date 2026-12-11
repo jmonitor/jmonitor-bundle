@@ -453,7 +453,7 @@ final class TemplatesTest extends TestCase
             'periods' => Period::cases(),
             'standalone' => true,
             'screens' => ['requests', 'stack'],
-            'modals' => ['requests', 'stack'],
+            'modals' => ['requests'],
         ];
     }
 

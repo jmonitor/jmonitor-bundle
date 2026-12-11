@@ -9,7 +9,7 @@
 {% set target = period_query|merge(alert.query) %}
         <li>
 {% if root in screens %}
-            <a class="jm-raised__item" id="jm-alert-{{ (alert.path ~ '-' ~ alert.id)|url_encode }}" href="{{ urls.page(alert.path, target) }}{{ alert.anchor is null ? '' : '#' ~ alert.anchor }}"{% if root in modals %} data-jm-modal="{{ urls.fragment(alert.path, target) }}"{% endif %} data-jm-alert="{{ alert.id }}" data-jm-severity="{{ alert.tone }}">
+            <a class="jm-raised__item" id="jm-alert-{{ (alert.path ~ '-' ~ alert.id)|url_encode }}" href="{{ urls.page(alert.path, target) }}{{ alert.anchor is null ? '' : '#' ~ alert.anchor }}"{% if root in modals or alert.path != root %} data-jm-modal="{{ urls.fragment(alert.path, target) }}"{% endif %} data-jm-alert="{{ alert.id }}" data-jm-severity="{{ alert.tone }}">
 {% else %}
             <span class="jm-raised__item" data-jm-alert="{{ alert.id }}" data-jm-severity="{{ alert.tone }}">
 {% endif %}
