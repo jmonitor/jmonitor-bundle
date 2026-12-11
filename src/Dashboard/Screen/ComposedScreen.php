@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Section\DigestPartInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 
-final class ComposedScreen implements RecordedScreenInterface
+final class ComposedScreen implements RecordedScreenInterface, DigestSourceInterface
 {
     /** @var list<SectionInterface> */
     private readonly array $sections;
@@ -50,6 +54,29 @@ final class ComposedScreen implements RecordedScreenInterface
     public function space(): Space
     {
         return $this->space;
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $groups = [];
+        $failures = [];
+        $empty = true;
+
+        foreach ($this->sections() as $section) {
+            $part = $section instanceof DigestPartInterface ? $section->digestPart($context) : null;
+
+            if ($part === null) {
+                continue;
+            }
+
+            $groups[] = $part->figures;
+            $empty = $empty && $part->empty;
+            array_push($failures, ...$part->failures);
+        }
+
+        usort($failures, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
+
+        return new Digest($this->id, $this->label, $context->tone($this->id), $groups, array_column($failures, 1), $empty);
     }
 
     /** @return list<SectionInterface> the available ones */

@@ -11,7 +11,6 @@
     var ROWS = '.jm-subnav, .jm-instances__row';
     var root = document.querySelector('[data-jm-live]');
 
-    revealCurrentScreen(document.querySelector('.jm-nav'));
     revealCurrentTabs(document);
     revealCurrentInstances(document);
     foldChecks(document);

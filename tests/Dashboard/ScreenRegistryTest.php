@@ -63,19 +63,6 @@ final class ScreenRegistryTest extends TestCase
         (new ScreenRegistry([new StubScreen('requests', available: false)]))->default();
     }
 
-    public function testSpacesAreThoseWithAnAvailableScreenInTheirOrder(): void
-    {
-        $registry = new ScreenRegistry([
-            new StubBlockScreen('stack', space: Space::Stack),
-            new StubScreen('hidden', available: false, space: Space::Overview),
-            new StubScreen('requests'),
-            new StubScreen('queries'),
-        ]);
-
-        static::assertSame([Space::Application, Space::Stack], $registry->spaces());
-        static::assertSame([], (new ScreenRegistry([new StubScreen('requests', available: false)]))->spaces());
-    }
-
     public function testTheScreensOfASpaceKeepTheOrderOfTheRegistry(): void
     {
         $registry = new ScreenRegistry([

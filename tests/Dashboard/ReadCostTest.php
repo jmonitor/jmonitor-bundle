@@ -23,9 +23,8 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -57,8 +56,11 @@ final class ReadCostTest extends KernelTestCase
         'users' => 5,
     ];
 
-    /** SQL statements the Overview reads, whatever the checks raised */
-    private const OVERVIEW_BUDGET = 1;
+    /** SQL statements the Overview reads while no query is repeated: the totals of the checks, then the report of each digest */
+    private const OVERVIEW_BUDGET = 28;
+
+    /** SQL statements the Overview reads on top, once for all its digests, while a query is repeated */
+    private const REPEATS_BUDGET = 5;
 
     /** @var array<string, int> section id => SQL statements read to display it once */
     private const SECTION_BUDGET = [
@@ -438,7 +440,7 @@ final class ReadCostTest extends KernelTestCase
         static::assertCount(1, array_filter($recorder->statements, static fn(array $statement): bool => str_contains($statement['sql'], Metric::REQUEST_DURATION) || \in_array(Metric::REQUEST_DURATION, $statement['params'], true)));
     }
 
-    public function testTheOverviewWithoutCheckReadsOneStatement(): void
+    public function testTheOverviewWithoutCheckReadsItsTotalsThenTheReportOfEachDigest(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         $startedAt = (float) (self::NOW - 30);
@@ -461,8 +463,8 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
         static::assertFalse($read->isEmpty());
-        static::assertSame(['ok'], array_values(array_unique(array_map(static fn(CardRow $row): string => $row->tone, self::application(self::overview()->view($read, null, Period::OneHour))->rows))));
-        static::assertSame(1, $read->count(Metric::REQUEST_DURATION));
+        static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
+        static::assertSame([['ok', false]], array_values(array_unique(array_map(static fn(Digest $digest): array => [$digest->tone, $digest->empty], $read->digests), \SORT_REGULAR)));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 
@@ -484,10 +486,9 @@ final class ReadCostTest extends KernelTestCase
         $recorder->statements = [];
 
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
-        $rows = self::application(self::overview()->view($read, null, Period::OneHour))->rows;
 
-        static::assertSame(['bad', 'warn', 'warn', 'bad', 'ok', 'ok', 'bad'], array_map(static fn(CardRow $row): string => $row->tone, $rows));
-        static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
+        static::assertSame(['bad', 'warn', 'ok', 'bad', 'ok', 'bad', 'warn'], array_map(static fn(Digest $digest): string => $digest->tone, $read->digests));
+        static::assertCount(self::OVERVIEW_BUDGET + self::REPEATS_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 
     public function testAStackScreenReadsNoStatement(): void
@@ -510,7 +511,7 @@ final class ReadCostTest extends KernelTestCase
         $requests = $renderer->page(Request::create('/'), 'requests', $urls)->html;
 
         static::assertNotSame([], $recorder->statements);
-        static::assertStringContainsString('data-jm-slot="nav-application"><span class="jm-nav__badge', $requests);
+        static::assertStringContainsString('<span class="jm-nav__badge jm-nav__badge--', $requests);
 
         $displays = [
             'stack' => static fn(): string => $renderer->page(Request::create('/'), 'stack', $urls)->html,
@@ -525,17 +526,6 @@ final class ReadCostTest extends KernelTestCase
             static::assertStringContainsString('data-jm-component="php"', $html, $display);
             static::assertSame([], array_column($recorder->statements, 'sql'), $display);
         }
-    }
-
-    private static function application(ScreenView $view): Card
-    {
-        foreach ($view->cards->main ?? [] as $card) {
-            if ($card->id === 'application') {
-                return $card;
-            }
-        }
-
-        static::fail('No application card.');
     }
 
     private static function overview(): OverviewScreen

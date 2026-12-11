@@ -1,0 +1,510 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
+
+use Jmonitor\JmonitorBundle\Aggregation\Family;
+use Jmonitor\JmonitorBundle\Aggregation\Metric;
+use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
+use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
+use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
+use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
+use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Recording\Entry;
+use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\Report;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
+use PHPUnit\Framework\TestCase;
+
+final class DigestsTest extends TestCase
+{
+    private const NOW = 1800000000;
+    private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
+    private const HTTP_4XX = Metric::HTTP_STATUS_PREFIX . '4xx';
+    private const HTTP_5XX = Metric::HTTP_STATUS_PREFIX . '5xx';
+    private const QUERY_ID = '0123456789abcdef';
+    private const SQL = 'SELECT * FROM demo_items WHERE id = ?';
+
+    public function testRequestsTellTheirCountAndTheirP95ThenTheRoutesWithAProblemBeforeTheSlowest(): void
+    {
+        $series = [...array_fill(0, 59, 0), 27];
+        $digest = $this->digest($this->requests(), [Family::Request->value => new Report([
+            self::route('GET app_fast', 10),
+            self::route('GET app_slowest', 5, bound: '1000'),
+            self::route('GET app_repeats', 4),
+            self::route('GET app_slow', 3, slow: 2),
+            self::route('GET app_errors', 5, errors: 1, slow: 4),
+        ], null, 5, $series), Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1)], [
+            self::SERVER_ERRORS => self::counted(1),
+            Metric::REQUEST_SLOW => self::counted(6),
+            Metric::NPLUS1_CALLS => self::counted(1),
+        ]);
+
+        static::assertSame(['requests', 'Requests', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([[['Requests', '27', null], ['p95', '865 ms', null]]], self::figures($digest));
+        static::assertSame($series, $digest->groups[0][0]->series);
+        static::assertSame('95 % of the requests are faster.', $digest->groups[0][1]->definition);
+        static::assertSame([['app_errors', '1 × 5xx', 'bad'], ['app_slow', '2 slow', 'warn'], ['app_repeats', 'N+1', 'warn']], self::lines($digest));
+        static::assertSame(['route', ['method' => 'GET', 'title' => 'app_errors']], [$digest->lines[0]->name->kind, $digest->lines[0]->name->data]);
+    }
+
+    public function testRequestsWithoutAProblemListTheHighestP95(): void
+    {
+        $digest = $this->digest($this->requests(), [Family::Request->value => new Report([
+            self::route('GET app_a', 10),
+            self::route('GET app_b', 5, bound: '1000'),
+            self::route('GET app_c', 5, bound: '100'),
+            self::route('GET app_d', 5, bound: '25'),
+            self::route('GET app_gone', 0),
+        ], self::route('(other)', 2), 5)]);
+
+        static::assertSame('ok', $digest->tone);
+        static::assertSame('27', $digest->groups[0][0]->value, 'the other routes count');
+        static::assertSame([['app_b', 'p95', '975 ms'], ['app_c', 'p95', '98 ms'], ['app_d', 'p95', '24 ms']], self::lines($digest));
+    }
+
+    public function testRequestsOnlyReadTheRepeatedQueriesWhileTheirCheckIsRaised(): void
+    {
+        $reader = $this->reader([Family::Request->value => new Report([self::route('GET app_a', 1)], null, 1)]);
+
+        $this->requests()->digest($this->context($reader));
+
+        static::assertSame([Family::Request], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+    }
+
+    public function testQueriesTellTheirCountAndTheirTimeThenTheSlowBeforeTheRepeatedBeforeTheLongest(): void
+    {
+        $reader = $this->reader([
+            Family::Query->value => new Report([
+                self::query('a', 'SELECT a', 100, 900.0),
+                self::query('b', 'SELECT b', 10, 50.0, slow: 3),
+                self::query('c', self::SQL, 12, 24.0),
+                self::query('d', null, 5, 400.0),
+            ], null, 4, [1, 2, 3], [Metric::QUERY_DURATION => new MetricValue(127, 1374.0, 300.0), Metric::QUERY_SLOW => self::counted(3)]),
+            Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1),
+        ], [Metric::QUERY_SLOW => self::counted(3), Metric::NPLUS1_CALLS => self::counted(1)], [self::QUERY_ID => self::SQL]);
+
+        $digest = $this->queries()->digest($this->context($reader));
+
+        static::assertSame(['queries', 'Queries', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([[['Queries', '127', null], ['SQL time', '1.4 s', null]]], self::figures($digest));
+        static::assertSame([1, 2, 3], $digest->groups[0][0]->series);
+        static::assertSame([['SELECT b', '3 slow', 'warn'], [self::SQL, 'N+1', 'warn'], ['SELECT a', 'total', '900 ms']], self::lines($digest));
+        static::assertSame('sql', $digest->lines[0]->name->kind);
+
+        $query = $reader->queries[0];
+        static::assertSame([Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->seriesMetric]);
+    }
+
+    public function testAQueryWithoutItsTextStillHasItsLine(): void
+    {
+        $digest = $this->digest($this->queries(), [Family::Query->value => new Report([self::query('d', null, 5, 400.0)], null, 1, [], [Metric::QUERY_DURATION => new MetricValue(5, 400.0, 100.0)])]);
+
+        static::assertSame([['(query text unavailable)', 'total', '400 ms']], self::lines($digest));
+        static::assertSame('zero', $digest->lines[0]->name->tone);
+    }
+
+    public function testExceptionsTellTheirCountAndTheLastOneThenTheMostFrequentClasses(): void
+    {
+        $digest = $this->digest($this->exceptions(), [Family::Exception->value => new Report([
+            self::exception('App\\Rare', 1, self::NOW - 3000),
+            self::exception('App\\Frequent', 35, self::NOW - 120),
+            self::exception('App\\Third', 3, self::NOW - 900),
+            self::exception('App\\Second', 9, self::NOW - 600),
+        ], null, 4, [0, 4, 0], [Metric::EXCEPTION_COUNT => self::counted(48)])], [self::SERVER_ERRORS => self::counted(35)]);
+
+        static::assertSame(['exceptions', 'Exceptions', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([[['Exceptions', '48', null], ['Last one', '2 min ago', null]]], self::figures($digest));
+        static::assertSame([0, 4, 0], $digest->groups[0][0]->series);
+        static::assertSame([['App\\Frequent', null, '35'], ['App\\Second', null, '9'], ['App\\Third', null, '3']], self::lines($digest));
+        static::assertSame('code', $digest->lines[0]->name->kind);
+    }
+
+    public function testHttpCallsTellTheirCountAndTheirTimeThenTheHostsThatFailBeforeTheSlowest(): void
+    {
+        $reader = $this->reader([Family::Http->value => new Report([
+            self::host('fast.example', 50, 500.0, 20.0),
+            self::host('slow.example', 5, 4000.0, 1500.0),
+            self::host('refusing.example', 5, 50.0, 10.0, clientErrors: 4),
+            self::host('broken.example', 5, 50.0, 10.0, clientErrors: 9, serverErrors: 2),
+            self::host('down.example', 5, 50.0, 10.0, failures: 1),
+        ], null, 5, [], [Metric::HTTP_DURATION => new MetricValue(70, 4650.0, 1500.0)])], [
+            Metric::HTTP_FAILED => self::counted(1),
+            self::HTTP_4XX => self::counted(13),
+            self::HTTP_5XX => self::counted(2),
+        ]);
+
+        $digest = $this->http()->digest($this->context($reader));
+
+        static::assertSame(['http', 'HTTP calls', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([[['Calls', '70', null], ['Time in calls', '4.7 s', null]]], self::figures($digest));
+        static::assertSame([['down.example', '1 no answer', 'bad'], ['broken.example', '2 × 5xx', 'warn'], ['refusing.example', '4 × 4xx', 'warn']], self::lines($digest));
+
+        $query = $reader->queries[0];
+        static::assertSame([Family::Http, Metric::HTTP_DURATION, 'sum', true, Family::Http->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
+    }
+
+    public function testHostsWithoutAProblemAreListedByTheirSlowestCall(): void
+    {
+        $digest = $this->digest($this->http(), [Family::Http->value => new Report([
+            self::host('fast.example', 50, 500.0, 20.0),
+            self::host('slow.example', 5, 4000.0, 1500.0),
+        ], null, 2, [], [Metric::HTTP_DURATION => new MetricValue(55, 4500.0, 1500.0)])]);
+
+        static::assertSame('ok', $digest->tone);
+        static::assertSame([['slow.example', 'max', '1.5 s'], ['fast.example', 'max', '20 ms']], self::lines($digest));
+    }
+
+    public function testUsersTellTheirCountAndTheirRequestsThenThoseWithAProblemBeforeTheBusiest(): void
+    {
+        $reader = $this->reader([Family::User->value => new Report([
+            self::user('admin', 291),
+            self::user('quiet', 2),
+            self::user('waiting', 20, slow: 7),
+            self::user('unlucky', 5, slow: 9, errors: 3),
+        ], self::user('(other)', 40), 4, [], [Metric::USER_DURATION => self::counted(358), Metric::USER_ERROR => self::counted(3), Metric::USER_SLOW => self::counted(16)])], [
+            self::SERVER_ERRORS => self::counted(3),
+            Metric::REQUEST_SLOW => self::counted(16),
+        ]);
+
+        $digest = $this->users()->digest($this->context($reader));
+
+        static::assertSame(['users', 'Users', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the checks of the requests tone the card of Requests');
+        static::assertSame([[['Users', '5+', null], ['Their requests', '358', null]]], self::figures($digest));
+        static::assertSame([['unlucky', '3 × 5xx', 'bad'], ['waiting', '7 slow', 'warn'], ['admin', 'requests', '291']], self::lines($digest));
+
+        $query = $reader->queries[0];
+        static::assertSame([Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
+    }
+
+    public function testTheCacheTellsItsHitRateAsAShareAndItsReadsThenOnlyThePoolsUnderTheThreshold(): void
+    {
+        $pools = [
+            self::pool('cache.fine', 90, 10),
+            self::pool('cache.cold', 2, 30),
+            self::pool('cache.colder', 0, 40),
+            self::pool('cache.rare', 0, CacheHitRateCheck::MIN_READS - 1),
+        ];
+        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report($pools, null, 4, [], [
+            Metric::CACHE_HIT => self::counted(92),
+            Metric::CACHE_MISS => self::counted(99),
+        ])], keyTotals: [
+            Metric::CACHE_HIT => [md5('cache.cold') => self::counted(2)],
+            Metric::CACHE_MISS => [md5('cache.cold') => self::counted(30)],
+        ]);
+
+        static::assertSame(['cache', 'Cache', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([[['Hit rate', '48 %', null], ['Reads', '191', null]]], self::figures($digest));
+        static::assertSame([48, null], [$digest->groups[0][0]->percent(), $digest->groups[0][1]->percent()]);
+        static::assertSame([['cache.colder', 'low hit rate', 'warn'], ['cache.cold', 'low hit rate', 'warn']], self::lines($digest));
+    }
+
+    public function testAHealthyCacheHasNoLine(): void
+    {
+        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], null, 1, [], [
+            Metric::CACHE_HIT => self::counted(90),
+            Metric::CACHE_MISS => self::counted(10),
+        ])]);
+
+        static::assertSame(['ok', [], false], [$digest->tone, $digest->lines, $digest->empty]);
+    }
+
+    public function testBackgroundHasOneGroupOfFiguresPerSectionAndWhatFailedTheMostFirst(): void
+    {
+        $nightly = new TaskKey('default', 'nightly', 'App\\Task\\Nightly', 'every day');
+        $digest = $this->digest($this->background(), [
+            Family::Message->value => new Report([
+                self::counts('App\\Message\\Fine', [Metric::MESSAGE_SENT => 100, Metric::MESSAGE_DURATION => 90]),
+                self::counts('App\\Message\\SendInvoice', [Metric::MESSAGE_SENT => 50, Metric::MESSAGE_DURATION => 40, Metric::MESSAGE_FAILED => 3, Metric::MESSAGE_RETRIED => 6]),
+                self::counts('App\\Message\\Retried', [Metric::MESSAGE_DURATION => 4, Metric::MESSAGE_RETRIED => 2]),
+            ], null, 3, [], [Metric::MESSAGE_SENT => self::counted(150), Metric::MESSAGE_DURATION => self::counted(134), Metric::MESSAGE_FAILED => self::counted(3)]),
+            Family::Task->value => new Report([
+                self::counts($nightly->toString(), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 5]),
+            ], null, 1, [], [Metric::TASK_DURATION => self::counted(7), Metric::TASK_FAILED => self::counted(5)]),
+            Family::Command->value => new Report([
+                self::counts('app:import', [Metric::COMMAND_DURATION => 12, Metric::COMMAND_FAILED => 1]),
+                self::counts('app:export', [Metric::COMMAND_DURATION => 2]),
+            ], null, 2, [], [Metric::COMMAND_DURATION => self::counted(14), Metric::COMMAND_FAILED => self::counted(1)]),
+        ], [Metric::MESSAGE_FAILED => self::counted(3), Metric::TASK_FAILED => self::counted(5), Metric::COMMAND_FAILED => self::counted(1)]);
+
+        static::assertSame(['background', 'Background', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([
+            [['Messages sent', '150', null], ['Handled', '134', null], ['Failed', '3', 'bad']],
+            [['Task runs', '7', null], ['Failed', '5', 'bad']],
+            [['Command runs', '14', null], ['Failed', '1', 'bad']],
+        ], self::figures($digest));
+        static::assertSame([['App\\Task\\Nightly', '5 failed', 'bad'], ['App\\Message\\SendInvoice', '3 failed', 'bad'], ['app:import', '1 failed', 'bad']], self::lines($digest));
+        static::assertSame(['TASK', 'MSG', 'CLI'], array_map(static fn(DigestLine $line): string => $line->name->data['method'], $digest->lines));
+    }
+
+    public function testBackgroundWithoutAFailureHasNoLine(): void
+    {
+        $digest = $this->digest($this->background(), [Family::Command->value => new Report([self::counts('app:export', [Metric::COMMAND_DURATION => 2])], null, 1, [], [Metric::COMMAND_DURATION => self::counted(2)])]);
+
+        static::assertSame(['ok', [], false], [$digest->tone, $digest->lines, $digest->empty]);
+    }
+
+    public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
+    {
+        $figures = fn(ComposedScreen $screen): array => array_map(static fn(array $group): string => $group[0][0], self::figures($this->digest($screen)));
+
+        static::assertSame(['Messages sent', 'Task runs', 'Command runs'], $figures($this->background()));
+        static::assertSame(['Messages sent', 'Command runs'], $figures($this->background(tasks: false)));
+        static::assertSame(['Command runs'], $figures($this->background(messages: false, tasks: false)));
+        static::assertSame(['Task runs', 'Command runs'], $figures($this->background(recorded: false)), 'messages whose queues alone are read have no figure');
+    }
+
+    public function testADigestHasAtMostThreeLines(): void
+    {
+        $rows = array_map(static fn(int $rank): ReportRow => self::exception('App\\E' . $rank, 10 - $rank, self::NOW), range(1, 5));
+
+        $digest = $this->digest($this->exceptions(), [Family::Exception->value => new Report($rows, null, 5, [], [Metric::EXCEPTION_COUNT => self::counted(35)])]);
+
+        static::assertCount(3, $digest->lines);
+    }
+
+    public function testWithoutDataEveryDigestKeepsItsFiguresMutedWithoutALineAndSaysItIsEmpty(): void
+    {
+        $expected = [
+            'requests' => [[['Requests', '0', null], ['p95', '—', null]]],
+            'queries' => [[['Queries', '0', null], ['SQL time', '—', null]]],
+            'exceptions' => [[['Exceptions', '0', null], ['Last one', '—', null]]],
+            'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
+            'users' => [[['Users', '0', null], ['Their requests', '0', null]]],
+            'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
+            'cache' => [[['Hit rate', '—', null], ['Reads', '0', null]]],
+        ];
+
+        foreach ([$this->requests(), $this->queries(), $this->exceptions(), $this->http(), $this->users(), $this->background(), $this->cache()] as $screen) {
+            $digest = $this->digest($screen);
+
+            static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
+            static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
+            static::assertSame([true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), array_merge(...$digest->groups)))), $screen->id());
+            static::assertSame([null], array_values(array_unique(array_map(static fn(DigestFigure $figure): ?float => $figure->share, array_merge(...$digest->groups)))), $screen->id());
+        }
+    }
+
+    public function testADigestReadsOneReportOfItsFamily(): void
+    {
+        $families = [
+            'requests' => [Family::Request],
+            'queries' => [Family::Query],
+            'exceptions' => [Family::Exception],
+            'http' => [Family::Http],
+            'users' => [Family::User],
+            'background' => [Family::Message, Family::Task, Family::Command],
+            'cache' => [Family::Cache],
+        ];
+
+        foreach ([$this->requests(), $this->queries(), $this->exceptions(), $this->http(), $this->users(), $this->background(), $this->cache()] as $screen) {
+            $reader = $this->reader();
+
+            $screen->digest($this->context($reader));
+
+            static::assertSame($families[$screen->id()], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries), $screen->id());
+            static::assertSame([Period::SixHours, self::NOW], [$reader->queries[0]->period, $reader->queries[0]->now], $screen->id());
+            static::assertSame([], $reader->labelRequests, $screen->id());
+        }
+    }
+
+    public function testTheRepeatedQueriesAreReadOnceForEveryDigest(): void
+    {
+        $reader = $this->reader([
+            Family::Request->value => new Report([self::route('GET app_repeats', 4)], null, 1),
+            Family::Query->value => new Report([self::query('c', self::SQL, 12, 24.0)], null, 1, [], [Metric::QUERY_DURATION => new MetricValue(12, 24.0, 2.0)]),
+            Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1),
+        ], [Metric::NPLUS1_CALLS => self::counted(1)], [self::QUERY_ID => self::SQL]);
+        $context = $this->context($reader);
+
+        $requests = $this->requests()->digest($context);
+        $queries = $this->queries()->digest($context);
+
+        static::assertSame([['app_repeats', 'N+1', 'warn']], self::lines($requests));
+        static::assertSame([[self::SQL, 'N+1', 'warn']], self::lines($queries));
+        static::assertSame([Family::Request, Family::NPlusOne, Family::Query], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertEquals(RepeatedQueriesCheck::query(Period::SixHours, self::NOW), $reader->queries[1]);
+    }
+
+    private static function checks(): ApplicationChecks
+    {
+        return new ApplicationChecks([
+            new ServerErrorsCheck(),
+            new SlowRequestsCheck(),
+            new SlowQueriesCheck(),
+            new RepeatedQueriesCheck(),
+            new HttpFailuresCheck(),
+            new HttpErrorsCheck(),
+            new CacheHitRateCheck(),
+            new FailedMessagesCheck(),
+            new FailedTasksCheck(),
+            new FailedCommandsCheck(),
+        ]);
+    }
+
+    private function requests(): RequestsScreen
+    {
+        return new RequestsScreen(self::checks(), 1000);
+    }
+
+    private function queries(): QueriesScreen
+    {
+        return new QueriesScreen(true, self::checks(), 100, 10);
+    }
+
+    private function exceptions(): ExceptionsScreen
+    {
+        return new ExceptionsScreen(true, self::checks());
+    }
+
+    private function http(): HttpScreen
+    {
+        return new HttpScreen(true, self::checks());
+    }
+
+    private function users(): UsersScreen
+    {
+        return new UsersScreen(true, self::checks(), 1000);
+    }
+
+    private function cache(): CacheScreen
+    {
+        return new CacheScreen(true, self::checks());
+    }
+
+    private function background(bool $messages = true, bool $tasks = true, bool $recorded = true): ComposedScreen
+    {
+        return new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', Space::Application, [
+            new MessagesSection($messages, $recorded, null, self::checks()),
+            new TasksSection($tasks, new DeclaredTasks(), self::checks()),
+            new CommandsSection(true, self::checks()),
+        ]);
+    }
+
+    /**
+     * @param array<string, Report>                     $reports   family => its report
+     * @param array<string, MetricValue>                $totals
+     * @param array<string, string>                     $labels
+     * @param array<string, array<string, MetricValue>> $keyTotals
+     */
+    private function reader(array $reports = [], array $totals = [], array $labels = [], array $keyTotals = []): FixedReader
+    {
+        return new FixedReader(static fn(ReportQuery $query): Report => $reports[$query->family->value] ?? new Report(), $labels, $totals, $keyTotals);
+    }
+
+    private function context(FixedReader $reader): DigestContext
+    {
+        $checks = self::checks();
+
+        return new DigestContext($reader, Period::SixHours, self::NOW, $checks->raised($reader, Period::SixHours, self::NOW), $checks);
+    }
+
+    /**
+     * @param array<string, Report>                     $reports
+     * @param array<string, MetricValue>                $totals
+     * @param array<string, array<string, MetricValue>> $keyTotals
+     */
+    private function digest(DigestSourceInterface $screen, array $reports = [], array $totals = [], array $keyTotals = []): Digest
+    {
+        return $screen->digest($this->context($this->reader($reports, $totals, keyTotals: $keyTotals)));
+    }
+
+    /** @return list<list<array{string, string, ?string}>> the label, the value and the tone of each figure, group by group */
+    private static function figures(Digest $digest): array
+    {
+        return array_map(static fn(array $group): array => array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone], $group), $digest->groups);
+    }
+
+    /** @return list<array{string, ?string, ?string}> the name of each line, then the text and the tone of its tag or the label and the value of its fact */
+    private static function lines(Digest $digest): array
+    {
+        return array_map(static fn(DigestLine $line): array => $line->tag === null ? [$line->name->text, $line->label, $line->value] : [$line->name->text, $line->tag->text, $line->tag->tone], $digest->lines);
+    }
+
+    private static function counted(int $count): MetricValue
+    {
+        return new MetricValue($count, 0.0, 0.0);
+    }
+
+    /** a route whose requests all fall under one bound of the histogram */
+    private static function route(string $key, int $requests, string $bound = '10', int $errors = 0, int $slow = 0): ReportRow
+    {
+        return self::counts($key, array_filter([
+            Metric::REQUEST_DURATION_LE_PREFIX . $bound => $requests,
+            self::SERVER_ERRORS => $errors,
+            Metric::REQUEST_SLOW => $slow,
+        ]), [Metric::REQUEST_DURATION => new MetricValue($requests, (float) $bound * $requests, (float) $bound)]);
+    }
+
+    private static function repeat(string $unitType, string $unitKey): ReportRow
+    {
+        $key = $unitType . Entry::KEY_SEPARATOR . $unitKey . Entry::KEY_SEPARATOR . self::QUERY_ID;
+
+        return new ReportRow(md5($key), $key, null, [
+            Metric::NPLUS1_CALLS => new MetricValue(1, 12.0, 12.0),
+            Metric::NPLUS1_DURATION => new MetricValue(1, 10.0, 10.0),
+        ]);
+    }
+
+    private static function query(string $hash, ?string $sql, int $count, float $sumMs, int $slow = 0): ReportRow
+    {
+        return new ReportRow($hash, $sql ?? $hash, $sql, [Metric::QUERY_DURATION => new MetricValue($count, $sumMs, $sumMs)] + ($slow > 0 ? [Metric::QUERY_SLOW => self::counted($slow)] : []));
+    }
+
+    private static function exception(string $class, int $count, int $last): ReportRow
+    {
+        return new ReportRow(md5($class), $class, $class, [Metric::EXCEPTION_COUNT => new MetricValue($count, 0.0, (float) $last)]);
+    }
+
+    private static function host(string $host, int $calls, float $totalMs, float $maxMs, int $clientErrors = 0, int $serverErrors = 0, int $failures = 0): ReportRow
+    {
+        return self::counts($host, array_filter([self::HTTP_4XX => $clientErrors, self::HTTP_5XX => $serverErrors, Metric::HTTP_FAILED => $failures]), [Metric::HTTP_DURATION => new MetricValue($calls, $totalMs, $maxMs)]);
+    }
+
+    private static function user(string $identifier, int $requests, int $slow = 0, int $errors = 0): ReportRow
+    {
+        return self::counts($identifier, array_filter([Metric::USER_DURATION => $requests, Metric::USER_SLOW => $slow, Metric::USER_ERROR => $errors]));
+    }
+
+    private static function pool(string $name, int $hits, int $misses): ReportRow
+    {
+        return self::counts($name, array_filter([Metric::CACHE_HIT => $hits, Metric::CACHE_MISS => $misses]));
+    }
+
+    /**
+     * @param array<string, int>         $counts  metric type => count
+     * @param array<string, MetricValue> $metrics
+     */
+    private static function counts(string $key, array $counts, array $metrics = []): ReportRow
+    {
+        return new ReportRow(md5($key), $key, $key, $metrics + array_map(static fn(int $count): MetricValue => self::counted($count), $counts));
+    }
+}

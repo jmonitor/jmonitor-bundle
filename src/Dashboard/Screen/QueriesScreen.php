@@ -12,23 +12,28 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class QueriesScreen implements StorageScreenInterface
+final class QueriesScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
@@ -117,6 +122,37 @@ final class QueriesScreen implements StorageScreenInterface
         );
     }
 
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION));
+
+        if ($report->rows === [] && $report->other === null) {
+            return new Digest($this->id(), $this->label(), $context->tone($this->id()), [[new DigestFigure('Queries', '0'), new DigestFigure('SQL time', Tile::NO_VALUE)]], empty: true);
+        }
+
+        $repeats = $context->repeats();
+        $repeated = $repeats === null ? [] : array_fill_keys(array_values(self::sqlTexts($context->reader, $repeats)), true);
+        $queries = array_map(static fn(ReportRow $row): array => [
+            'row' => $row,
+            'slow' => $row->count(Metric::QUERY_SLOW),
+            'nPlusOne' => $row->label !== null && isset($repeated[$row->label]),
+            'total' => $row->sum(Metric::QUERY_DURATION),
+        ], $report->rows);
+
+        usort($queries, static fn(array $a, array $b): int
+            => [$b['slow'], $b['nPlusOne'], $b['total']] <=> [$a['slow'], $a['nPlusOne'], $a['total']] ?: strcmp($a['row']->hash, $b['row']->hash));
+
+        $tiles = $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats));
+
+        return new Digest(
+            $this->id(),
+            $this->label(),
+            $context->tone($this->id()),
+            [[DigestFigure::ofTile($tiles, 'Queries'), DigestFigure::ofTile($tiles, 'SQL time')]],
+            array_map(static fn(array $query): DigestLine => DigestLine::of(self::sqlCell($query['row']->label), self::tags($query['slow'], $query['nPlusOne']), Format::duration($query['total']), 'total'), \array_slice($queries, 0, Digest::MAX_LINES)),
+        );
+    }
+
     /** @return list<Tile> */
     private function tiles(Report $report, int $repeated): array
     {
@@ -179,6 +215,22 @@ final class QueriesScreen implements StorageScreenInterface
         $total = $row->sum(Metric::QUERY_DURATION);
         $slow = $row->count(Metric::QUERY_SLOW);
 
+        return new Row($row->hash, [
+            'sql' => $other ? new Cell('Other queries') : self::sqlCell($row->label),
+            'executions' => new Cell(Format::number($executions)),
+            'total' => Cell::bar(Format::duration($total), $largest > 0 ? $total / $largest : 0.0),
+            'avg' => new Cell(Format::duration($executions === 0 ? 0 : $total / $executions)),
+            'max' => new Cell(Format::duration($row->max(Metric::QUERY_DURATION)), $slow > 0 ? 'warn' : null),
+            'problems' => Cell::tags(self::tags($slow, $nPlusOne)),
+        ], [
+            'data-jm-query' => $row->hash,
+            'data-jm-executions' => (string) $executions,
+        ], $other);
+    }
+
+    /** @return list<Tag> */
+    private static function tags(int $slow, bool $nPlusOne): array
+    {
         $tags = [];
         if ($slow > 0) {
             $tags[] = new Tag(Format::number($slow) . ' slow', 'warn');
@@ -187,17 +239,7 @@ final class QueriesScreen implements StorageScreenInterface
             $tags[] = new Tag('N+1', 'warn', table: self::REPEATED_TABLE);
         }
 
-        return new Row($row->hash, [
-            'sql' => $other ? new Cell('Other queries') : self::sqlCell($row->label),
-            'executions' => new Cell(Format::number($executions)),
-            'total' => Cell::bar(Format::duration($total), $largest > 0 ? $total / $largest : 0.0),
-            'avg' => new Cell(Format::duration($executions === 0 ? 0 : $total / $executions)),
-            'max' => new Cell(Format::duration($row->max(Metric::QUERY_DURATION)), $slow > 0 ? 'warn' : null),
-            'problems' => Cell::tags($tags),
-        ], [
-            'data-jm-query' => $row->hash,
-            'data-jm-executions' => (string) $executions,
-        ], $other);
+        return $tags;
     }
 
     /** @return array<string, string> query id => SQL text, for the repeated queries whose text is stored */

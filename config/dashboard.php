@@ -165,11 +165,11 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             [
                 service(RequestsScreen::class),
                 service(QueriesScreen::class),
-                service(CacheScreen::class),
-                service(HttpScreen::class)->ignoreOnInvalid(),
                 service(ExceptionsScreen::class),
+                service(HttpScreen::class)->ignoreOnInvalid(),
                 service(UsersScreen::class)->ignoreOnInvalid(),
                 service('jmonitor.screen.background'),
+                service(CacheScreen::class),
             ],
             service(PackageVersions::class),
             service(OverviewSettings::class),

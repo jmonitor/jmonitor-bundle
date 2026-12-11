@@ -23,6 +23,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -269,6 +272,50 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
                 new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
             ], noun: 'query', pluralNoun: 'queries', hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
             Block::server('2b5cc2234b69'),
+            Block::digests([
+                new Digest('gallery', 'Requests', 'bad', [[
+                    new DigestFigure('Requests', '2,244', series: [0, 0, 4, 9, 3, 12, 8, 15, 6, 11]),
+                    new DigestFigure('p95', '24 ms', '95 % of the requests are faster.'),
+                ]], [
+                    DigestLine::tagged(Cell::route('GET app_boom'), new Tag('35 × 5xx', 'bad')),
+                    DigestLine::tagged(Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), new Tag('N+1', 'warn')),
+                    DigestLine::valued(Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '50 ms', 'p95'),
+                    DigestLine::valued(Cell::route('GET app_fourth'), '12 ms', 'p95'),
+                ]),
+                new Digest('queries', 'Queries', 'warn', [[
+                    new DigestFigure('Queries', '1,612', series: [3, 5, 2, 8, 6, 9, 4, 7]),
+                    new DigestFigure('SQL time', '52 ms'),
+                ]], [
+                    DigestLine::tagged(new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), new Tag('1,204 slow', 'warn')),
+                    DigestLine::valued(new Cell('(query text unavailable)', 'zero'), '22 ms', 'total'),
+                ]),
+                new Digest('missing', 'Exceptions', 'ok', [[
+                    new DigestFigure('Exceptions', '0'),
+                    new DigestFigure('Last one', Tile::NO_VALUE),
+                ]], empty: true),
+                new Digest('users', 'Users', 'bad', [[
+                    new DigestFigure('Users', '200+'),
+                    new DigestFigure('Their requests', '550'),
+                ]], [
+                    DigestLine::tagged(new Cell(self::INSTANCE . '@' . self::HOST), new Tag('35 × 5xx', 'bad')),
+                    DigestLine::valued(new Cell('admin'), '291', 'requests'),
+                    DigestLine::valued(new Cell('App\\Exception\\' . self::SETTING, kind: 'code'), '35'),
+                ]),
+                new Digest('background', 'Background', 'bad', [
+                    [new DigestFigure('Messages sent', '150'), new DigestFigure('Handled', '0'), new DigestFigure('Failed', '3', tone: 'bad')],
+                    [new DigestFigure('Task runs', '0'), new DigestFigure('Failed', '0')],
+                    [new DigestFigure('Command runs', '12'), new DigestFigure('Failed', '1', tone: 'bad')],
+                ], [
+                    DigestLine::tagged(Cell::entryPoint('message', 'App\\Message\\SendInvoice'), new Tag('3 failed', 'bad')),
+                    DigestLine::tagged(Cell::entryPoint('command', 'app:import'), new Tag('1 failed', 'bad')),
+                ]),
+                new Digest('cache', 'Cache', 'warn', [[
+                    new DigestFigure('Hit rate', '42 %', 'Reads found in the cache.', share: .42),
+                    new DigestFigure('Reads', '432'),
+                ]], [
+                    DigestLine::tagged(new Cell('cache.app', kind: 'code'), new Tag('low hit rate', 'warn')),
+                ]),
+            ]),
             Block::cards(new Cards([
                 Card::ofRows('gallery-components', 'Components', [
                     new CardRow('gallery-server', 'Server', 'ok', value: 'Debian GNU/Linux 13 (trixie)', path: 'gallery'),

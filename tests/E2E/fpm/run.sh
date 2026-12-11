@@ -69,8 +69,12 @@ css_path="$(printf '%s\n' "$page" | sed -n 's|.*href="\(/bundles/jmonitor/jmonit
 css="$(curl -s -o /dev/null -w '%{http_code}' "$BASE$css_path")"
 [ "$css" = 200 ] || fail "$css_path answered $css"
 
-heading_of() {
-    flat "$1" | sed -n 's|.*<div class="jm-heading">\(.*\)|\1|p' | sed 's|</div>.*||'
+digest_of() {
+    flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-digest-$2\"\)|\1|p" | sed 's|</section>.*||'
+}
+
+figure_value() {
+    printf '%s\n' "$1" | sed -n "s|.*data-jm-figure=\"$2\" data-jm-value=\"\([^\"]*\)\".*|\1|p"
 }
 
 card_of() {
@@ -79,14 +83,6 @@ card_of() {
 
 names_of() {
     printf '%s\n' "$1" | sed 's|<li |\n&|g' | grep -v 'jm-card__row--absent' | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
-}
-
-row_of() {
-    printf '%s\n' "$1" | sed 's|<a |\n&|g' | grep "id=\"jm-$2\"" | sed 's|</a>.*||' || true
-}
-
-row_value() {
-    printf '%s\n' "$1" | sed -n 's|.*class="jm-card__value">\([^<]*\)<.*|\1|p'
 }
 
 server_of() {
@@ -106,17 +102,16 @@ expect_overview() {
         /admin/*)
             flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring[ ]*</h1>' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
             flat "$1" | grep -q '<h2 class="jm-visually-hidden">Overview</h2>' || fail "$2 does not name the Overview for a screen reader"
+            screens=/admin/jmonitor
             ;;
         *)
-            heading="$(heading_of "$1")"
-            printf '%s\n' "$heading" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $heading"
-            if printf '%s\n' "$heading" | grep -q '<span'; then
-                fail "$2 shows a pill beside its title: $heading"
-            fi
+            flat "$1" | grep -q '<h1 class="jm-visually-hidden">Overview</h1>' || fail "$2 does not name the Overview for a screen reader"
+            screens=/jmonitor
             ;;
     esac
-    requests="$(row_of "$(card_of "$1" application)" screen-requests)"
-    [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
+    requests="$(digest_of "$1" requests)"
+    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card of $2 does not count 30 requests: $requests"
+    printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
     [ "$(names_of "$(card_of "$1" components)")" = 'PHP Server Symfony ' ] || fail "the rows of the Components card of $2 are: $(names_of "$(card_of "$1" components)")"
     [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
 }
@@ -169,15 +164,17 @@ expect_tile() {
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if [ "$(row_value "$(row_of "$(card_of "$page" application)" screen-requests)")" = 30 ]; then
+    if [ "$(figure_value "$(digest_of "$page" requests)" Requests)" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in the Requests row of its Application card within 30 s'
+[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Requests card within 30 s'
 expect_overview "$page" /jmonitor/
-printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/?period=1h" aria-current="page">Overview</a>' || fail "the navigation of the Overview has no current Overview entry"
+if printf '%s\n' "$page" | grep -q 'class="jm-nav"'; then
+    fail "the Overview still shows a menu in its header"
+fi
 page="$(curl -sf "$BASE/jmonitor/overview")" || fail "GET /jmonitor/overview did not return 2xx"
 expect_overview "$page" /jmonitor/overview
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
@@ -240,8 +237,7 @@ printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 Ã
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
 printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
-printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application">.*title="1 critical in the last hour".*title="1 warning in the last hour"' || fail "the Application entry of the Requests screen does not count 1 critical check, the server errors, and 1 warning, the repeated query"
-[ "$(printf '%s\n' "$page" | grep -o 'class="jm-nav__item"' | wc -l)" = 3 ] || fail "the navigation of the Requests screen does not have three entries"
+printf '%s\n' "$page" | grep -q '<span>Requests</span> <span class="jm-nav__badges">.*title="1 critical in the last hour".*title="1 warning in the last hour"' || fail "the Requests tab does not count 1 critical check, the server errors, and 1 warning, the repeated query"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
@@ -276,8 +272,7 @@ for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Ru
     [ "$(tile_value "$shown")" = "${expected##*:}" ] || fail "the $label tile of the $part part of the Background screen does not show ${expected##*:}: $shown"
     [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
 done
-printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/requests?period=1h" aria-current="page">Application' || fail "the Background screen is not under the Application entry"
-printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" id="jm-tab-background" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
+printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" id="jm-tab-background" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current tab of Application"
 if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
     fail "the Background screen shows a sentence or a line of check"
 fi
@@ -396,7 +391,6 @@ php_version="$(printf '%s\n' "$(card "$page" php)" | grep -Eo '>[0-9]+\.[0-9]+\.
 [ -n "$php_version" ] || fail "the PHP card of the Stack screen shows no version: $(card "$page" php)"
 printf '%s\n' "$(card "$page" symfony)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the Symfony card of the Stack screen shows no version: $(card "$page" symfony)"
 printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
-printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application"></span>' || fail "the Application entry of the Stack screen is not an empty slot, while the Requests screen badges the server errors"
 
 first="$(php_read_at)"
 sleep 1

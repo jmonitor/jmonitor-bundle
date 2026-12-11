@@ -18,6 +18,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -334,6 +337,57 @@ final class BlockTest extends TestCase
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/cards.html.twig');
         static::assertSame([[$components], [$versions]], [$cards->main, $cards->side]);
         static::assertSame([], (new Cards([$components]))->side);
+    }
+
+    public function testTheCardsOfTheScreensAreReadyWithTheirDigestsAndNameTheirTemplate(): void
+    {
+        $lines = array_map(static fn(int $rank): DigestLine => DigestLine::valued(new Cell('route ' . $rank), (string) $rank), range(1, Digest::MAX_LINES + 2));
+        $digest = new Digest('requests', 'Requests', 'warn', [[new DigestFigure('Requests', '12')]], $lines);
+        $block = Block::digests([$digest]);
+
+        static::assertSame([Block::DIGESTS, BlockState::Ready, [$digest], false], [$block->type, $block->state, $block->content, $block->reading]);
+        static::assertSame('digests', Block::DIGESTS);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/digests.html.twig');
+        static::assertSame(\array_slice($lines, 0, Digest::MAX_LINES), $digest->lines);
+        static::assertSame([[], false], [(new Digest('cache', 'Cache', 'ok', []))->lines, $digest->empty]);
+    }
+
+    public function testAFigureOfADigestIsMutedAtZeroOrWithoutValueAndTakesTheToneOfTheTagOfItsTile(): void
+    {
+        $tiles = [
+            new Tile('Requests', '12', 'Requests answered', series: [1, 2]),
+            new Tile('Server errors', '3', tag: new Tag('Critical', 'bad')),
+            new Tile('Slow requests', '0'),
+            new Tile('Last one', Tile::NO_VALUE, tag: new Tag('Info', 'info')),
+        ];
+
+        $requests = DigestFigure::ofTile($tiles, 'Requests', 'Their requests');
+        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, null, false], [$requests->label, $requests->value, $requests->definition, $requests->series, $requests->share, $requests->tone, $requests->isMuted()]);
+        static::assertSame(['Server errors', 'bad'], [DigestFigure::ofTile($tiles, 'Server errors')->label, DigestFigure::ofTile($tiles, 'Server errors')->tone]);
+        static::assertSame([true, true, null], [DigestFigure::ofTile($tiles, 'Slow requests')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->tone]);
+        static::assertSame([null, 0, 76, 100, null], [
+            $requests->percent(),
+            DigestFigure::ofTile($tiles, 'Requests', share: -1.0)->percent(),
+            DigestFigure::ofTile($tiles, 'Requests', share: 0.756)->percent(),
+            DigestFigure::ofTile($tiles, 'Requests', share: 3.0)->percent(),
+            DigestFigure::ofTile($tiles, 'Requests', share: \NAN)->percent(),
+        ]);
+
+        $this->expectException(\LogicException::class);
+        DigestFigure::ofTile($tiles, 'Average');
+    }
+
+    public function testALineOfADigestShowsItsWorstTagOrElseItsValue(): void
+    {
+        $name = new Cell('GET app_hello');
+        $worst = new Tag('2 × 5xx', 'bad');
+
+        $tagged = DigestLine::of($name, [$worst, new Tag('1 slow', 'warn')], '12 ms', 'p95');
+        static::assertSame([$name, $worst, null, null], [$tagged->name, $tagged->tag, $tagged->label, $tagged->value]);
+
+        $valued = DigestLine::of($name, [], '12 ms', 'p95');
+        static::assertSame([$name, null, 'p95', '12 ms'], [$valued->name, $valued->tag, $valued->label, $valued->value]);
+        static::assertNull(DigestLine::valued($name, '3')->label);
     }
 
     public function testTheWebServerThatAnsweredIsReadyWithItsNameAndNamesItsTemplate(): void

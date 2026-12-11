@@ -235,7 +235,7 @@ final class DisplayCostTest extends TestCase
         self::assertLessThanOrEqual(2 * $cards + 2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testAnApplicationScreenCostsOneRoundTripForTheBadge(): void
+    public function testAnApplicationScreenCostsTheStackNothing(): void
     {
         $cache = new CountingCachePool();
         $this->renderer($cache)->page(Request::create('/'), 'stack', new FakeHostUrls());
@@ -245,8 +245,8 @@ final class DisplayCostTest extends TestCase
 
         $this->renderer($cache)->page(Request::create('/'), 'requests', new FakeHostUrls());
 
-        self::assertSame(['getItem' => 1], $cache->calls);
-        self::assertSame([StackSummary::class], $this->built);
+        self::assertSame([], $cache->calls);
+        self::assertSame([], $this->built);
         self::assertSame($calls, $this->calls());
     }
 
@@ -413,10 +413,10 @@ final class DisplayCostTest extends TestCase
 
         self::assertCount(1, $runner->calls);
         self::assertSame('12', (new Crawler($html))->filter('.jm-tally [data-jm-figure]')->attr('data-jm-value'));
-        self::assertSame(1 + 2, $cache->roundTrips(), 'the badge, then the queues: ' . json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertSame(2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testAnotherApplicationScreenStillCostsOneRoundTrip(): void
+    public function testAnotherApplicationScreenCostsTheStackNothing(): void
     {
         $cache = new CountingCachePool();
         $runner = (new FakeProcessRunner())->answer(null, self::QUEUES);
@@ -427,8 +427,8 @@ final class DisplayCostTest extends TestCase
 
         $this->renderer($cache, null, $runner)->page(Request::create('/'), 'requests', new FakeHostUrls());
 
-        self::assertSame(['getItem' => 1], $cache->calls);
-        self::assertSame([StackSummary::class], $this->built);
+        self::assertSame([], $cache->calls);
+        self::assertSame([], $this->built);
         self::assertCount(1, $runner->calls);
     }
 
@@ -522,10 +522,8 @@ final class DisplayCostTest extends TestCase
         $html = $this->renderer(new ThrowingCachePool(), $logger)->page(Request::create('/'), 'requests', new FakeHostUrls())->html;
 
         $crawler = new Crawler($html);
-        self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
         self::assertSame('Requests', $crawler->filter('h1')->text());
-        self::assertSame('<span data-jm-slot="nav-stack"></span>', $crawler->filter('[data-jm-slot="nav-stack"]')->outerHtml());
-        self::assertSame(['warning The summary of the live stack could not be read: Connection refused'], $logger->messages);
+        self::assertSame([], $logger->messages);
     }
 
     public function testFiftyDisplaysOfADeadDatabaseAskItOnce(): void

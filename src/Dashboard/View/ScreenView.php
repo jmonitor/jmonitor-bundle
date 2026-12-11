@@ -13,6 +13,7 @@ final class ScreenView
      * @param list<Tile>                              $tiles
      * @param ?string                                 $server     the name of the web server that answered
      * @param array{title: string, text: string}|null $emptyState
+     * @param list<Digest>                            $digests
      */
     public function __construct(
         public readonly array $tables = [],
@@ -21,6 +22,7 @@ final class ScreenView
         public readonly ?Cards $cards = null,
         public readonly array $tiles = [],
         public readonly ?array $emptyState = null,
+        public readonly array $digests = [],
     ) {}
 
     public function isEmpty(): bool
