@@ -454,7 +454,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('Versions and configuration', $toolbar->filter('#jm-drawer-toggle')->attr('aria-label'));
         static::assertSame(['Display', 'Versions', 'Configuration'], $panel->filter('h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertNotNull($panel->filter('[data-jm-display]')->attr('hidden'), 'the choice is only offered by the script');
-        static::assertSame([['initials', ''], ['gravatar', null]], $panel->filter('input[data-jm-avatars]')->each(static fn(Crawler $input): array => [$input->attr('value'), $input->attr('checked')]));
+        static::assertSame([['initials', true], ['gravatar', false]], $panel->filter('input[data-jm-avatars]')->each(static fn(Crawler $input): array => [$input->attr('value'), $input->attr('checked') !== null]));
         static::assertSame(['span', 'a'], $panel->filter('.jm-drawer__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
         static::assertSame(['https://github.com/jmonitor/collector/releases/tag/v2.7.0', 'noreferrer'], [$panel->filter('a.jm-drawer__mark')->attr('href'), $panel->filter('a.jm-drawer__mark')->attr('rel')]);
         static::assertSame('Storage jmonitor.storage.connection default', $panel->filter('[data-jm-setting="Storage"]')->text());
