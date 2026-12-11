@@ -65,7 +65,7 @@ jmonitor:
             connections: {}      # DSN of the servers to read, each under an id, e.g. { cache: '%env(REDIS_URL)%' }
 ```
 
-- `auto` reads the component when it is found, and names it under `Not detected` otherwise. `true` keeps it on the page, where it says why, when it cannot be read. `false` never reads it. A component also takes the value alone: `nginx: false`.
+- `auto` reads the component when it is found, and names it under `Not detected` otherwise. `true` keeps it on the page when it cannot be read, and its detail says why. `false` never reads it. A component also takes the value alone: `nginx: false`.
 - `stack` and `stack.enabled` cannot be read from an environment variable: the services of the stack are registered when the container is built.
 
 ## What it reads outside PHP
