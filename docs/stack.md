@@ -23,7 +23,7 @@ Nothing is read while nobody looks at it: no listener and no scheduled task read
 - What is read is kept in the cache for a lifetime of its own: 10 seconds for the figures of the server, PHP, Symfony, the web server, the databases and Redis. However many people watch the screen, each web server reads them at most once every 10 seconds, and a database or a Redis server is read at most once every 10 seconds for all your web servers.
 - A value that takes longer to read shows `Reading…` and fills in within a few seconds.
 - `Read again now` forgets what the cache holds and reads it again, apart from the end-of-life dates. On a detail, it only reads that component. It works at most once every 10 seconds for the same screen.
-- The other screens only read, from the cache, the count behind the badge of the `Stack` entry: the critical checks and the warnings found at the last read, kept 15 minutes.
+- The detail of a component only reads, from the cache, the count behind the badge of the other tabs: the critical checks and the warnings found at the last read, kept 15 minutes.
 
 ## Configuration
 
@@ -105,7 +105,7 @@ In containers, give each web server its own host name: two containers that share
 
 ## Checks
 
-To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component or in the badge. A check is a `Warning` unless the table says otherwise.
+To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component or in the badge of its tab. A check is a `Warning` unless the table says otherwise.
 
 | Identifier | Raised when |
 |---|---|

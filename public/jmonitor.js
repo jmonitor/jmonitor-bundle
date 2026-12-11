@@ -293,6 +293,14 @@
         return fragment.toString();
     }
 
+    function isCurrent(target) {
+        try {
+            return fragmentUrl() === target;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function findIn(parent, selector, attribute, value) {
         var candidates = parent.querySelectorAll(selector);
 
@@ -610,7 +618,7 @@
                 return response.ok ? response.text() : null;
             })
             .then(function (html) {
-                if (html !== null && asked === generation && (enabled || forced) && !hasSelectionInside(content)) {
+                if (html !== null && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content)) {
                     replaceContent(html);
                 }
             })

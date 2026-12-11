@@ -698,6 +698,44 @@ final class ScreenBuilderTest extends TestCase
         static::assertNull((new ScreenBuilder(null, true, $clock))->display()->reader);
     }
 
+    public function testAReadThatThrewStopsTheNextScreensOfItsDisplay(): void
+    {
+        $reader = new class implements ReaderInterface {
+            public int $calls = 0;
+
+            public function read(ReportQuery $query): Report
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+
+            public function labels(array $keys): array
+            {
+                return [];
+            }
+
+            public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+        };
+        $logger = $this->logger();
+        $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
+        $second = $this->section('second', rows: 1);
+
+        $display = $builder->display();
+        $builder->create(self::composed($this->section('first', rows: 1)), null, null, null, display: $display);
+        $page = $builder->create(self::composed($second), null, null, null, display: $display);
+
+        static::assertSame(1, $reader->calls);
+        static::assertSame([], $second->builds);
+        static::assertSame(['table storage_error'], self::shape($page));
+        static::assertSame(['error JMonitor could not read its data: Storage is down'], $logger->messages);
+    }
+
     public function testTheRaisedChecksOfAViewGoToThePage(): void
     {
         $raised = (new ApplicationChecks([new ServerErrorsCheck()]))->raised(new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]), Period::OneHour, 1800000000);

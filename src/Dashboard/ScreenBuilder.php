@@ -53,6 +53,7 @@ final class ScreenBuilder
         $display ??= $this->display();
         $now = $display->now;
         $reader = $display->reader;
+        $storageFailed = $storageFailed || $reader?->failed() === true;
 
         if ($screen instanceof ComposedScreen) {
             return $this->composedPage($screen, $reader, $this->period($period), $sort, $direction, $storageFailed, new ScreenRequest($now, $fragment, $instance));
