@@ -36,5 +36,8 @@
         <span class="jm-live__age" data-jm-live-age aria-hidden="true">updated just now</span>
         <span class="jm-live__progress" data-jm-live-progress aria-hidden="true"></span>
     </button>
+{% if page.drawer %}
+    {{ include('@Jmonitor/dashboard/_drawer.html.twig', {drawer: page.drawer}, with_context = false) }}
+{% endif %}
 </div>
 {% endautoescape %}

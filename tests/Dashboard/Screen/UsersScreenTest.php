@@ -133,7 +133,8 @@ final class UsersScreenTest extends TestCase
             ['user' => 'alice@example.com', 'requests' => '12', 'avg' => '250 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
-        static::assertSame('text', $row->cells['user']->kind);
+        static::assertSame(['user', 'A', hash('sha256', 'alice@example.com')], [$row->cells['user']->kind, $row->cells['user']->data['initial'], $row->cells['user']->data['gravatar']]);
+        static::assertArrayNotHasKey('gravatar', $table->rows[1]->cells['user']->data, 'a name that is not an email address has no Gravatar');
         static::assertSame('bar', $row->cells['requests']->kind);
         static::assertSame('100', $row->cells['requests']->data['share']);
         static::assertSame(['3', '25'], [$table->rows[1]->cells['requests']->text, $table->rows[1]->cells['requests']->data['share']]);
@@ -174,7 +175,7 @@ final class UsersScreenTest extends TestCase
         static::assertSame(['h1', 'h2', 'ho'], array_map(static fn(Row $row): string => $row->key, $table->rows));
         $last = $table->rows[2];
         static::assertTrue($last->muted);
-        static::assertSame('Other users', $last->cells['user']->text);
+        static::assertSame(['Other users', 'text'], [$last->cells['user']->text, $last->cells['user']->kind], 'the other users have no avatar');
         static::assertSame('50', $last->cells['requests']->text);
         static::assertSame(['data-jm-user' => Aggregator::OTHER, 'data-jm-requests' => '50'], $last->attributes);
         static::assertSame(128, $table->remaining);

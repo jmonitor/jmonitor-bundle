@@ -33,6 +33,9 @@
     <p class="jm-rest"><a data-jm-rest href="{{ urls.page(path ?? page.screen.id, (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query)|merge({rest: '1'})) }}">Load the rest</a></p>
 {% endif %}
 <template data-jm-slot-content="alerts">{{ include('@Jmonitor/dashboard/_alerts.html.twig', {alerts: page.alerts, period: page.period, urls: urls, screens: screens, modals: modals}, with_context = false) }}</template>
+{% if page.drawer %}
+<template data-jm-slot-content="drawer">{{ include('@Jmonitor/dashboard/_drawer_content.html.twig', {drawer: page.drawer}, with_context = false) }}</template>
+{% endif %}
 <template data-jm-slot-content="subnav">{% if page.tabs %}{{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}, urls: urls}, with_context = false) }}{% endif %}</template>
 </div>
 {% endautoescape %}

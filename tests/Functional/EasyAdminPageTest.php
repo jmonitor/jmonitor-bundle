@@ -123,9 +123,10 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('/admin/jmonitor/_fragment', $jmonitor->filter('[data-jm-fragment-url]')->attr('data-jm-fragment-url'));
         static::assertSame('/admin/jmonitor/requests?period=1h', $jmonitor->filter('a#jm-digest-requests-open')->attr('href'));
         static::assertSame('jm-screen jm-screen--wide', $jmonitor->filter('.jm-screen')->attr('class'));
-        static::assertCount(1, $jmonitor->filter('.jm-columns'));
-        $permission = $jmonitor->filter('section[aria-labelledby="jm-card-configuration"] .jm-card__setting')->reduce(static fn(Crawler $setting): bool => $setting->filter('.jm-card__label')->text() === 'Permission');
-        static::assertSame(['jmonitor.easyadmin.permission', 'Permission access_control only'], [$permission->attr('title'), $permission->text()], 'the permission of the host that shows the page');
+        static::assertCount(0, $jmonitor->filter('.jm-columns'));
+        static::assertCount(1, $jmonitor->filter('.jm-toolbar button#jm-drawer-toggle[popovertarget="jm-drawer"]'));
+        $permission = $jmonitor->filter('.jm-toolbar #jm-drawer [data-jm-setting="Permission"]');
+        static::assertSame('Permission jmonitor.easyadmin.permission access_control only', $permission->text(), 'the permission of the host that shows the page');
         foreach (self::urlsOf($jmonitor) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -133,8 +134,8 @@ final class EasyAdminPageTest extends WebTestCase
         $client->request('GET', '/admin/jmonitor/_fragment');
 
         static::assertResponseIsSuccessful();
-        static::assertStringContainsString('jm-columns', (string) $client->getResponse()->getContent());
-        static::assertStringContainsString('title="jmonitor.easyadmin.permission"', (string) $client->getResponse()->getContent(), 'a refresh under EasyAdmin keeps its permission');
+        static::assertStringContainsString('<template data-jm-slot-content="drawer">', (string) $client->getResponse()->getContent());
+        static::assertStringContainsString('<code class="jm-drawer__key">jmonitor.easyadmin.permission</code>', (string) $client->getResponse()->getContent(), 'a refresh under EasyAdmin keeps its permission');
     }
 
     public function testThePageSitsInTheFrameOfEasyAdmin(): void

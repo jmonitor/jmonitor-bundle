@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
@@ -31,6 +32,7 @@ final class Page
         public readonly array $sorts,
         public readonly array $query = [],
         public readonly ?RaisedChecks $raised = null,
+        public readonly ?Drawer $drawer = null,
     ) {}
 
     public function tabs(): ?SubNav

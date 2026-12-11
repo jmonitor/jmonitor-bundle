@@ -215,7 +215,9 @@ final class PageRendererTest extends TestCase
 
         static::assertSame(['Overview', 'jm-visually-hidden'], [$fragment->filter('.jm-screen > h1')->text(), $fragment->filter('.jm-screen > h1')->attr('class')]);
         static::assertCount(0, $fragment->filter('.jm-heading'), 'the page opens on its cards');
-        static::assertSame(['Requests', 'Versions', 'Configuration'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['Requests'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['Versions', 'Configuration'], $fragment->filter('template[data-jm-slot-content="drawer"] h3')->each(static fn(Crawler $h3): string => $h3->text()), 'a refresh brings the content of the drawer');
+        static::assertSame(['Display', 'Versions', 'Configuration'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
     }
 
     public function testAFailedReadOfTheOverviewIsToldOnceAndNotReadAgain(): void

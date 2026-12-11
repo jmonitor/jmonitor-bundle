@@ -149,7 +149,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('/jmonitor/stack/php?period=1h', $paths['PHP'] ?? null);
         static::assertSame('/jmonitor/stack/symfony?period=1h', $paths['Symfony'] ?? null);
         static::assertSame('Requests 1', $crawler->filter('.jm-digest--requests .jm-digest__figure')->first()->text());
-        static::assertSame(['jm-stack', 'jm-digests', 'jm-columns'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
+        static::assertSame(['jm-stack', 'jm-digests'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
     }
 
     public function testAnApplicationWithoutDatabaseArrivesOnThePageWithItsStack(): void
@@ -314,7 +314,7 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('.jm-stack, a[href^="/jmonitor/stack"]'));
-        static::assertCount(1, $crawler->filter('#jm-card-versions'));
+        static::assertCount(1, $crawler->filter('.jm-toolbar #jm-drawer-versions'));
 
         foreach (['/jmonitor/stack', '/jmonitor/stack/php', '/jmonitor/_fragment/stack/php'] as $url) {
             $client->request('GET', $url);

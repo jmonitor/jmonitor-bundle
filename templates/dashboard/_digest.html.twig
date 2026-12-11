@@ -39,6 +39,8 @@
                 {%- if cell.kind == 'route' -%}
                     {% set method = (cell.data.method ?? '')|lower %}
                     <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ cell.data.method ?? '' }}</span><code class="jm-digest__code{{ cell.text == '(unmatched)' ? ' jm-route--unmatched' }}">{{ cell.text }}</code>
+                {%- elseif cell.kind == 'user' -%}
+                    {{ include('@Jmonitor/dashboard/_avatar.html.twig', {cell: cell}, with_context = false) }}{{ cell.text }}
                 {%- elseif cell.kind == 'code' or cell.kind == 'sql' -%}
                     <code class="jm-digest__code">{{ cell.text }}</code>
                 {%- else -%}

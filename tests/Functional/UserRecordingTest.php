@@ -259,7 +259,7 @@ final class UserRecordingTest extends WebTestCase
         $html = (string) $client->getResponse()->getContent();
 
         static::assertResponseIsSuccessful();
-        static::assertSame('<script>alert(1)</script>', $crawler->filter('tr[data-jm-user] th')->text());
+        static::assertSame('<<script>alert(1)</script>', $crawler->filter('tr[data-jm-user] th')->text(), 'its initial, then its name');
         static::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         static::assertStringNotContainsString('<script>alert(1)', $html);
     }

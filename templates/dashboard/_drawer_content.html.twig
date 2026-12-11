@@ -1,0 +1,32 @@
+{% autoescape 'html' %}{% if drawer %}<section class="jm-drawer__section" aria-labelledby="jm-drawer-versions">
+    <h3 class="jm-drawer__heading" id="jm-drawer-versions">Versions</h3>
+    <ul class="jm-drawer__list">
+{% for version in drawer.versions %}
+        <li class="jm-drawer__row jm-drawer__row--version"{% if version.hint is not null %} title="{{ version.hint }}"{% endif %}>
+            <code class="jm-drawer__package">{{ version.label }}</code>
+            <span class="jm-drawer__value">{{ version.value }}</span>
+{% if version.mark is not null %}
+{% set mark = version.link is null ? 'span' : 'a' %}
+            <{{ mark }} class="jm-tag jm-tag--{{ version.mark.tone }} jm-drawer__mark"{% if version.link is not null %} href="{{ version.link }}" rel="noreferrer"{% endif %}>{{ version.mark.label }}</{{ mark }}>
+{% endif %}
+        </li>
+{% endfor %}
+    </ul>
+</section>
+<section class="jm-drawer__section" aria-labelledby="jm-drawer-configuration">
+    <h3 class="jm-drawer__heading" id="jm-drawer-configuration">Configuration</h3>
+    <code class="jm-drawer__note">config/packages/jmonitor.yaml</code>
+    <ul class="jm-drawer__list">
+{% for setting in drawer.settings %}
+        <li class="jm-drawer__row" data-jm-setting="{{ setting.label }}">
+            <span class="jm-drawer__setting">
+                <span class="jm-drawer__name">{{ setting.label }}</span>
+{% if setting.hint is not null %}
+                <code class="jm-drawer__key">{{ setting.hint }}</code>
+{% endif %}
+            </span>
+            <span class="jm-drawer__value">{{ setting.value }}</span>
+        </li>
+{% endfor %}
+    </ul>
+</section>{% endif %}{% endautoescape %}

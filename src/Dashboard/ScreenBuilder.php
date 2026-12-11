@@ -175,8 +175,12 @@ final class ScreenBuilder
             $stack = null;
         }
 
+        $drawer = null;
+
         try {
-            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $fragment, $reader !== null));
+            $view = $screen->view($cause === null ? $read : null, $stack, $fragment, $reader !== null);
+            $drawer = $view->drawer;
+            $blocks = self::figures($view);
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not display the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
             $blocks = [Block::unavailable(Block::TABLE, BlockState::Error)];
@@ -187,7 +191,7 @@ final class ScreenBuilder
             array_splice($blocks, $at, 0, [Block::unavailable(Block::TABLE, $cause)]);
         }
 
-        return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised);
+        return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised, drawer: $drawer);
     }
 
     private function composedPage(ComposedScreen $screen, ?DisplayReader $reader, Period $period, ?string $sort, ?string $direction, bool $storageFailed, ScreenRequest $request): Page

@@ -11,6 +11,23 @@ use PHPUnit\Framework\TestCase;
 
 final class CellTest extends TestCase
 {
+    public function testAUserShowsItsInitialOnATintOfItsName(): void
+    {
+        $cell = Cell::user('élodie');
+
+        static::assertSame(['élodie', 'user', 'É'], [$cell->text, $cell->kind, $cell->data['initial']]);
+        static::assertSame($cell->data['tint'], Cell::user('élodie')->data['tint']);
+        static::assertContains($cell->data['tint'], ['0', '1', '2', '3', '4', '5', '6', '7']);
+        static::assertArrayNotHasKey('gravatar', $cell->data);
+    }
+
+    public function testAnEmailAddressIsHashedAsGravatarKnowsIt(): void
+    {
+        static::assertSame(hash('sha256', 'jane@example.com'), Cell::user(' Jane@Example.com')->data['gravatar']);
+        static::assertSame([' Jane@Example.com', 'J'], [Cell::user(' Jane@Example.com')->text, Cell::user(' Jane@Example.com')->data['initial']]);
+        static::assertArrayNotHasKey('gravatar', Cell::user('jane@')->data);
+    }
+
     public function testARequestEntryPointIsARoute(): void
     {
         $cell = Cell::entryPoint('request', 'GET app_home');

@@ -12,8 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
@@ -50,7 +49,7 @@ final class OverviewScreen implements RecordedScreenInterface
 
     public function heading(): string
     {
-        return 'The stack, the application, the versions and the settings';
+        return 'The stack and the application';
     }
 
     public function isAvailable(): bool
@@ -107,12 +106,9 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         return new ScreenView(
             raised: $read?->raised,
-            cards: new Cards([], [
-                Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
-                Card::ofSettings('configuration', 'Configuration', $this->settings->settings($storage), 'config/packages/jmonitor.yaml', true),
-            ]),
             digests: $read === null ? [] : $read->digests,
             stack: $stack,
+            drawer: new Drawer($this->versions->settings($fetch), $this->settings->settings($storage)),
         );
     }
 }
