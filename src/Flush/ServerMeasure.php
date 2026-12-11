@@ -9,7 +9,7 @@ use Jmonitor\JmonitorBundle\Stack\Collector\ProcSystemAdapter;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 
 /**
- * The CPU and the memory of the web server, as the card of the server shows them, taken at each flush.
+ * The CPU and the memory of the web server, taken at each flush.
  */
 final class ServerMeasure
 {
@@ -20,9 +20,6 @@ final class ServerMeasure
         private readonly string $osFamily = \PHP_OS_FAMILY,
     ) {}
 
-    /**
-     * The key of the measures: the name of the web server.
-     */
     public function key(): string
     {
         return $this->node->name ?? '';
@@ -40,7 +37,7 @@ final class ServerMeasure
         $this->adapter->reset();
         $values = [];
 
-        $load = $this->adapter->getLoad1();
+        $load = \function_exists('sys_getloadavg') ? (sys_getloadavg() ?: [])[0] ?? null : null;
         $cores = $this->adapter->getCoreCount();
         if ($load !== null && $cores !== null && $cores > 0) {
             $values[Metric::SYSTEM_CPU] = $load / $cores * 100;

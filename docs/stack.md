@@ -15,7 +15,7 @@ The server, with its processor, its memory and its disk, then one name per compo
 - A component that was looked for and not found is named under `Not detected`, with the reason on hover.
 - A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.
-- The CPU and the memory of the Server card and of its detail are drawn over the period of the page, for the web server that answered. A minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
+- The curves of the CPU and of the memory are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
 
 ## When it reads
 

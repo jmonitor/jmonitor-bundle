@@ -64,7 +64,7 @@ final class JmonitorExtension extends AbstractExtension
     }
 
     /**
-     * Percentages on a scale from 0 to 100, or to their peak above it; a bucket without value breaks the line.
+     * Percentages on a scale from 0 to 100, or to their peak above it; a bucket without value breaks the line, and a value alone between two of them is a dot.
      *
      * @param array<?float> $values
      */
@@ -81,9 +81,9 @@ final class JmonitorExtension extends AbstractExtension
 
         foreach ($values as $index => $value) {
             if ($value !== null) {
-                $x = round($index * $step, 2);
-                $y = round(self::SPARKLINE_HEIGHT - self::SPARKLINE_PADDING - max(0.0, $value) / $top * $range, 2);
-                $path .= ($previous === null ? ' M' : ' L') . $x . ',' . $y;
+                $point = round($index * $step, 2) . ',' . round(self::SPARKLINE_HEIGHT - self::SPARKLINE_PADDING - max(0.0, $value) / $top * $range, 2);
+                $alone = $previous === null && ($values[$index + 1] ?? null) === null;
+                $path .= ($previous === null ? ' M' : ' L') . $point . ($alone ? ' L' . $point : '');
             }
             $previous = $value;
         }

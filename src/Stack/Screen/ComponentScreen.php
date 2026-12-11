@@ -326,9 +326,6 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         return $verdict === Verdict::Healthy ? null : Marks::verdict($verdict);
     }
 
-    /**
-     * The detail of the server draws the curves of the web server that answered, over the period of the page.
-     */
     private function detail(ScreenRequest $request, ?string $node): DetailInterface
     {
         if (!$this->detail instanceof ServerDetail || $request->reader === null) {

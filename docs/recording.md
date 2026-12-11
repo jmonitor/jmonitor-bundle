@@ -74,7 +74,7 @@ A task of the Scheduler shows under `Scheduled tasks`, not under `Messages`. Whe
 
 ### The curves of the server
 
-Each time a web server, a worker or a command writes to the database, it also measures the CPU and the memory of the server it runs on, as the Server card shows them, and stores them under its host name. The Server card and its detail draw them over the period of the page.
+Each time a web server, a worker or a command writes to the database, it also measures the CPU and the memory of the server it runs on, as the Server card shows them, and stores them under its host name, for the curves of the Server card.
 
 - A measure reads a few files of `/proc` and of the cgroup, about 0.1 ms, and adds 2 rows per period kept to the write. A write then happens at each `flush_interval`, even when nothing was recorded since the last one, as long as something runs: a request, a worker or the page itself.
 - No measure is taken without recording, with `stack.system: false` or `stack: false`, or outside Linux. A minute without any write, on an application without traffic that nobody watches, leaves a gap in the curves.
