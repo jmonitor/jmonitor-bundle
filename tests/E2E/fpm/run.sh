@@ -109,8 +109,9 @@ expect_overview() {
             screens=/jmonitor
             ;;
     esac
-    requests="$(digest_of "$1" requests)"
-    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card of $2 does not count 30 requests: $requests"
+    flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited>' || fail "$2 does not frame the cards it awaits"
+    requests="$(digest_of "$3" requests)"
+    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card that $2 awaits does not count 30 requests: $requests"
     printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
     [ "$(components_of "$1")" = 'php symfony system ' ] || fail "the card of the server and the pills of $2 are: $(components_of "$1")"
     [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
@@ -175,24 +176,27 @@ expect_total() {
 
 counted=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if [ "$(figure_value "$(digest_of "$page" requests)" Requests)" = 30 ]; then
+    cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+    if [ "$(figure_value "$(digest_of "$cards" requests)" Requests)" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
 [ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Requests card within 30 s'
-expect_overview "$page" /jmonitor/
+page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
+expect_overview "$page" /jmonitor/ "$cards"
 if printf '%s\n' "$page" | grep -q 'class="jm-nav"'; then
     fail "the Overview still shows a menu in its header"
 fi
 page="$(curl -sf "$BASE/jmonitor/overview")" || fail "GET /jmonitor/overview did not return 2xx"
-expect_overview "$page" /jmonitor/overview
+cards="$(curl -sf "$BASE/jmonitor/_fragment/overview?cards=1")" || fail "GET /jmonitor/_fragment/overview?cards=1 did not return 2xx"
+expect_overview "$page" /jmonitor/overview "$cards"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor answered $status instead of 200"
-expect_overview "$admin" /admin/jmonitor
+cards="$(curl -sf -u "$ADMIN" "$BASE/admin/jmonitor/_fragment?cards=1")" || fail "GET /admin/jmonitor/_fragment?cards=1 did not return 2xx"
+expect_overview "$admin" /admin/jmonitor "$cards"
 calls="$(release_calls)"
 [ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
 released="$(released_packages)"
@@ -248,8 +252,10 @@ printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 Ã
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
 printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
-digest_of "$page" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card behind the modal is not critical with a server error: $(digest_of "$page" requests)"
-digest_of "$page" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card behind the modal is not a warning with a repeated query: $(digest_of "$page" queries)"
+digest_of "$page" requests | grep -q 'jm-digest--awaited' || fail "the Requests card behind the modal does not arrive after the page: $(digest_of "$page" requests)"
+cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+digest_of "$cards" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card is not critical with a server error: $(digest_of "$cards" requests)"
+digest_of "$cards" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card is not a warning with a repeated query: $(digest_of "$cards" queries)"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
@@ -514,4 +520,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, on the card of the server and the pills, its pages asking no release that its refresh asks for; the Requests screen opens as a modal over the page, counts the period and raises the server errors in its totals, also inside EasyAdmin, its card behind it critical, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the stack read live on the page as the card of the server and one pill per component, each with its version, without a web server it knows, without a sentence nor a button, /jmonitor/stack being the page; the modal of PHP opened over the page, also inside EasyAdmin, titled by the name of the component, its version in its own card and nowhere else, kept 10 s, read again by its button and by no other, its PHP-FPM card and a card for each check it raises, without the word Healthy outside a gauge; the queues counted by the PHP of the command line in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, on the card of the server and the pills, its pages asking no release that its refresh asks for; the Requests screen opens as a modal over the page, counts the period and raises the server errors in its totals, also inside EasyAdmin, its card critical once the cards arrive after the page, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the stack read live on the page as the card of the server and one pill per component, each with its version, without a web server it knows, without a sentence nor a button, /jmonitor/stack being the page; the modal of PHP opened over the page, also inside EasyAdmin, titled by the name of the component, its version in its own card and nowhere else, kept 10 s, read again by its button and by no other, its PHP-FPM card and a card for each check it raises, without the word Healthy outside a gauge; the queues counted by the PHP of the command line in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"

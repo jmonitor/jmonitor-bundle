@@ -109,8 +109,9 @@ final class ExceptionRecordingTest extends WebTestCase
         static::assertSame(['RuntimeException', 'RuntimeException'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-exception')));
         static::assertSame(['2', '2'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-count')));
         static::assertSame(['GET', 'app_boom'], [trim(self::placeRows($crawler)->filter('.jm-method')->text()), self::placeRows($crawler)->filter('.jm-route')->text()]);
-        static::assertCount(1, $crawler->filter('#jm-main .jm-digest--requests .jm-digest__head .jm-card__dot--bad'), 'the server errors tone the card of Requests, not the one of Exceptions');
-        static::assertCount(1, $crawler->filter('#jm-main .jm-digest--exceptions .jm-digest__head .jm-card__dot--ok'));
+        $cards = $client->request('GET', '/jmonitor/_fragment?cards=1');
+        static::assertCount(1, $cards->filter('.jm-digest--requests .jm-digest__head .jm-card__dot--bad'), 'the server errors tone the card of Requests, not the one of Exceptions');
+        static::assertCount(1, $cards->filter('.jm-digest--exceptions .jm-digest__head .jm-card__dot--ok'));
     }
 
     public function testWithoutExceptionTheScreenShowsItsTilesAtZeroAlone(): void

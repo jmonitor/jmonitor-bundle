@@ -117,7 +117,7 @@ final class UserRecordingTest extends WebTestCase
         static::assertSame(['Users'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $modal->filter('h1, .jm-tile, .jm-panel__footnote, svg.jm-sparkline'));
         static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--bad'));
-        static::assertCount(1, $crawler->filter('#jm-main .jm-digest--users .jm-digest__head .jm-card__dot--bad'), 'the card behind tells the same');
+        static::assertCount(1, $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--users .jm-digest__head .jm-card__dot--bad'), 'the card tells the same');
 
         $figures = $modal->filter('.jm-mtotals [data-jm-figure]');
         static::assertSame(['Users 2', 'Requests 4', 'Server errors 1 Critical', 'Slow requests 0'], $figures->each(static fn(Crawler $figure): string => $figure->text()));

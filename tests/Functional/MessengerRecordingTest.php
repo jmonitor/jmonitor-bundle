@@ -137,14 +137,14 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $card = '#jm-main .jm-digest--background .jm-digest__head .jm-card__dot--bad';
-        $crawler = self::requestUntil($client, '/jmonitor/', $card);
+        $crawler = self::requestUntil($client, '/jmonitor/?rest=1', $card);
         $screens = $crawler->filter('#jm-main .jm-digest a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('href'));
 
         static::assertContains('/jmonitor/requests?period=1h', $screens);
         static::assertGreaterThan(1, \count($screens));
 
         foreach ($screens as $screen) {
-            $crawler = $client->request('GET', $screen);
+            $crawler = $client->request('GET', $screen . '&rest=1');
 
             static::assertResponseIsSuccessful();
             static::assertCount(1, $crawler->filter($card), $screen);
@@ -160,7 +160,7 @@ final class MessengerRecordingTest extends WebTestCase
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $crawler = self::requestUntil($client, '/jmonitor/overview', '.jm-digest--background .jm-digest__line .jm-tag--bad:contains("1 failed")');
+        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--background .jm-digest__line .jm-tag--bad:contains("1 failed")');
 
         $card = $crawler->filter('section.jm-digest--background');
         static::assertCount(1, $card);

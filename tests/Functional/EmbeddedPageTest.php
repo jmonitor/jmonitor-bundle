@@ -751,7 +751,7 @@ final class EmbeddedPageTest extends WebTestCase
         $options['jmonitor']['recording']['buffer_dir'] = $this->bufferDir;
         $client = static::createClient($options);
 
-        $crawler = $client->request('GET', '/back-office/monitoring/');
+        $crawler = $client->request('GET', '/back-office/monitoring/?rest=1');
 
         static::assertResponseIsSuccessful();
         static::assertSame('Overview', $crawler->filter('h1')->text());

@@ -51,6 +51,11 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         return 'Cache';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Reads, hit rate and writes per cache pool';
@@ -92,7 +97,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
 
         return new Digest(
             $this->id(),
-            $this->label(),
+            $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Hit rate', share: $reads === 0 ? null : $hits / $reads), DigestFigure::ofTile($tiles, 'Reads')]],
             array_map(static fn(ReportRow $row): DigestLine => DigestLine::tagged(new Cell($row->key, kind: 'code'), self::lowTag()), \array_slice($low, 0, Digest::MAX_LINES)),

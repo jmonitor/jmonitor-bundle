@@ -464,6 +464,11 @@ final class OverviewScreenTest extends TestCase
                 return ucfirst($this->id);
             }
 
+            public function digestTitle(): string
+            {
+                return ucfirst($this->id);
+            }
+
             public function heading(): string
             {
                 return '';

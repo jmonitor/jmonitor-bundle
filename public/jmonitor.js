@@ -414,7 +414,15 @@
             }
         }
 
+        if (isAwaited()) {
+            fragment.searchParams.set('cards', '1');
+        }
+
         return fragment.toString();
+    }
+
+    function isAwaited() {
+        return pageContent.querySelector('[data-jm-awaited]') !== null;
     }
 
     function isCurrent(target) {
@@ -671,8 +679,8 @@
         load(true);
     }
 
-    function settle() {
-        scheduleFastTry(FAST_DELAY);
+    function settle(delay) {
+        scheduleFastTry(delay === undefined ? FAST_DELAY : delay);
         showRestLink();
     }
 
@@ -911,7 +919,7 @@
         tickAge();
         start();
         refresh();
-        settle();
+        settle(isAwaited() ? 0 : FAST_DELAY);
     }
 
     if (dialog) {

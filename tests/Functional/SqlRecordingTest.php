@@ -22,6 +22,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\ConnectionLogger;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Filesystem\Filesystem;
@@ -105,7 +106,7 @@ final class SqlRecordingTest extends WebTestCase
         static::assertCount(0, $queries->filter('.jm-panel__meta'));
         static::assertSame(['Where', 'Query', 'Calls', 'Repeats', 'Total time'], $repeated->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
         static::assertSame('12.0', $repeated->filter('tr[data-jm-nplus1="GET app_n_plus_one"] td')->eq(2)->text());
-        static::assertSame(['queries' => 'warn'], self::raisedCards($queries));
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
 
         $requests = $client->request('GET', '/jmonitor/requests');
         static::assertResponseIsSuccessful();
@@ -115,7 +116,7 @@ final class SqlRecordingTest extends WebTestCase
         static::assertSame(['a', '/jmonitor/queries?period=1h#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
         static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{16}-tag-queries-table-nplus1$/', (string) $tag->attr('id'));
         static::assertCount(0, $requests->filter('#jm-modal [data-jm-check]'), 'the check of Queries is told on Queries');
-        static::assertSame(['queries' => 'warn'], self::raisedCards($requests));
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
 
         $landing = $client->request('GET', (string) $tag->attr('href'));
         static::assertResponseIsSuccessful();
@@ -147,7 +148,7 @@ final class SqlRecordingTest extends WebTestCase
         $row = $crawler->filter('tr[data-jm-query][data-jm-executions="2"]');
         static::assertSame('SELECT * FROM demo_orders WHERE customer_id = ?', $row->filter('.jm-sql')->text());
         static::assertSame(['span', '1 slow'], [$row->filter('.jm-tag--warn')->nodeName(), $row->filter('.jm-tag--warn')->text()]);
-        static::assertSame(['queries' => 'warn'], self::raisedCards($crawler));
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
     }
 
     public function testTheQueriesOfJMonitorAreNeverRecorded(): void
@@ -289,10 +290,10 @@ final class SqlRecordingTest extends WebTestCase
     }
 
     /** @return array<string, string> screen => tone of its card, for the cards that are not healthy */
-    private static function raisedCards(Crawler $page): array
+    private static function raisedCards(KernelBrowser $client): array
     {
         $cards = [];
-        $page->filter('#jm-main .jm-digest')->each(static function (Crawler $card) use (&$cards): void {
+        $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest')->each(static function (Crawler $card) use (&$cards): void {
             foreach (['warn', 'bad'] as $tone) {
                 if ($card->filter('.jm-digest__head .jm-card__dot--' . $tone)->count() > 0) {
                     $cards[(string) preg_replace('/^.*jm-digest--/', '', (string) $card->attr('class'))] = $tone;

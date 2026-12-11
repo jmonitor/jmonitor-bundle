@@ -3138,6 +3138,57 @@ body.jm .jm-table-wrap {
     font-size: 13px;
 }
 
+.jm-awaited {
+    display: block;
+    border-radius: 4px;
+    background: var(--jm-surface-strong);
+    animation: jm-awaited 1.6s ease-in-out infinite;
+}
+
+.jm .jm-awaited--dot {
+    border-radius: 50%;
+    transform: scale(.65);
+}
+
+.jm-awaited--label {
+    width: 72px;
+    height: 12px;
+    margin: 4px 0;
+}
+
+.jm-awaited--value {
+    width: 96px;
+    height: 22px;
+    margin: 5px 0 2px;
+}
+
+.jm-awaited__line {
+    display: flex;
+    align-items: center;
+    min-height: 37px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--jm-border-subtle);
+}
+
+.jm-awaited__line > .jm-awaited {
+    width: 65%;
+    height: 12px;
+}
+
+.jm-awaited__line:nth-child(2) > .jm-awaited {
+    width: 50%;
+}
+
+.jm-awaited__line:nth-child(3) > .jm-awaited {
+    width: 35%;
+}
+
+@keyframes jm-awaited {
+    50% {
+        opacity: .4;
+    }
+}
+
 .jm-drow {
     display: flex;
     flex-wrap: wrap;
@@ -4097,6 +4148,11 @@ body.jm .jm-modal .jm-table-wrap {
 }
 
 @media (forced-colors: active) {
+    .jm-awaited {
+        forced-color-adjust: none;
+        background: GrayText;
+    }
+
     .jm-choice__item input:checked + .jm-choice__text {
         outline: 1px solid CanvasText;
     }

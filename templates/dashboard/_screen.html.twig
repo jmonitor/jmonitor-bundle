@@ -2,7 +2,7 @@
 {% set opening = page.body|filter(block => block.type != 'server')|first %}
 {% set explained = not opening or opening.state.value != 'ready' or opening.type == 'notice' or (opening.type == 'component_tiles' and opening.content.tiles is empty) %}
 {% set headed = opening and opening.type == 'component_head' and opening.state.value == 'ready' %}
-{% set digested = opening and opening.type in ['stack', 'digests'] and opening.state.value == 'ready' %}
+{% set digested = opening and opening.type in ['stack', 'digests', 'awaited_digests'] and opening.state.value == 'ready' %}
 <div class="jm-screen{{ digested ? ' jm-screen--wide' }}" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
 {% if page.tabs and page.tabs.node is not null %}
     <p class="jm-node" data-jm-node="{{ page.tabs.node }}" data-jm-node-changed hidden>Answered by <strong>{{ page.tabs.node }}</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>
