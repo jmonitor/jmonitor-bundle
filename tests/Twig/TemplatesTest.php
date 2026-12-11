@@ -3847,7 +3847,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null]);
     }
 
     private function page(ScreenView $view): Page

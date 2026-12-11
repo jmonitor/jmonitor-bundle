@@ -57,6 +57,7 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertSame(['Queues', 'Counting…'], [$crawler->filter(self::QUEUES . ' h3')->text(), $crawler->filter(self::QUEUES . ' .jm-mtally__status')->text()]);
         self::assertSame('The messages waiting in each transport are being counted.', $crawler->filter(self::QUEUES)->attr('title'));
         self::assertCount(0, $crawler->filter(self::QUEUES . ' .jm-tag, ' . self::QUEUES . ' [data-jm-figure], .jm-state, [data-jm-notice], .jm-facts'));
+        self::assertCount(1, $crawler->filter('a[data-jm-rest]'), 'the page behind the modal is loaded by its script alone');
         $rest = (string) $crawler->filter('#jm-modal a[data-jm-rest]')->attr('href');
         self::assertStringStartsWith('/jmonitor/background?', $rest);
         self::assertStringContainsString('period=1h', $rest);

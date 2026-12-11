@@ -524,6 +524,7 @@
         var body = content.querySelector('[data-jm-modal-body]');
         var shownModal = body ? frame().getAttribute('data-jm-modal-content') : null;
         var scrollTop = body ? body.scrollTop : 0;
+        var awaited = content === pageContent && isAwaited();
 
         content.innerHTML = html;
 
@@ -568,7 +569,7 @@
         tickAge();
         restartProgress();
 
-        if (!isReading()) {
+        if (awaited || !isReading()) {
             fastTries = 0;
         }
     }

@@ -175,7 +175,7 @@ final class ScreenBuilder
         }
 
         try {
-            $stack = $screen->stack($fragment, $cause === BlockState::StorageError ? null : $reader, $period, $now);
+            $stack = $screen->stack($fragment, $cause === BlockState::StorageError ? null : $reader, $period, $now, $deferred);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read the stack: ' . $e->getMessage(), ['exception' => $e]);
             $stack = null;

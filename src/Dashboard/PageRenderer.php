@@ -103,6 +103,7 @@ final class PageRenderer
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
+            'under_modal' => false,
         ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
