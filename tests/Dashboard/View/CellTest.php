@@ -24,7 +24,7 @@ final class CellTest extends TestCase
     public function testAnEmailAddressIsHashedAsGravatarKnowsIt(): void
     {
         static::assertSame(hash('sha256', 'jane@example.com'), Cell::user(' Jane@Example.com')->data['gravatar']);
-        static::assertSame(' Jane@Example.com', Cell::user(' Jane@Example.com')->text);
+        static::assertSame([' Jane@Example.com', 'J'], [Cell::user(' Jane@Example.com')->text, Cell::user(' Jane@Example.com')->data['initial']]);
         static::assertArrayNotHasKey('gravatar', Cell::user('jane@')->data);
     }
 

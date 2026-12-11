@@ -614,7 +614,7 @@ body.jm .jm-header {
 
 .jm-drawer__setting {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     flex-direction: column;
     min-width: 0;
 }
@@ -632,11 +632,12 @@ body.jm .jm-header {
 }
 
 .jm-drawer__value {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 60%;
     margin-left: auto;
     text-align: right;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .jm-drawer__row--version .jm-drawer__value {

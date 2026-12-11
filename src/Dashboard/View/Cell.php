@@ -107,8 +107,9 @@ final class Cell
      */
     public static function user(string $identifier): self
     {
-        $data = ['initial' => mb_strtoupper(mb_substr($identifier, 0, 1, 'UTF-8'), 'UTF-8'), 'tint' => (string) (crc32($identifier) % self::TINTS)];
-        $email = strtolower(trim($identifier));
+        $name = trim($identifier);
+        $data = ['initial' => mb_strtoupper(mb_substr($name, 0, 1, 'UTF-8'), 'UTF-8'), 'tint' => (string) (abs(crc32($name)) % self::TINTS)];
+        $email = strtolower($name);
 
         if (filter_var($email, \FILTER_VALIDATE_EMAIL) !== false) {
             $data['gravatar'] = hash('sha256', $email);

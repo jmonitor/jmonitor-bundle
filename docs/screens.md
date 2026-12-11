@@ -61,14 +61,11 @@ The two counters of the header add up the critical checks and the warnings raise
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
 - **One card per screen of the application**: its key figures over the period, the state of its checks and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed, Cache the pools under the threshold of the hit rate. The button of a card opens its screen.
-
-The last button of the header opens a panel beside the page:
-
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
 - **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.
 
-Three things to know:
+Four things to know:
 
 - Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then opened by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
