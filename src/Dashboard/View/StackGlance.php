@@ -17,6 +17,7 @@ final class StackGlance
      * @param list<AbsentComponent> $absent  the components looked for and not found
      * @param bool                  $reading a value is awaited: the page asks for its rest
      * @param ?string               $read    when its pills were last read, such as "read just now"
+     * @param list<Alert>           $alerts  its critical and warning checks, one per check of a component
      */
     public function __construct(
         public readonly ?ServerCard $server = null,
@@ -27,6 +28,7 @@ final class StackGlance
         public readonly array $absent = [],
         public readonly bool $reading = false,
         public readonly ?string $read = null,
+        public readonly array $alerts = [],
     ) {}
 
     /** @return 'ok'|'warn'|'bad'|'unknown' the worst tone of its pills */

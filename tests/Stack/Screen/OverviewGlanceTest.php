@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -157,6 +158,37 @@ final class OverviewGlanceTest extends TestCase
         );
         self::assertNotNull($server);
         self::assertSame('bad', $server->tone);
+    }
+
+    public function testItListsTheCriticalAndWarningChecksOncePerComponentLeadingToTheFirstInstanceThatRaisesThem(): void
+    {
+        $system = Snapshots::system();
+        $system['ram']['available'] = 200_000_000;
+        $system['disk']['free'] = 10_000_000_000;
+        $unreachable = static fn(string $name, string $server): InstanceState => new InstanceState($name, $name, null, new ComponentSnapshot(Component::Postgresql, [
+            'postgresql' => new CollectorResult('postgresql', [], ResultState::Failed, 'SQLSTATE[08006] Connection refused', expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
+        ]), new Server($server, $server));
+        $state = Snapshots::stack(
+            Snapshots::of(Component::System, ['system' => $system]),
+            Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()], ['symfony.advisories' => ResultState::Failed]),
+            $unreachable('reports', 'db2:5432'),
+            $unreachable('archive', 'db3:5432'),
+        );
+        $health = (new StackChecks([], false, $this->clock))->health($state);
+
+        $alerts = $this->glance(new FakeStackReader($state))->glance()->alerts;
+
+        self::assertContains('symfony.advisories.failed', array_map(static fn(Finding $finding): string => $finding->id, $health->findings));
+        self::assertCount(2, array_filter($health->findings, static fn(Finding $finding): bool => $finding->id === 'postgresql.failed'), 'both connections raise it');
+        self::assertSame(
+            [
+                ['system.memory', 'bad', 'Server', 'stack/system', []],
+                ['postgresql.failed', 'bad', 'PostgreSQL', 'stack/postgresql', ['connection' => 'reports']],
+                ['system.disk', 'warn', 'Server', 'stack/system', []],
+            ],
+            array_map(static fn(Alert $alert): array => [$alert->id, $alert->tone, $alert->source, $alert->path, $alert->query], $alerts),
+        );
+        self::assertStringNotContainsString('SQLSTATE', $alerts[1]->headline, 'the technical cause stays on the detail');
     }
 
     public function testACheckTonesAPillRatherThanAnUnknownVerdict(): void

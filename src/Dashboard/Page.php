@@ -6,9 +6,12 @@ namespace Jmonitor\JmonitorBundle\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alerts;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 
@@ -27,16 +30,11 @@ final class Page
         public readonly string $direction,
         public readonly array $sorts,
         public readonly array $query = [],
-        private readonly ?SubNav $givenTabs = null,
         public readonly ?RaisedChecks $raised = null,
     ) {}
 
     public function tabs(): ?SubNav
     {
-        if ($this->givenTabs !== null) {
-            return $this->givenTabs;
-        }
-
         $first = $this->blocks[0] ?? null;
 
         return $first?->type === Block::SUBNAV && $first->content instanceof SubNav ? $first->content : null;
@@ -45,12 +43,28 @@ final class Page
     /** @return list<Block> */
     public function body(): array
     {
-        return $this->givenTabs === null && $this->tabs() !== null ? \array_slice($this->blocks, 1) : $this->blocks;
+        return $this->tabs() !== null ? \array_slice($this->blocks, 1) : $this->blocks;
     }
 
-    public function withTabs(SubNav $tabs): self
+    /** The checks raised on its cards and on the stack, null when none is */
+    public function alerts(): ?Alerts
     {
-        return new self($this->screen, $this->blocks, $this->period, $this->sort, $this->direction, $this->sorts, $this->query, $tabs, $this->raised);
+        $alerts = [];
+
+        foreach ($this->blocks as $block) {
+            if ($block->content instanceof StackGlance) {
+                array_push($alerts, ...$block->content->alerts);
+            } elseif ($block->type === Block::DIGESTS && $block->state === BlockState::Ready) {
+                /** @var list<Digest> $digests */
+                $digests = $block->content;
+
+                foreach ($digests as $digest) {
+                    array_push($alerts, ...$digest->alerts);
+                }
+            }
+        }
+
+        return Alerts::of($alerts);
     }
 
     public function state(): string

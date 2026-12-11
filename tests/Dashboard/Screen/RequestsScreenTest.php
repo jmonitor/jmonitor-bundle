@@ -344,7 +344,6 @@ final class RequestsScreenTest extends TestCase
         static::assertSame([['N+1'], []], array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): string => $tag->text, $row->cells['problems']->tags), $this->table($view)->rows));
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('queries.repeated'));
-        static::assertNull($view->raised->badge('requests'), 'The check of Queries does not count on the tab of Requests.');
     }
 
     public function testARepeatOnARouteBeyondTheFiftyShownTagsNoRow(): void
@@ -492,7 +491,8 @@ final class RequestsScreenTest extends TestCase
             array_map(static fn(Tag $tag): string => $tag->text, array_merge(...array_map(static fn(Row $row): array => $row->cells['problems']->tags, $this->table($view)->rows))),
         );
         static::assertNotNull($view->raised);
-        static::assertSame([1, 1], [$view->raised->badge('requests')?->critical, $view->raised->badge('requests')?->warning]);
+        static::assertTrue($view->raised->has('requests.server_errors'));
+        static::assertTrue($view->raised->has('requests.slow'));
     }
 
     public function testTheChecksOfRequestsCostNoReadOfTheirOwn(): void

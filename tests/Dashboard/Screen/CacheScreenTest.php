@@ -301,7 +301,7 @@ final class CacheScreenTest extends TestCase
             }
         }
 
-        return new RaisedChecks($check->raisedBy($keys) ? [$check->id() => $check] : [], [], Period::OneHour);
+        return new RaisedChecks($check->raisedBy($keys) ? [$check->id() => $check] : [], []);
     }
 
     /**

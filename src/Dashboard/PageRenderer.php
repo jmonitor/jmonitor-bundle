@@ -60,14 +60,14 @@ final class PageRenderer
             'urls' => $urls,
             'actions' => $detail === null ? $actions : [],
             'token' => $detail === null ? $token : null,
+            'screens' => $this->availableIds(),
+            'modals' => $this->detailIds(),
         ];
 
         return new PageContent(
             $twig->render('@Jmonitor/dashboard/page.html.twig', $toolbar + [
                 'standalone' => $standalone,
                 'host_header' => $hostHeader,
-                'screens' => $this->availableIds(),
-                'modals' => $this->detailIds(),
                 'in_modal' => false,
                 'hosts_modal' => $page->screen === $this->screens->default(),
                 'detail' => $detail,

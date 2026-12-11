@@ -128,6 +128,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             [DigestFigure::ofTile($tiles, 'Runs', 'Task runs'), DigestFigure::ofTile($tiles, 'Failed')],
             $failures,
             $report->rows === [] && $report->other === null,
+            $tiles,
         );
     }
 

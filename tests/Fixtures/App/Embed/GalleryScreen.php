@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed;
 
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
@@ -84,13 +83,6 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
     public function isAvailable(): bool
     {
         return true;
-    }
-
-    public function navBadge(): ?NavBadge
-    {
-        $requests = $this->requests();
-
-        return $requests % 2 === 1 ? NavBadge::of(0, $requests, 'seen by the gallery') : NavBadge::of($requests, 0, 'seen by the gallery');
     }
 
     public function blocks(ScreenRequest $request): array

@@ -355,7 +355,6 @@ final class UsersScreenTest extends TestCase
 
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('requests.server_errors'));
-        static::assertNull($view->raised->badge('users'));
     }
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void

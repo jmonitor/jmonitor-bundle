@@ -108,6 +108,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             [DigestFigure::ofTile($tiles, 'Runs', 'Command runs'), DigestFigure::ofTile($tiles, 'Failed')],
             $failures,
             $report->rows === [] && $report->other === null,
+            $tiles,
         );
     }
 

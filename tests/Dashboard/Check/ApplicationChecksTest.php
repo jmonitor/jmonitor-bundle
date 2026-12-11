@@ -192,7 +192,7 @@ final class ApplicationChecksTest extends TestCase
         $raised = (new ApplicationChecks([]))->raised($reader, Period::OneHour, self::NOW);
 
         static::assertSame([], $reader->totalRequests);
-        static::assertNull($raised->badge('requests'));
+        static::assertFalse($raised->any());
     }
 
     /**
@@ -256,7 +256,7 @@ final class ApplicationChecksTest extends TestCase
         $raised = self::allChecks()->raised($reader, Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]);
 
         static::assertCount(1, $reader->totalRequests);
-        static::assertNull($raised->badge('requests', 'queries', 'cache', 'http', 'background', 'exceptions'));
+        static::assertFalse($raised->any());
         static::assertEquals(new MetricValue(3, 0.0, 0.0), $raised->total(Metric::EXCEPTION_COUNT));
     }
 

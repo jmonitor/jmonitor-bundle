@@ -327,7 +327,6 @@ final class ExceptionsScreenTest extends TestCase
 
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('tasks.failed'));
-        static::assertNull($view->raised->badge('exceptions'));
     }
 
     public function testAScreenWithOnlyTheOtherLineIsNotEmptyAndReadsNoPlace(): void

@@ -137,6 +137,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             [DigestFigure::ofTile($tiles, 'Sent', 'Messages sent'), DigestFigure::ofTile($tiles, 'Handled'), DigestFigure::ofTile($tiles, 'Failed')],
             $failures,
             $report->rows === [] && $report->other === null,
+            $tiles,
         );
     }
 

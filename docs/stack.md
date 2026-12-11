@@ -105,7 +105,7 @@ In containers, give each web server its own host name: two containers that share
 
 ## Checks
 
-To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component. A check is a `Warning` unless the table says otherwise.
+To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component nor in the counters of the header. A check is a `Warning` unless the table says otherwise.
 
 | Identifier | Raised when |
 |---|---|

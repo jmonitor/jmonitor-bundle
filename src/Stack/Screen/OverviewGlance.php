@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
@@ -79,7 +82,35 @@ final class OverviewGlance implements StackGlanceInterface
             StackScreenParts::notDetected($state),
             StackScreenParts::followUp($state),
             $read === 0 ? null : Sections::read($read, $this->clock->now()->getTimestamp()),
+            self::alerts($health),
         );
+    }
+
+    /**
+     * @return list<Alert> one per check of a component, leading to the first instance it was found on
+     */
+    private static function alerts(StackHealth $health): array
+    {
+        $alerts = [];
+
+        foreach ($health->findings as $finding) {
+            $key = $finding->component->value . ' ' . $finding->id;
+
+            if ($finding->severity === Severity::Info || isset($alerts[$key])) {
+                continue;
+            }
+
+            $alerts[$key] = new Alert(
+                $finding->id,
+                $finding->severity === Severity::Critical ? 'bad' : 'warn',
+                $finding->headline,
+                $finding->component->label(),
+                StackScreenParts::path($finding->component),
+                $finding->instance === null ? [] : [ScreenRequest::INSTANCE => $finding->instance],
+            );
+        }
+
+        return array_values($alerts);
     }
 
     private function server(InstanceState $instance, StackHealth $health, bool $working): ServerCard

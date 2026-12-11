@@ -97,6 +97,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             [[DigestFigure::ofTile($tiles, 'Hit rate', share: $reads === 0 ? null : $hits / $reads), DigestFigure::ofTile($tiles, 'Reads')]],
             array_map(static fn(ReportRow $row): DigestLine => DigestLine::tagged(new Cell($row->key, kind: 'code'), self::lowTag()), \array_slice($low, 0, Digest::MAX_LINES)),
             $report->rows === [] && $report->other === null,
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
         );
     }
 
