@@ -87,7 +87,7 @@ final class ScreenBuilder
         }
 
         if ($screen instanceof BlockScreenInterface) {
-            $blocks = [...$this->screenBlocks($screen, new ScreenRequest($now, $fragment, $instance)), ...$blocks];
+            $blocks = [...$this->screenBlocks($screen, new ScreenRequest($now, $fragment, $instance, $this->period($asked), $storageFailed ? null : $reader)), ...$blocks];
         }
 
         $query = $instance === null ? [] : [ScreenRequest::INSTANCE => $instance];
@@ -169,7 +169,7 @@ final class ScreenBuilder
         }
 
         try {
-            $stack = $screen->stack($fragment);
+            $stack = $screen->stack($fragment, $cause === BlockState::StorageError ? null : $reader, $period, $now);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read the stack: ' . $e->getMessage(), ['exception' => $e]);
             $stack = null;

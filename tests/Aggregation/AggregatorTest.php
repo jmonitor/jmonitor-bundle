@@ -53,6 +53,19 @@ class AggregatorTest extends TestCase
         );
     }
 
+    public function testAMeasureIsCountedOnceInTheBucketOfEveryKeptPeriod(): void
+    {
+        $aggregates = (new Aggregator(500, retention: Period::OneDay->value))->measures([Metric::SYSTEM_CPU => 12.5], 'web1', 1700003650);
+
+        static::assertSame(
+            [[Period::OneHour, 1700003640], [Period::SixHours, 1700003520], [Period::OneDay, 1700003520]],
+            array_map(static fn(Aggregate $aggregate): array => [$aggregate->period, $aggregate->bucket], $aggregates),
+        );
+        foreach ($aggregates as $aggregate) {
+            static::assertSame([Metric::SYSTEM_CPU, 'web1', 1, 12.5, 12.5], [$aggregate->type, $aggregate->key, $aggregate->count, $aggregate->sum, $aggregate->max]);
+        }
+    }
+
     public function testSameKeyAndBucketAreMerged(): void
     {
         $entries = array_map(

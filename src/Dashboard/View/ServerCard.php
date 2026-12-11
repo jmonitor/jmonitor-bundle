@@ -24,4 +24,21 @@ final class ServerCard
         public readonly ?string $path = null,
         public readonly ?int $readAt = null,
     ) {}
+
+    /**
+     * @param list<?float> $cpu
+     * @param list<?float> $memory
+     */
+    public function withCurves(array $cpu, array $memory): self
+    {
+        $gauges = $this->gauges;
+
+        foreach ([$cpu, $memory] as $i => $curve) {
+            if (isset($gauges[$i])) {
+                $gauges[$i] = $gauges[$i]->withCurve($curve);
+            }
+        }
+
+        return new self($this->tone, $gauges, $this->system, $this->reading, $this->reason, $this->path, $this->readAt);
+    }
 }

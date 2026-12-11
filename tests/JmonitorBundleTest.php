@@ -23,6 +23,7 @@ use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\ExceptionRecorder;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
@@ -371,6 +372,27 @@ class JmonitorBundleTest extends TestCase
             static::assertFalse($container->hasDefinition($id), $id);
         }
         static::assertFalse($container->getDefinition(Flusher::class)->getArguments()['$labels'] ?? false);
+    }
+
+    public function testTheFlushMeasuresTheServerWhileRecordingAndTheServerOfTheStackAreOn(): void
+    {
+        $bundles = ['FrameworkBundle' => FrameworkBundle::class];
+        $container = $this->loadBundle([], environment: 'prod', bundles: $bundles);
+
+        static::assertSame(ServerMeasure::class, (string) $container->getDefinition(Flusher::class)->getArgument('$server'));
+        static::assertSame([WebNode::class, '%jmonitor.recording.enabled%'], array_map('strval', $container->getDefinition(ServerMeasure::class)->getArguments()));
+
+        foreach ([
+            'recording off' => [['recording' => ['enabled' => false]], $bundles],
+            'stack off' => [['stack' => false], $bundles],
+            'server off' => [['stack' => ['system' => false]], $bundles],
+            'no FrameworkBundle' => [[], []],
+        ] as $case => [$config, $with]) {
+            $container = $this->loadBundle($config, environment: 'prod', bundles: $with);
+
+            static::assertFalse($container->hasDefinition(ServerMeasure::class), $case);
+            static::assertArrayNotHasKey('$server', $container->getDefinition(Flusher::class)->getArguments(), $case);
+        }
     }
 
     public function testNoSqlServiceWhenRecordingIsOff(): void

@@ -210,7 +210,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertNull($page->period);
         static::assertSame([], $page->sorts);
         static::assertSame(['', ''], [$page->sort, $page->direction]);
-        static::assertEquals([new ScreenRequest(1800000000)], $screen->requests);
+        static::assertEquals([new ScreenRequest(1800000000, period: Period::SixHours)], $screen->requests);
     }
 
     public function testABlockScreenThatThrowsIsLoggedAndShownAsOneErrorBlock(): void
@@ -721,6 +721,11 @@ final class ScreenBuilderTest extends TestCase
 
                 throw new \RuntimeException('Storage is down');
             }
+
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
+            }
         };
         $logger = $this->logger();
         $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
@@ -772,6 +777,11 @@ final class ScreenBuilderTest extends TestCase
                 return new Totals([self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
             }
 
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
+            }
+
             private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
         };
         $first = $this->section('first', rows: 1);
@@ -819,6 +829,11 @@ final class ScreenBuilderTest extends TestCase
             public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
             {
                 throw $this->failure;
+            }
+
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
             }
         };
         $logger = $this->logger();

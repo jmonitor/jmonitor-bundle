@@ -338,7 +338,7 @@ final class DashboardTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('Overview', $crawler->filter('h1')->text());
         static::assertSame(['jm-stack', 'jm-digests'], self::blocksOf($crawler));
-        static::assertCount(0, $crawler->filter('.jm-state, table, .jm-guide, .jm-sparkline, .jm-digest__lines'));
+        static::assertCount(0, $crawler->filter('.jm-state, table, .jm-guide, .jm-digests .jm-sparkline, .jm-digest__lines'));
         $cards = $crawler->filter('.jm-digests > section.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
         static::assertSame(

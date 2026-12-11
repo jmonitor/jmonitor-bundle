@@ -43,12 +43,17 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
+use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\Entry;
@@ -61,6 +66,7 @@ use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Jmonitor\JmonitorBundle\Recording\Sql\QueryDigester;
 use Jmonitor\JmonitorBundle\Recording\Sql\SqlDialect;
 use Jmonitor\JmonitorBundle\Recording\Sql\SqlNormalizer;
+use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
@@ -327,7 +333,7 @@ function fillSlot(BufferDirectory $directory, ClockInterface $clock, array $data
  *
  * @return array{float, int} milliseconds, rows written
  */
-function flushMillis(Connection $connection, callable $fill, bool $onExit = false): array
+function flushMillis(Connection $connection, callable $fill, bool $onExit = false, ?ServerMeasure $server = null): array
 {
     $dir = workDir();
     $clock = new MockClock('@1000');
@@ -348,6 +354,7 @@ function flushMillis(Connection $connection, callable $fill, bool $onExit = fals
         null,
         new LabelSync(new LabelStore($directory), $hotKeys),
         new FlushFailures($directory, $clock),
+        $server,
     );
 
     $connection->executeStatement('DROP TABLE IF EXISTS ' . AggregatesTable::NAME);
@@ -598,6 +605,15 @@ final class TimedReader implements ReaderInterface
 
         return $totals;
     }
+
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        $start = hrtime(true);
+        $averages = $this->reader->averages($period, $now, $metricTypes, $key);
+        $this->millis['averages'] = ($this->millis['averages'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $averages;
+    }
 }
 
 /**
@@ -615,6 +631,25 @@ function raiseEveryCheck(Connection $connection, int $now): void
     $storage = new DbalStorage($connection, 31_536_000);
     foreach (Period::cases() as $period) {
         $storage->store(array_map(static fn(Aggregate $aggregate): Aggregate => new Aggregate($period, $period->bucketFor($now), $aggregate->type, $aggregate->key, $aggregate->count, $aggregate->sum, $aggregate->max), array_values($hour)), $now, []);
+    }
+}
+
+/**
+ * A measure of the CPU and the memory of one web server every ten seconds, in every bucket of every period.
+ */
+function fillServerMeasures(Connection $connection, int $now): void
+{
+    $storage = new DbalStorage($connection, 31_536_000);
+    foreach (Period::cases() as $period) {
+        $aggregates = [];
+        $count = intdiv($period->bucketSeconds(), 10);
+        for ($bucket = 0; $bucket < 60; ++$bucket) {
+            $at = $period->bucketFor($now) - $bucket * $period->bucketSeconds();
+            foreach ([Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0] as $type => $value) {
+                $aggregates[] = new Aggregate($period, $at, $type, 'bench', $count, $value * $count, $value + 5.0);
+            }
+        }
+        $storage->store($aggregates, $now, []);
     }
 }
 
@@ -785,6 +820,10 @@ report(sprintf('read and aggregate %d units, no database', LOADED[2]), $aggregat
 $sqlitePath = tempnam(sys_get_temp_dir(), 'jmonitor_bench_') ?: ':memory:';
 $sqlite = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $sqlitePath]);
 report('flush 10k requests, no SQL (sqlite)', flushMillis($sqlite, 'requestsOnly')[0], 'ms', 50);
+$serverMeasure = new ServerMeasure(new WebNode('bench'));
+report('measure of the server, per flush', microsPerCall(static fn() => $serverMeasure->take()), 'µs', 1000, sprintf('(%d values)', \count($serverMeasure->take())));
+[$milliseconds, $rows] = flushMillis($sqlite, static function (): void {}, server: $serverMeasure);
+report('flush of the measure of the server alone (sqlite)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
 $sqlite->close();
 @unlink($sqlitePath);
 
@@ -806,6 +845,8 @@ if (isset($bases['mysql'])) {
     report('flush 10k requests, no SQL (mysql)', flushMillis($bases['mysql'], 'requestsOnly')[0], 'ms', 50);
     [$milliseconds, $rows] = flushMillis($bases['mysql'], 'oneCommand', true);
     report('exit flush, one command line (mysql)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
+    [$milliseconds, $rows] = flushMillis($bases['mysql'], static function (): void {}, server: $serverMeasure);
+    report('flush of the measure of the server alone (mysql)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
     foreach (['typical' => [TYPICAL, 100], 'loaded' => [LOADED, 500]] as $name => [$dataSet, $target]) {
         $sampled = 0;
         [$milliseconds, $rows] = flushMillis($bases['mysql'], static function (BufferDirectory $directory, ClockInterface $clock) use ($dataSet, &$sampled): void {
@@ -866,8 +907,15 @@ foreach ($bases as $name => $connection) {
         ],
         new PackageVersions(null),
         new OverviewSettings(true, 1, 604_800, 'default', 1000, 100, 10, null, null, []),
+        new class implements StackGlanceInterface {
+            public function glance(bool $refresh = false): StackGlance
+            {
+                return new StackGlance(new ServerCard('ok', [new Gauge('CPU', '20 %', 20.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok'), new Gauge('Disk', '11 %', 11.0, 'ok')]), node: 'bench');
+            }
+        },
     );
     fillPeriods($connection, $now, DISPLAYED);
+    fillServerMeasures($connection, $now);
     raiseEveryCheck($connection, $now);
     foreach (['ten checks raised' => null, 'three checks raised' => THREE_CHECK_TYPES, 'no check raised' => []] as $case => $kept) {
         if ($kept !== null) {

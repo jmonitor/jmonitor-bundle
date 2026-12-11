@@ -273,6 +273,34 @@ final class DbalReader implements ReaderInterface
         return $series;
     }
 
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        $size = $period->bucketSeconds();
+        $current = $period->bucketFor($now);
+        $averages = array_fill_keys($metricTypes, array_fill(0, self::SERIES_BUCKETS, null));
+
+        try {
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT metric_type, bucket, SUM(value_sum) AS value_sum, SUM(entry_count) AS entry_count FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ')'
+                . ' AND bucket > ? AND key_hash = ? GROUP BY metric_type, bucket',
+                [$size, ...$metricTypes, $current - $period->value, AggregatesTable::keyHash($key)],
+            );
+        } catch (TableNotFoundException) {
+            return $averages;
+        }
+
+        foreach ($rows as $row) {
+            $index = self::SERIES_BUCKETS - 1 - intdiv($current - (int) $row['bucket'], $size);
+            $count = (int) $row['entry_count'];
+            if (isset($averages[$row['metric_type']]) && $index >= 0 && $index < self::SERIES_BUCKETS && $count > 0) {
+                $averages[$row['metric_type']][$index] = (float) $row['value_sum'] / $count;
+            }
+        }
+
+        return $averages;
+    }
+
     /** @return array{int, int} the resolution of the period and the last bucket before its window */
     private static function window(Period $period, int $now): array
     {

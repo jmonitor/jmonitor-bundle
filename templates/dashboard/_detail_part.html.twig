@@ -1,14 +1,19 @@
 {% autoescape 'html' %}
 {% if part.percent is defined %}
-<figure class="jm-dgauge jm-dgauge--{{ part.tone }}" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.missing ? '' : part.value }}"{% if part.hint is not null %} title="{{ part.hint }}"{% endif %}>
+<figure class="jm-dgauge jm-dgauge--{{ part.tone }}{{ part.curve is not empty ? ' jm-dgauge--curve' }}" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.missing ? '' : part.value }}"{% if part.hint is not null %} title="{{ part.hint }}"{% endif %}>
     <figcaption class="jm-dgauge__label{{ part.titled ? ' jm-visually-hidden' }}">{{ part.label }}</figcaption>
+{% if part.curve is empty %}
     <svg class="jm-dgauge__arc" viewBox="0 0 120 66" aria-hidden="true" focusable="false">
         <path class="jm-dgauge__track" d="M10 60 A50 50 0 0 1 110 60" pathLength="100"/>
 {% if part.percent is not null %}
         <path class="jm-dgauge__fill" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" stroke-dasharray="{{ max(0.5, min(100, part.percent))|round(1) }} 100"/>
 {% endif %}
     </svg>
+{% endif %}
     <span class="jm-dgauge__value">{% if part.missing and part.hint is not null %}<span aria-hidden="true">{{ part.value }}</span> <span class="jm-visually-hidden">{{ part.hint }}</span>{% else %}{{ part.value }}{% endif %}</span>
+{% if part.curve is not empty %}
+    {{ jmonitor_percent_curve(part.curve, part.label) }}
+{% endif %}
 {% if part.detail is not null %}
     <span class="jm-dgauge__detail">{{ part.detail }}</span>
 {% endif %}
