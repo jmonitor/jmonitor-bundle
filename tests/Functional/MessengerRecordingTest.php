@@ -112,14 +112,14 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $crawler = self::requestUntil($client, '/jmonitor/background', 'section#jm-messages tr[data-jm-message][data-jm-sent="1"][data-jm-handled="2"]');
 
-        static::assertSame(['Background'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, [data-jm-check], .jm-screen > .jm-cards, .jm-guide, .jm-section'));
-        $tiles = $crawler->filter('section#jm-messages > .jm-part__body > .jm-tiles > .jm-tile');
-        static::assertSame(['Sent 1', 'Handled 2', 'Failed 1 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
-        static::assertSame(['div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame(['jm-tile', 'jm-tile', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame('/jmonitor/background?period=1h&sort=messages.problems&dir=desc#jm-messages', $tiles->eq(2)->attr('href'));
+        $modal = $crawler->filter('#jm-modal[open]');
+        static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--bad'));
+        static::assertCount(0, $modal->filter('.jm-tile'));
+        static::assertSame(['Sent 1', 'Handled 2', 'Failed 1 Critical'], $modal->filter('section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
+        $check = $modal->filter('[data-jm-check="messages.failed"]');
+        static::assertSame(['bad', 'Critical 1 failed message messages.failed'], [$check->attr('data-jm-severity'), $check->text()]);
+        static::assertSame('/jmonitor/background?period=1h&sort=messages.problems&dir=desc#jm-messages', $check->filter('a')->attr('href'));
         $row = $crawler->filter('section#jm-messages tr[data-jm-message][data-jm-handled="2"]');
         static::assertSame(Ping::class, $row->attr('data-jm-message'));
         static::assertSame(['1 failed', '1 retried'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
@@ -127,19 +127,18 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(['a', 'span'], $row->filter('.jm-tag')->each(static fn(Crawler $tag): string => $tag->nodeName()));
         static::assertSame('/jmonitor/exceptions?period=1h', $row->filter('a.jm-tag')->attr('href'));
         static::assertMatchesRegularExpression('/^jm-messages-[0-9a-f]{16}-tag-exceptions$/', (string) $row->filter('a.jm-tag')->attr('id'));
-        static::assertSame('1 critical in the last hour', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge')->attr('title'));
     }
 
-    public function testAFailedMessageBadgesTheBackgroundTabOnEveryApplicationScreen(): void
+    public function testAFailedMessageKeepsTheCardOfBackgroundCriticalBehindEveryModal(): void
     {
         $client = static::createClient($this->options(messenger: true));
 
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $badge = '#jm-tab-background .jm-nav__badge[title="1 critical in the last hour"]';
-        $crawler = self::requestUntil($client, '/jmonitor/requests', $badge);
-        $screens = $crawler->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static fn(Crawler $tab): string => (string) $tab->attr('href'));
+        $card = '#jm-main .jm-digest--background .jm-digest__head .jm-card__dot--bad';
+        $crawler = self::requestUntil($client, '/jmonitor/', $card);
+        $screens = $crawler->filter('#jm-main a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('href'));
 
         static::assertContains('/jmonitor/requests?period=1h', $screens);
         static::assertGreaterThan(1, \count($screens));
@@ -148,8 +147,9 @@ final class MessengerRecordingTest extends WebTestCase
             $crawler = $client->request('GET', $screen);
 
             static::assertResponseIsSuccessful();
-            static::assertSame('1', $crawler->filter($badge)->getNode(0)?->firstChild?->textContent, $screen);
-            static::assertCount(1, $crawler->filter('.jm-header .jm-nav__badge'), $screen);
+            static::assertCount(1, $crawler->filter($card), $screen);
+            static::assertCount(1, $crawler->filter('#jm-modal[open] [data-jm-modal-content]'), $screen);
+            static::assertSame($screen === '/jmonitor/background?period=1h' ? 1 : 0, $crawler->filter('#jm-modal [data-jm-check="messages.failed"]')->count(), $screen);
         }
     }
 

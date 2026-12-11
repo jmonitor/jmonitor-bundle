@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 
@@ -25,6 +26,11 @@ final class RepeatedQueriesCheck implements CheckInterface
     public function screen(): string
     {
         return 'queries';
+    }
+
+    public function headline(int $count): string
+    {
+        return Format::count($count, 'repeated query (N+1)', 'repeated queries (N+1)');
     }
 
     public function metrics(): array

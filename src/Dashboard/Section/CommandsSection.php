@@ -85,7 +85,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
                 new Column('last', 'Last run', sort: 'last'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false)],
+            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, wide: true)],
             tiles: $this->tiles($report),
         );
     }
@@ -131,6 +131,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : $this->id() . '.problems',
                 table: $severity === null ? null : 'commands',
+                check: $this->checks->line(self::CHECK, $failed),
             ),
         ];
     }

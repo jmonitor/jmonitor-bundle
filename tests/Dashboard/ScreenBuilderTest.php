@@ -29,7 +29,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
@@ -45,7 +44,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
@@ -254,11 +252,6 @@ final class ScreenBuilderTest extends TestCase
             public function isAvailable(): bool
             {
                 return true;
-            }
-
-            public function space(): Space
-            {
-                return Space::Application;
             }
 
             public function sorts(): array
@@ -682,7 +675,68 @@ final class ScreenBuilderTest extends TestCase
         static::assertFalse($this->builder()->create(self::composed($this->section('first', rows: 1), $this->section('quiet', rows: 0)), null, null, null)->isReading());
     }
 
-    public function testTheRaisedChecksOfAViewGoToThePageAndStayWithItsTabs(): void
+    public function testTheScreensOfOneDisplayShareItsInstantAndItsReads(): void
+    {
+        $clock = new MockClock('@1800000000');
+        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
+        $builder = new ScreenBuilder($reader, true, $clock, checks: new ApplicationChecks([new ServerErrorsCheck()]));
+        $first = $this->section('first', rows: 1);
+        $second = $this->section('second', rows: 1);
+
+        $display = $builder->display();
+        $clock->sleep(5);
+        $builder->create(self::composed($first), null, null, null, display: $display);
+        $builder->create(self::composed($second), null, null, null, display: $display);
+
+        static::assertSame([1800000000, 1800000000], [$first->builds[0][1], $second->builds[0][1]]);
+        static::assertCount(1, $reader->totalRequests);
+
+        $builder->create(self::composed($first), null, null, null);
+
+        static::assertSame(1800000005, $first->builds[1][1], 'a screen built alone reads at its own instant');
+        static::assertCount(2, $reader->totalRequests);
+        static::assertNull((new ScreenBuilder(null, true, $clock))->display()->reader);
+    }
+
+    public function testAReadThatThrewStopsTheNextScreensOfItsDisplay(): void
+    {
+        $reader = new class implements ReaderInterface {
+            public int $calls = 0;
+
+            public function read(ReportQuery $query): Report
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+
+            public function labels(array $keys): array
+            {
+                return [];
+            }
+
+            public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+        };
+        $logger = $this->logger();
+        $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
+        $second = $this->section('second', rows: 1);
+
+        $display = $builder->display();
+        $builder->create(self::composed($this->section('first', rows: 1)), null, null, null, display: $display);
+        $page = $builder->create(self::composed($second), null, null, null, display: $display);
+
+        static::assertSame(1, $reader->calls);
+        static::assertSame([], $second->builds);
+        static::assertSame(['table storage_error'], self::shape($page));
+        static::assertSame(['error JMonitor could not read its data: Storage is down'], $logger->messages);
+    }
+
+    public function testTheRaisedChecksOfAViewGoToThePage(): void
     {
         $raised = (new ApplicationChecks([new ServerErrorsCheck()]))->raised(new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]), Period::OneHour, 1800000000);
         $table = $this->table(1);
@@ -690,30 +744,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder()->create(new StubScreen(view: static fn(): ScreenView => new ScreenView([$table], raised: $raised)), null, null, null);
 
         static::assertSame($raised, $page->raised);
-        static::assertSame($raised, $page->withTabs(new SubNav('Application', []))->raised);
         static::assertNull($this->builder()->create($this->screen(rows: 1), null, null, null)->raised);
-    }
-
-    public function testTheChecksAreReadForAPageWithAPeriod(): void
-    {
-        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
-        $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), null, null, new ApplicationChecks([new ServerErrorsCheck()]));
-        $page = $builder->create($this->screen(rows: 1), '6h', null, null);
-
-        static::assertTrue($builder->raisedChecks($page)?->has('requests.server_errors'));
-        static::assertSame([[Period::SixHours, 1800000000, [self::SERVER_ERRORS]]], $reader->totalRequests);
-
-        static::assertNull($builder->raisedChecks($builder->create($this->screen(rows: 1), '6h', null, null, storageFailed: true)));
-        static::assertNull($builder->raisedChecks($builder->create(new StubScreen(view: static fn(): ScreenView => throw new \RuntimeException('Gone')), null, null, null)));
-        static::assertNull($builder->raisedChecks($builder->create(new StubBlockScreen('probe'), null, null, null)));
-        static::assertCount(1, $reader->totalRequests);
-    }
-
-    public function testTheChecksAreNotReadWithoutReader(): void
-    {
-        $builder = new ScreenBuilder(null, true, new MockClock('@1800000000'), null, null, new ApplicationChecks([new ServerErrorsCheck()]));
-
-        static::assertNull($builder->raisedChecks($builder->create($this->screen(rows: 1), null, null, null)));
     }
 
     public function testTheRaisedChecksAreReadOnceAndBeforeTheSections(): void
@@ -754,7 +785,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertTrue($page->raised->has('requests.server_errors'));
         static::assertSame([$page->raised], $first->raised);
         static::assertSame([$page->raised], $second->raised);
-        static::assertSame($page->raised, $page->withTabs(new SubNav('Application', []))->raised);
     }
 
     /**
@@ -1132,7 +1162,7 @@ final class ScreenBuilderTest extends TestCase
 
     private static function composed(SectionInterface ...$sections): ComposedScreen
     {
-        return new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, $sections);
+        return new ComposedScreen('background', 'Background', 'Work done in the background', $sections);
     }
 
     /**

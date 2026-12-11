@@ -11,9 +11,9 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
@@ -68,11 +68,6 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         return $this->available;
     }
 
-    public function space(): Space
-    {
-        return Space::Application;
-    }
-
     public function sorts(): array
     {
         return array_fill_keys(array_keys(self::SORTS), 'desc');
@@ -120,7 +115,7 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         return new Digest(
             $this->id(),
             $this->label(),
-            $context->tone($this->id()),
+            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
             [[DigestFigure::ofTile($tiles, 'Users'), DigestFigure::ofTile($tiles, 'Requests', 'Their requests')]],
             array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests'), \array_slice($users, 0, Digest::MAX_LINES)),
             $report->rows === [] && $report->other === null,
@@ -170,6 +165,7 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
             sort: $severity === null ? null : $sort,
+            check: $this->checks->line($check, $count),
         );
     }
 

@@ -2,7 +2,7 @@
 
 ![The Requests screen](images/requests.png)
 
-The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. The screens of the application are tabs of one another, and so are those of the stack.
+The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. The screens of the stack are tabs of one another.
 
 | Screen | Address | What it shows |
 |---|---|---|
@@ -18,7 +18,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 
 What each screen counts, and what it never keeps, is in [Recording](recording.md).
 
-A tab or a section only appears when its component is installed and its recording option is on: HTTP needs the `http_client` service of the framework, Users the SecurityBundle, `Messages` needs `symfony/messenger` and `Scheduled tasks` needs `symfony/scheduler`. A screen left without any section disappears, and its address answers 404.
+A card or a section only appears when its component is installed and its recording option is on: HTTP needs the `http_client` service of the framework, Users the SecurityBundle, `Messages` needs `symfony/messenger` and `Scheduled tasks` needs `symfony/scheduler`. A screen left without any section disappears, and its address answers 404.
 
 ## Period and refresh
 
@@ -26,13 +26,15 @@ The period offers `1h`, `6h`, `24h` and `7d`, without those longer than `storage
 
 The page refreshes itself every 10 seconds while it is in view. The `Live` button tells how old the figures are; a click pauses the refresh, a choice your browser remembers. A refused refresh, once your session has expired for instance, stops it. Without JavaScript, the page does not refresh.
 
+While a screen of the application is open, only that screen is refreshed, and the Overview once it closes. Its period is the one of the page: close the screen to choose another. Without JavaScript, each screen is a page of its own: the button of a card and the cross that closes the screen are plain links.
+
 ## Tables
 
 Each table lists the first 50 rows of its sort and says how many more are not shown; the key figures above it count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
 
 ## The checks of the application
 
-A check is raised as soon as one occurrence is recorded in the period shown. It shows on a key figure of its screen and on the tag of its row, and counts in the badge of its tab.
+A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier at the top of its screen, shows on a key figure and on the tag of its row, and gives its tone to the card of its screen on the Overview.
 
 | Check | Severity | Screen | Raised by | Threshold |
 |---|---|---|---|---|
@@ -49,8 +51,7 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 
 - No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the Stack screen.
 - `cache.low_hit_rate` leaves aside the pools added up on the `Other pools` row.
-- Exceptions shows no check of its own: the errors behind its exceptions show on Requests and Background. Users shows the two checks of Requests for the signed-in users; they count in the badge of Requests.
-- A badge counts the critical checks and the warnings apart.
+- Exceptions shows no check of its own: the errors behind its exceptions show on Requests and Background. Users shows the two checks of Requests for the signed-in users.
 
 ## The Overview
 
@@ -63,13 +64,13 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 
 Three things to know:
 
-- Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then reached by their address.
+- Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then opened by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
 - The Overview never starts the slow readings of the stack, such as the end-of-life dates or the outdated Flex recipes, and does not count the queues: those show once the Stack screen or the Background screen has read them.
 
 ## The queues of Messenger
 
-In the `Messages` section of the Background screen, `Queues` shows how many messages wait in each Messenger transport. It is read live, like the Stack screen: it needs neither a database nor the recording.
+On the Background screen, `Queues` shows how many messages wait in each Messenger transport. It is read live, like the Stack screen: it needs neither a database nor the recording. The transports are only counted while the Background screen is open.
 
 **How it counts.** The transports are counted by the console of your application, `bin/console jmonitor:stack:queues`, a hidden command started in a process of its own, so that a transport that hangs cannot hold the page. It needs:
 

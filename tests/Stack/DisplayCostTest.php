@@ -14,7 +14,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
@@ -367,7 +366,7 @@ final class DisplayCostTest extends TestCase
 
         self::assertLessThan(self::START + Lifetime::HalfMinute->seconds(), $this->clock->now()->getTimestamp() - self::BETWEEN_QUEUE_DISPLAYS);
         self::assertCount(1, $runner->calls);
-        self::assertSame('12', (new Crawler($html))->filter('.jm-tally [data-jm-figure]')->attr('data-jm-value'));
+        self::assertSame('12', (new Crawler($html))->filter('.jm-mtally [data-jm-figure]')->attr('data-jm-value'));
     }
 
     public function testFiftyMessagesPagesStartNone(): void
@@ -412,7 +411,7 @@ final class DisplayCostTest extends TestCase
         $html = $this->renderer($cache, null, $runner)->page(Request::create('/'), 'background', new FakeHostUrls())->html;
 
         self::assertCount(1, $runner->calls);
-        self::assertSame('12', (new Crawler($html))->filter('.jm-tally [data-jm-figure]')->attr('data-jm-value'));
+        self::assertSame('12', (new Crawler($html))->filter('.jm-mtally [data-jm-figure]')->attr('data-jm-value'));
         self::assertSame(2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
@@ -1034,7 +1033,7 @@ final class DisplayCostTest extends TestCase
             return $service;
         }, $services));
         $screen = new StackScreen($locator, new CardBuilder($this->clock), $this->clock, new ServiceLocator([]));
-        $screens = [new RequestsScreen(new ApplicationChecks([]), 1000), ...($queues === null ? [] : [new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new MessagesSection(true, true, new QueuesBlocks($locator, $this->clock), new ApplicationChecks([]))])]), $screen];
+        $screens = [new RequestsScreen(new ApplicationChecks([]), 1000), ...($queues === null ? [] : [new ComposedScreen('background', 'Background', 'Work done in the background', [new MessagesSection(true, true, new QueuesBlocks($locator, $this->clock), new ApplicationChecks([]))])]), $screen];
 
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');

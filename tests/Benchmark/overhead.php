@@ -43,7 +43,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
@@ -650,6 +649,26 @@ function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen 
     return [$milliseconds, $raised, $reads];
 }
 
+/**
+ * @return array{float, array<string, float>} median milliseconds of the page with the modal of a screen over it, milliseconds of each kind of read in the median run
+ */
+function detailDisplayMillis(Connection $connection, int $now, OverviewScreen $home, StorageScreenInterface $detail, Period $period): array
+{
+    $runs = [];
+    for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
+        $reader = new TimedReader(new DbalReader($connection));
+        $builder = new ScreenBuilder($reader, true, new MockClock('@' . $now));
+        $start = hrtime(true);
+        $display = $builder->display();
+        $builder->create($detail, $period->label(), null, null, display: $display);
+        $builder->create($home, $period->label(), null, null, display: $display);
+        $runs[] = [(hrtime(true) - $start) / 1_000_000, $reader->millis];
+    }
+    usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+    return $runs[intdiv(DISPLAY_RUNS, 2)];
+}
+
 $dir = workDir();
 $clock = new NativeClock();
 $buffer = new FileBuffer(new BufferDirectory($dir, 'bench'), 10, $clock);
@@ -831,7 +850,7 @@ foreach ($bases as $name => $connection) {
         }
     }
     foreach ([
-        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
+        new ComposedScreen('background', 'Background', '', [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
     ] as $screen) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks);
         report(sprintf('display, %s screen, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100 * \count($screen->sections()), sprintf('(%d rows shown, %d rows stored)', $rows, $stored));
@@ -848,7 +867,7 @@ foreach ($bases as $name => $connection) {
             new ExceptionsScreen(true, $checks),
             new HttpScreen(true, $checks),
             new UsersScreen(true, $checks, 1000),
-            new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
+            new ComposedScreen('background', 'Background', '', [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
             new CacheScreen(true, $checks),
         ],
         new PackageVersions(null),
@@ -868,6 +887,14 @@ foreach ($bases as $name => $connection) {
                 'ms',
                 100,
                 sprintf('(%d raised; %s)', $raised, implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
+            );
+            [$milliseconds, $reads] = detailDisplayMillis($connection, $now, $overview, new RequestsScreen($checks, 1000), $period);
+            report(
+                sprintf('display, overview under the modal of requests, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                $milliseconds,
+                'ms',
+                100,
+                sprintf('(%s)', implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
             );
         }
     }

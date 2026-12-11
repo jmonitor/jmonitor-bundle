@@ -142,7 +142,7 @@ final class StackEngineTest extends WebTestCase
 
         $page = $container->get(JmonitorPage::class);
         static::assertInstanceOf(JmonitorPage::class, $page);
-        $page->page(Request::create('/'), 'requests', new FakeHostUrls());
+        $page->fragment(Request::create('/'), 'requests', new FakeHostUrls());
         $services = array_values(array_diff(self::SERVICES, ['jmonitor.stack.cache']));
 
         self::assertNotBuilt($container, $services);
@@ -172,7 +172,7 @@ final class StackEngineTest extends WebTestCase
             static::assertResponseIsSuccessful();
         }
         for ($i = 0; $i < 5; ++$i) {
-            $client->request('GET', '/jmonitor/requests');
+            $client->request('GET', '/jmonitor/_fragment/requests');
             static::assertResponseIsSuccessful();
         }
 

@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Tests\Dashboard;
+
+use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\Modal;
+use Jmonitor\JmonitorBundle\Dashboard\Page;
+use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
+use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use PHPUnit\Framework\TestCase;
+
+final class ModalTest extends TestCase
+{
+    public function testTheTilesGoAsideAndTheTablesStayInTheMainColumn(): void
+    {
+        $critical = new CheckLine('requests.server_errors', 'bad', 'Critical', '2 server errors');
+        $warning = new CheckLine('requests.slow', 'warn', 'Warning', '1 slow request');
+        $tiles = [
+            new Tile('Requests', '12'),
+            new Tile('Server errors', '2', sort: 'problems', table: 'routes', check: $critical),
+            new Tile('Slow requests', '1', sort: 'slow', check: $warning),
+        ];
+        $routes = Block::table(self::table('routes'));
+        $others = Block::table(self::table('others'));
+
+        $modal = Modal::of(self::page([Block::tiles($tiles), $routes, $others]));
+
+        static::assertSame([
+            ['line' => $critical, 'sort' => 'problems', 'anchor' => 'jm-routes-wrap'],
+            ['line' => $warning, 'sort' => 'slow', 'anchor' => 'jm-routes-wrap'],
+        ], $modal->checks);
+        static::assertSame([['id' => 'totals', 'title' => 'Totals', 'tiles' => $tiles]], $modal->totals);
+        static::assertSame([$routes, $others], $modal->main);
+        static::assertSame([], $modal->tallies);
+        static::assertSame('bad', $modal->tone());
+        static::assertSame(['bad' => 1, 'warn' => 1], $modal->counts());
+        static::assertFalse($modal->wide);
+    }
+
+    public function testACheckOnlyLeadsToATableThePageShows(): void
+    {
+        $line = new CheckLine('queries.repeated', 'warn', 'Warning', '3 repeated queries (N+1)');
+        $unsorted = new CheckLine('queries.slow', 'warn', 'Warning', '1 slow query');
+        $tiles = [new Tile('Repeated', '3', sort: 'calls', table: 'nplus1', check: $line), new Tile('Slow', '1', check: $unsorted)];
+
+        $shown = Modal::of(self::page([Block::tiles($tiles), Block::table(self::table('queries')), Block::table(self::table('nplus1'))]));
+        $missing = Modal::of(self::page([Block::tiles($tiles), Block::table(self::table('queries'))]));
+        $alone = Modal::of(self::page([Block::tiles($tiles), Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing yet', 'No query recorded yet.')]));
+
+        static::assertSame(['jm-nplus1-wrap', null], array_column($shown->checks, 'anchor'));
+        static::assertSame([null, null], array_column($missing->checks, 'anchor'));
+        static::assertSame([null, null], array_column($alone->checks, 'anchor'));
+        static::assertSame('warn', $shown->tone());
+        static::assertSame(['warn' => 2], $shown->counts());
+        static::assertCount(1, $alone->main, 'what stands in place of the tables stays in the main column');
+    }
+
+    public function testAWideTableWidensTheModal(): void
+    {
+        static::assertTrue(Modal::of(self::page([Block::table(self::table('routes', wide: true))]))->wide);
+        static::assertTrue(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages', wide: true))]))]))->wide);
+        static::assertFalse(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages'))]))]))->wide);
+    }
+
+    public function testASectionGivesItsFiguresItsChecksAndItsTalliesAndKeepsItsOtherBlocks(): void
+    {
+        $failed = new CheckLine('messages.failed', 'bad', 'Critical', '4 failed messages');
+        $tiles = [new Tile('Sent', '20'), new Tile('Failed', '4', sort: 'messages.failed', check: $failed)];
+        $notice = Block::notice(new Notice('info', 'Own'));
+        $table = Block::table(self::table('messages'));
+        $tally = Block::tally(new Tally('Queues', status: 'Counting…'));
+        $quiet = [new Tile('Runs', '0'), new Tile('Failed', '0')];
+
+        $modal = Modal::of(self::page([
+            Block::section(new Section('messages', 'Messages', [$notice, Block::tiles($tiles), $table], 'handled', 'desc', ['handled' => 'desc'], [$tally])),
+            Block::section(new Section('commands', 'Commands', [Block::tiles($quiet)])),
+        ], sort: ''));
+
+        static::assertSame([['line' => $failed, 'sort' => 'messages.failed', 'anchor' => 'jm-messages']], $modal->checks);
+        static::assertSame([
+            ['id' => 'messages', 'title' => 'Messages', 'tiles' => $tiles],
+            ['id' => 'commands', 'title' => 'Commands', 'tiles' => $quiet],
+        ], $modal->totals);
+        static::assertSame([$tally], $modal->tallies);
+        static::assertCount(1, $modal->main, 'a section left without a block of its own is not in the main column');
+
+        $kept = $modal->main[0]->content;
+        static::assertInstanceOf(Section::class, $kept);
+        static::assertSame(['messages', 'Messages', [$notice, $table], 'handled', 'desc', ['handled' => 'desc'], []], [$kept->id, $kept->title, $kept->blocks, $kept->sort, $kept->direction, $kept->sorts, $kept->tallies]);
+    }
+
+    public function testACheckOfASectionWithoutATableIsNoLink(): void
+    {
+        $failed = new CheckLine('commands.failed', 'bad', 'Critical', '1 failed command run');
+
+        $modal = Modal::of(self::page([Block::section(new Section('commands', 'Commands', [Block::tiles([new Tile('Failed', '1', sort: 'commands.failed', check: $failed)])]))]));
+
+        static::assertSame([['line' => $failed, 'sort' => 'commands.failed', 'anchor' => null]], $modal->checks);
+        static::assertSame([], $modal->main);
+    }
+
+    public function testAPageWithACauseOnlyHasItsMainColumn(): void
+    {
+        $cause = Block::unavailable(Block::TABLE, BlockState::StorageError);
+
+        $modal = Modal::of(self::page([$cause]));
+
+        static::assertSame([[], [], [], [$cause]], [$modal->checks, $modal->totals, $modal->tallies, $modal->main]);
+        static::assertSame('ok', $modal->tone());
+        static::assertSame([], $modal->counts());
+    }
+
+    /** @param list<Block> $blocks */
+    private static function page(array $blocks, string $sort = 'count'): Page
+    {
+        return new Page(new StubScreen('requests'), $blocks, Period::OneHour, $sort, $sort === '' ? '' : 'desc', []);
+    }
+
+    private static function table(string $id, bool $wide = false): Table
+    {
+        return new Table($id, ucfirst($id), [new Column('name', 'Name', false, 'name')], [new Row('k1', ['name' => new Cell('a')])], wide: $wide);
+    }
+}

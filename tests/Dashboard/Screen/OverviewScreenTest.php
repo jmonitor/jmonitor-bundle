@@ -20,6 +20,8 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
@@ -34,13 +36,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -55,6 +57,7 @@ use Jmonitor\JmonitorBundle\Tests\Dashboard\StubSection;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 final class OverviewScreenTest extends TestCase
@@ -86,7 +89,6 @@ final class OverviewScreenTest extends TestCase
         static::assertSame('Overview', $screen->label());
         static::assertSame('The application, the components, the versions and the settings', $screen->heading());
         static::assertTrue($screen->isAvailable());
-        static::assertSame(Space::Overview, $screen->space());
     }
 
     public function testBuildingOrReadingItLeavesTheStackAlone(): void
@@ -190,10 +192,48 @@ final class OverviewScreenTest extends TestCase
         $checks = self::checks();
         $screen = new OverviewScreen($checks, [
             new RequestsScreen($checks, 1000),
-            new ComposedScreen('background', 'Background', 'Work', Space::Application, [new StubSection()]),
+            new ComposedScreen('background', 'Background', 'Work', [new StubSection()]),
         ], self::versions(), self::settings());
 
         static::assertSame(['requests'], self::digestIds($screen->view($screen->read(new FixedReader(), Period::OneHour, self::NOW), null)));
+    }
+
+    public function testACardThatThrowsIsLeftOutAndLoggedWhileTheOthersStand(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->messages[] = $level . ' ' . $message;
+            }
+        };
+        $screen = new OverviewScreen(self::checks(), [self::source('requests'), self::source('queries', new \LogicException('Division by zero')), self::source('cache')], self::versions(), self::settings(), null, $logger);
+
+        $read = $screen->read(new FixedReader(), Period::OneHour, self::NOW);
+
+        static::assertSame(['requests', 'cache'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
+        static::assertSame(['error JMonitor could not display the "queries" card: Division by zero'], $logger->messages);
+    }
+
+    public function testAStorageThatFailsUnderACardStopsThePage(): void
+    {
+        $failure = new \RuntimeException('Gone');
+        $reader = new FixedReader(static fn(): Report => throw $failure);
+        $reading = self::source('queries', read: true);
+        $after = self::source('cache');
+        $screen = new OverviewScreen(self::checks(), [self::source('requests'), $reading, $after], self::versions(), self::settings());
+
+        try {
+            $screen->read($reader, Period::OneHour, self::NOW);
+            static::fail('The read went on.');
+        } catch (\RuntimeException $e) {
+            static::assertSame($failure, $e);
+        }
+
+        static::assertCount(1, $reader->queries, 'the cards after the failure ask nothing');
+        static::assertSame(0, $after->asked);
     }
 
     public function testWithoutReadTheDigestsAreLeftOutAndTheRestStands(): void
@@ -370,7 +410,7 @@ final class OverviewScreenTest extends TestCase
                 new ExceptionsScreen($on('exceptions'), $checks),
                 new HttpScreen($on('http'), $checks),
                 new UsersScreen($on('users'), $checks, 1000),
-                new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', Space::Application, [
+                new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', [
                     new MessagesSection($on('messages'), true, null, $checks),
                     new TasksSection($on('tasks'), new DeclaredTasks(), $checks),
                     new CommandsSection($on('commands'), $checks),
@@ -381,6 +421,55 @@ final class OverviewScreenTest extends TestCase
             self::settings(),
             $withStack ? ($stack ?? new FixedGlance(new StackGlance())) : null,
         );
+    }
+
+    /**
+     * @param non-empty-string $id
+     *
+     * @return DigestSourceInterface&object{asked: int}
+     */
+    private static function source(string $id, ?\Throwable $failure = null, bool $read = false): DigestSourceInterface
+    {
+        return new class ($id, $failure, $read) implements DigestSourceInterface {
+            public int $asked = 0;
+
+            public function __construct(private readonly string $id, private readonly ?\Throwable $failure, private readonly bool $read) {}
+
+            public function id(): string
+            {
+                return $this->id;
+            }
+
+            public function label(): string
+            {
+                return ucfirst($this->id);
+            }
+
+            public function heading(): string
+            {
+                return '';
+            }
+
+            public function isAvailable(): bool
+            {
+                return true;
+            }
+
+            public function digest(DigestContext $context): Digest
+            {
+                ++$this->asked;
+
+                if ($this->read) {
+                    $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request));
+                }
+
+                if ($this->failure !== null) {
+                    throw $this->failure;
+                }
+
+                return new Digest($this->id, ucfirst($this->id), 'ok', [[new DigestFigure('Hits', '12')]]);
+            }
+        };
     }
 
     private function view(FixedReader $reader, Period $period = Period::OneHour, ?StackGlance $stack = null, bool $withStack = true): ScreenView

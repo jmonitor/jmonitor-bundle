@@ -7,7 +7,6 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 use Jmonitor\JmonitorBundle\Dashboard\ActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -84,11 +83,6 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     public function isAvailable(): bool
     {
         return true;
-    }
-
-    public function space(): Space
-    {
-        return Space::Stack;
     }
 
     public function actions(): array
@@ -347,7 +341,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             }
         }
 
-        return new SubNav(Space::Stack->label(), $items, $state->node);
+        return new SubNav('Stack', $items, $state->node);
     }
 
     /**

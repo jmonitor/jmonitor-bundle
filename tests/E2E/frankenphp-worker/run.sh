@@ -70,20 +70,20 @@ captures_round() {
     hit /boom 500
     hit /boom 500
     expect_page /jmonitor/cache 'data-jm-pool="cache.app" data-jm-reads="3"' "round $1: the Cache screen did not list 3 reads of cache.app"
-    [ "$(tile_value "$(tile "$page" Reads)")" = 3 ] || fail "round $1: the Reads tile of the Cache screen does not count 3 reads"
-    tile_value "$(tile "$page" 'Hit rate')" | grep -q ' %$' || fail "round $1: the Hit rate tile of the Cache screen shows no rate"
-    [ -z "$(tags_of "$(tiles_row "$page")")" ] || fail "round $1: a tile of the Cache screen carries a tag without a low hit rate"
-    expect_page /jmonitor/http 'class="jm-tile__label">Calls<' "round $1: the HTTP screen did not show its Calls tile"
-    [ "$(tile_value "$(tile "$page" Calls)")" = 0 ] || fail "round $1: the Calls tile of the HTTP screen does not count 0 outgoing calls"
-    [ -z "$(tags_of "$(tiles_row "$page")")" ] || fail "round $1: a tile of the HTTP screen carries a tag without a call without answer or an error response"
+    [ "$(total_value "$(total "$page" totals Reads)")" = 3 ] || fail "round $1: the totals of the Cache screen do not count 3 reads"
+    total_value "$(total "$page" totals 'Hit rate')" | grep -q ' %$' || fail "round $1: the totals of the Cache screen show no hit rate"
+    [ -z "$(check_line "$page" cache.low_hit_rate)" ] || fail "round $1: the Cache screen raises a check without a low hit rate"
+    expect_page /jmonitor/http 'id="jm-modal-title">HTTP<' "round $1: the HTTP screen did not open as a modal"
+    [ "$(total_value "$(total "$page" totals Calls)")" = 0 ] || fail "round $1: the totals of the HTTP screen do not count 0 outgoing calls"
+    [ -z "$(check_line "$page" 'http\.[a-z]*')" ] || fail "round $1: the HTTP screen raises a check without a call without answer or an error response"
     expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' "round $1: the Exceptions screen did not list 2 RuntimeException"
-    exceptions_tile="$(tile "$page" Exceptions)"
-    [ "$(tile_value "$exceptions_tile")" = 2 ] || fail "round $1: the Exceptions tile of the Exceptions screen does not count 2 exceptions: $exceptions_tile"
-    [ "$(tile_value "$(tile "$page" Classes)")" = 1 ] || fail "round $1: the Classes tile of the Exceptions screen does not count 1 class"
-    if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
+    exceptions_total="$(total "$page" totals Exceptions)"
+    [ "$(total_value "$exceptions_total")" = 2 ] || fail "round $1: the totals of the Exceptions screen do not count 2 exceptions: $exceptions_total"
+    [ "$(total_value "$(total "$page" totals Classes)")" = 1 ] || fail "round $1: the totals of the Exceptions screen do not count 1 class"
+    if modal_of "$page" | grep -q 'data-jm-check='; then
         fail "round $1: the Exceptions screen shows a line of check"
     fi
-    [ -z "$(tags_of "$page")" ] || fail "round $1: the Exceptions screen carries a tag: $(tags_of "$page" | tr '\n' ' ')"
+    [ -z "$(tags_of "$(modal_of "$page")")" ] || fail "round $1: the Exceptions screen carries a tag: $(tags_of "$(modal_of "$page")" | tr '\n' ' ')"
 }
 
 $COMPOSE build --quiet app
@@ -137,28 +137,40 @@ flat() {
     printf '%s\n' "$1" | tr -s '\n ' '  '
 }
 
-tiles_row() {
-    flat "$1" | sed -n 's|.*<section class="jm-tiles[ "]\(.*\)|\1|p' | sed 's|</section>.*||'
+modal_of() {
+    flat "$1" | sed -n 's|.*\(<dialog [^>]*id="jm-modal".*\)|\1|p' | sed 's|</dialog>.*||'
 }
 
-tile() {
-    tiles_row "$1" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$2<" || true
+totals_of() {
+    modal_of "$1" | sed 's|<section class="jm-card jm-mtotals"|\n&|g' | grep "aria-labelledby=\"jm-modal-totals-$2\"" | sed 's|</section>.*||' || true
 }
 
-tile_value() {
-    printf '%s\n' "$1" | sed -n 's|.*class="jm-tile__value">\([^<]*\)<.*|\1|p'
+total() {
+    totals_of "$1" "$2" | sed 's|<div class="jm-dlist__figure|\n&|g' | grep "data-jm-figure=\"$3\"" | sed 's|</div>.*||' || true
+}
+
+total_value() {
+    printf '%s\n' "$1" | sed -n 's|.*data-jm-value="\([^"]*\)".*|\1|p'
+}
+
+word_of() {
+    printf '%s\n' "$1" | sed -n 's|.*<span class="jm-visually-hidden"> *\([^<]*\)</span>.*|\1|p'
+}
+
+check_line() {
+    modal_of "$1" | sed 's|<li class="jm-mchecks__line"|\n&|g' | grep "data-jm-check=\"$2\"" | sed 's|</li>.*||' || true
+}
+
+queues_of() {
+    modal_of "$1" | sed 's|<section class="jm-card jm-mtally|\n&|g' | grep '^<section class="jm-card jm-mtally' | sed 's|</section>.*||' || true
+}
+
+titled() {
+    flat "$1" | grep -q "<dialog [^>]*id=\"jm-modal\"[^>]* open>.*<h2 class=\"jm-modal__title\" id=\"jm-modal-title\">$2</h2>"
 }
 
 tags_of() {
     printf '%s\n' "$1" | grep -o 'class="jm-tag[^"]*"[^>]*>[^<]*<' | sed 's/.*>\(.*\)</\1/' || true
-}
-
-part_tiles() {
-    flat "$1" | sed -n "s|.*<section class=\"jm-part jm-card\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
-}
-
-part_tile() {
-    part_tiles "$1" "$2" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$3<" || true
 }
 
 route_row() {
@@ -214,11 +226,11 @@ expect_overview() {
     [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
 }
 
-expect_tile() {
+expect_total() {
     found=0
     for _ in $(seq 1 30); do
         page="$(curl -sf "$BASE$1")" || fail "GET $1 did not return 2xx"
-        if [ "$(tile_value "$(tile "$page" "$2")")" = "$3" ]; then
+        if [ "$(total_value "$(total "$page" totals "$2")")" = "$3" ]; then
             found=1
             break
         fi
@@ -517,13 +529,13 @@ printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requ
 if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen after the stopped MySQL server"
 fi
-[ "$(tile_value "$(tile "$page" Requests)")" = 31 ] || fail "the Requests tile of the Requests screen does not count 31 requests after the stopped MySQL server"
+[ "$(total_value "$(total "$page" totals Requests)")" = 31 ] || fail "the totals of the Requests screen do not count 31 requests after the stopped MySQL server"
 for label in 'Server errors' 'Slow requests'; do
-    problem="$(tile "$page" "$label")"
-    [ "$(tile_value "$problem")" = 0 ] || fail "the $label tile of the Requests screen does not show 0 without a server error or a slow request: $problem"
+    problem="$(total "$page" totals "$label")"
+    [ "$(total_value "$problem")" = 0 ] || fail "the $label total of the Requests screen does not show 0 without a server error or a slow request: $problem"
 done
-if [ -n "$(tags_of "$(tiles_row "$page")")" ]; then
-    fail "the Requests screen carries a tag without a server error, a slow request or a repeated query"
+if modal_of "$page" | grep -q 'data-jm-check='; then
+    fail "the Requests screen raises a check without a server error, a slow request or a repeated query"
 fi
 
 $COMPOSE up --detach --wait mysql >/dev/null 2>&1 || fail "the MySQL server could not be started again"
@@ -628,15 +640,15 @@ hit /jmonitor/background 200
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/background?rest=1")" || fail "GET /jmonitor/background?rest=1 did not return 2xx"
-    queues="$(part_tile "$page" messages Queues)"
+    queues="$(queues_of "$page")"
     if printf '%s\n' "$queues" | grep -q 'data-jm-figure="counted" data-jm-value="3"'; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Queues tile of the Messages part did not count 3 messages in the "counted" transport within 30 s'
-printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues tile is not without a number for not answering in time: $queues"
+[ "$counted" = 1 ] || fail 'the Queues card of the Background screen did not count 3 messages in the "counted" transport within 30 s'
+printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues card is not without a number for not answering in time: $queues"
 sleep 10
 processes="$($COMPOSE exec -T app sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\000" " " < "$f" 2>/dev/null; echo; done')" || fail "the processes of the container could not be listed"
 printf '%s\n' "$processes" | grep -q 'frankenphp' || fail "the process list of the container does not show FrankenPHP: $processes"
@@ -676,41 +688,39 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [ "$repeated" = 1 ] || fail 'the Queries screen did not list the N+1 of "GET app_n_plus_one" within 30 s'
-expect_tile /jmonitor/queries Queries 40 'the Queries tile of the Queries screen did not count 40 SQL queries'
-printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Queries</h1>' || fail "the Queries screen does not open on its name"
-if tile "$page" Queries | grep -q '<h1[ >]'; then
-    fail "the Queries tile titles the Queries screen"
-fi
-repeated_tile="$(tile "$page" 'Repeated queries')"
-[ "$(tile_value "$repeated_tile")" = 1 ] || fail "the Repeated queries tile of the Queries screen does not count 1 repeated query: $repeated_tile"
-[ "$(tags_of "$repeated_tile")" = Warning ] || fail "the Repeated queries tile of the Queries screen is not tagged Warning: $repeated_tile"
-printf '%s\n' "$repeated_tile" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the Repeated queries tile does not lead to the table of repeated queries: $repeated_tile"
+expect_total /jmonitor/queries Queries 40 'the totals of the Queries screen did not count 40 SQL queries'
+titled "$page" Queries || fail "the Queries screen does not open as a modal titled by its name"
+repeated_total="$(total "$page" totals 'Repeated queries')"
+[ "$(total_value "$repeated_total")" = 1 ] || fail "the totals of the Queries screen do not count 1 repeated query: $repeated_total"
+[ "$(word_of "$repeated_total")" = Warning ] || fail "the repeated queries of the Queries screen are not told as a Warning: $repeated_total"
+repeated_line="$(check_line "$page" queries.repeated)"
+printf '%s\n' "$repeated_line" | grep -q 'data-jm-severity="warn"' || fail "the Queries screen does not raise queries.repeated as a warning: $repeated_line"
+printf '%s\n' "$repeated_line" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the line of the repeated queries does not lead to their table: $repeated_line"
 printf '%s\n' "$page" | grep -Eq 'data-jm-nplus1="GET app_n_plus_one"[^>]*data-jm-repeats-max="12"' || fail "the table of repeated queries does not name GET app_n_plus_one as the route that repeats a query 12 times"
 
 # The first round runs in a worker that has already served the requests above, the second in a new one.
 captures_round 1
-expect_tile /jmonitor/requests Requests 40 'the Requests tile of the Requests screen did not count 40 requests'
-printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Requests</h1>' || fail "the Requests screen does not open on its name"
-if tile "$page" Requests | grep -q '<h1[ >]'; then
-    fail "the Requests tile titles the Requests screen"
-fi
-server_errors="$(tile "$page" 'Server errors')"
-[ "$(tile_value "$server_errors")" = 2 ] || fail "the Server errors tile of the Requests screen does not count 2 server errors: $server_errors"
-[ "$(tags_of "$server_errors")" = Critical ] || fail "the Server errors tile of the Requests screen is not tagged Critical: $server_errors"
+expect_total /jmonitor/requests Requests 40 'the totals of the Requests screen did not count 40 requests'
+titled "$page" Requests || fail "the Requests screen does not open as a modal titled by its name"
+server_errors="$(total "$page" totals 'Server errors')"
+[ "$(total_value "$server_errors")" = 2 ] || fail "the totals of the Requests screen do not count 2 server errors: $server_errors"
+[ "$(word_of "$server_errors")" = Critical ] || fail "the server errors of the Requests screen are not told as Critical: $server_errors"
+errors_line="$(check_line "$page" requests.server_errors)"
+printf '%s\n' "$errors_line" | grep -q 'data-jm-severity="bad"' || fail "the Requests screen does not raise requests.server_errors as critical: $errors_line"
+printf '%s\n' "$errors_line" | grep -q 'href="/jmonitor/requests?[^"]*sort=problems[^"]*#jm-routes-wrap"' || fail "the line of the server errors does not lead to the routes sorted by their problems: $errors_line"
 boom="$(route_row "$page" 'GET app_boom')"
 [ "$(tags_of "$boom")" = '2 × 5xx' ] || fail "the route GET app_boom of the Requests screen is not tagged 2 × 5xx: $boom"
 printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 × 5xx<' || fail "the 2 × 5xx tag of GET app_boom does not lead to the Exceptions screen: $boom"
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
 printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
-tabs="$(flat "$page" | sed 's|<a |\n&|g')"
-printf '%s\n' "$tabs" | grep 'id="jm-tab-requests"' | grep -q '<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--bad" title="1 critical in the last hour">[^<]*<span[^>]*>[^<]*</span></span></span>' || fail "the Requests tab does not count 1 critical check alone, the server errors"
-printf '%s\n' "$tabs" | grep 'id="jm-tab-queries"' | grep -q '<span class="jm-nav__badges"><span class="jm-nav__badge jm-nav__badge--warn" title="1 warning in the last hour">[^<]*<span[^>]*>[^<]*</span></span></span>' || fail "the Queries tab does not count 1 warning alone, the repeated query"
+digest_of "$page" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card behind the modal is not critical with a server error: $(digest_of "$page" requests)"
+digest_of "$page" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card behind the modal is not a warning with a repeated query: $(digest_of "$page" queries)"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
-[ "$(tile_value "$(tile "$admin" Requests)")" = 40 ] || fail "the Requests tile of the Requests screen inside EasyAdmin does not count 40 requests"
-[ "$(tags_of "$(tile "$admin" 'Server errors')")" = Critical ] || fail "the Server errors tile of the Requests screen inside EasyAdmin is not tagged Critical"
+[ "$(total_value "$(total "$admin" totals Requests)")" = 40 ] || fail "the totals of the Requests screen inside EasyAdmin do not count 40 requests"
+[ "$(word_of "$(total "$admin" totals 'Server errors')")" = Critical ] || fail "the server errors of the Requests screen inside EasyAdmin are not told as Critical"
 
 # The Redis server is also the one of cache.app, so of the cache of the Stack screen.
 $COMPOSE stop redis >/dev/null 2>&1 || fail "the Redis server could not be stopped"
@@ -746,18 +756,18 @@ for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Ru
     part="${expected%%:*}"
     label="${expected#*:}"
     label="${label%%:*}"
-    shown="$(part_tile "$page" "$part" "$label")"
-    [ "$(tile_value "$shown")" = "${expected##*:}" ] || fail "the $label tile of the $part part of the Background screen does not show ${expected##*:}: $shown"
-    [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
+    shown="$(total "$page" "$part" "$label")"
+    [ "$(total_value "$shown")" = "${expected##*:}" ] || fail "the $label total of the $part part of the Background screen does not show ${expected##*:}: $shown"
+    [ -z "$(word_of "$shown")" ] || fail "the $label total of the $part part of the Background screen is told as a check without a failed message or command run: $shown"
 done
-printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" id="jm-tab-background" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current tab of Application"
-if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
+titled "$page" Background || fail "the Background screen does not open as a modal titled by its name"
+if modal_of "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
     fail "the Background screen shows a sentence or a line of check"
 fi
 hit /admin/jmonitor/background 200 "$ADMIN"
 expect_page /admin/jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen inside EasyAdmin did not list 1 sent Ping message' "$ADMIN"
-[ "$(tile_value "$(part_tile "$page" messages Sent)")" = 1 ] || fail "the Sent tile of the Messages part inside EasyAdmin does not count 1 sent message"
-[ "$(tile_value "$(part_tile "$page" commands Runs)")" = 1 ] || fail "the Runs tile of the Commands part inside EasyAdmin does not count 1 run"
+[ "$(total_value "$(total "$page" messages Sent)")" = 1 ] || fail "the totals of the Messages part inside EasyAdmin do not count 1 sent message"
+[ "$(total_value "$(total "$page" commands Runs)")" = 1 ] || fail "the totals of the Commands part inside EasyAdmin do not count 1 run"
 for path in /jmonitor/messages /jmonitor/cache-http /admin/jmonitor/messages; do
     hit "$path" 404 "$ADMIN"
 done
@@ -811,4 +821,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, ten displays of it start no slow read of the stack, its pages ask no release and its refreshes ask once; the Requests screen counts the period in its tiles, tags nothing, then tags the server errors in its tiles, also inside EasyAdmin, and the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache screen counts the reads and the hit rate of the cache in its tiles, the HTTP screen no call, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, without the badges of the application, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, ten displays of it start no slow read of the stack, its pages ask no release and its refreshes ask once; the Requests screen opens as a modal over the page, counts the period in its totals, raises nothing, then raises the server errors in its totals, also inside EasyAdmin, its card behind it critical, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"

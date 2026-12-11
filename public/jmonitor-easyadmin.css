@@ -208,6 +208,7 @@
 .jm.jm--easyadmin[data-jm-theme] {
     --jm-card-bg: var(--content-bg);
     --jm-card-head-bg: var(--form-fieldset-frame-bg);
+    --jm-modal-bg: var(--body-bg);
     --jm-card-dot-bad: var(--badge-danger-tone);
 }
 

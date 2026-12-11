@@ -28,12 +28,6 @@ final class ScreenRegistry
         return $available;
     }
 
-    /** @return list<ScreenInterface> */
-    public function in(Space $space): array
-    {
-        return array_values(array_filter($this->available(), static fn(ScreenInterface $screen): bool => $screen->space() === $space));
-    }
-
     public function get(string $id): ?ScreenInterface
     {
         foreach ($this->available() as $screen) {

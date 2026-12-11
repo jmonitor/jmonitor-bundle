@@ -49,8 +49,8 @@ final class EmbeddedPageTest extends WebTestCase
             $crawler = $client->request('GET', '/back-office/monitoring/' . $id);
 
             static::assertResponseIsSuccessful($id);
-            $current = $crawler->filter('.jm .jm-subnav__item[aria-current="page"]');
-            static::assertStringStartsWith('/back-office/monitoring/' . $id . '?', (string) $current->attr('href'), $id);
+            static::assertSame($id, $crawler->filter('.jm #jm-modal[open] [data-jm-modal-content]')->attr('data-jm-modal-content'), $id);
+            static::assertStringStartsWith('/back-office/monitoring-fragment/' . $id . '?', (string) $crawler->filter('.jm [data-jm-modal-content]')->attr('data-jm-fragment-url'), $id);
 
             $urls = [
                 ...$crawler->filter('.jm [href]')->each(static fn(Crawler $node): string => (string) $node->attr('href')),
@@ -110,7 +110,7 @@ final class EmbeddedPageTest extends WebTestCase
         $html = (string) $response->getContent();
 
         static::assertResponseIsSuccessful();
-        static::assertStringContainsString('jm-screen', $html);
+        static::assertStringContainsString('jm-modal__frame', $html);
         static::assertStringNotContainsString('<html', $html);
         static::assertStringNotContainsString('data-host', $html);
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
@@ -300,20 +300,27 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Nothing probed yet', $screen->filter('.jm-state .jm-state__title')->text());
     }
 
-    public function testAnotherBackOfficeKeepsTheActionsInTheHeaderOfThePageWithTheScreensUnderThemAndATitleOpeningEachScreen(): void
+    public function testAnotherBackOfficeKeepsTheActionsInTheHeaderOfThePageAndOneTitlePerPage(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording(), 'messenger' => true, 'scheduler' => true, 'security' => true]);
         $client->setServerParameters(self::ADMIN);
 
-        foreach (['requests', 'background', 'stack'] as $id) {
+        foreach (['requests' => 'Requests', 'background' => 'Background', 'stack' => null] as $id => $modal) {
             $crawler = $client->request('GET', '/back-office/monitoring/' . $id);
 
             static::assertResponseIsSuccessful($id);
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar'), $id);
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar [data-jm-live-toggle]'), $id);
-            static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav'), $id);
             static::assertCount(1, $crawler->filter('h1'), $id);
-            static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading > h1, .jm-screen > .jm-chead h1'), $id);
+
+            if ($modal === null) {
+                static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav'), $id);
+                static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading > h1, .jm-screen > .jm-chead h1'), $id);
+                static::assertCount(0, $crawler->filter('#jm-modal'), $id);
+            } else {
+                static::assertCount(0, $crawler->filter('.jm nav.jm-subnav'), $id);
+                static::assertSame(['Overview', $modal], [$crawler->filter('.jm-screen h1.jm-visually-hidden')->text(), $crawler->filter('.jm dialog#jm-modal[open] h2#jm-modal-title')->text()], $id);
+            }
         }
     }
 
@@ -325,14 +332,14 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $screen = $crawler->filter('.jm-screen');
-        foreach (['nav.jm-subnav', '.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
+        static::assertCount(1, $crawler->filter('.jm-header nav.jm-subnav[aria-label="Stack"]'), 'the tabs a screen brings are those of the page');
+        static::assertCount(0, $crawler->filter('.jm-header .jm-nav__badge--bad, #jm-modal'));
+        foreach (['.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
             static::assertGreaterThan(0, $screen->filter($selector)->count(), $selector);
         }
         foreach (['bad', 'warn', 'ok', 'unknown', 'info'] as $tone) {
             static::assertGreaterThan(0, $screen->filter('.jm-mark--' . $tone)->count(), $tone);
         }
-        static::assertStringStartsWith('/back-office/monitoring/gallery?', (string) $crawler->filter('nav.jm-subnav[aria-label="Application"] [aria-current="page"]')->attr('href'));
-        static::assertCount(1, $crawler->filter('.jm-header nav.jm-subnav[aria-label="Application"] [aria-current="page"] .jm-nav__badge'));
     }
 
     public function testTheGalleryShowsATableOfRoutes(): void
@@ -438,8 +445,8 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', '/back-office/monitoring/gallery-composed');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['Gallery composed'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('.jm-screen > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
+        static::assertSame('Gallery composed', $crawler->filter('#jm-modal[open] h2#jm-modal-title')->text());
+        static::assertSame(['jm-failing', 'jm-steady', 'jm-unbriefed'], $crawler->filter('#jm-modal .jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertSame(['', '', 'jm-row--nested'], $crawler->filter('#jm-steady tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('class')));
     }
 
@@ -450,18 +457,22 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', '/back-office/monitoring/gallery-tiled');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['Gallery tiled'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        $modal = $crawler->filter('#jm-modal[open]');
+        static::assertSame('Gallery tiled', $modal->filter('h2#jm-modal-title')->text());
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-uploads.jm-part jm-card', 'section#jm-webhooks.jm-part jm-card'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
-        static::assertCount(0, $crawler->filter('.jm-screen > .jm-lead, .jm-screen > .jm-checks, .jm-screen > .jm-guide, .jm-screen > .jm-cards'));
-        static::assertSame(['div', 'div'], $crawler->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertSame(['a'], $crawler->filter('#jm-uploads a.jm-tile')->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $crawler->filter('#jm-uploads a.jm-tile')->attr('href'));
-        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'], $crawler->filter('#jm-uploads .jm-tile')->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame(['div', 'div'], $crawler->filter('#jm-webhooks')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
-        static::assertCount(0, $crawler->filter('#jm-webhooks a, #jm-webhooks table'));
+        static::assertSame(['section#jm-uploads.jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')), 'a part without data only has its totals');
+        static::assertSame(['Checks', 'Uploads', 'Webhooks'], $modal->filter('.jm-modal__aside > section h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['div', 'div'], $modal->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
+        $check = $modal->filter('[data-jm-check="uploads.too_large"] a');
+        static::assertSame(['3 files too large', 'jm-modal-check-uploads.too_large'], [$check->text(), $check->attr('id')]);
+        static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $check->attr('href'));
+        static::assertSame('/back-office/monitoring-fragment/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc', $check->attr('data-jm-modal'));
+        $uploads = $modal->filter('section[aria-labelledby="jm-modal-totals-uploads"] [data-jm-figure]');
+        static::assertSame(['jm-dlist__figure', 'jm-dlist__figure jm-dlist__figure--zero', 'jm-dlist__figure'], $uploads->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertSame(['3 Warning', 'jm-dlist__value jm-mtotals__value--warn'], [$uploads->eq(2)->filter('dd')->text(), $uploads->eq(2)->filter('dd')->attr('class')]);
+        static::assertSame(['0', '0', '0'], $modal->filter('section[aria-labelledby="jm-modal-totals-webhooks"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertCount(0, $modal->filter('#jm-webhooks, .jm-tile, .jm-tiles'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
-        static::assertCount(0, $crawler->filter('[aria-label="Summary"], .jm-section, .jm-section__summary'));
 
         $sorted = $client->request('GET', '/back-office/monitoring/gallery-tiled?period=1h&sort=uploads.problems&dir=desc');
 
@@ -586,25 +597,25 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
     }
 
-    public function testTheGalleryShowsATallyAfterTheTilesOfATiledSectionAndAloneUnderATitle(): void
+    public function testTheGalleryShowsEachTallyAsACardAfterTheTotals(): void
     {
         $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);
 
         $crawler = $client->request('GET', '/back-office/monitoring/gallery-tallied');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['Gallery tallied'], $crawler->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $h1): string => $h1->text()));
+        $modal = $crawler->filter('#jm-modal[open]');
+        static::assertSame('Gallery tallied', $modal->filter('h2#jm-modal-title')->text());
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-transfers.jm-part jm-card', 'section#jm-backlog.jm-part jm-card', 'section#jm-exports.jm-part jm-card'], $crawler->filter('.jm-screen > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
-        static::assertSame(['jm-tiles jm-tiles--fit', 'jm-panel'], $crawler->filter('#jm-transfers > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-transfers > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tiles jm-tiles--fit'], $crawler->filter('#jm-backlog > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tally'], $crawler->filter('#jm-backlog > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertCount(GalleryTalliedSection::MANY, $crawler->filter('#jm-backlog .jm-tally [data-jm-figure]'));
-        static::assertSame(['jm-tiles jm-tiles--fit'], $crawler->filter('#jm-exports > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
-        static::assertSame(['jm-tile jm-tally jm-tile--warn'], $crawler->filter('#jm-exports > .jm-part__body > .jm-tiles')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['section#jm-transfers.jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        static::assertSame(['jm-panel'], $modal->filter('#jm-transfers > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(
+            ['jm-card jm-mtotals', 'jm-card jm-mtotals', 'jm-card jm-mtally', 'jm-card jm-mtally', 'jm-card jm-mtally jm-mtally--warn'],
+            $modal->filter('.jm-modal__aside > section')->each(static fn(Crawler $card): string => (string) $card->attr('class')),
+        );
+        static::assertCount(GalleryTalliedSection::MANY, $modal->filter('.jm-mtally')->eq(1)->filter('[data-jm-figure]'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
-        static::assertCount(0, $crawler->filter('.jm-section, .jm-section__empty, .jm-state, .jm-heading__text, .jm-tiles--compact, [data-jm-reading]'));
+        static::assertCount(0, $modal->filter('.jm-state, .jm-tile, .jm-tiles, .jm-tally, [data-jm-reading]'));
     }
 
     public function testTheGalleryShowsTheWebServerThatAnsweredAndCardsInTwoColumns(): void
@@ -660,7 +671,7 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', '/back-office/monitoring/gallery');
 
         static::assertResponseIsSuccessful();
-        $selector = $crawler->filter('.jm-screen > nav.jm-subnav + [data-jm-instances]');
+        $selector = $crawler->filter('.jm-screen > [data-jm-instances]');
         static::assertCount(1, $selector);
         static::assertSame(['Servers', 'Databases'], $selector->filter('nav')->each(static fn(Crawler $row): string => (string) $row->attr('aria-label')));
         static::assertCount(2, $selector->filter('a[aria-current="true"]'));
@@ -676,12 +687,11 @@ final class EmbeddedPageTest extends WebTestCase
         for ($i = 0; $i < 2; ++$i) {
             $crawler = $client->request('GET', '/back-office/monitoring/gallery');
             static::assertResponseIsSuccessful();
-            $seen[] = [(int) $crawler->filter('nav.jm-subnav[aria-label="Application"] [aria-current="page"] .jm-nav__badge')->getNode(0)?->firstChild?->textContent, (string) $crawler->filter('.jm-node')->attr('data-jm-node')];
+            $seen[] = (string) $crawler->filter('.jm-node')->attr('data-jm-node');
         }
 
-        static::assertSame($seen[0][0] + 1, $seen[1][0]);
-        static::assertSame($seen[0][0] % 2 === 1 ? 'web-1' : 'web-2', $seen[0][1]);
-        static::assertSame($seen[1][0] % 2 === 1 ? 'web-1' : 'web-2', $seen[1][1]);
+        sort($seen);
+        static::assertSame(['web-1', 'web-2'], $seen);
     }
 
     public function testTheGalleryCountsARequestOnceWhateverItIsAskedFor(): void
@@ -765,7 +775,7 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', $uri);
         static::assertResponseStatusCodeSame($status);
         if ($state !== null) {
-            static::assertSame($state, $crawler->filter('.jm-screen')->attr('data-jm-state'));
+            static::assertSame($state, $crawler->filter('#jm-modal[open] [data-jm-modal-content]')->attr('data-jm-state'));
         }
 
         foreach ($others as $other => $otherStatus) {

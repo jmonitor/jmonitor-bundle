@@ -8,15 +8,16 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Psr\Log\LoggerInterface;
 
 final class OverviewScreen implements RecordedScreenInterface
 {
@@ -34,6 +35,7 @@ final class OverviewScreen implements RecordedScreenInterface
         private readonly PackageVersions $versions,
         private readonly OverviewSettings $settings,
         private readonly ?StackGlanceInterface $stack = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
         $this->sources = array_values([...$sources]);
     }
@@ -58,13 +60,9 @@ final class OverviewScreen implements RecordedScreenInterface
         return true;
     }
 
-    public function space(): Space
-    {
-        return Space::Overview;
-    }
-
     public function read(ReaderInterface $reader, Period $period, int $now): OverviewRead
     {
+        $reader = $reader instanceof DisplayReader ? $reader : new DisplayReader($reader);
         $raised = $this->checks->raised($reader, $period, $now);
         $context = new DigestContext($reader, $period, $now, $raised, $this->checks);
         $digests = [];
@@ -74,7 +72,17 @@ final class OverviewScreen implements RecordedScreenInterface
                 continue;
             }
 
-            $digest = $source->digest($context);
+            try {
+                $digest = $source->digest($context);
+            } catch (\Throwable $e) {
+                if ($reader->failed()) {
+                    throw $e;
+                }
+
+                $this->logger?->error(sprintf('JMonitor could not display the "%s" card: %s', $source->id(), $e->getMessage()), ['exception' => $e]);
+
+                continue;
+            }
 
             if ($digest->groups !== []) {
                 $digests[] = $digest;

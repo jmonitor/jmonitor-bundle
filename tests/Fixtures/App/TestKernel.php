@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -587,7 +586,6 @@ final class TestKernel extends Kernel
                     'gallery-composed',
                     'Gallery composed',
                     'A composed screen',
-                    Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GallerySection::class)->args([$id]), ['failing', 'steady', 'unbriefed']),
                 ])
                 ->tag('jmonitor.screen', ['priority' => 4]);
@@ -596,7 +594,6 @@ final class TestKernel extends Kernel
                     'gallery-tiled',
                     'Gallery tiled',
                     'A composed screen of tiled sections',
-                    Space::Application,
                     [
                         inline_service(GalleryTiledSection::class)->args(['uploads']),
                         inline_service(GalleryTiledSection::class)->args(['webhooks']),
@@ -608,7 +605,6 @@ final class TestKernel extends Kernel
                     'gallery-tallied',
                     'Gallery tallied',
                     'A screen of tiled sections that end their row with a tally',
-                    Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GalleryTalliedSection::class)->args([$id]), ['transfers', 'backlog', 'exports']),
                 ])
                 ->tag('jmonitor.screen', ['priority' => 2]);
