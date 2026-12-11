@@ -259,10 +259,3 @@
     height: var(--ea-control-height);
     border-radius: var(--button-border-radius);
 }
-
-@media (max-width: 440px) {
-    .jm--easyadmin .jm-segmented__item {
-        min-width: 0;
-        padding-inline: 7px;
-    }
-}

@@ -3943,6 +3943,13 @@ body.jm .jm-modal .jm-table-wrap {
     }
 }
 
+@media (max-width: 440px) {
+    .jm-segmented__item {
+        min-width: 0;
+        padding-inline: 7px;
+    }
+}
+
 @media (max-width: 720px) {
     .jm {
         --jm-gutter: 16px;
