@@ -337,7 +337,7 @@ final class DashboardTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertSame('Overview', $crawler->filter('h1')->text());
-        static::assertSame(['jm-server', 'jm-digests', 'jm-columns'], self::blocksOf($crawler));
+        static::assertSame(['jm-stack', 'jm-digests', 'jm-columns'], self::blocksOf($crawler));
         static::assertCount(0, $crawler->filter('.jm-state, table, .jm-guide, .jm-sparkline, .jm-digest__lines'));
         $cards = $crawler->filter('.jm-digests > section.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
@@ -347,8 +347,10 @@ final class DashboardTest extends WebTestCase
         );
         static::assertSame(['ok'], array_values(array_unique($cards->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
         static::assertCount(0, $cards->filter('.jm-digest__value:not(.jm-digest__value--zero)'), 'every figure is at zero or without a value');
-        static::assertSame([['Components'], ['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
-        static::assertSame(['Server', 'PHP', 'Symfony'], $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__row:not(.jm-card__row--absent) .jm-card__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame([['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
+        static::assertSame(['Server', 'Stack'], $crawler->filter('.jm-stack > section > .jm-card__head > h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['system', 'php', 'symfony'], $crawler->filter('.jm-stack [data-jm-component]')->each(static fn(Crawler $component): string => (string) $component->attr('data-jm-component')));
+        static::assertSame(['/jmonitor/stack/system?period=1h', '/jmonitor/stack/php?period=1h', '/jmonitor/stack/symfony?period=1h'], $crawler->filter('.jm-stack a[data-jm-modal]')->each(static fn(Crawler $link): string => (string) $link->attr('href')));
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], $crawler->filter('section[aria-labelledby="jm-card-versions"] .jm-card__label')->each(static fn(Crawler $label): string => $label->text()));
         static::assertSame(
             ['Recording', 'Kept for', 'Storage', 'Slow request', 'Slow query', 'N+1', 'Permission', 'Ignored checks'],
@@ -374,9 +376,9 @@ final class DashboardTest extends WebTestCase
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame('Overview', $crawler->filter('h1')->text());
         static::assertSame(['No storage configured'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['jm-heading', 'jm-server', 'jm-state', 'jm-columns'], self::blocksOf($crawler));
-        static::assertSame([['Components'], ['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
-        static::assertGreaterThan(0, $crawler->filter('section[aria-labelledby="jm-card-components"] .jm-card__row')->count());
+        static::assertSame(['jm-stack', 'jm-state', 'jm-columns'], self::blocksOf($crawler), 'the stack stays above the cause');
+        static::assertSame([['Versions', 'Configuration']], $crawler->filter('.jm-columns__col')->each(static fn(Crawler $column): array => $column->filter('h2')->each(static fn(Crawler $h2): string => $h2->text())));
+        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill')->count());
         static::assertSame('Storage none', $crawler->filter('section[aria-labelledby="jm-card-configuration"] .jm-card__setting[title="jmonitor.storage.connection"]')->text());
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide'));
     }
@@ -742,7 +744,7 @@ final class DashboardTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $crawler = self::requestUntil($client, '/jmonitor/requests', '#jm-main [data-jm-figure="Requests"][data-jm-value="1"]');
 
-        $open = $crawler->filter('#jm-main a.jm-digest__open');
+        $open = $crawler->filter('#jm-main .jm-digest a.jm-digest__open');
         static::assertSame(['/jmonitor/requests?period=1h', '/jmonitor/queries?period=1h', '/jmonitor/exceptions?period=1h', '/jmonitor/http?period=1h', '/jmonitor/background?period=1h', '/jmonitor/cache?period=1h'], $open->each(static fn(Crawler $link): string => (string) $link->attr('href')));
         static::assertSame(
             ['/jmonitor/_fragment/requests?period=1h', '/jmonitor/_fragment/queries?period=1h', '/jmonitor/_fragment/exceptions?period=1h', '/jmonitor/_fragment/http?period=1h', '/jmonitor/_fragment/background?period=1h', '/jmonitor/_fragment/cache?period=1h'],
@@ -1337,7 +1339,7 @@ final class DashboardTest extends WebTestCase
      */
     private static function blocksOf(Crawler $crawler): array
     {
-        $blocks = ['jm-heading', 'jm-server', 'jm-lead', 'jm-state', 'jm-checks', 'jm-digests', 'jm-columns'];
+        $blocks = ['jm-heading', 'jm-stack', 'jm-lead', 'jm-state', 'jm-checks', 'jm-digests', 'jm-columns'];
 
         return array_values(array_filter($crawler->filter('.jm-screen > *')->each(
             static fn(Crawler $element): string => array_values(array_intersect($blocks, explode(' ', (string) $element->attr('class'))))[0] ?? '',
@@ -1360,7 +1362,7 @@ final class DashboardTest extends WebTestCase
     /** @return list<string> the screens that have their card on the page */
     private static function cardsOf(Crawler $page): array
     {
-        return $page->filter('#jm-main a.jm-digest__open')->each(static fn(Crawler $open): string => substr((string) $open->attr('id'), \strlen('jm-digest-'), -\strlen('-open')));
+        return $page->filter('#jm-main .jm-digest a.jm-digest__open')->each(static fn(Crawler $open): string => substr((string) $open->attr('id'), \strlen('jm-digest-'), -\strlen('-open')));
     }
 
     private function recording(): array

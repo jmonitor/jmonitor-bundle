@@ -46,19 +46,16 @@ use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\PhpDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\SymfonyDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\StackScreen;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
-use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\StorageInterface;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
-use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\CountingCachePool;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\FakeStackReader;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
 use Jmonitor\JmonitorBundle\Twig\JmonitorExtension;
@@ -755,25 +752,120 @@ final class PageRendererTest extends TestCase
         }
     }
 
-    public function testAStackScreenWithAnOutdatedValueOffersToLoadTheRest(): void
+    public function testAComponentWithAnOutdatedValueOffersToLoadTheRestInItsModal(): void
     {
         $flex = ['up_to_date' => true, 'outdated_recipes' => []];
         $outdated = Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony(), 'symfony.flex' => $flex], ['symfony.flex' => ResultState::Stale]));
         $fresh = Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony(), 'symfony.flex' => $flex]));
 
-        foreach (['stack' => '/host/page/stack?menu=3&rest=1', 'stack/symfony' => '/host/page/stack/symfony?menu=3&rest=1'] as $path => $rest) {
-            $crawler = new Crawler($this->renderer([self::stackScreen($outdated)])->page(Request::create('/'), $path, new FakeHostUrls())->html);
+        $dialog = (new Crawler($this->renderer([self::overview(), self::stackScreen($outdated)])->page(Request::create('/'), 'stack/symfony', new FakeHostUrls())->html))->filter('dialog#jm-modal[open]');
 
-            static::assertCount(1, $crawler->filter('.jm-screen[data-jm-reading]'), $path);
-            static::assertSame($rest, $crawler->filter('.jm-screen > p.jm-rest > a[data-jm-rest]')->attr('href'));
-            static::assertSame('Load the rest', $crawler->filter('a[data-jm-rest]')->text());
-            static::assertStringNotContainsString('Reading…', $crawler->filter('.jm-screen')->text());
+        static::assertCount(1, $dialog->filter('.jm-modal__frame[data-jm-reading]'));
+        static::assertSame('/host/page/stack/symfony?menu=3&rest=1', $dialog->filter('p.jm-rest > a[data-jm-rest]')->attr('href'));
+        static::assertStringNotContainsString('Reading…', $dialog->text());
 
-            $html = $this->renderer([self::stackScreen($fresh)])->page(Request::create('/'), $path, new FakeHostUrls())->html;
+        $html = $this->renderer([self::overview(), self::stackScreen($fresh)])->page(Request::create('/'), 'stack/symfony', new FakeHostUrls())->html;
 
-            static::assertStringNotContainsString('data-jm-reading', $html);
-            static::assertStringNotContainsString('Load the rest', $html);
+        static::assertStringNotContainsString('data-jm-reading', $html);
+        static::assertStringNotContainsString('Load the rest', $html);
+    }
+
+    public function testTheAddressOfAComponentRendersThePageWithItsModalOpen(): void
+    {
+        $state = Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony(), 'symfony.flex' => ['up_to_date' => true, 'outdated_recipes' => []]]));
+        $renderer = $this->renderer([self::overview(), self::tableScreen('requests'), self::stackScreen($state)]);
+        $request = Request::create('/', parameters: ['period' => '6h']);
+
+        $content = $renderer->page($request, 'stack/symfony', new FakeHostUrls(), true);
+        $crawler = new Crawler($content->html);
+        $dialog = $crawler->filter('dialog#jm-modal[data-jm-dialog][open]');
+        $frame = $dialog->filter('[data-jm-modal-content]');
+
+        static::assertSame('JMonitor — Symfony', $content->title);
+        static::assertSame('', $content->actions, 'the actions of a component are in its modal');
+        static::assertSame(
+            ['symfony', 'jm-component-symfony', '/host/fragment/stack/symfony?menu=3&period=6h', 'JMonitor — Symfony'],
+            [$frame->attr('data-jm-modal-content'), $frame->attr('data-jm-opener'), $frame->attr('data-jm-fragment-url'), $frame->attr('data-jm-title')],
+        );
+        static::assertStringContainsString('jm-modal__frame--wide', (string) $frame->attr('class'));
+        static::assertSame(['symfony', 'ok', (string) Snapshots::NOW], [
+            $dialog->filter('.jm-modal__head')->attr('data-jm-component'),
+            $dialog->filter('.jm-modal__head')->attr('data-jm-verdict'),
+            $dialog->filter('.jm-modal__head')->attr('data-jm-read-at'),
+        ]);
+        static::assertSame('Symfony', $dialog->filter('h2#jm-modal-title')->text());
+        static::assertSame(['read just now'], $dialog->filter('.jm-modal__head .jm-modal__note')->each(static fn(Crawler $note): string => $note->text()));
+        static::assertCount(0, $dialog->filter('.jm-modal__period'), 'a component has no period');
+        static::assertSame('/host/page/?menu=3&period=6h', $dialog->filter('a#jm-modal-close[data-jm-modal-close]')->attr('href'), 'closing keeps the period of the page');
+
+        $form = $dialog->filter('.jm-modal__head form.jm-modal__action');
+
+        static::assertSame(['/host/action/stack/symfony?menu=3', 'post'], [$form->attr('action'), $form->attr('method')]);
+        static::assertSame(['refresh', '6h'], [$form->filter('input[name="action"]')->attr('value'), $form->filter('input[name="period"]')->attr('value')]);
+        static::assertSame('Read again now', $form->filter('button[type="submit"].jm-button')->text());
+        static::assertCount(0, $crawler->filter('.jm-toolbar form'));
+        static::assertGreaterThan(0, $dialog->filter('.jm-modal__main .jm-dcard')->count());
+        static::assertCount(1, $dialog->filter('.jm-modal__aside .jm-dcard'), 'the Flex recipes sit beside the rest');
+        static::assertCount(0, $dialog->filter('h1, h2:not(#jm-modal-title)'), 'the page keeps the titles of the first two levels');
+
+        static::assertSame('/host/fragment/?menu=3', $crawler->filter('#jm-main')->attr('data-jm-fragment-url'), 'the page behind is the one of the empty path');
+        static::assertSame('Overview', $crawler->filter('#jm-main h1')->text());
+        static::assertSame('6h', $crawler->filter('.jm-segmented__item[aria-current]')->text());
+
+        $unknown = new Crawler($renderer->page(Request::create('/', parameters: ['period' => '90d']), 'stack/symfony', new FakeHostUrls())->html);
+
+        static::assertSame('/host/fragment/stack/symfony?menu=3', $unknown->filter('[data-jm-modal-content]')->attr('data-jm-fragment-url'), 'a period that is not offered is not kept');
+    }
+
+    public function testTheFragmentOfAComponentIsItsModalAloneWithItsActions(): void
+    {
+        $state = Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]));
+        $stack = new RequestStack();
+        $request = Request::create('/');
+        $request->setSession(new Session(new MockArraySessionStorage()));
+        $stack->push($request);
+        $tokens = new CsrfTokenManager(storage: new SessionTokenStorage($stack));
+
+        $html = trim((string) $this->renderer([self::overview(), self::stackScreen($state)], guard: new ActionGuard($tokens))->fragment($request, 'stack/symfony', new FakeHostUrls())->getContent());
+        $crawler = new Crawler($html);
+
+        static::assertStringStartsWith('<div class="jm-modal__frame', $html);
+        static::assertCount(0, $crawler->filter('.jm-screen, .jm-header, dialog, h1'));
+        static::assertSame('Read again now', $crawler->filter('form.jm-modal__action button')->text());
+        static::assertTrue($tokens->isTokenValid(new CsrfToken('jmonitor', (string) $crawler->filter('form.jm-modal__action input[name="token"]')->attr('value'))));
+        static::assertCount(0, $crawler->filter('form.jm-modal__action input[name="period"]'), 'no period asked, none kept');
+    }
+
+    public function testTheAddressOfTheStackIsThePageAlone(): void
+    {
+        $state = Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]));
+        $renderer = $this->renderer([self::overview(), self::stackScreen($state)]);
+
+        $content = $renderer->page(Request::create('/'), 'stack', new FakeHostUrls());
+        $crawler = new Crawler($content->html);
+
+        static::assertSame('JMonitor — Overview', $content->title);
+        static::assertCount(0, $crawler->filter('dialog[open]'));
+        static::assertSame('/host/fragment/?menu=3', $crawler->filter('#jm-main')->attr('data-jm-fragment-url'));
+        static::assertStringStartsNotWith('<div class="jm-modal__frame', trim((string) $renderer->fragment(Request::create('/'), 'stack', new FakeHostUrls())->getContent()));
+    }
+
+    public function testAnActionOfAComponentComesBackToItsModalWithThePeriodAndTheConnection(): void
+    {
+        $reader = new FakeStackReader(Snapshots::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()])));
+        $renderer = $this->renderer([self::overview(), self::stackScreen($reader)]);
+
+        foreach ([
+            [['period' => '6h', 'connection' => 'main'], '/host/page/stack/symfony?menu=3&period=6h&connection=main'],
+            [['period' => '90d'], '/host/page/stack/symfony?menu=3'],
+            [['period' => ['6h']], '/host/page/stack/symfony?menu=3'],
+        ] as [$fields, $location]) {
+            $response = $renderer->action($this->post(['action' => 'refresh'] + $fields), 'stack/symfony', new FakeHostUrls());
+
+            static::assertSame([303, $location], [$response->getStatusCode(), $response->headers->get('Location')]);
         }
+
+        static::assertSame(['refresh symfony', 'refresh symfony', 'refresh symfony'], $reader->calls);
     }
 
     public function testTheHeaderHoldsNoMenuAndAScreenOfTheApplicationNoTab(): void
@@ -1258,15 +1350,14 @@ final class PageRendererTest extends TestCase
         );
     }
 
-    private static function stackScreen(StackState $state): StackScreen
+    private static function stackScreen(StackState|FakeStackReader $state): StackScreen
     {
         $clock = new MockClock('@' . Snapshots::NOW);
-        $summary = new StackSummary(new ServiceLocator(['cache' => static fn(): CountingCachePool => new CountingCachePool()]), new WebNode('web-1'), $clock);
+        $reader = $state instanceof FakeStackReader ? $state : new FakeStackReader($state);
 
         return new StackScreen(new ServiceLocator([
-            StackReaderInterface::class => static fn(): StackReaderInterface => new FakeStackReader($state),
+            StackReaderInterface::class => static fn(): StackReaderInterface => $reader,
             StackChecks::class => static fn(): StackChecks => new StackChecks([], false, $clock),
-            StackSummary::class => static fn(): StackSummary => $summary,
         ]), new CardBuilder($clock), $clock, new ServiceLocator([
             'system' => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
             'php' => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),

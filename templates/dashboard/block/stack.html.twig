@@ -1,0 +1,95 @@
+{% autoescape 'html' %}
+{% set stack = block.content %}
+{% set server = stack.server %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown'} %}
+{% set period_query = page.period ? {period: page.period.label} : {} %}
+{% set listed = stack.pills is not empty or stack.notice is not null or stack.absent is not empty or stack.more is not null or server is null %}
+<div class="jm-stack"{% if block.reading %} data-jm-reading{% endif %}>
+{% if server is not null %}
+{% set linked = server.path is not null and (server.path|split('/')|first) in screens %}
+    <section class="jm-card jm-srv" aria-labelledby="jm-stack-server" data-jm-component="system" data-jm-verdict="{{ server.tone }}"{% if server.readAt is not null %} data-jm-read-at="{{ server.readAt }}"{% endif %}>
+        <div class="jm-card__head jm-digest__head">
+            <span class="jm-visually-hidden">{{ words[server.tone] }}</span>
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: server.tone, class: null}, with_context = false) }}
+            <h2 class="jm-card__title" id="jm-stack-server">Server</h2>
+{% if stack.node is not null or server.system is not null %}
+            <span class="jm-srv__mention">{% if stack.node is not null %}<span data-jm-node="{{ stack.node }}" title="Web server that answered"><span class="jm-visually-hidden">Web server that answered </span>{{ stack.node }}</span>{% endif %}{% if stack.node is not null and server.system is not null %} · {% endif %}{{ server.system }}</span>
+{% endif %}
+{% if linked %}
+            <a class="jm-digest__open" id="jm-component-system" href="{{ urls.page(server.path, period_query) }}" data-jm-modal="{{ urls.fragment(server.path, period_query) }}" aria-label="Server details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>
+{% endif %}
+        </div>
+        <div class="jm-digest__figures">
+{% if server.reason is not null %}
+            <p class="jm-srv__reason">{{ server.reason }}</p>
+{% elseif server.reading %}
+            <p class="jm-srv__reading">Reading…</p>
+{% else %}
+            <div class="jm-srv__gauges">
+{% for gauge in server.gauges %}
+{% set raised = gauge.tone == 'warn' or gauge.tone == 'bad' %}
+                <div class="jm-digest__figure jm-srv__gauge" data-jm-figure="{{ gauge.label }}" data-jm-value="{{ gauge.missing ? '' : gauge.value }}"{% if gauge.hint is not null %} title="{{ gauge.hint }}"{% endif %}>
+                    <span class="jm-srv__label"><span class="jm-srv__parts"><span class="jm-srv__part">{{ gauge.label }}</span>{% if gauge.detail is not null %}<span class="jm-srv__part"><span class="jm-srv__sep"> · </span>{{ gauge.detail }}</span>{% endif %}</span></span>
+                    <p class="jm-digest__value{{ gauge.missing ? ' jm-digest__value--zero' }}{{ raised ? ' jm-digest__value--' ~ gauge.tone }}">{{ gauge.value }}{% if raised %}<span class="jm-visually-hidden"> {{ gauge.word }}</span>{% endif %}</p>
+{% if gauge.percent is not null %}
+                    <svg class="jm-digest__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-digest__fill jm-srv__fill--{{ gauge.tone }}" width="{{ max(0, min(100, gauge.percent))|round }}" height="6"/></svg>
+{% endif %}
+                </div>
+{% endfor %}
+            </div>
+{% endif %}
+        </div>
+    </section>
+{% endif %}
+{% if listed %}
+    <section class="jm-card jm-pills" aria-labelledby="jm-stack-components">
+        <div class="jm-card__head jm-pills__head">
+{% if stack.pills is not empty %}
+            <span class="jm-visually-hidden">{{ words[stack.tone] }}</span>
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: stack.tone, class: null}, with_context = false) }}
+{% endif %}
+            <h2 class="jm-card__title" id="jm-stack-components">Stack</h2>
+{% if stack.read is not null %}
+            <span class="jm-card__mention">{{ stack.read }}</span>
+{% endif %}
+        </div>
+        <div class="jm-card__body">
+{% if stack.notice is not null %}
+            {{ include('@Jmonitor/dashboard/block/notice.html.twig', {block: {content: stack.notice}}, with_context = false) }}
+{% endif %}
+{% if stack.pills is not empty %}
+            <ul class="jm-pills__list">
+{% for pill in stack.pills %}
+{% set linked = pill.path is not null and (pill.path|split('/')|first) in screens %}
+{% set element = linked ? 'a' : 'span' %}
+                <li class="jm-pills__item">
+                    <{{ element }} class="jm-pill jm-pill--{{ pill.tone }}"{% if linked %} id="jm-component-{{ pill.id|url_encode }}" href="{{ urls.page(pill.path, period_query|merge(pill.query)) }}" data-jm-modal="{{ urls.fragment(pill.path, period_query|merge(pill.query)) }}"{% endif %} data-jm-component="{{ pill.id }}" data-jm-verdict="{{ pill.tone }}"{% if pill.hint is not null %} title="{{ pill.hint }}"{% endif %}>
+                        <span class="jm-visually-hidden">{{ words[pill.tone] }}</span>
+                        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: pill.tone, class: 'jm-pill__dot'}, with_context = false) }}
+                        <span class="jm-pill__name">{{ pill.name }}</span>
+{% if pill.reading %}
+                        <span class="jm-pill__version">Reading…</span>
+{% elseif pill.version is not null %}
+                        <span class="jm-pill__version">{{ pill.version }}</span>
+{% endif %}
+{% if pill.hint is not null %}
+                        <span class="jm-visually-hidden">{{ pill.hint }}</span>
+{% endif %}
+                    </{{ element }}>
+                </li>
+{% endfor %}
+            </ul>
+{% elseif stack.notice is null and server is null %}
+            <p class="jm-card__more">No component of the stack is read.</p>
+{% endif %}
+{% if stack.absent is not empty %}
+            <p class="jm-pills__absent"><span class="jm-pills__label">Not detected</span> {% for absent in stack.absent %}<span class="jm-pills__missing" title="{{ absent.reason }}">{{ absent.name }}<span class="jm-visually-hidden"> {{ absent.reason }}</span></span>{{ loop.last ? '' : ', ' }}{% endfor %}</p>
+{% endif %}
+{% if stack.more is not null %}
+            <p class="jm-card__more">{{ stack.more }}</p>
+{% endif %}
+        </div>
+    </section>
+{% endif %}
+</div>
+{% endautoescape %}

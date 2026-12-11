@@ -138,7 +138,7 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $card = '#jm-main .jm-digest--background .jm-digest__head .jm-card__dot--bad';
         $crawler = self::requestUntil($client, '/jmonitor/', $card);
-        $screens = $crawler->filter('#jm-main a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('href'));
+        $screens = $crawler->filter('#jm-main .jm-digest a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('href'));
 
         static::assertContains('/jmonitor/requests?period=1h', $screens);
         static::assertGreaterThan(1, \count($screens));

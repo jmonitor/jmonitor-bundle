@@ -19,7 +19,7 @@ A monitoring page inside your Symfony application, installed with Composer and n
 
 - PHP 8.2 or later, Symfony 6.4, 7 or 8.
 - A Doctrine DBAL connection to MySQL, MariaDB, PostgreSQL or SQLite, usually through `doctrine/doctrine-bundle` 2.6 or later. The test suite runs on MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. Without one, only the live stack and the queues of Messenger show.
-- Linux. JMonitor is developed and tested on Linux. The Server card of the Stack screen only exists there; nothing else is known to depend on it, and nothing else was run on macOS or Windows.
+- Linux. JMonitor is developed and tested on Linux. The Server card of the page only exists there; nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 
 Optional: the SecurityBundle to protect the page and count the requests of each user, Messenger, the Scheduler, EasyAdmin 5.10.4 or later, and the `redis` extension or `predis/predis` to read Redis.
 
@@ -131,7 +131,7 @@ jmonitor:
     easyadmin:
         enabled: false           # show the screens inside EasyAdmin
         permission: ~            # role or voter attribute required to see them there
-    stack: ~                     # the Stack screen: see docs/stack.md
+    stack: ~                     # the live stack: see docs/stack.md
 ```
 
 `php bin/console config:dump-reference jmonitor` prints every option. `recording.enabled` can come from an environment variable, read at runtime, to switch recording off without a new deployment:

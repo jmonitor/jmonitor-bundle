@@ -51,6 +51,7 @@ final class ScreenBuilder
     public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null, ?Display $display = null): Page
     {
         $display ??= $this->display();
+        $asked = $period;
         $now = $display->now;
         $reader = $display->reader;
         $storageFailed = $storageFailed || $reader?->failed() === true;
@@ -89,7 +90,13 @@ final class ScreenBuilder
             $blocks = [...$this->screenBlocks($screen, new ScreenRequest($now, $fragment, $instance)), ...$blocks];
         }
 
-        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $instance === null ? [] : [ScreenRequest::INSTANCE => $instance], raised: $raised);
+        $query = $instance === null ? [] : [ScreenRequest::INSTANCE => $instance];
+
+        if ($screen instanceof DetailScreenInterface && $period === null && $asked !== null && $this->period($asked)->label() === $asked) {
+            $query = ['period' => $asked] + $query;
+        }
+
+        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $query, raised: $raised);
     }
 
     private function period(?string $label): Period
@@ -162,7 +169,7 @@ final class ScreenBuilder
         }
 
         try {
-            $stack = $screen->stack();
+            $stack = $screen->stack($fragment);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read the stack: ' . $e->getMessage(), ['exception' => $e]);
             $stack = null;
@@ -176,12 +183,7 @@ final class ScreenBuilder
         }
 
         if ($cause !== null) {
-            $at = 0;
-
-            while (($blocks[$at] ?? null)?->type === Block::SERVER) {
-                ++$at;
-            }
-
+            $at = ($blocks[0] ?? null)?->type === Block::STACK ? 1 : 0;
             array_splice($blocks, $at, 0, [Block::unavailable(Block::TABLE, $cause)]);
         }
 
@@ -333,8 +335,8 @@ final class ScreenBuilder
     {
         $blocks = [];
 
-        if ($view->server !== null) {
-            $blocks[] = Block::server($view->server);
+        if ($view->stack !== null) {
+            $blocks[] = Block::stack($view->stack);
         }
 
         if ($view->digests !== []) {

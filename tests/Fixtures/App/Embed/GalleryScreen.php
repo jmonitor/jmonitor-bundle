@@ -6,9 +6,10 @@ namespace Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed;
 
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
-use Jmonitor\JmonitorBundle\Dashboard\NavBadgeScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
@@ -32,6 +33,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
@@ -49,7 +52,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * moves a counter kept in a file: the badge shows it, and its tone and the web server named by the second navigation
  * alternate with its parity.
  */
-final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterface, ResetInterface
+final class GalleryScreen implements BlockScreenInterface, ResetInterface
 {
     private const HOST = 'redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379';
     private const INSTANCE = 'reporting_read_replica_with_a_name_of_sixty_four_characters_long';
@@ -265,6 +268,26 @@ final class GalleryScreen implements BlockScreenInterface, NavBadgeScreenInterfa
             ], [
                 new Row('orders', ['query' => new Cell('SELECT o.id, o.total FROM orders o WHERE o.created_at > ?', kind: 'sql'), 'average' => new Cell('312 ms')]),
             ], noun: 'query', pluralNoun: 'queries', hint: 'the slowest on average since the server started', age: new BoxAge('read 12 min ago', 'warn', 'Could not be read again: Access denied. (next try in 30 s)'))),
+            Block::stack(new StackGlance(
+                new ServerCard('warn', [
+                    new Gauge('CPU', '7 %', 7.0, 'ok', 'Healthy', '4 cores', 'The load over 1 minute, against the CPU cores'),
+                    new Gauge('Memory', '91.4 %', 91.4, 'warn', 'Warning', '14.6 GB / 16 GB'),
+                    new Gauge('Disk', '11.6 %', 11.6, 'info', detail: '117 GB / 1,007 GB'),
+                ], 'Debian GNU/Linux 13 (trixie)', readAt: 1_800_000_000),
+                [
+                    new ComponentPill('pill-php', 'PHP', 'ok', '8.5.13', path: 'gallery'),
+                    new ComponentPill('pill-symfony', 'Symfony', 'bad', '8.1.11', '5 packages have known vulnerabilities', path: 'gallery'),
+                    new ComponentPill('pill-mysql', 'MySQL', 'warn', hint: '91 % of the connections are used', path: 'gallery', query: ['connection' => 'default']),
+                    new ComponentPill('pill-postgresql', 'PostgreSQL', 'unknown', reading: true, path: 'gallery'),
+                    new ComponentPill('pill-redis', 'Redis', 'unknown', self::VERSION, 'Redis could not be read', path: 'gallery'),
+                    new ComponentPill('pill-memcached', 'Memcached', 'ok', '1.6.38'),
+                ],
+                new Notice('warn', 'The live stack needs a working cache', self::LONG),
+                '2 more connections',
+                self::HOST,
+                [new AbsentComponent('Nginx', 'Nginx is not serving this page.'), new AbsentComponent('Apache', self::LONG)],
+                read: 'read 12 s ago',
+            )),
             Block::server('2b5cc2234b69'),
             Block::digests([
                 new Digest('gallery', 'Requests', 'bad', [[

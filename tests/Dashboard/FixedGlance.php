@@ -11,12 +11,16 @@ final class FixedGlance implements StackGlanceInterface
 {
     public int $calls = 0;
 
+    /** @var list<bool> */
+    public array $refreshes = [];
+
     /** @param StackGlance|\Closure(): StackGlance $glance */
     public function __construct(private readonly StackGlance|\Closure $glance = new StackGlance()) {}
 
-    public function glance(): StackGlance
+    public function glance(bool $refresh = false): StackGlance
     {
         ++$this->calls;
+        $this->refreshes[] = $refresh;
 
         return $this->glance instanceof \Closure ? ($this->glance)() : $this->glance;
     }

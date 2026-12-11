@@ -21,7 +21,7 @@
     </div>
 {% else %}
     <div class="jm-card__head jm-dcard__head">
-        <h2 class="jm-card__title">{{ card.title }}</h2>
+        <{{ in_modal ? 'h3' : 'h2' }} class="jm-card__title">{{ card.title }}</{{ in_modal ? 'h3' : 'h2' }}>
 {% if card.badges is not empty %}
         <span class="jm-dcard__badges">
 {% for badge in card.badges %}

@@ -1,6 +1,6 @@
 # The servers of the stack
 
-What the [Stack screen](stack.md) needs from each server before it can read it, and what a server that does not answer costs a display.
+What [the live stack](stack.md) needs from each server before it can read it, and what a server that does not answer costs a display.
 
 - [The web server](#the-web-server)
 - [MySQL and MariaDB](#mysql-and-mariadb)
@@ -82,7 +82,7 @@ Every Doctrine DBAL connection whose driver is MySQL (`pdo_mysql`, `mysqli`, a `
 - A listed name that is not a Doctrine connection, or whose parameters cannot be read, shows as unavailable, with the reason.
 - A URL whose password holds a `/`, `?` or `#` that is not encoded cannot be read: encode the password (`%2F`, `%3F`, `%23`).
 
-**One card per server.** The connections that lead to one server share a card. Two connections lead to one server when their configuration gives the same host and port: `localhost` and `127.0.0.1` count as two servers, and so do a host name and its address. A Unix socket is a server of its own. The Stack screen and the Overview read the first connection of each server, up to 8 servers, and say how many more there are.
+**Read once per server.** The connections that lead to one server are read once on the page. Two connections lead to one server when their configuration gives the same host and port: `localhost` and `127.0.0.1` count as two servers, and so do a host name and its address. A Unix socket is a server of its own. The page reads the first connection of each server, up to 8 servers, and says how many more there are.
 
 **One detail per connection**, at `/jmonitor/stack/mysql?connection=<name>`.
 
@@ -111,7 +111,7 @@ MariaDB turns `performance_schema` off by default: set `performance_schema = ON`
 
 Every Doctrine DBAL connection whose driver is PostgreSQL (`pdo_pgsql`, `pgsql`, a `driverClass` that extends the PostgreSQL driver of DBAL, or a `postgres://`, `postgresql://` or `pgsql://` URL) is read, found the same way as a MySQL one. `stack.postgresql.connections` names the connections to read, and `stack.exclude_connections` applies to them too.
 
-**One card per connection**, since the figures PostgreSQL gives are those of one database: its cache hit rate and transactions per second are those of the database of the connection, while its connections are those of the whole server. The Stack screen and the Overview read up to 8 connections, and say how many more there are. The detail is at `/jmonitor/stack/postgresql?connection=<name>`.
+**Read connection by connection**, since the figures PostgreSQL gives are those of one database: its cache hit rate and transactions per second are those of the database of the connection, while its connections are those of the whole server. The page reads up to 8 connections, and says how many more there are. The detail is at `/jmonitor/stack/postgresql?connection=<name>`.
 
 | What | How often | Where |
 |---|---|---|
@@ -145,7 +145,7 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 - Their counts and times add up since the statistics were reset.
 - The text of the queries of the sessions, blocked or blocking, is never kept nor shown.
 
-Under DoctrineBundle 3 and DBAL 4, a PostgreSQL connection without `server_version` nor `charset` cannot be opened, by your application or by the screen: its card gives the error of DBAL.
+Under DoctrineBundle 3 and DBAL 4, a PostgreSQL connection without `server_version` nor `charset` cannot be opened, by your application or by the screen: its detail gives the error of DBAL.
 
 ## Redis and Valkey
 
@@ -167,7 +167,7 @@ jmonitor:
                 queues: 'redis://queues:6379'
 ```
 
-**One card per server**, at the host and port, or the socket, of its DSN. Two DSN that only differ by their database lead to one card, since `INFO` is the same for every database of a server, but `localhost` and `127.0.0.1` count as two servers. The Stack screen and the Overview read up to 8 servers. The detail is at `/jmonitor/stack/redis?connection=<id>`.
+**Read once per server**, at the host and port, or the socket, of its DSN. Two DSN that only differ by their database lead to one server, since `INFO` is the same for every database of a server, but `localhost` and `127.0.0.1` count as two servers. The page reads up to 8 servers. The detail is at `/jmonitor/stack/redis?connection=<id>`.
 
 **What is sent.** Only `INFO`, besides the password and the choice of the database the DSN gives, at most once every 10 seconds for each server, shared by all your web servers through the cache. `CONFIG` is never sent, and no key is read. Of a DSN, only the scheme, the host, the port and the socket are kept and shown, never the user nor the password.
 
@@ -177,11 +177,11 @@ jmonitor:
 
 - A user that may not run `INFO`, or may not select the database of the DSN, raises a `Warning` with the reason, not a server that cannot be reached.
 - Valkey is recognised, by its schemes `valkey://` and `valkeys://` and by what its server tells, and its support dates are those of Valkey.
-- When the Redis server also holds `cache.app`, its failure takes down the cache of the stack too: the screen answers at once, says that the live stack needs a working cache, and only shows what PHP reads in its own process until the server is back.
+- When the Redis server also holds `cache.app`, its failure takes down the cache of the stack too: the page answers at once, says that the live stack needs a working cache, and only shows what PHP reads in its own process until the server is back.
 
 ## A server that does not answer
 
-A database or a Redis server that cannot be reached raises a `Critical` check: its card says so and keeps its last reading, if it had one. The reason never shows the password, the database user nor the URL of the connection.
+A database or a Redis server that cannot be reached raises a `Critical` check: its detail says so and keeps its last reading, if it had one. The reason never shows the password, the database user nor the URL of the connection.
 
 What it costs a display depends on how the server fails.
 
@@ -200,9 +200,9 @@ PostgreSQL, which has no bound of its own on the wait for an answer:
 
 Redis: a server that does not answer makes one display wait 2 seconds. A host name that the DNS does not answer can make it wait longer, since PHP does not bound the resolution.
 
-After such a wait, none of the readings of that connection is asked again for five times the wait, one minute at least and ten minutes at most. `Read again now` asks every connection again at once.
+After such a wait, none of the readings of that connection is asked again for five times the wait, one minute at least and ten minutes at most. `Read again now`, in the detail of a component, asks every connection of that component again at once.
 
-- The wait is for each connection shown. The Stack screen and the Overview read one connection per MySQL server, so a server that does not answer makes one display wait once.
+- The wait is for each connection shown. The page reads one connection per MySQL server, so a server that does not answer makes one display wait once.
 - A PostgreSQL server that keeps a display waiting 2 seconds or more makes the other connections to it, read in the same display, show its failure at once rather than wait in turn.
 - A connection that fails for a reason of its own, such as a refused password, does not make the other connections of its server show as failed. It stays `Critical` until it is read again itself.
 

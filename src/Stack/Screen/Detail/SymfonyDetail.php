@@ -62,7 +62,7 @@ final class SymfonyDetail implements DetailInterface
                 'Flex recipes',
                 [new DetailZone([new DetailNote(self::FLEX_FAILED, $snapshot->result(self::FLEX)->error)])],
                 badges: [new ValueBadge('Not checked')],
-                weight: 3,
+                aside: true,
             )])],
             default => Sections::of($snapshot, self::FLEX, $now, $reading, static fn(): array => self::recipes($symfony)),
         };
@@ -131,9 +131,9 @@ final class SymfonyDetail implements DetailInterface
                 [new DetailZone([new NameList($symfony->outdatedRecipes, mono: true)])],
                 badges: [new ValueBadge($outdated . ' outdated', 'warn')],
                 bounded: true,
-                weight: 3,
+                aside: true,
             )])],
-            $symfony->recipesUpToDate === true => [new DetailRow([new DetailCard('flex', 'Flex recipes', badges: [new ValueBadge('Up to date', 'ok')], weight: 3)])],
+            $symfony->recipesUpToDate === true => [new DetailRow([new DetailCard('flex', 'Flex recipes', badges: [new ValueBadge('Up to date', 'ok')], aside: true)])],
             default => [],
         };
     }

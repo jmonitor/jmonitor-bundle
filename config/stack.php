@@ -26,7 +26,6 @@ use Jmonitor\JmonitorBundle\Stack\Detection\SymfonyDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\SystemDetector;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ApacheDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\FrankenPhpDetail;
@@ -203,19 +202,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(StackChecks::class)
         ->args([param('jmonitor.stack.ignore_checks'), param('kernel.debug'), service('jmonitor.clock')]);
 
-    $summary = $services->set(StackSummary::class)
-        ->args([
-            service_locator(['cache' => service('jmonitor.stack.cache')]),
-            service(WebNode::class),
-            service('jmonitor.clock'),
-            $logger,
-        ])
-        ->tag('kernel.reset', ['method' => 'reset']);
-
-    if ($customLogger === null) {
-        $summary->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
-
     $services->set(CardBuilder::class)
         ->args([service('jmonitor.clock')]);
 
@@ -241,7 +227,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $screenServices = service_locator([
         StackReaderInterface::class => service(StackReaderInterface::class),
         StackChecks::class => service(StackChecks::class),
-        StackSummary::class => service(StackSummary::class),
     ]);
 
     $services->set(OverviewGlance::class)

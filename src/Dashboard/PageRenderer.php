@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
+use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
@@ -50,25 +51,15 @@ final class PageRenderer
             $shown = $path;
         }
 
-        $actions = $detail === null ? $this->actions($screen, $path) ?? [] : [];
-        $token = null;
-
-        if ($actions !== []) {
-            try {
-                $token = $this->guard->token($request);
-            } catch (\Throwable $e) {
-                $this->logger?->error(sprintf('JMonitor could not protect the actions of the "%s" screen: %s', $path, $e->getMessage()), ['exception' => $e]);
-                $actions = [];
-            }
-        }
+        [$actions, $token] = $this->guarded($request, $screen, $path);
 
         $toolbar = [
             'page' => $page,
             'path' => $shown,
             'periods' => $this->builder->periods(),
             'urls' => $urls,
-            'actions' => $actions,
-            'token' => $token,
+            'actions' => $detail === null ? $actions : [],
+            'token' => $detail === null ? $token : null,
         ];
 
         return new PageContent(
@@ -82,6 +73,8 @@ final class PageRenderer
                 'detail' => $detail,
                 'modal' => $detail === null ? null : Modal::of($detail),
                 'detail_path' => $detail === null ? null : $path,
+                'detail_actions' => $detail === null ? [] : $actions,
+                'detail_token' => $detail === null ? null : $token,
             ]),
             'JMonitor — ' . ($detail ?? $page)->screen->label(),
             $this->assets->stylesheets($request),
@@ -97,6 +90,7 @@ final class PageRenderer
         [$screen, $path] = $this->resolve($path);
         $page = $this->build($request, $screen, true, $this->flushFor($screen));
         $detail = $this->isDetail($screen);
+        [$actions, $token] = $detail ? $this->guarded($request, $screen, $path) : [[], null];
 
         return new Response($twig->render($detail ? '@Jmonitor/dashboard/_modal.html.twig' : '@Jmonitor/dashboard/_screen.html.twig', [
             'page' => $page,
@@ -106,7 +100,7 @@ final class PageRenderer
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
-        ] + ($detail ? ['modal' => Modal::of($page)] : [])), Response::HTTP_OK, self::HEADERS);
+        ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
     public function action(Request $request, string $path, HostUrlsInterface $urls): Response
@@ -139,9 +133,12 @@ final class PageRenderer
             $this->logger?->error(sprintf('JMonitor could not run the "%s" action of the "%s" screen: %s', $action, $path, $e->getMessage()), ['exception' => $e]);
         }
 
-        $instance = self::nonEmpty($request->request->all()[ScreenRequest::INSTANCE] ?? null);
+        $posted = $request->request->all();
+        $period = Period::fromLabel(\is_string($posted['period'] ?? null) ? $posted['period'] : '');
+        $instance = self::nonEmpty($posted[ScreenRequest::INSTANCE] ?? null);
+        $query = ($period === null ? [] : ['period' => $period->label()]) + ($instance === null ? [] : [ScreenRequest::INSTANCE => $instance]);
 
-        return new RedirectResponse($urls->page($path, $instance === null ? [] : [ScreenRequest::INSTANCE => $instance]), Response::HTTP_SEE_OTHER, self::HEADERS);
+        return new RedirectResponse($urls->page($path, $query), Response::HTTP_SEE_OTHER, self::HEADERS);
     }
 
     private function twig(): Environment
@@ -167,7 +164,7 @@ final class PageRenderer
         $root = $this->screens->get($segments[0]) ?? throw new NotFoundHttpException();
 
         if (!isset($segments[1])) {
-            return [$root, $path];
+            return $root instanceof ParentScreenInterface && !$root instanceof BlockScreenInterface ? [$this->screens->default(), ''] : [$root, $path];
         }
 
         if (!$root instanceof ParentScreenInterface) {
@@ -183,6 +180,24 @@ final class PageRenderer
         }
 
         return [$child ?? throw new NotFoundHttpException(), $path];
+    }
+
+    /** @return array{array<string, string>, ?string} the actions of the screen and the token that protects them, none when they cannot be protected */
+    private function guarded(Request $request, ScreenInterface $screen, string $path): array
+    {
+        $actions = $this->actions($screen, $path) ?? [];
+
+        if ($actions === []) {
+            return [[], null];
+        }
+
+        try {
+            return [$actions, $this->guard->token($request)];
+        } catch (\Throwable $e) {
+            $this->logger?->error(sprintf('JMonitor could not protect the actions of the "%s" screen: %s', $path, $e->getMessage()), ['exception' => $e]);
+
+            return [[], null];
+        }
     }
 
     /** @return array<string, string>|null null when the screen could not list them */
@@ -215,7 +230,7 @@ final class PageRenderer
 
     private function isDetail(ScreenInterface $screen): bool
     {
-        return ($screen instanceof StorageScreenInterface || $screen instanceof ComposedScreen) && $screen !== $this->screens->default();
+        return ($screen instanceof StorageScreenInterface || $screen instanceof ComposedScreen || $screen instanceof DetailScreenInterface) && $screen !== $this->screens->default();
     }
 
     /** Whether the flush that one of these screens needs before it reads failed. */

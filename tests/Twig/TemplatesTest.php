@@ -41,6 +41,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTile;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentTiles;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
@@ -62,6 +63,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Dashboard\View\Vital;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
@@ -1148,6 +1151,129 @@ final class TemplatesTest extends TestCase
         $cause = $render(false, Block::unavailable(Block::DIGESTS, BlockState::NoConnection));
         static::assertSame('jm-screen', $cause->filter('.jm-screen')->attr('class'));
         static::assertSame(['h1.jm-heading__title Overview', 'p.jm-heading__text Stub heading, last hour.'], $cause->filter('.jm-heading')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class') . ' ' . $child->text()));
+    }
+
+    public function testAPageThatOpensOnTheStackTakesTheWidthOfThePageAndOnlyReadsItsName(): void
+    {
+        $stack = Block::stack(new StackGlance(new ServerCard('ok', path: 'stack/system')));
+        $crawler = new Crawler($this->mapScreen(['overview', 'stack'], $stack, Block::digests([new Digest('requests', 'Requests', 'ok', [[new DigestFigure('Requests', '12')]])])));
+
+        static::assertSame('jm-screen jm-screen--wide', $crawler->filter('.jm-screen')->attr('class'));
+        static::assertSame(['h1.jm-visually-hidden Overview'], $crawler->filter('.jm-screen > h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()));
+        static::assertSame(['Server', 'Requests'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['jm-stack', 'jm-digests'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $div): string => (string) $div->attr('class')));
+    }
+
+    public function testTheCardOfTheServerNamesWhoAnsweredAndDrawsItsThreeGauges(): void
+    {
+        $server = new ServerCard('warn', [
+            new Gauge('CPU', '7 %', 7.0, 'ok', 'Healthy', '4 cores', 'The load over 1 minute, against the CPU cores'),
+            new Gauge('Memory', '91.4 %', 91.4, 'warn', 'Warning', '14 GB / 16 GB'),
+            new Gauge('Disk', Tile::NO_VALUE, null, 'info'),
+        ], 'Debian GNU/Linux 13', path: 'stack/system', readAt: 1_780_000_000);
+        $html = $this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server, node: 'web-1')));
+        $card = (new Crawler($html))->filter('.jm-stack > section.jm-srv');
+
+        static::assertSame(['system', 'warn', '1780000000', 'jm-stack-server'], [$card->attr('data-jm-component'), $card->attr('data-jm-verdict'), $card->attr('data-jm-read-at'), $card->attr('aria-labelledby')]);
+        static::assertSame('Warning', $card->filter('.jm-digest__head > .jm-visually-hidden')->text());
+        static::assertSame('Server', $card->filter('h2#jm-stack-server')->text());
+        static::assertSame('web-1', $card->filter('.jm-srv__mention [data-jm-node]')->attr('data-jm-node'));
+        static::assertSame('Web server that answered web-1 · Debian GNU/Linux 13', $card->filter('.jm-srv__mention')->text());
+
+        $open = $card->filter('a.jm-digest__open#jm-component-system');
+
+        static::assertSame(['/host/page/stack/system?menu=3&period=1h', '/host/fragment/stack/system?menu=3&period=1h', 'Server details'], [$open->attr('href'), $open->attr('data-jm-modal'), $open->attr('aria-label')]);
+        static::assertSame(
+            [['CPU', '7 %', 'CPU · 4 cores'], ['Memory', '91.4 %', 'Memory · 14 GB / 16 GB'], ['Disk', '', 'Disk']],
+            $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value'), $gauge->filter('.jm-srv__label')->text()]),
+        );
+        static::assertSame('The load over 1 minute, against the CPU cores', $card->filter('.jm-srv__gauge')->attr('title'));
+        static::assertSame(['7 %', '91.4 % Warning', Tile::NO_VALUE], $card->filter('.jm-digest__value')->each(static fn(Crawler $value): string => $value->text()), 'a raised gauge says its word to a screen reader');
+        static::assertStringContainsString('jm-digest__value--warn', (string) $card->filter('.jm-digest__value')->eq(1)->attr('class'));
+        static::assertStringContainsString('jm-digest__value--zero', (string) $card->filter('.jm-digest__value')->eq(2)->attr('class'));
+        static::assertSame([['jm-digest__fill jm-srv__fill--ok', '7'], ['jm-digest__fill jm-srv__fill--warn', '91']], $card->filter('rect.jm-digest__fill')->each(static fn(Crawler $fill): array => [$fill->attr('class'), $fill->attr('width')]), 'a gauge without value draws no bar');
+        static::assertStringContainsString('viewBox="0 0 100 6"', $html);
+        static::assertCount(0, (new Crawler($html))->filter('.jm-pills'), 'without another component, the server stands alone');
+    }
+
+    public function testAServerNeverReadOrInErrorSaysSoInPlaceOfItsGaugesAndIsOnlyALinkWhileItsScreenIsAvailable(): void
+    {
+        $reading = (new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(new ServerCard('unknown', reading: true, path: 'stack/system'), reading: true)))))->filter('.jm-stack');
+
+        static::assertNotNull($reading->attr('data-jm-reading'));
+        static::assertSame('Reading…', $reading->filter('.jm-srv__reading')->text());
+        static::assertCount(0, $reading->filter('.jm-srv__gauges, a'));
+        static::assertSame('Unknown', $reading->filter('.jm-srv .jm-digest__head > .jm-visually-hidden')->text());
+
+        $failed = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance(new ServerCard('bad', reason: '<b>/proc</b> is not readable', path: 'stack/system'))))))->filter('.jm-stack');
+
+        static::assertNull($failed->attr('data-jm-reading'));
+        static::assertSame('<b>/proc</b> is not readable', $failed->filter('.jm-srv__reason')->text());
+        static::assertCount(0, $failed->filter('.jm-srv__gauges, .jm-srv__reading, .jm-srv__reason b'));
+        static::assertCount(1, $failed->filter('a#jm-component-system'));
+    }
+
+    public function testEachComponentIsAPillThatTellsItsToneItsVersionAndWhyAndOpensItsDetail(): void
+    {
+        $stack = new StackGlance(
+            new ServerCard('ok'),
+            [
+                new ComponentPill('php', 'PHP', 'ok', '8.4.3', path: 'stack/php'),
+                new ComponentPill('mysql', 'MySQL', 'bad', hint: 'MySQL does not <b>answer</b>', path: 'stack/mysql', query: ['connection' => 'a/b é']),
+                new ComponentPill('redis', 'Redis', 'unknown', reading: true, path: 'stack/redis'),
+            ],
+            more: '2 more connections',
+            absent: [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'None was found.')],
+            read: 'read 12 s ago',
+        );
+        $html = $this->mapScreen(['overview', 'stack'], Block::stack($stack));
+        $card = (new Crawler($html))->filter('.jm-stack > section.jm-pills');
+
+        static::assertSame('Critical', $card->filter('.jm-pills__head > .jm-visually-hidden')->text(), 'the worst of its pills');
+        static::assertSame(['Stack', 'read 12 s ago'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
+        static::assertSame(
+            [
+                ['a', 'jm-component-php', 'jm-pill jm-pill--ok', '/host/page/stack/php?menu=3&period=1h', '/host/fragment/stack/php?menu=3&period=1h', 'php', 'ok', null],
+                ['a', 'jm-component-mysql', 'jm-pill jm-pill--bad', '/host/page/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', '/host/fragment/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', 'mysql', 'bad', 'MySQL does not <b>answer</b>'],
+                ['a', 'jm-component-redis', 'jm-pill jm-pill--unknown', '/host/page/stack/redis?menu=3&period=1h', '/host/fragment/stack/redis?menu=3&period=1h', 'redis', 'unknown', null],
+            ],
+            $card->filter('.jm-pills__list > li.jm-pills__item > .jm-pill')->each(static fn(Crawler $pill): array => [$pill->nodeName(), $pill->attr('id'), $pill->attr('class'), $pill->attr('href'), $pill->attr('data-jm-modal'), $pill->attr('data-jm-component'), $pill->attr('data-jm-verdict'), $pill->attr('title')]),
+        );
+        static::assertSame(
+            ['Healthy PHP 8.4.3', 'Critical MySQL MySQL does not <b>answer</b>', 'Unknown Redis Reading…'],
+            $card->filter('.jm-pill')->each(static fn(Crawler $pill): string => $pill->text()),
+            'the word of its tone first, what its worst check says last, both for a screen reader',
+        );
+        static::assertCount(0, $card->filter('.jm-pill b'));
+        static::assertCount(3, $card->filter('.jm-pill > .jm-pill__dot'));
+        static::assertSame('Not detected PostgreSQL No PostgreSQL Doctrine connection found., Web server None was found.', $card->filter('.jm-pills__absent')->text());
+        static::assertSame(['No PostgreSQL Doctrine connection found.', 'None was found.'], $card->filter('.jm-pills__missing')->each(static fn(Crawler $missing): ?string => $missing->attr('title')));
+        static::assertSame('2 more connections', $card->filter('.jm-card__more')->text());
+
+        $unlinked = (new Crawler($this->mapScreen(['overview'], Block::stack($stack))))->filter('.jm-pill');
+
+        static::assertSame(['span', 'span', 'span'], $unlinked->each(static fn(Crawler $pill): string => $pill->nodeName()), 'without the screens of the stack, a pill is no link');
+        static::assertSame([null, null, null], $unlinked->each(static fn(Crawler $pill): ?string => $pill->attr('href')));
+    }
+
+    public function testAStackWithoutComponentSaysSoUnlessItsNoticeSaysWhy(): void
+    {
+        $card = fn(StackGlance $stack): Crawler => (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack($stack))))->filter('.jm-stack > section.jm-pills');
+
+        $none = $card(new StackGlance());
+
+        static::assertSame('No component of the stack is read.', $none->filter('.jm-card__more')->text());
+        static::assertCount(0, $none->filter('.jm-pills__head .jm-card__dot, .jm-pills__head .jm-card__mention, .jm-pills__list'));
+
+        $failed = $card(new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Refused.')));
+
+        static::assertSame('The stack could not be read', $failed->filter('.jm-notice__title strong')->text());
+        static::assertCount(0, $failed->filter('.jm-card__more'));
+
+        $absent = $card(new StackGlance(absent: [new AbsentComponent('PHP', 'turned off')]));
+
+        static::assertSame('No component of the stack is read.', $absent->filter('.jm-card__more')->text());
+        static::assertSame('PHP turned off', $absent->filter('.jm-pills__missing')->text());
     }
 
     public function testACardOfAScreenTellsItsToneItsFiguresAndItsLinesAndOpensItsScreen(): void

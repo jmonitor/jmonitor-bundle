@@ -1237,7 +1237,7 @@ final class StylesheetTest extends TestCase
         foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
             foreach ($rule['selectors'] as $selector) {
                 if (preg_match_all($pattern, $selector, $classes) > 0) {
-                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-columns (width >= 760px)'], $selector);
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-columns (width >= 760px)', '@container jm-stack (width < 820px)'], $selector);
                     static::assertStringNotContainsString(':has(', $selector, 'a browser without :has() would let the page grow');
                     static::assertNotSame([], $rule['declarations'], $selector);
                     array_push($styled, ...$classes[0]);
@@ -1309,7 +1309,7 @@ final class StylesheetTest extends TestCase
         $wide = '@container jm-columns (width >= 760px)';
         static::assertSame([['max-width', 'none']], self::declarationsOf('.jm-screen--wide', null), 'the page of the cards takes the width of the page');
         static::assertSame([['grid-template-columns', $twoThirds . ') minmax(0, 1fr)']], self::declarationsOf('.jm-screen--wide .jm-columns__grid', $wide), 'the columns stand under two thirds and one third of the cards');
-        static::assertSame([['max-width', $third . ')']], self::declarationsOf('.jm-screen--wide .jm-columns__col:only-child', $wide));
+        static::assertSame([['grid-column', '1 / -1'], ['grid-template-columns', 'repeat(3, minmax(0, 1fr))'], ['max-width', 'none']], self::declarationsOf('.jm-screen--wide .jm-columns__col:only-child', $wide), 'cards without a main column stand side by side, on the thirds of the cards above');
         static::assertSame([['gap', $gap]], self::declarationsOf('.jm-screen--wide .jm-columns__grid', null));
         static::assertSame([['gap', $gap]], self::declarationsOf('.jm-screen--wide .jm-columns__col', null));
         static::assertContains(['--jm-grid-gap', 'var(--ea-sp-10)'], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm.jm--easyadmin[data-jm-theme]']), 'declarations')));
@@ -1324,6 +1324,41 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testEveryClassOfTheStackHasARuleAndEveryRuleAClassOfItsTemplate(): void
+    {
+        $pattern = '/jm-(?:stack|srv|pills|pill)(?:__[a-z]+)?(?:--[a-z]+)?/';
+        $template = (string) file_get_contents(__DIR__ . '/../../templates/dashboard/block/stack.html.twig');
+        preg_match_all('/class="([^"]*)"/', $template, $attributes);
+        preg_match_all($pattern, implode(' ', $attributes[1]), $used);
+        $used = array_values(array_unique($used[0]));
+        sort($used);
+
+        $styled = [];
+        foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (preg_match_all($pattern, $selector, $classes) > 0) {
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-stack (width < 820px)'], $selector . ' is laid out by the room it has, not by the window');
+                    static::assertStringNotContainsString(':has(', $selector);
+                    array_push($styled, ...$classes[0]);
+                }
+            }
+        }
+        $styled = array_values(array_unique($styled));
+        sort($styled);
+
+        $toned = ['jm-pill--bad', 'jm-pill--warn', 'jm-pill__dot', 'jm-srv__fill--bad', 'jm-srv__fill--info', 'jm-srv__fill--warn'];
+        $expected = array_values(array_unique([...$used, ...$toned]));
+        sort($expected);
+
+        static::assertSame($expected, $styled);
+        static::assertStringContainsString('jm-pill jm-pill--{{ pill.tone }}', $template);
+        static::assertStringContainsString('jm-srv__fill--{{ gauge.tone }}', $template);
+        static::assertStringContainsString("class: 'jm-pill__dot'", $template);
+        static::assertStringNotContainsString(' style=', $template);
+        static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-stack']], \array_slice(self::declarationsOf('.jm-stack', null), 0, 2));
+        static::assertSame([['flex-basis', '100%']], self::declarationsOf('.jm-stack > .jm-card', '@container jm-stack (width < 820px)'), 'one column where two cards do not fit in a row');
+    }
+
     public function testAVersionSendsItsMarkToTheNextLineRatherThanBreakItsName(): void
     {
         static::assertSame([['flex-wrap', 'wrap'], ['row-gap', '2px']], self::declarationsOf('.jm-card--versions .jm-card__setting', null));
@@ -1336,7 +1371,7 @@ final class StylesheetTest extends TestCase
         static::assertSame([['flex', '1 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null));
         $open = array_column(self::declarationsOf('.jm .jm-digest__open', null), 1, 0);
         static::assertSame(['44px', '44px', 'none', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['color']]);
-        static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
+        static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
     }
 
     public function testAGroupOfFiguresIsSeparatedByALineThatALeadingGroupOfARowHides(): void

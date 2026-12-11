@@ -305,23 +305,27 @@ final class EmbeddedPageTest extends WebTestCase
         $client = static::createClient(['jmonitor' => $this->recording(), 'messenger' => true, 'scheduler' => true, 'security' => true]);
         $client->setServerParameters(self::ADMIN);
 
-        foreach (['requests' => 'Requests', 'background' => 'Background', 'stack' => null] as $id => $modal) {
+        foreach (['requests' => 'Requests', 'background' => 'Background', 'stack/php' => 'PHP', 'stack' => null] as $id => $modal) {
             $crawler = $client->request('GET', '/back-office/monitoring/' . $id);
 
             static::assertResponseIsSuccessful($id);
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar'), $id);
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar [data-jm-live-toggle]'), $id);
             static::assertCount(1, $crawler->filter('h1'), $id);
+            static::assertCount(0, $crawler->filter('.jm nav.jm-subnav'), $id);
+            static::assertSame('Overview', $crawler->filter('.jm-screen h1.jm-visually-hidden')->text(), $id);
 
             if ($modal === null) {
-                static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav'), $id);
-                static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading > h1, .jm-screen > .jm-chead h1'), $id);
-                static::assertCount(0, $crawler->filter('#jm-modal'), $id);
+                static::assertCount(0, $crawler->filter('#jm-modal[open]'), 'the address of the stack is the page alone');
             } else {
-                static::assertCount(0, $crawler->filter('.jm nav.jm-subnav'), $id);
-                static::assertSame(['Overview', $modal], [$crawler->filter('.jm-screen h1.jm-visually-hidden')->text(), $crawler->filter('.jm dialog#jm-modal[open] h2#jm-modal-title')->text()], $id);
+                static::assertSame($modal, $crawler->filter('.jm dialog#jm-modal[open] h2#jm-modal-title')->text(), $id);
             }
         }
+
+        $component = $client->request('GET', '/back-office/monitoring/stack/php');
+
+        static::assertSame('Read again now', $component->filter('#jm-modal[open] .jm-modal__head form.jm-modal__action button')->text(), 'the action of a component is in its modal, whatever the host');
+        static::assertCount(0, $component->filter('.jm-toolbar form'));
     }
 
     public function testTheGalleryRendersEveryBlock(): void
@@ -640,6 +644,26 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(8, $columns->eq(1)->filter('.jm-card--settings .jm-card__setting'));
         static::assertSame(['span', 'a'], $columns->eq(1)->filter('.jm-card--versions .jm-card__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
         static::assertCount(1, $crawler->filter('h1'));
+    }
+
+    public function testTheGalleryShowsTheCardOfTheServerAndThePillsOfTheStack(): void
+    {
+        $client = static::createClient(['gallery' => true]);
+
+        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
+
+        static::assertResponseIsSuccessful();
+        $stack = $crawler->filter('.jm-screen > .jm-stack');
+        static::assertSame(['jm-card jm-srv', 'jm-card jm-pills'], $stack->children()->each(static fn(Crawler $card): string => (string) $card->attr('class')));
+        static::assertSame([['CPU', '7 %'], ['Memory', '91.4 %'], ['Disk', '11.6 %']], $stack->filter('.jm-srv [data-jm-figure]')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value')]));
+        static::assertSame(['ok', 'warn', 'info'], $stack->filter('.jm-srv rect.jm-digest__fill')->each(static fn(Crawler $fill): string => substr((string) $fill->attr('class'), \strlen('jm-digest__fill jm-srv__fill--'))));
+        $pills = $stack->filter('.jm-pills .jm-pill');
+        static::assertSame(['ok', 'bad', 'warn', 'unknown', 'unknown', 'ok'], $pills->each(static fn(Crawler $pill): string => (string) $pill->attr('data-jm-verdict')));
+        static::assertSame(['a', 'a', 'a', 'a', 'a', 'span'], $pills->each(static fn(Crawler $pill): string => $pill->nodeName()));
+        static::assertSame(['/back-office/monitoring/gallery?menu=3&connection=default', '/back-office/monitoring-fragment/gallery?menu=3&connection=default'], [$pills->eq(2)->attr('href'), $pills->eq(2)->attr('data-jm-modal')]);
+        static::assertSame('Reading…', $pills->eq(3)->filter('.jm-pill__version')->text());
+        static::assertSame(['warn', '2 more connections'], [$stack->filter('.jm-pills .jm-notice')->attr('data-jm-notice'), $stack->filter('.jm-pills .jm-card__more')->text()]);
+        static::assertSame(['Nginx', 'Apache'], $stack->filter('.jm-pills__missing')->each(static fn(Crawler $missing): string => trim((string) $missing->getNode(0)?->firstChild?->textContent)));
     }
 
     public function testTheGalleryShowsTheCardsOfTheScreensWithTheirFiguresAndTheirFirstLines(): void

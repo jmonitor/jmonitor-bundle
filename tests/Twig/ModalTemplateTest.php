@@ -7,11 +7,20 @@ namespace Jmonitor\JmonitorBundle\Tests\Twig;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Modal;
 use Jmonitor\JmonitorBundle\Dashboard\Page;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
+use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
+use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -20,6 +29,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\StubBlockScreen;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubScreen;
 use Jmonitor\JmonitorBundle\Twig\JmonitorExtension;
 use PHPUnit\Framework\TestCase;
@@ -194,6 +204,143 @@ final class ModalTemplateTest extends TestCase
         static::assertStringNotContainsString($hostile, $html);
     }
 
+    public function testTheModalOfAComponentIsHeadedByItsHeadWithItsActionsBeforeTheCross(): void
+    {
+        $head = new ComponentHead('mysql.main', 'MySQL · <b>main</b>', 'warn', '8.4.0', ["read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], false, 1_780_000_000, 'db1:3306', 'web-1');
+        $html = $this->renderComponent([Block::componentHead($head), Block::detailRow(new DetailRow([self::card('version')]))], ['refresh' => 'Read again now'], 'tok<en');
+        $modal = new Crawler($html);
+        $frame = $modal->filter('.jm-modal__frame');
+        $bar = $frame->filter('.jm-modal__head');
+
+        static::assertSame(
+            ['mysql', 'jm-component-mysql', '/host/fragment/stack/mysql?menu=3&period=6h&connection=main', 'JMonitor — Mysql'],
+            [$frame->attr('data-jm-modal-content'), $frame->attr('data-jm-opener'), $frame->attr('data-jm-fragment-url'), $frame->attr('data-jm-title')],
+        );
+        static::assertStringContainsString('jm-modal__frame--wide', (string) $frame->attr('class'), 'a component always has the wide modal');
+        static::assertSame(['mysql.main', 'warn', '1780000000', null], [$bar->attr('data-jm-component'), $bar->attr('data-jm-verdict'), $bar->attr('data-jm-read-at'), $bar->attr('data-jm-reading')]);
+        static::assertSame(
+            ['span.jm-visually-hidden', 'span.jm-card__dot jm-card__dot--warn', 'h2.jm-modal__title', 'span.jm-modal__notes', 'form.jm-modal__action', 'a.jm-modal__close'],
+            $bar->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
+        );
+        static::assertSame(['Warning', 'MySQL · <b>main</b>'], [$bar->filter('.jm-visually-hidden')->text(), $bar->filter('h2#jm-modal-title')->text()]);
+        static::assertSame(['8.4.0', 'db1:3306', "read 2\u{00A0}min ago", "next try in 1\u{00A0}min"], $bar->filter('.jm-modal__note')->each(static fn(Crawler $note): string => $note->text()));
+        static::assertCount(0, $bar->filter('.jm-modal__period, h2 b'));
+
+        $form = $bar->filter('form.jm-modal__action');
+
+        static::assertSame(['post', '/host/action/stack/mysql?menu=3'], [$form->attr('method'), $form->attr('action')]);
+        static::assertSame(
+            ['action' => 'refresh', 'period' => '6h', 'connection' => 'main', 'token' => 'tok<en'],
+            array_column($form->filter('input[type="hidden"]')->each(static fn(Crawler $input): array => [$input->attr('name'), $input->attr('value')]), 1, 0),
+        );
+        static::assertSame(['Read again now', 'jm-modal-action-refresh'], [$form->filter('button[type="submit"].jm-button')->text(), $form->filter('button')->attr('id')]);
+        static::assertStringNotContainsString('tok<en', $html);
+        static::assertSame('/host/page/?menu=3&period=6h', $bar->filter('a#jm-modal-close')->attr('href'), 'closing keeps the period of the page, not the connection');
+
+        $node = $frame->filter('.jm-modal__body > p.jm-node');
+
+        static::assertSame(['web-1', '', ''], [$node->attr('data-jm-node'), $node->attr('data-jm-node-changed'), $node->attr('hidden')], 'only shown when another web server answers a refresh');
+        static::assertCount(0, $this->component([Block::componentHead($head)])->filter('form'), 'without an action, no form');
+    }
+
+    public function testAComponentNeverReadSaysReadingInTheHeadOfItsModal(): void
+    {
+        $modal = $this->component([Block::componentHead(new ComponentHead('symfony', 'Symfony', 'unknown', reading: true))->withReading()]);
+        $bar = $modal->filter('.jm-modal__head');
+
+        static::assertSame(['unknown', '', null], [$bar->attr('data-jm-verdict'), $bar->attr('data-jm-reading'), $bar->attr('data-jm-read-at')]);
+        static::assertSame(['Unknown', 'Reading…'], [$bar->filter('.jm-visually-hidden')->text(), $bar->filter('.jm-modal__note')->text()]);
+        static::assertNotNull($modal->filter('.jm-modal__frame')->attr('data-jm-reading'));
+        static::assertCount(1, $modal->filter('p.jm-rest a[data-jm-rest]'));
+        static::assertCount(0, $modal->filter('.jm-modal__aside, .jm-modal__main, .jm-node, .jm-modal__text'), 'nothing else, not even the sentence of its screen');
+    }
+
+    public function testTheInstancesOfAComponentAreARowOfLinksThatStayInItsModal(): void
+    {
+        $nav = new InstanceNav([new InstanceNavRow('Connections', [
+            new InstanceNavItem('main', 'stack/mysql', ['connection' => 'main'], true, 'db1:3306'),
+            new InstanceNavItem('a/b é', 'stack/mysql', ['connection' => 'a/b é']),
+        ])]);
+        $modal = $this->component([Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'ok')), Block::instances($nav), Block::detailRow(new DetailRow([self::card('version')]))]);
+        $row = $modal->filter('.jm-modal__body > .jm-modal__nav');
+
+        static::assertSame(['jm-modal__nav', 'jm-modal__main'], $modal->filter('.jm-modal__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), 'under the head, above the rest');
+        static::assertSame(
+            [
+                ['jm-instance-connections-main', '/host/page/stack/mysql?menu=3&period=6h&connection=main', '/host/fragment/stack/mysql?menu=3&period=6h&connection=main', 'true'],
+                ['jm-instance-connections-a%2Fb%20%C3%A9', '/host/page/stack/mysql?menu=3&period=6h&connection=a%2Fb%20%C3%A9', '/host/fragment/stack/mysql?menu=3&period=6h&connection=a%2Fb%20%C3%A9', null],
+            ],
+            $row->filter('a.jm-instances__item')->each(static fn(Crawler $link): array => [$link->attr('id'), $link->attr('href'), $link->attr('data-jm-modal'), $link->attr('aria-current')]),
+        );
+    }
+
+    public function testTheChecksAndTheCardsAsideOfAComponentStandBesideItsOtherCards(): void
+    {
+        $checks = [
+            new ComponentCheck('mysql.connections', 'Warning', 'warn', '91 % of the connections are used', 'Raise max_connections.'),
+            new ComponentCheck('mysql.slow_log', 'Info', 'info', 'The slow query log is off', 'Turn it on.'),
+        ];
+        $row = new DetailRow([self::card('version'), self::card('flex', true), self::card('settings')]);
+        $modal = $this->component([
+            Block::componentHead(new ComponentHead('mysql.main', 'MySQL · main', 'warn')),
+            Block::componentChecks($checks),
+            Block::detailRow($row),
+            Block::detailRow(new DetailRow([self::card('load', true)])),
+            Block::table(self::table('sessions')),
+        ]);
+        $body = $modal->filter('.jm-modal__body');
+
+        static::assertSame('jm-modal__body jm-modal__body--split', $body->attr('class'));
+        static::assertSame(['jm-modal__aside', 'jm-modal__main'], $body->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
+        static::assertSame(['mysql.connections', 'mysql.slow_log'], $body->filter('.jm-modal__aside [data-jm-check]')->each(static fn(Crawler $check): ?string => $check->attr('data-jm-check')), 'every check, the Info ones included');
+        static::assertSame(['Raise max_connections.', 'Turn it on.'], $body->filter('.jm-modal__aside .jm-ccheck__text')->each(static fn(Crawler $text): string => $text->text()));
+        static::assertSame(['Checks', 'Flex', 'Load'], $body->filter('.jm-modal__aside h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Version', 'Settings', 'Sessions'], $body->filter('.jm-modal__main h3')->each(static fn(Crawler $title): string => $title->text()), 'a row left without a card is not rendered');
+        static::assertCount(1, $body->filter('.jm-modal__main .jm-drow'));
+        static::assertCount(0, $modal->filter('h1, h2:not(#jm-modal-title)'));
+        static::assertCount(0, $modal->filter('.jm-mchecks'), 'no card of the checks of the application');
+    }
+
+    private static function card(string $key, bool $aside = false): DetailCard
+    {
+        return new DetailCard($key, ucfirst($key), [new DetailZone([new BigValue(ucfirst($key), '1')])], aside: $aside);
+    }
+
+    /**
+     * @param list<Block>           $blocks
+     * @param array<string, string> $actions
+     */
+    private function component(array $blocks, array $actions = [], ?string $token = null): Crawler
+    {
+        return new Crawler($this->renderComponent($blocks, $actions, $token));
+    }
+
+    /**
+     * @param list<Block>           $blocks
+     * @param array<string, string> $actions
+     */
+    private function renderComponent(array $blocks, array $actions = [], ?string $token = null): string
+    {
+        $loader = new FilesystemLoader();
+        $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
+        $twig = new Environment($loader, ['autoescape' => false, 'strict_variables' => true]);
+        $twig->addExtension(new JmonitorExtension());
+        $page = new Page(new StubBlockScreen('mysql'), $blocks, null, '', '', [], ['period' => '6h', 'connection' => 'main']);
+
+        return $twig->render('@Jmonitor/dashboard/_modal.html.twig', [
+            'page' => $page,
+            'modal' => Modal::of($page),
+            'urls' => new FakeHostUrls(),
+            'path' => 'stack/mysql',
+            'host_header' => false,
+            'screens' => ['stack'],
+            'modals' => [],
+            'in_modal' => true,
+            'actions' => $actions,
+            'token' => $token,
+        ]);
+    }
+
     /** @param list<Block> $blocks */
     private function modal(array $blocks, string $sort = 'count', string $path = 'requests'): Crawler
     {
@@ -218,6 +365,8 @@ final class ModalTemplateTest extends TestCase
             'screens' => ['requests', 'background'],
             'modals' => ['requests', 'background'],
             'in_modal' => true,
+            'actions' => [],
+            'token' => null,
         ]);
     }
 

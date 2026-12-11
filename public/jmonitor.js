@@ -746,7 +746,7 @@
         }
 
         var current = frame();
-        var opener = current ? document.getElementById('jm-digest-' + current.getAttribute('data-jm-modal-content') + '-open') : null;
+        var opener = current ? document.getElementById(current.getAttribute('data-jm-opener') || '') : null;
 
         content = pageContent;
         generation++;

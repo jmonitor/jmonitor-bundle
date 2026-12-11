@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
-use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\ComponentState;
@@ -45,15 +46,36 @@ final class StackScreenPartsTest extends TestCase
         }
     }
 
-    public function testATabOfTheStackIsNamedByItsComponentAndOnlyMarkedWhenItIsNotHealthy(): void
+    public function testTheToneOfAnInstanceIsItsWorstCriticalOrWarningCheckWithItsHeadline(): void
     {
-        self::assertEquals(new SubNavItem('All components', 'stack', true, icon: 'stack'), StackScreenParts::overview(true));
-        self::assertEquals(new SubNavItem('PostgreSQL', 'stack/postgresql', false, icon: 'postgresql'), StackScreenParts::tab(Component::Postgresql, false, Verdict::Healthy));
-        self::assertEquals(new SubNavItem('Server', 'stack/system', true, icon: 'system'), StackScreenParts::tab(Component::System, true, Verdict::Healthy));
+        $card = new ComponentCard('component-redis', 'Redis', new Mark('ok', 'Healthy'));
+        $info = new Finding('redis.persistence', Component::Redis, null, Severity::Info, 'No persistence', '');
+        $warning = new Finding('redis.memory', Component::Redis, null, Severity::Warning, 'Memory is 91 % used', '');
+        $later = new Finding('redis.evictions', Component::Redis, null, Severity::Warning, 'Keys are evicted', '');
+        $critical = Finding::failure('redis.failed', Component::Redis, null, Severity::Critical, 'Redis does not answer', 'Connection refused', '');
 
-        foreach ([[Verdict::Critical, 'bad'], [Verdict::Warning, 'warn'], [Verdict::Unknown, 'unknown']] as [$verdict, $tone]) {
-            self::assertEquals(new SubNavItem('Redis', 'stack/redis', false, new Mark($tone, $verdict->label()), icon: 'redis'), StackScreenParts::tab(Component::Redis, false, $verdict), $verdict->value);
+        self::assertSame(['ok', null, false], StackScreenParts::tone(Component::Redis, $card, [$info]));
+        self::assertSame(['warn', 'Memory is 91 % used', true], StackScreenParts::tone(Component::Redis, $card, [$info, $warning, $later]));
+        self::assertSame(['bad', 'Redis does not answer', true], StackScreenParts::tone(Component::Redis, $card, [$warning, $critical]), 'the headline, without the technical cause');
+    }
+
+    public function testWithoutSuchACheckTheToneIsTheVerdictOfTheCard(): void
+    {
+        foreach ([['ok', 'ok'], ['warn', 'warn'], ['bad', 'bad'], ['unknown', 'unknown'], ['info', 'unknown']] as [$mark, $tone]) {
+            self::assertSame([$tone, null, false], StackScreenParts::tone(Component::Redis, new ComponentCard('component-redis', 'Redis', new Mark($mark, 'Word')), []), $mark);
         }
+
+        self::assertSame(
+            ['unknown', 'Redis could not be read', false],
+            StackScreenParts::tone(Component::Redis, new ComponentCard('component-redis', 'Redis', new Mark('unknown', 'Unknown'), reason: 'Connection refused'), []),
+        );
+        self::assertSame(
+            ['unknown', 'The status of Redis could not be read', false],
+            StackScreenParts::tone(Component::Redis, new ComponentCard('component-redis', 'Redis · cache', new Mark('unknown', 'Unknown'), reason: 'HTTP 404'), [
+                Finding::failure('redis.failed', Component::Redis, 'cache', Severity::Info, 'The status of Redis could not be read', 'HTTP 404', ''),
+            ]),
+            'the headline of the informative check of its failure',
+        );
     }
 
     private static function state(ResultState $shown, int $expiresAt, CacheState $cache = CacheState::Working): StackState

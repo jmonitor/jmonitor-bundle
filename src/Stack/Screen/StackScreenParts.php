@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
+use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
-use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\ComponentState;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
 
 /**
- * What the Stack screen, the detail of a component and the glance at the stack share.
+ * What the detail of a component and the glance at the stack share.
  */
 final class StackScreenParts
 {
@@ -33,7 +33,7 @@ final class StackScreenParts
     private const NO_WEB_SERVER = 'FrankenPHP, Apache and Nginx were not found serving this page.';
 
     /**
-     * @param ContainerInterface $services gives StackReaderInterface, StackChecks and StackSummary under their class names
+     * @param ContainerInterface $services gives StackReaderInterface and StackChecks under their class names
      */
     public function __construct(
         private readonly ContainerInterface $services,
@@ -43,16 +43,6 @@ final class StackScreenParts
     public static function path(?Component $component = null): string
     {
         return $component === null ? self::ID : self::ID . '/' . $component->value;
-    }
-
-    public static function overview(bool $current): SubNavItem
-    {
-        return new SubNavItem('All components', self::path(), $current, icon: 'stack');
-    }
-
-    public static function tab(Component $component, bool $current, Verdict $verdict): SubNavItem
-    {
-        return new SubNavItem($component->label(), self::path($component), $current, $verdict === Verdict::Healthy ? null : Marks::verdict($verdict), icon: $component->value);
     }
 
     public static function engineFailure(string $error): Notice
@@ -152,6 +142,43 @@ final class StackScreenParts
     }
 
     /**
+     * The tone of the worst critical or warning check of an instance, with its headline, or else the tone of its verdict,
+     * with what says why the instance shows no value.
+     *
+     * @param list<Finding> $findings those of the instance of the card
+     *
+     * @return array{'ok'|'warn'|'bad'|'unknown', ?string, bool} the tone, what says why, and whether a check gave them
+     */
+    public static function tone(Component $component, ComponentCard $card, array $findings): array
+    {
+        $worst = null;
+        $failed = null;
+
+        foreach ($findings as $finding) {
+            if ($finding->severity === Severity::Critical) {
+                return ['bad', $finding->headline, true];
+            }
+
+            if ($finding->severity === Severity::Warning) {
+                $worst ??= $finding;
+            } elseif ($finding->id === $component->value . '.failed') {
+                $failed = $finding;
+            }
+        }
+
+        if ($worst !== null) {
+            return ['warn', $worst->headline, true];
+        }
+
+        $tone = match ($card->mark->tone) {
+            'ok', 'warn', 'bad' => $card->mark->tone,
+            default => 'unknown',
+        };
+
+        return [$tone, $card->reason === null ? null : ($failed === null ? $component->label() . ' could not be read' : $failed->headline), false];
+    }
+
+    /**
      * The instances listed without being read are left out: they have nothing to judge.
      */
     public function health(StackState $state): StackHealth
@@ -177,13 +204,6 @@ final class StackScreenParts
         $checks = $this->services->get(StackChecks::class);
 
         return $checks instanceof StackChecks ? $checks : throw new \LogicException('No checks of the live stack.');
-    }
-
-    public function summary(): StackSummary
-    {
-        $summary = $this->services->get(StackSummary::class);
-
-        return $summary instanceof StackSummary ? $summary : throw new \LogicException('No summary of the live stack.');
     }
 
     public function now(): int
