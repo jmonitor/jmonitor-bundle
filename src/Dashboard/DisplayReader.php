@@ -10,7 +10,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-/** The reader of one display: a report or totals asked twice are read once, and a read that threw is remembered. */
+/** The reader of one display: a report, totals or averages asked twice are read once, and a read that threw is remembered. */
 final class DisplayReader implements ReaderInterface
 {
     /** @var array<string, Report> */
@@ -18,6 +18,9 @@ final class DisplayReader implements ReaderInterface
 
     /** @var array<string, Totals> */
     private array $totals = [];
+
+    /** @var array<string, array<string, list<?float>>> */
+    private array $averages = [];
 
     private bool $failed = false;
 
@@ -36,6 +39,11 @@ final class DisplayReader implements ReaderInterface
     public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
     {
         return $this->totals[serialize([$period, $now, $metricTypes, $keyed])] ??= $this->guarded(fn(): Totals => $this->reader->totals($period, $now, $metricTypes, $keyed));
+    }
+
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        return $this->averages[serialize([$period, $now, $metricTypes, $key])] ??= $this->guarded(fn(): array => $this->reader->averages($period, $now, $metricTypes, $key));
     }
 
     public function failed(): bool

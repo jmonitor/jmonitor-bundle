@@ -22,6 +22,10 @@ use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
+use Jmonitor\JmonitorBundle\Stack\Collector\ProcSystemAdapter;
+use Jmonitor\JmonitorBundle\Stack\WebNode;
+use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Recording\Recorder;
 use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
@@ -883,6 +887,44 @@ final class FlusherTest extends TestCase
         };
     }
 
+    public function testAFlushWithoutEntriesStoresTheMeasureOfTheServer(): void
+    {
+        $storage = $this->spyStorage($this->dbalStorage());
+        $flusher = $this->flusher($storage, server: $this->serverMeasure());
+
+        static::assertTrue($flusher->flush());
+
+        static::assertSame(1, $storage->stores);
+        static::assertSame([[Period::OneHour->bucketSeconds(), '960', 1, 50.0, 50.0]], $this->storedMeasures(Metric::SYSTEM_MEMORY, Period::OneHour));
+        static::assertSame([[Period::SevenDays->bucketSeconds(), '0', 1, 50.0, 50.0]], $this->storedMeasures(Metric::SYSTEM_MEMORY, Period::SevenDays));
+    }
+
+    public function testTheMeasureOfTheServerIsStoredWithTheEntries(): void
+    {
+        $storage = $this->spyStorage($this->dbalStorage());
+        $flusher = $this->flusher($storage, server: $this->serverMeasure());
+        $this->record(3);
+        $this->clock->sleep(11);
+
+        static::assertTrue($flusher->flush());
+        $this->clock->sleep(4);
+        static::assertTrue($flusher->flush());
+
+        static::assertSame(2, $storage->stores);
+        static::assertSame(3, $this->storedRequests());
+        static::assertSame([[Period::OneHour->bucketSeconds(), '960', 2, 100.0, 50.0]], $this->storedMeasures(Metric::SYSTEM_MEMORY, Period::OneHour));
+    }
+
+    public function testAFlushWithoutMeasureNorEntryStoresNothing(): void
+    {
+        $storage = $this->spyStorage($this->dbalStorage());
+
+        static::assertTrue($this->flusher($storage)->flush());
+        static::assertTrue($this->flusher($storage, server: new ServerMeasure(new WebNode('web1'), false))->flush());
+
+        static::assertSame(0, $storage->stores);
+    }
+
     private function flusherWithRegistry(StorageInterface $storage): Flusher
     {
         $directory = new BufferDirectory($this->dir, 'app');
@@ -904,7 +946,7 @@ final class FlusherTest extends TestCase
         };
     }
 
-    private function flusher(StorageInterface $storage, ?AbstractLogger $logger = null, ?Recorder $recorder = null): Flusher
+    private function flusher(StorageInterface $storage, ?AbstractLogger $logger = null, ?Recorder $recorder = null, ?ServerMeasure $server = null): Flusher
     {
         return new Flusher(
             $this->buffer,
@@ -915,7 +957,28 @@ final class FlusherTest extends TestCase
             $logger,
             300,
             recorder: $recorder,
+            server: $server,
         );
+    }
+
+    private function serverMeasure(): ServerMeasure
+    {
+        $dir = \dirname(__DIR__) . '/Stack/Fixtures/proc/bare';
+
+        return new ServerMeasure(new WebNode('web1'), true, new ProcSystemAdapter($dir . '/proc', $dir . '/cgroup'), 'Linux');
+    }
+
+    /**
+     * @return list<array{int, string, int, float, float}> the resolution, the bucket, the count, the sum and the max of each row of the type
+     */
+    private function storedMeasures(string $type, Period $period): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT resolution, bucket, entry_count, value_sum, value_max FROM jmonitor_aggregates WHERE metric_type = ? AND resolution = ? AND key_hash = ?',
+            [$type, $period->bucketSeconds(), AggregatesTable::keyHash('web1')],
+        );
+
+        return array_map(static fn(array $row): array => [(int) $row['resolution'], (string) $row['bucket'], (int) $row['entry_count'], (float) $row['value_sum'], (float) $row['value_max']], $rows);
     }
 
     private function spyStorage(?StorageInterface $inner = null): StorageInterface

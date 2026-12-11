@@ -22,9 +22,24 @@ final class ServerDetail implements DetailInterface
     private const WORDS = ['Healthy', 'Warning', 'Critical'];
     private const TITLES = ['CPU usage', 'RAM usage', 'Disk usage'];
 
+    /**
+     * @param list<?float> $cpu    the curve of the CPU over the period of the page
+     * @param list<?float> $memory the curve of the memory
+     */
     public function __construct(
         private readonly StackChecks $checks,
+        private readonly array $cpu = [],
+        private readonly array $memory = [],
     ) {}
+
+    /**
+     * @param list<?float> $cpu
+     * @param list<?float> $memory
+     */
+    public function withCurves(array $cpu, array $memory): self
+    {
+        return new self($this->checks, $cpu, $memory);
+    }
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
     {
@@ -37,6 +52,8 @@ final class ServerDetail implements DetailInterface
         return Sections::of($snapshot, 'system', $now, $reading, function () use ($snapshot, $findings): array {
             $server = ServerReading::of($snapshot);
             [$cpu, $memory, $disk] = self::gauges($server, $findings, $this->checks, self::TITLES, true);
+            $cpu = $cpu->withCurve($this->cpu);
+            $memory = $memory->withCurve($this->memory);
 
             return [new DetailRow([
                 new DetailCard('cpu', self::TITLES[0], [new DetailZone([$cpu])]),

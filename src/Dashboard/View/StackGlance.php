@@ -31,6 +31,11 @@ final class StackGlance
         public readonly array $alerts = [],
     ) {}
 
+    public function withServer(ServerCard $server): self
+    {
+        return new self($server, $this->pills, $this->notice, $this->more, $this->node, $this->absent, $this->reading, $this->read, $this->alerts);
+    }
+
     /** @return 'ok'|'warn'|'bad'|'unknown' the worst tone of its pills */
     public function tone(): string
     {

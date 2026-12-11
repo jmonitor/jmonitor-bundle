@@ -15,6 +15,7 @@ Coming from 2.x or from `jmonitor/easyadmin-bundle`: see [UPGRADE-3.0.md](UPGRAD
 - Checks on the application: server errors, slow requests and queries, N+1, failed calls, messages, tasks and commands, listed at the top of their screen.
 - Header: two counters, critical checks and warnings of the application and the stack, which list them and open the screen or the component of each.
 - Live stack: the server, PHP, Symfony, the web server, MySQL, MariaDB, PostgreSQL, Redis and Valkey read live at the top of the page, with their checks and a detail per component.
+- Server card: curves of the CPU and of the memory over the period of the page, measured each time the recording writes to the database.
 - Overview: one card per screen of the application, with its key figures and what needs a look. It leads to every other screen.
 - Header: a button that opens the installed versions, the settings and the choice of the avatars of the users, their initial or their picture on Gravatar.
 - Symfony detail: the security advisories that affect the installed packages, and the abandoned packages.

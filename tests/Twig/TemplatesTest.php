@@ -1326,6 +1326,25 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, (new Crawler($html))->filter('.jm-pills'), 'without another component, the server stands alone');
     }
 
+    public function testAGaugeOfTheServerWithACurveDrawsItInPlaceOfItsShare(): void
+    {
+        $curve = [null, 10.0, 20.0];
+        $server = new ServerCard('ok', [
+            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve),
+            new Gauge('Memory', '40 %', 40.0, 'ok'),
+        ], path: 'stack/system');
+        $card = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server)))))->filter('.jm-srv');
+
+        static::assertSame(['CPU over the period, peak 20' . "\u{a0}" . '%'], $card->filter('svg.jm-sparkline')->each(static fn(Crawler $svg): string => (string) $svg->attr('aria-label')));
+        static::assertSame([[1, 0], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-digest__bar')->count()]));
+
+        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve)])]);
+        $gauge = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('figure.jm-dgauge');
+
+        static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--curve', $gauge->attr('class'));
+        static::assertSame([0, 1, '20 %', '4 cores'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__detail')->text()]);
+    }
+
     public function testAServerNeverReadOrInErrorSaysSoInPlaceOfItsGaugesAndIsOnlyALinkWhileItsScreenIsAvailable(): void
     {
         $reading = (new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(new ServerCard('unknown', reading: true, path: 'stack/system'), reading: true)))))->filter('.jm-stack');

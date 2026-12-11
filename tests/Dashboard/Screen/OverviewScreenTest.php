@@ -42,10 +42,12 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -54,11 +56,13 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedGlance;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubSection;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\ThrowingTotals;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 final class OverviewScreenTest extends TestCase
 {
@@ -104,6 +108,43 @@ final class OverviewScreenTest extends TestCase
         $screen->stack(true);
         static::assertSame([false, true], $stack->refreshes, 'a refresh of the page says so to the stack');
         static::assertNull($this->screen(withStack: false)->stack());
+    }
+
+    public function testTheCardOfTheServerDrawsTheCurvesOfTheWebServerThatAnswered(): void
+    {
+        $gauges = [new Gauge('CPU', '7 %', 7.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok'), new Gauge('Disk', '11 %', 11.0, 'ok')];
+        $screen = $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges), node: 'web1')));
+        $reader = new FixedReader();
+        $cpu = [...array_fill(0, 58, null), 12.0, 7.0];
+        $reader->averages = [Metric::SYSTEM_CPU => $cpu];
+
+        $server = $screen->stack(false, $reader, Period::SixHours, self::NOW)?->server;
+
+        static::assertSame([[Period::SixHours, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], 'web1']], $reader->averageRequests);
+        static::assertSame([$cpu, [], []], array_map(static fn(Gauge $gauge): array => $gauge->curve, $server?->gauges ?? []), 'a period without a measure draws no curve');
+        static::assertSame('7 %', $server?->gauges[0]->value);
+    }
+
+    public function testWithoutStorageOrServerNoCurveIsRead(): void
+    {
+        $reader = new FixedReader();
+        $gauges = [new Gauge('CPU', '7 %', 7.0, 'ok')];
+
+        static::assertSame([], $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges))))->stack()?->server?->gauges[0]->curve);
+        $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('unknown', reading: true))))->stack(false, $reader, Period::OneHour, self::NOW);
+        $this->screen(stack: new FixedGlance(new StackGlance()))->stack(false, $reader, Period::OneHour, self::NOW);
+
+        static::assertSame([], $reader->averageRequests);
+    }
+
+    public function testACurveThatCannotBeReadIsLoggedAndTheCardStands(): void
+    {
+        $logger = new BufferingLogger();
+        $glance = new StackGlance(new ServerCard('ok', [new Gauge('CPU', '7 %', 7.0, 'ok')]));
+        $screen = new OverviewScreen(self::checks(), [], self::versions(null), self::settings(), new FixedGlance($glance), $logger);
+
+        static::assertSame($glance, $screen->stack(false, new ThrowingTotals(new \RuntimeException('Storage is down')), Period::OneHour, self::NOW));
+        static::assertSame(['JMonitor could not read the curves of the server: Storage is down'], array_map(static fn(array $log): string => $log[1], $logger->cleanLogs()));
     }
 
     public function testItReadsTheTotalsOfTheChecksOnceThenTheReportsOfItsDigests(): void

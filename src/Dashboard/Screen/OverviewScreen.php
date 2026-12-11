@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
@@ -90,11 +91,25 @@ final class OverviewScreen implements RecordedScreenInterface
     }
 
     /**
-     * @param bool $refresh the page is asked again: the slow reads of the stack may start
+     * @param bool            $refresh the page is asked again: the slow reads of the stack may start
+     * @param ?ReaderInterface $reader  where the curves of the server are read, null when the storage cannot be read
      */
-    public function stack(bool $refresh = false): ?StackGlance
+    public function stack(bool $refresh = false, ?ReaderInterface $reader = null, Period $period = Period::OneHour, int $now = 0): ?StackGlance
     {
-        return $this->stack?->glance($refresh);
+        $glance = $this->stack?->glance($refresh);
+        $server = $glance?->server;
+
+        if ($glance === null || $server === null || $server->gauges === [] || $reader === null) {
+            return $glance;
+        }
+
+        try {
+            return $glance->withServer($server->withCurves(...ServerCurves::read($reader, $period, $now, $glance->node)));
+        } catch (\Throwable $e) {
+            $this->logger?->error('JMonitor could not read the curves of the server: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $glance;
+        }
     }
 
     /**

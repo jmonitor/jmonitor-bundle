@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Dashboard\ActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DetailScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
+use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -31,6 +32,7 @@ use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
@@ -137,7 +139,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $now = $this->parts->now();
         $card = $this->cards->card($this->component, $instance, $health, null, $reading);
         $findings = $health->of($this->component, $instance->id);
-        $sections = $this->detail->sections($instance, $findings, $now, $reading);
+        $sections = $this->detail($request, $state->node)->sections($instance, $findings, $now, $reading);
         $carded = array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow) !== [];
         $mentions = $this->cards->mentions($this->component, $instance);
         $head = Block::componentHead(new ComponentHead(
@@ -322,5 +324,21 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $verdict = $instance->snapshot === null ? Verdict::Healthy : $health->verdict($this->component, $instance->id);
 
         return $verdict === Verdict::Healthy ? null : Marks::verdict($verdict);
+    }
+
+    /**
+     * The detail of the server draws the curves of the web server that answered, over the period of the page.
+     */
+    private function detail(ScreenRequest $request, ?string $node): DetailInterface
+    {
+        if (!$this->detail instanceof ServerDetail || $request->reader === null) {
+            return $this->detail;
+        }
+
+        try {
+            return $this->detail->withCurves(...ServerCurves::read($request->reader, $request->period, $request->now, $node));
+        } catch (\Throwable) {
+            return $this->detail;
+        }
     }
 }

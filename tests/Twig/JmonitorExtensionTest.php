@@ -29,12 +29,23 @@ final class JmonitorExtensionTest extends TestCase
         static::assertStringContainsString('aria-label="Queries &lt;b&gt; over the period', $this->extension->sparkline([1], 'Queries <b>'));
     }
 
+    public function testAPercentCurveIsScaledToAHundredAndBrokenWhereABucketHasNoValue(): void
+    {
+        $curve = $this->extension->percentCurve([null, 50.0, 0.0, null, 100.0], 'CPU');
+
+        static::assertStringContainsString('<path d="M30,16 L60,30 M120,2"', $curve);
+        static::assertStringContainsString('aria-label="CPU over the period, peak 100' . "\u{a0}" . '%"', $curve);
+        static::assertStringContainsString('<path d="M0,30 L120,2"', $this->extension->percentCurve([0.0, 250.0], 'CPU'), 'a load above the cores raises the scale to its peak');
+        static::assertStringContainsString('<path d=""', $this->extension->percentCurve([null, null], 'CPU'));
+        static::assertStringContainsString('aria-label="Memory &lt;b&gt; over the period', $this->extension->percentCurve([1.0], 'Memory <b>'));
+    }
+
     public function testFiltersAndFunctionsAreRegistered(): void
     {
         $filters = array_map(static fn($filter): string => $filter->getName(), $this->extension->getFilters());
         $functions = array_map(static fn($function): string => $function->getName(), $this->extension->getFunctions());
 
         static::assertSame(['jmonitor_number', 'jmonitor_period'], $filters);
-        static::assertSame(['jmonitor_sparkline'], $functions);
+        static::assertSame(['jmonitor_sparkline', 'jmonitor_percent_curve'], $functions);
     }
 }

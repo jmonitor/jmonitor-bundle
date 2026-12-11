@@ -77,6 +77,26 @@ final class Aggregator
     }
 
     /**
+     * One measure of each metric type, counted once in the bucket of every kept period.
+     *
+     * @param array<string, float> $values metric type => value
+     *
+     * @return list<Aggregate>
+     */
+    public function measures(array $values, string $key, int $at): array
+    {
+        $aggregates = [];
+
+        foreach (Period::kept($this->retention) as $period) {
+            foreach ($values as $type => $value) {
+                $aggregates[] = new Aggregate($period, $period->bucketFor($at), $type, $key, 1, $value, $value);
+            }
+        }
+
+        return $aggregates;
+    }
+
+    /**
      * @param array<string, array{minute: int, family: Family, key: string, counters: array<string, array{int, float, float}>}> $groups
      */
     private function addRequest(array &$groups, int $minute, Entry $entry): void

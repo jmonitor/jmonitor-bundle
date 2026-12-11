@@ -33,4 +33,9 @@ final class ThrowingTotals implements ReaderInterface
 
         throw $this->failure;
     }
+
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        throw $this->failure;
+    }
 }
