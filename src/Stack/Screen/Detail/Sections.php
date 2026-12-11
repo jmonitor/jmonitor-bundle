@@ -95,7 +95,7 @@ final class Sections
      * @param bool                         $judged whether a check judges it
      * @param array{string, string, string} $words  what it means when it passes, when it warns and when it is critical
      */
-    public static function gauge(string $label, ?float $percent, bool $judged, ?Mark $mark, array $words, ?string $detail = null, ?string $hint = null): Gauge
+    public static function gauge(string $label, ?float $percent, bool $judged, ?Mark $mark, array $words, ?string $detail = null, ?string $hint = null, bool $titled = false): Gauge
     {
         $tone = match (true) {
             $mark?->tone === 'bad', $mark?->tone === 'warn' => $mark->tone,
@@ -116,6 +116,7 @@ final class Sections
             },
             $detail,
             $hint,
+            $titled,
         );
     }
 

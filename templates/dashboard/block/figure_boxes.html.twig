@@ -13,7 +13,7 @@
 {% else %}
         <section class="jm-tile jm-fbox{{ box.names is not empty ? ' jm-fbox--names' }}{{ box.tone is not null ? ' jm-tile--' ~ box.tone }}" aria-label="{{ box.title }}">
             <div class="jm-fbox__head">
-                <h2 class="jm-fbox__title"{% if box.hint is not null %} title="{{ box.hint }}"{% endif %}>{{ box.title }}</h2>
+                <{{ in_modal ? 'h3' : 'h2' }} class="jm-fbox__title"{% if box.hint is not null %} title="{{ box.hint }}"{% endif %}>{{ box.title }}</{{ in_modal ? 'h3' : 'h2' }}>
 {% if box.age is not null %}
                 <span class="jm-tag{{ box.age.tone is not null ? ' jm-tag--' ~ box.age.tone }}"{% if box.age.reason is not null %} title="{{ box.age.reason }}"{% endif %}>{{ box.age.text }}</span>{% if box.age.reason is not null %} <span class="jm-visually-hidden">{{ box.age.reason }}</span>{% endif %}
 

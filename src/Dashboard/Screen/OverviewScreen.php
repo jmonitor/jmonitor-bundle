@@ -21,8 +21,6 @@ use Psr\Log\LoggerInterface;
 
 final class OverviewScreen implements RecordedScreenInterface
 {
-    private const NO_COMPONENT = 'No component of the stack is read.';
-
     /** @var list<DigestSourceInterface> */
     private readonly array $sources;
 
@@ -52,7 +50,7 @@ final class OverviewScreen implements RecordedScreenInterface
 
     public function heading(): string
     {
-        return 'The application, the components, the versions and the settings';
+        return 'The stack, the application, the versions and the settings';
     }
 
     public function isAvailable(): bool
@@ -92,9 +90,12 @@ final class OverviewScreen implements RecordedScreenInterface
         return new OverviewRead($raised, $digests);
     }
 
-    public function stack(): ?StackGlance
+    /**
+     * @param bool $refresh the page is asked again: the slow reads of the stack may start
+     */
+    public function stack(bool $refresh = false): ?StackGlance
     {
-        return $this->stack?->glance();
+        return $this->stack?->glance($refresh);
     }
 
     /**
@@ -106,22 +107,12 @@ final class OverviewScreen implements RecordedScreenInterface
     {
         return new ScreenView(
             raised: $read?->raised,
-            server: $stack?->node,
-            cards: new Cards(
-                $stack === null ? [] : [self::components($stack)],
-                [
-                    Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
-                    Card::ofSettings('configuration', 'Configuration', $this->settings->settings($storage), 'config/packages/jmonitor.yaml', true),
-                ],
-            ),
+            cards: new Cards([], [
+                Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
+                Card::ofSettings('configuration', 'Configuration', $this->settings->settings($storage), 'config/packages/jmonitor.yaml', true),
+            ]),
             digests: $read === null ? [] : $read->digests,
+            stack: $stack,
         );
-    }
-
-    private static function components(StackGlance $stack): Card
-    {
-        $more = $stack->rows === [] && $stack->notice === null ? self::NO_COMPONENT : $stack->more;
-
-        return Card::ofRows('components', 'Components', $stack->rows, 'read now', $stack->notice, $more, $stack->absent);
     }
 }

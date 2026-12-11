@@ -6,11 +6,11 @@
 {% if item.cards is defined %}
     <div class="jm-drow__item jm-drow__item--w{{ item.weight }} jm-dcolumn">
 {% for card in item.cards %}
-        {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: ''}, with_context = false) }}
+        {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: in_modal}, with_context = false) }}
 {% endfor %}
     </div>
 {% else %}
-    {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: item, placed: ' jm-drow__item jm-drow__item--w' ~ item.weight}, with_context = false) }}
+    {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: item, placed: ' jm-drow__item jm-drow__item--w' ~ item.weight, in_modal: in_modal}, with_context = false) }}
 {% endif %}
 {% endfor %}
 </div>

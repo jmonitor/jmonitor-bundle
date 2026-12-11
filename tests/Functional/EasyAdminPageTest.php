@@ -211,7 +211,7 @@ final class EasyAdminPageTest extends WebTestCase
 
             static::assertResponseIsSuccessful($path);
             static::assertCount(0, $fragment->filter('h1, .jm-heading__title, .jm-toolbar'), $path . ': a refresh shows no title of its own and no actions, the header of EasyAdmin has them');
-            static::assertCount(1, $fragment->filter(\in_array($path, ['requests', 'background'], true) ? 'h2#jm-modal-title' : '.jm-screen h2.jm-visually-hidden'), $path);
+            static::assertCount(1, $fragment->filter(\in_array($path, ['requests', 'background', 'stack/php'], true) ? 'h2#jm-modal-title' : '.jm-screen h2.jm-visually-hidden'), $path);
         }
     }
 
@@ -434,16 +434,14 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="php"]'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="symfony"]'));
-        static::assertSame('/admin/jmonitor/stack', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertSame(['a', '/admin/jmonitor/stack/php', 'jm-component-php'], [$crawler->filter('.jm [data-jm-component="php"]')->nodeName(), $crawler->filter('.jm [data-jm-component="php"]')->attr('href'), $crawler->filter('.jm [data-jm-component="php"]')->attr('id')]);
-        static::assertCount(0, $crawler->filter('.jm h1'));
-        static::assertSame(['Stack'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(1, $crawler->filter('.jm .jm-screen > .jm-ctiles > section.jm-ctiles__row[aria-label="Components"]'));
-        static::assertCount(0, $crawler->filter('.jm .jm-lead, .jm .jm-checks, .jm .jm-guide, .jm .jm-heading, .jm .jm-components, .jm .jm-component'));
-        static::assertSame(['', ''], [$crawler->filter('.jm p.jm-node[data-jm-node]')->attr('hidden'), $crawler->filter('.jm p.jm-node[data-jm-node]')->attr('data-jm-node-changed')]);
-        static::assertSame('Read again now', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack"] button')->text());
+        static::assertSame(['jm-card jm-srv', 'jm-card jm-pills'], $crawler->filter('.jm .jm-screen > .jm-stack')->children()->each(static fn(Crawler $card): string => (string) $card->attr('class')));
+        static::assertCount(1, $crawler->filter('.jm .jm-pill[data-jm-component="symfony"]'));
+        $pill = $crawler->filter('.jm .jm-pill[data-jm-component="php"]');
+        static::assertSame(['a', '/admin/jmonitor/stack/php?period=1h', '/admin/jmonitor/_fragment/stack/php?period=1h', 'jm-component-php'], [$pill->nodeName(), $pill->attr('href'), $pill->attr('data-jm-modal'), $pill->attr('id')]);
+        static::assertSame('/admin/jmonitor/stack/system?period=1h', $crawler->filter('.jm .jm-srv #jm-component-system')->attr('href'));
+        static::assertCount(0, $crawler->filter('.jm h1, .jm #jm-modal[open], .jm .jm-subnav, .jm .jm-ctiles, .jm p.jm-node'));
+        static::assertSame(['Overview'], $crawler->filter('.jm .jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(0, $crawler->filter('form[action^="/admin/jmonitor/_action"]'), 'the whole stack is not read again at once');
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -479,7 +477,7 @@ final class EasyAdminPageTest extends WebTestCase
         }
     }
 
-    public function testADetailShowsUnderEasyAdmin(): void
+    public function testAComponentOpensInItsModalUnderEasyAdmin(): void
     {
         $client = $this->client(['jmonitor' => ['stack' => self::STACK]]);
 
@@ -487,9 +485,13 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="php"]'));
-        static::assertSame('/admin/jmonitor/stack/php', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertCount(1, $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/php"] button'));
+        $modal = $crawler->filter('.jm dialog#jm-modal[open]');
+        static::assertSame(['php', 'PHP'], [$modal->filter('.jm-modal__head')->attr('data-jm-component'), $modal->filter('h2#jm-modal-title')->text()]);
+        static::assertMatchesRegularExpression('/^read /', $modal->filter('.jm-modal__head .jm-modal__note')->text());
+        static::assertCount(1, $modal->filter('.jm-modal__head form[action="/admin/jmonitor/_action/stack/php"] button'));
+        static::assertCount(1, $crawler->filter('form[action^="/admin/jmonitor/_action"]'), 'the header of EasyAdmin does not hold the action of a component');
+        static::assertCount(1, $crawler->filter('.jm .jm-stack #jm-component-php'), 'the pill that opens it is on the page behind');
+        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-subnav, .jm .jm-chead'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -504,28 +506,26 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'fakeWebServer' => 'nginx']);
         $client->setServerParameters(self::ADMIN + ['SERVER_SOFTWARE' => 'nginx/1.26.2']);
 
-        $client->request('GET', '/admin/jmonitor/stack');
-        $crawler = $client->request('GET', '/admin/jmonitor/stack');
+        $client->request('GET', '/admin/jmonitor');
+        $crawler = $client->request('GET', '/admin/jmonitor');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['a', '/admin/jmonitor/stack/nginx'], [$crawler->filter('.jm [data-jm-component="nginx"]')->nodeName(), $crawler->filter('.jm [data-jm-component="nginx"]')->attr('href')]);
+        static::assertSame(['a', '/admin/jmonitor/stack/nginx?period=1h'], [$crawler->filter('.jm .jm-pill[data-jm-component="nginx"]')->nodeName(), $crawler->filter('.jm .jm-pill[data-jm-component="nginx"]')->attr('href')]);
 
         $crawler = $client->request('GET', '/admin/jmonitor/stack/nginx');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="nginx"]'));
-        static::assertSame('/admin/jmonitor/stack/nginx', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertContains('Connections', $crawler->filter('.jm section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
-        static::assertSame(['Nginx'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(0, $crawler->filter('.jm h1'));
-        static::assertCount(0, $crawler->filter('.jm .jm-heading'));
+        $modal = $crawler->filter('.jm dialog#jm-modal[open]');
+        static::assertSame(['nginx', 'Nginx'], [$modal->filter('.jm-modal__head')->attr('data-jm-component'), $modal->filter('h2#jm-modal-title')->text()]);
+        static::assertContains('Connections', $modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));
+        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-heading, .jm .jm-subnav'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
     }
 
-    public function testTheMysqlDetailShowsUnderEasyAdminWithItsConnection(): void
+    public function testTheMysqlModalShowsUnderEasyAdminWithItsConnection(): void
     {
         $url = 'mysql://jmonitor:jmonitor@127.0.0.1:1/';
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'connections' => ['shop' => ['url' => $url . 'shop'], 'a/b é' => ['url' => $url . 'reports']]]);
@@ -534,14 +534,18 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="mysql.a/b é"]'));
-        static::assertSame('/admin/jmonitor/stack/mysql', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
+        $modal = $crawler->filter('.jm dialog#jm-modal[open]');
+        static::assertCount(1, $modal->filter('.jm-modal__head[data-jm-component="mysql.a/b é"]'));
         static::assertSame(
             ['/admin/jmonitor/stack/mysql?connection=shop', '/admin/jmonitor/stack/mysql?connection=a/b%20%C3%A9'],
-            $crawler->filter('.jm [data-jm-instances] a')->each(static fn(Crawler $link): string => (string) $link->attr('href')),
+            $modal->filter('.jm-modal__nav [data-jm-instances] a')->each(static fn(Crawler $link): string => (string) $link->attr('href')),
         );
-        static::assertSame('/admin/jmonitor/_fragment/stack/mysql?connection=a/b%20%C3%A9', $crawler->filter('.jm [data-jm-fragment-url]')->attr('data-jm-fragment-url'));
-        static::assertSame('a/b é', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/mysql"] input[name="connection"]')->attr('value'));
+        static::assertSame(
+            ['/admin/jmonitor/_fragment/stack/mysql?connection=shop', '/admin/jmonitor/_fragment/stack/mysql?connection=a/b%20%C3%A9'],
+            $modal->filter('.jm-modal__nav [data-jm-instances] a')->each(static fn(Crawler $link): string => (string) $link->attr('data-jm-modal')),
+        );
+        static::assertSame('/admin/jmonitor/_fragment/stack/mysql?connection=a/b%20%C3%A9', $modal->filter('.jm-modal__frame')->attr('data-jm-fragment-url'));
+        static::assertSame('a/b é', $modal->filter('form[action="/admin/jmonitor/_action/stack/mysql"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -550,7 +554,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseRedirects('/admin/jmonitor/stack/mysql?connection=a/b%20%C3%A9');
     }
 
-    public function testThePostgresqlDetailShowsUnderEasyAdmin(): void
+    public function testThePostgresqlModalShowsUnderEasyAdmin(): void
     {
         if (!\is_string(getenv('JMONITOR_TEST_PGSQL_URL'))) {
             static::markTestSkipped('JMONITOR_TEST_PGSQL_URL is not set.');
@@ -562,20 +566,19 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="postgresql.shop"]'));
-        static::assertCount(0, $crawler->filter('.jm [data-jm-component="postgresql.shop"] .jm-chead__version, .jm [data-jm-component="postgresql.shop"] .jm-chead__line'), 'under EasyAdmin, a component read just now shows neither its version nor its address');
-        static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="postgresql.shop"]')->attr('class'));
-        static::assertSame(['PostgreSQL · shop'], $crawler->filter('.jm h2.jm-chead__name.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(0, $crawler->filter('.jm h1'));
-        static::assertCount(1, $crawler->filter('.jm section.jm-dcard[aria-label="Tables"]'));
-        static::assertSame('/admin/jmonitor/stack/postgresql', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertSame('shop', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/postgresql"] input[name="connection"]')->attr('value'));
+        $modal = $crawler->filter('.jm dialog#jm-modal[open]');
+        $head = $modal->filter('.jm-modal__head[data-jm-component="postgresql.shop"]');
+        static::assertSame('PostgreSQL · shop', $head->filter('h2#jm-modal-title')->text(), 'the head of a modal is the same under EasyAdmin');
+        static::assertCount(1, $head->filter('.jm-modal__note'), 'the version and the address are in the cards');
+        static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-chead, .jm .jm-subnav'));
+        static::assertCount(1, $modal->filter('section.jm-dcard[aria-label="Tables"]'));
+        static::assertSame('shop', $modal->filter('form[action="/admin/jmonitor/_action/stack/postgresql"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
     }
 
-    public function testTheRedisDetailShowsUnderEasyAdmin(): void
+    public function testTheRedisModalShowsUnderEasyAdmin(): void
     {
         if (!\is_string(getenv('JMONITOR_TEST_REDIS_URL'))) {
             static::markTestSkipped('JMONITOR_TEST_REDIS_URL is not set.');
@@ -587,32 +590,35 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm [data-jm-component="redis.cache"]'));
-        static::assertCount(0, $crawler->filter('.jm [data-jm-component="redis.cache"] .jm-chead__version, .jm [data-jm-component="redis.cache"] .jm-chead__line'), 'under EasyAdmin, a component read just now shows neither its version nor its address');
-        static::assertSame('jm-chead jm-chead--bare', $crawler->filter('.jm [data-jm-component="redis.cache"]')->attr('class'));
-        static::assertSame(['Persistence', 'Memory', 'Performance'], \array_slice($crawler->filter('.jm section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')), 3));
-        static::assertSame('/admin/jmonitor/stack/redis', $crawler->filter('.jm .jm-subnav__item[aria-current="page"]')->attr('href'));
-        static::assertSame('cache', $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));
+        $modal = $crawler->filter('.jm dialog#jm-modal[open]');
+        $head = $modal->filter('.jm-modal__head[data-jm-component="redis.cache"]');
+        static::assertSame('Redis · cache', $head->filter('h2#jm-modal-title')->text());
+        static::assertCount(1, $head->filter('.jm-modal__note'), 'the version and the address are in the cards');
+        static::assertSame(['Persistence', 'Memory', 'Performance'], \array_slice($modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')), 3));
+        static::assertSame('cache', $modal->filter('form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
     }
 
-    public function testRefreshWorksThroughEasyAdmin(): void
+    public function testReadingAComponentAgainWorksThroughEasyAdmin(): void
     {
         $client = $this->client(['jmonitor' => ['stack' => self::STACK]]);
 
-        $crawler = $client->request('GET', '/admin/jmonitor/stack');
-        static::assertCount(1, $crawler->filter('.jm form[action="/admin/jmonitor/_action/stack"] button'));
+        $crawler = $client->request('GET', '/admin/jmonitor/stack/php');
+        static::assertCount(1, $crawler->filter('.jm #jm-modal form[action="/admin/jmonitor/_action/stack/php"] button'));
 
-        $client->request('POST', '/admin/jmonitor/_action/stack', ['action' => 'refresh'], server: self::SAME_ORIGIN);
+        $client->request('POST', '/admin/jmonitor/_action/stack/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
         static::assertResponseStatusCodeSame(303);
-        static::assertResponseRedirects('/admin/jmonitor/stack');
+        static::assertResponseRedirects('/admin/jmonitor/stack/php');
 
-        $client->request('POST', '/admin/jmonitor/_action/stack', ['action' => 'refresh'], server: ['HTTP_SEC_FETCH_SITE' => 'cross-site']);
+        $client->request('POST', '/admin/jmonitor/_action/stack/php', ['action' => 'refresh'], server: ['HTTP_SEC_FETCH_SITE' => 'cross-site']);
         static::assertResponseStatusCodeSame(403);
 
-        $client->request('GET', '/admin/jmonitor/stack');
+        $client->request('POST', '/admin/jmonitor/_action/stack', ['action' => 'refresh'], server: self::SAME_ORIGIN);
+        static::assertResponseStatusCodeSame(404);
+
+        $client->request('GET', '/admin/jmonitor/stack/php');
         static::assertResponseIsSuccessful();
     }
 

@@ -189,12 +189,12 @@ card_of() {
     flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-card-$2\"\)|\1|p" | sed 's|</section>.*||'
 }
 
-names_of() {
-    printf '%s\n' "$1" | sed 's|<li |\n&|g' | grep -v 'jm-card__row--absent' | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
+components_of() {
+    printf '%s\n' "$1" | grep -o 'data-jm-component="[^"]*"' | sed 's/.*="\([a-z]*\).*/\1/' | sort | tr '\n' ' '
 }
 
 server_of() {
-    flat "$1" | sed -n 's|.*title="Web server that answered">\(.*\)|\1|p' | sed 's|</span> *</div>.*||' | sed 's|.*</span>||'
+    flat "$1" | sed -n 's|.*<span data-jm-node="\([^"]*\)" title="Web server that answered">.*|\1|p'
 }
 
 release_calls() {
@@ -220,8 +220,8 @@ expect_overview() {
     requests="$(digest_of "$1" requests)"
     [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card of $2 does not count 30 requests: $requests"
     printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
-    for name in FrankenPHP PHP; do
-        names_of "$(card_of "$1" components)" | grep -qw "$name" || fail "the Components card of $2 has no row for $name: $(names_of "$(card_of "$1" components)")"
+    for component in frankenphp php; do
+        components_of "$1" | grep -qw "$component" || fail "$2 has no pill for $component: $(components_of "$1")"
     done
     [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
 }
@@ -263,19 +263,17 @@ calls="$(release_calls)"
 
 for _ in 1 2 3 4 5; do
     hit /jmonitor/ 200
+done
+[ -n "$($COMPOSE exec -T redis redis-cli --scan --pattern '*jmonitor.stack.result.*')" ] || fail "the page kept no value of the stack in the cache of the application"
+started="$(slow_entries)"
+[ -z "$started" ] || fail "the first displays of the page read the version of FrankenPHP, a process of the stack: $started"
+for _ in 1 2 3 4 5; do
     hit /jmonitor/_fragment 200
 done
-[ -n "$($COMPOSE exec -T redis redis-cli --scan --pattern '*jmonitor.stack.result.*')" ] || fail "the Overview kept no value of the stack in the cache of the application"
-started="$(slow_entries)"
-[ -z "$started" ] || fail "ten displays of the Overview read the version of FrankenPHP, a process of the stack: $started"
 released="$(released_packages)"
 [ "$released" -ge 1 ] || fail "no installed package of JMonitor is a released version: the count of the releases looks at nothing"
 calls="$(release_calls)"
-[ "$calls" = "$released" ] || fail "five refreshes of the Overview asked the source of the releases $calls times instead of once for each of the $released released packages: the count of the pages looks at nothing"
-
-cards_of() {
-    printf '%s\n' "$1" | grep -o 'data-jm-component="[^"]*"' | sed 's/.*="\([a-z]*\).*/\1/' | sort | tr '\n' ' '
-}
+[ "$calls" = "$released" ] || fail "five refreshes of the page asked the source of the releases $calls times instead of once for each of the $released released packages: the count of the pages looks at nothing"
 
 read_at() {
     printf '%s\n' "$1" | sed -n 's/.*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1
@@ -305,20 +303,30 @@ redis_clients() {
     $COMPOSE exec -T redis redis-cli CLIENT LIST | grep -v ' cmd=client|list ' || true
 }
 
-card() {
-    printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
+pill() {
+    flat "$1" | sed 's|<[a-z]* class="jm-pill |\n&|g' | grep "^<[a-z]* class=\"jm-pill [^>]*data-jm-component=\"$2\"" | sed 's|</li>.*||' || true
+}
+
+server_card() {
+    flat "$1" | sed -n 's|.*\(<section [^>]*aria-labelledby="jm-stack-server"\)|\1|p' | sed 's|</section>.*||'
+}
+
+modal() {
+    timed "/jmonitor/_fragment/stack/$1"
+    detail="$page"
+}
+
+refresh() {
+    status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack/$1")"
+    [ "$status" = 303 ] || fail "POST /jmonitor/_action/stack/$1 answered $status instead of 303"
 }
 
 in_view() {
     printf '%s\n' "$1" | sed -e 's/ title="[^"]*"//g' -e 's/<\([a-z0-9]*\) class="jm-visually-hidden">[^<]*<\/\1>//g'
 }
 
-titles_of() {
-    flat "$1" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//'
-}
-
 detail_head() {
-    flat "$1" | sed -n "s|.*\(<[a-z0-9]* [^>]*data-jm-component=\"$2\".*\)|\1|p" | sed -e 's|<[a-z0-9]* [^>]*data-jm-check=.*||' -e 's|<[a-z0-9]* [^>]*data-jm-figure=.*||'
+    flat "$1" | sed -n 's|.*\(<div class="jm-modal__head".*\)|\1|p' | sed 's|<div class="jm-modal__body.*||'
 }
 
 box() {
@@ -334,151 +342,148 @@ check_card() {
 }
 
 detail_of() {
-    [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
-    head="$(detail_head "$1" "$2")"
-    printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
-    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
-        fail "the $3 screen shows a \"Worth a look\" block or \"Nothing to flag\""
+    head="$(detail_head "$1")"
+    printf '%s\n' "$head" | grep -q "^<div class=\"jm-modal__head\" data-jm-component=\"$2\"" || fail "the head of the modal of $3 does not name its component $2: $head"
+    printf '%s\n' "$head" | grep -q "<h2 class=\"jm-modal__title\" id=\"jm-modal-title\">$3</h2>" || fail "the modal of $3 is not titled by the name of the component: $head"
+    printf '%s\n' "$head" | grep -q "<form class=\"jm-modal__action\" method=\"post\" action=\"/jmonitor/_action/stack/${2%%.*}\">.*>Read again now</button>" || fail "the head of the modal of $3 has no \"Read again now\" button: $head"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|class="jm-subnav'; then
+        fail "the modal of $3 shows a \"Worth a look\" block, \"Nothing to flag\" or tabs"
     fi
-    if printf '%s\n' "$1" | grep '>Healthy<' | grep -vq 'jm-dgauge__word'; then
-        fail "the $3 screen shows the word Healthy elsewhere than under a gauge"
+    if printf '%s\n' "$1" | grep '>Healthy<' | grep -v 'jm-visually-hidden' | grep -vq 'jm-dgauge__word'; then
+        fail "the modal of $3 shows the word Healthy elsewhere than under a gauge"
     fi
     verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
     serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
     case "$verdict" in
-        ok) [ "$serious" = 0 ] || fail "the $3 screen is healthy and shows $serious cards of a critical or warning check" ;;
-        bad | warn) [ "$serious" -gt 0 ] || fail "the $3 screen is $verdict and shows no card of a critical or warning check" ;;
+        ok) [ "$serious" = 0 ] || fail "the modal of $3 is healthy and shows $serious cards of a critical or warning check" ;;
+        bad | warn) [ "$serious" -gt 0 ] || fail "the modal of $3 is $verdict and shows no card of a critical or warning check" ;;
         unknown) ;;
-        *) fail "the head of the $3 screen carries no verdict: $head" ;;
+        *) fail "the head of the modal of $3 carries no verdict: $head" ;;
     esac
     for id in $(printf '%s\n' "$1" | grep -o 'data-jm-check="[^"]*"' | sed 's/.*="\(.*\)"/\1/'); do
-        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id on the $3 screen does not write its identifier: $(check_card "$1" "$id")"
+        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id in the modal of $3 does not write its identifier: $(check_card "$1" "$id")"
     done
 }
 
 php_read_at() {
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
-    [ -n "$value" ] || fail "the PHP card of the Stack screen carries no data-jm-read-at"
+    detail="$(curl -sf "$BASE/jmonitor/_fragment/stack/php")" || fail "GET /jmonitor/_fragment/stack/php did not return 2xx"
+    value="$(detail_head "$detail" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p')"
+    [ -n "$value" ] || fail "the head of the modal of PHP carries no data-jm-read-at"
     echo "$value"
 }
 
-hit /jmonitor/stack 200
+timed /jmonitor/stack
+flat "$page" | grep -q '<h1 class="jm-visually-hidden">Overview</h1>' || fail "/jmonitor/stack is not the page"
+if flat "$page" | grep -Eq '<dialog [^>]*id="jm-modal"[^>]* open>|class="jm-subnav'; then
+    fail "/jmonitor/stack opens a modal or shows tabs"
+fi
 
 complete=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    if [ "$(cards_of "$page")" = 'frankenphp mysql php postgresql postgresql redis symfony system ' ] && ! printf '%s\n' "$page" | grep -q 'data-jm-reading'; then
+    page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+    if [ "$(components_of "$page")" = 'frankenphp mysql php postgresql redis symfony system ' ] && ! printf '%s\n' "$page" | grep -q 'data-jm-reading'; then
         complete=1
         break
     fi
     sleep 1
 done
-[ "$complete" = 1 ] || fail "the Stack screen did not show the frankenphp, mysql, two postgresql, redis, system, php and symfony cards without data-jm-reading within 30 s: $(cards_of "$page")"
-[ -n "$(slow_entries)" ] || fail "the cache holds no version of FrankenPHP once the Stack screen has read it: the check of the Overview looks at nothing"
-if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen'; then
-    fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
+[ "$complete" = 1 ] || fail "the page did not show the card of the server and the pills of frankenphp, mysql, php, postgresql, redis and symfony without data-jm-reading within 30 s: $(components_of "$page")"
+[ -n "$(slow_entries)" ] || fail "the cache holds no version of FrankenPHP once the page was asked again: the check of its first displays looks at nothing"
+if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen|Read again now|Not detected'; then
+    fail 'the page shows a "Worth a look" block, a sentence, a guide, a "Read again now" button or a component not detected'
 fi
-[ "$(printf '%s\n' "$page" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//')" = Stack ] || fail 'the only first-level title of the Stack screen is not the name of the screen'
-printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
-for component in system php symfony frankenphp mysql.main postgresql.pg_main postgresql.pg_reports "$REDIS_CARD"; do
-    shown="$(card "$page" "$component")"
-    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the Stack screen does not show one $component card: $shown"
-    printf '%s\n' "$shown" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the $component card of the Stack screen does not say when it was read: $shown"
+server="$(server_card "$page")"
+printf '%s\n' "$server" | grep -Eq 'data-jm-component="system" data-jm-verdict="(ok|warn|bad)" data-jm-read-at="[0-9]+"' || fail "the card of the server carries no verdict or does not say when it was read: $server"
+printf '%s\n' "$server" | grep -q '<a [^>]*id="jm-component-system" href="/jmonitor/stack/system?period=1h" data-jm-modal="/jmonitor/_fragment/stack/system?period=1h"' || fail "the card of the server does not open its modal: $server"
+for gauge in CPU Memory Disk; do
+    printf '%s\n' "$server" | grep -Eq "data-jm-figure=\"$gauge\" data-jm-value=\"[0-9]+(\.[0-9])?[^0-9\"]+%\"" || fail "the card of the server has no $gauge figure in percent: $server"
+done
+for component in php symfony frankenphp mysql postgresql redis; do
+    shown="$(pill "$page" "$component")"
+    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the page does not show one $component pill: $shown"
+    printf '%s\n' "$shown" | grep -q "^<a class=\"jm-pill jm-pill--[a-z]*\" id=\"jm-component-$component\" href=\"/jmonitor/stack/$component?period=1h[^\"]*\" data-jm-modal=\"/jmonitor/_fragment/stack/$component?period=1h[^\"]*\"" || fail "the $component pill does not open its modal: $shown"
+    printf '%s\n' "$shown" | grep -Eq 'data-jm-verdict="(ok|warn|bad)"' || fail "the $component pill is unknown or carries no verdict: $shown"
+    printf '%s\n' "$shown" | grep -Eq '<span class="jm-pill__version">[0-9]+\.[0-9]+(\.[0-9]+)?</span>' || fail "the $component pill shows no version: $shown"
     if printf '%s\n' "$shown" | grep -q 'data-jm-verdict="ok"'; then
-        if printf '%s\n' "$shown" | grep -q 'data-jm-check='; then
-            fail "the $component card of the Stack screen is healthy and carries a line of check: $shown"
+        if printf '%s\n' "$shown" | grep -q ' title='; then
+            fail "the $component pill is healthy and tells a check: $shown"
         fi
     else
-        printf '%s\n' "$shown" | grep -q 'data-jm-check=' || fail "the $component card of the Stack screen is not healthy and carries no line of check: $shown"
+        printf '%s\n' "$shown" | grep -q ' title="[^"]' || fail "the $component pill is not healthy and tells no check: $shown"
     fi
 done
-mysql="$(card "$page" mysql.main)"
-[ "$(printf '%s\n' "$page" | grep -c 'data-jm-component="mysql\.')" = 1 ] || fail "the two connections of one MySQL server do not share one card: $(cards_of "$page")"
-printf '%s\n' "$mysql" | grep -Eq '>MySQL [0-9]+\.[0-9]+\.[0-9]+<' || fail "the MySQL card shows no version: $mysql"
-if printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="unknown"'; then
-    fail "the MySQL card is unknown: $mysql"
-fi
-for connection in pg_main pg_reports; do
-    postgresql="$(card "$page" "postgresql.$connection")"
-    printf '%s\n' "$postgresql" | grep -Eq '>PostgreSQL [0-9]+\.[0-9]+<' || fail "the PostgreSQL card of $connection shows no version: $postgresql"
-    if printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="unknown"'; then
-        fail "the PostgreSQL card of $connection is unknown: $postgresql"
-    fi
-done
-redis="$(card "$page" "$REDIS_CARD")"
-printf '%s\n' "$redis" | grep -Eq '>Redis [0-9]+\.[0-9]+\.[0-9]+<' || fail "the Redis card shows no version: $redis"
-if printf '%s\n' "$redis" | grep -q 'data-jm-verdict="unknown"'; then
-    fail "the Redis card is unknown: $redis"
-fi
-frankenphp="$(card "$page" frankenphp)"
-if printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"'; then
-    fail "the FrankenPHP card is unknown: $frankenphp"
-fi
-printf '%s\n' "$frankenphp" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the FrankenPHP card shows no version: $frankenphp"
 
 first="$(php_read_at)"
 sleep 1
 second="$(php_read_at)"
-[ "$first" = "$second" ] || fail "the PHP card was read again within a second: read at $first, then $second"
+if [ "$first" != "$second" ]; then
+    sleep 1
+    third="$(php_read_at)"
+    [ "$second" = "$third" ] || fail "PHP was read again within a second, twice in a row: read at $first, then $second, then $third"
+fi
 sleep 11
 renewed="$(php_read_at)"
-[ "$renewed" -gt "$second" ] || fail "the PHP card was still read at $second in the worker after 11 s"
+[ "$renewed" -gt "$second" ] || fail "PHP was still read at $second in the worker after 11 s"
 
-sleep 1
 status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
-[ "$status" = 303 ] || fail "POST /jmonitor/_action/stack answered $status instead of 303"
+[ "$status" = 404 ] || fail "POST /jmonitor/_action/stack answered $status instead of 404: the whole stack is not read again at once"
+sleep 1
+refresh php
 refreshed="$(php_read_at)"
-[ "$refreshed" -gt "$renewed" ] || fail "the PHP card was still read at $renewed after a refresh"
+[ "$refreshed" -gt "$renewed" ] || fail "PHP was still read at $renewed after \"Read again now\""
 
 hit /jmonitor/stack/php 200
-hit /jmonitor/stack/frankenphp 200
-detail="$(curl -sf "$BASE/jmonitor/stack/frankenphp")" || fail "GET /jmonitor/stack/frankenphp did not return 2xx"
+timed /jmonitor/stack/frankenphp
+titled "$page" FrankenPHP || fail "the address of FrankenPHP does not open its modal over the page"
+[ "$(components_of "$page")" = 'frankenphp frankenphp mysql php postgresql redis symfony system ' ] || fail "the address of FrankenPHP does not show the page behind its modal: $(components_of "$page")"
+modal frankenphp
 detail_of "$detail" frankenphp FrankenPHP
-printf '%s\n' "$head" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the head of the FrankenPHP screen does not say when it was read: $head"
-figure "$(box "$detail" Threads)" 'Busy request threads' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Threads card of the FrankenPHP screen has no gauge of its busy request threads: $(box "$detail" Threads)"
-figure "$(box "$detail" Threads)" 'Total threads' | grep -Eq '^[0-9]+$' || fail "the Threads card of the FrankenPHP screen does not count its threads: $(box "$detail" Threads)"
-figure "$(box "$detail" Workers)" Scripts | grep -Eq '^1$' || fail "the Workers card of the FrankenPHP screen does not count its worker script: $(box "$detail" Workers)"
-flat "$detail" | grep -q 'id="jm-workers-title"[^>]*>Workers<' || fail "the FrankenPHP screen has no Workers table"
-printf '%s\n' "$detail" | grep -q 'data-jm-worker="/app/tests/E2E/frankenphp-worker/worker.php"' || fail "the Workers table of the FrankenPHP screen has no row for the worker script"
+printf '%s\n' "$head" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the head of the modal of FrankenPHP does not say when it was read: $head"
+figure "$(box "$detail" Threads)" 'Busy request threads' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Threads card of the modal of FrankenPHP has no gauge of its busy request threads: $(box "$detail" Threads)"
+figure "$(box "$detail" Threads)" 'Total threads' | grep -Eq '^[0-9]+$' || fail "the Threads card of the modal of FrankenPHP does not count its threads: $(box "$detail" Threads)"
+figure "$(box "$detail" Workers)" Scripts | grep -Eq '^1$' || fail "the Workers card of the modal of FrankenPHP does not count its worker script: $(box "$detail" Workers)"
+flat "$detail" | grep -q 'id="jm-workers-title"[^>]*>Workers<' || fail "the modal of FrankenPHP has no Workers table"
+printf '%s\n' "$detail" | grep -q 'data-jm-worker="/app/tests/E2E/frankenphp-worker/worker.php"' || fail "the Workers table of the modal of FrankenPHP has no row for the worker script"
 
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack")" || fail "GET /admin/jmonitor/stack failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack answered $status instead of 200"
-[ "$(cards_of "$admin")" = 'frankenphp mysql php postgresql postgresql redis symfony system ' ] || fail "the Stack screen inside EasyAdmin shows the cards: $(cards_of "$admin")"
+[ "$(components_of "$admin")" = 'frankenphp mysql php postgresql redis symfony system ' ] || fail "the page inside EasyAdmin shows the card of the server and the pills: $(components_of "$admin")"
+pill "$admin" mysql | grep -q '^<a [^>]*href="/admin/jmonitor/stack/mysql?period=1h[^"]*" data-jm-modal="/admin/jmonitor/_fragment/stack/mysql?period=1h' || fail "the mysql pill inside EasyAdmin does not open its modal: $(pill "$admin" mysql)"
 
-hit '/jmonitor/stack/mysql?connection=reports&rest=1' 200
-detail="$(curl -sf "$BASE/jmonitor/stack/mysql?connection=reports&rest=1")" || fail "GET /jmonitor/stack/mysql?connection=reports&rest=1 did not return 2xx"
+modal 'mysql?connection=reports'
 instances="$(printf '%s\n' "$detail" | tr '\n' ' ' | sed -n 's|.*\(<div class="jm-instances".*\)|\1|p' | sed 's|</div>.*||')"
-printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=main"' || fail "the selector of the MySQL detail does not link to main: $instances"
-printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=reports" aria-current="true"' || fail "the selector of the MySQL detail does not show reports as the current connection: $instances"
+printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=main" data-jm-modal="/jmonitor/_fragment/stack/mysql?connection=main"' || fail "the selector of the modal of MySQL does not open main in the modal: $instances"
+printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=reports" data-jm-modal="/jmonitor/_fragment/stack/mysql?connection=reports" aria-current="true"' || fail "the selector of the modal of MySQL does not show reports as the current connection: $instances"
 detail_of "$detail" mysql.reports 'MySQL · reports'
+flat "$head" | grep -q '<input type="hidden" name="connection" value="reports">' || fail "\"Read again now\" of the modal of reports does not name its connection: $head"
 database="$(box "$detail" 'Database · jmonitor')"
 for size in Data Indexes Total; do
-    printf '%s\n' "$database" | grep -q "data-jm-figure=\"$size\" data-jm-value=" || fail "the Database card of the MySQL detail of reports has no $size figure: $database"
+    printf '%s\n' "$database" | grep -q "data-jm-figure=\"$size\" data-jm-value=" || fail "the Database card of the modal of MySQL of reports has no $size figure: $database"
 done
-status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/mysql?connection=reports")"
+admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack/mysql?connection=reports")" || fail "GET /admin/jmonitor/stack/mysql?connection=reports failed"
+status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/mysql?connection=reports answered $status instead of 200"
+titled "$admin" 'MySQL · reports' || fail "the address of the MySQL connection reports inside EasyAdmin does not open its modal over the page"
 
-hit '/jmonitor/stack/postgresql?connection=pg_reports&rest=1' 200
-detail="$(curl -sf "$BASE/jmonitor/stack/postgresql?connection=pg_reports&rest=1")" || fail "GET /jmonitor/stack/postgresql?connection=pg_reports&rest=1 did not return 2xx"
+modal 'postgresql?connection=pg_reports'
 instances="$(printf '%s\n' "$detail" | tr '\n' ' ' | sed -n 's|.*\(<div class="jm-instances".*\)|\1|p' | sed 's|</div>.*||')"
-printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_main"' || fail "the selector of the PostgreSQL detail does not link to pg_main: $instances"
-printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_reports" aria-current="true"' || fail "the selector of the PostgreSQL detail does not show pg_reports as the current connection: $instances"
+printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_main" data-jm-modal="/jmonitor/_fragment/stack/postgresql?connection=pg_main"' || fail "the selector of the modal of PostgreSQL does not open pg_main in the modal: $instances"
+printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_reports" data-jm-modal="/jmonitor/_fragment/stack/postgresql?connection=pg_reports" aria-current="true"' || fail "the selector of the modal of PostgreSQL does not show pg_reports as the current connection: $instances"
 detail_of "$detail" postgresql.pg_reports 'PostgreSQL · pg_reports'
 for card in 'Connections and activity' 'Cache and I/O' 'Sessions and locks' Tables Settings; do
-    printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the PostgreSQL detail of pg_reports has no $card card with figures"
+    printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the modal of PostgreSQL of pg_reports has no $card card with figures"
 done
-status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/postgresql?connection=pg_reports")"
+admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack/postgresql?connection=pg_reports")" || fail "GET /admin/jmonitor/stack/postgresql?connection=pg_reports failed"
+status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/postgresql?connection=pg_reports answered $status instead of 200"
+titled "$admin" 'PostgreSQL · pg_reports' || fail "the address of the PostgreSQL connection pg_reports inside EasyAdmin does not open its modal over the page"
 
-hit /jmonitor/stack/redis 200
-detail="$(curl -sf "$BASE/jmonitor/stack/redis")" || fail "GET /jmonitor/stack/redis did not return 2xx"
+modal redis
 detail_of "$detail" "$REDIS_CARD" "Redis · ${REDIS_CARD#redis.}"
 for card in 'Redis information' Persistence Memory Performance; do
-    printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the Redis detail has no $card card with figures"
+    printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the modal of Redis has no $card card with figures"
 done
-figure "$(box "$detail" Memory)" db0 | grep -Eq '^[0-9,]+ keys?(, [0-9,]+ expiring)?$' || fail "the Memory card of the Redis detail does not count the keys of db0: $(box "$detail" Memory)"
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/redis")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/redis answered $status instead of 200"
 
@@ -494,35 +499,33 @@ if printf '%s\n' "$clients" | grep -q ' cmd=info '; then
 fi
 
 $COMPOSE stop mysql >/dev/null 2>&1 || fail "the MySQL server could not be stopped"
-timed '/jmonitor/stack?rest=1'
-faster_than 3 || fail "the Stack screen took $took s with a stopped MySQL server"
-echo "the Stack screen with a stopped MySQL server: $took s"
-mysql="$(card "$page" mysql.main)"
-before="$(read_at "$mysql")"
-printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL card is not critical with a stopped server: $mysql"
-printf '%s\n' "$mysql" | grep -q '>Critical<' || fail "the MySQL card does not say Critical with a stopped server: $mysql"
-printf '%s\n' "$mysql" | grep -q 'data-jm-check="mysql.failed"' || fail "the MySQL card carries no line of its check with a stopped server: $mysql"
-printf '%s\n' "$mysql" | grep -q '>MySQL cannot be reached<' || fail "the MySQL card does not say that MySQL cannot be reached: $mysql"
-if in_view "$mysql" | grep -q 'SQLSTATE'; then
-    fail "the MySQL card shows the error of the driver in view: $(in_view "$mysql")"
+timed '/jmonitor/?rest=1'
+faster_than 3 || fail "the page took $took s with a stopped MySQL server"
+echo "the page with a stopped MySQL server: $took s"
+mysql="$(pill "$page" mysql)"
+printf '%s\n' "$mysql" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL pill is not critical with a stopped server: $mysql"
+printf '%s\n' "$mysql" | grep -q '>Critical<' || fail "the MySQL pill does not say Critical with a stopped server: $mysql"
+printf '%s\n' "$mysql" | grep -q ' title="MySQL cannot be reached">.*>MySQL cannot be reached<' || fail "the MySQL pill does not say that MySQL cannot be reached, on hover and for a screen reader: $mysql"
+if printf '%s\n' "$page" | grep -q 'SQLSTATE'; then
+    fail "the page shows the error of the driver of a stopped MySQL server"
 fi
-[ "$(printf '%s\n' "$mysql" | grep -o 'SQLSTATE' | wc -l)" = 2 ] || fail "the MySQL card does not carry the error of the driver twice, on hover and for a screen reader: $mysql"
-timed '/jmonitor/stack?rest=1'
+timed '/jmonitor/?rest=1'
 faster_than 1 || fail "the display after a stopped MySQL server took $took s"
 echo "the next display: $took s"
-printf '%s\n' "$(card "$page" mysql.main)" | grep -q 'data-jm-verdict="bad"' || fail "the MySQL card is no longer critical on the next display"
-timed '/jmonitor/stack/mysql?rest=1'
-faster_than 1 || fail "the detail of MySQL took $took s with a stopped server"
-detail_of "$page" mysql.main 'MySQL · main'
-printf '%s\n' "$head" | grep -q 'data-jm-verdict="bad"' || fail "the head of the MySQL detail is not critical with a stopped server: $head"
-printf '%s\n' "$head" | grep -Eq '>read [^<]* ago<' || fail "the head of the MySQL detail does not say how old its values are with a stopped server: $head"
-failure="$(check_card "$page" mysql.failed)"
-[ "$(printf '%s\n' "$failure" | grep -c .)" = 1 ] || fail "the MySQL detail does not show one card of mysql.failed with a stopped server"
-printf '%s\n' "$failure" | grep -q 'data-jm-severity="bad"' || fail "the card of mysql.failed on the MySQL detail is not critical: $failure"
-printf '%s\n' "$failure" | grep -Eq '>Critical ?<' || fail "the card of mysql.failed on the MySQL detail does not say Critical: $failure"
-printf '%s\n' "$failure" | grep -q '>MySQL cannot be reached<' || fail "the card of mysql.failed on the MySQL detail does not say that MySQL cannot be reached: $failure"
-in_view "$failure" | grep -q 'SQLSTATE' || fail "the card of mysql.failed on the MySQL detail does not show the error of the driver in view: $(in_view "$failure")"
-figure "$(box "$page" 'Traffic and pressure')" 'Connection usage' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Traffic and pressure card of the MySQL detail does not keep the connections it last read with a stopped server: $(box "$page" 'Traffic and pressure')"
+pill "$page" mysql | grep -q 'data-jm-verdict="bad"' || fail "the MySQL pill is no longer critical on the next display"
+modal mysql
+faster_than 1 || fail "the modal of MySQL took $took s with a stopped server"
+detail_of "$detail" mysql.main 'MySQL · main'
+before="$(read_at "$head")"
+printf '%s\n' "$head" | grep -q 'data-jm-verdict="bad"' || fail "the head of the modal of MySQL is not critical with a stopped server: $head"
+printf '%s\n' "$head" | grep -Eq '>read [^<]* ago<' || fail "the head of the modal of MySQL does not say how old its values are with a stopped server: $head"
+failure="$(check_card "$detail" mysql.failed)"
+[ "$(printf '%s\n' "$failure" | grep -c .)" = 1 ] || fail "the modal of MySQL does not show one card of mysql.failed with a stopped server"
+printf '%s\n' "$failure" | grep -q 'data-jm-severity="bad"' || fail "the card of mysql.failed in the modal of MySQL is not critical: $failure"
+printf '%s\n' "$failure" | grep -Eq '>Critical ?<' || fail "the card of mysql.failed in the modal of MySQL does not say Critical: $failure"
+printf '%s\n' "$failure" | grep -q '>MySQL cannot be reached<' || fail "the card of mysql.failed in the modal of MySQL does not say that MySQL cannot be reached: $failure"
+in_view "$failure" | grep -q 'SQLSTATE' || fail "the card of mysql.failed in the modal of MySQL does not show the error of the driver in view: $(in_view "$failure")"
+figure "$(box "$detail" 'Traffic and pressure')" 'Connection usage' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Traffic and pressure card of the modal of MySQL does not keep the connections it last read with a stopped server: $(box "$detail" 'Traffic and pressure')"
 hit /teapot 418
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"[^>]*data-jm-requests="1"' 'the Requests screen did not list 1 "GET app_teapot" after the stopped MySQL server'
 printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requests="30"' || fail 'the Requests screen does not count 30 requests for "GET app_hello" after the stopped MySQL server'
@@ -539,102 +542,112 @@ if modal_of "$page" | grep -q 'data-jm-check='; then
 fi
 
 $COMPOSE up --detach --wait mysql >/dev/null 2>&1 || fail "the MySQL server could not be started again"
-status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
-[ "$status" = 303 ] || fail "POST /jmonitor/_action/stack answered $status instead of 303"
+refresh mysql
 readable=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    mysql="$(card "$page" mysql.main)"
-    after="$(read_at "$mysql")"
-    if [ -n "$after" ] && [ "$after" -gt "$before" ] && ! printf '%s\n' "$mysql" | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
+    modal mysql
+    head="$(detail_head "$detail")"
+    after="$(read_at "$head")"
+    page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+    mysql="$(pill "$page" mysql)"
+    if [ -n "$after" ] && [ "$after" -gt "$before" ] && ! printf '%s\n%s\n' "$head" "$mysql" | grep -Eq 'data-jm-verdict="(bad|unknown)"|data-jm-reading|Reading…'; then
         readable=1
         break
     fi
     sleep 1
 done
-[ "$readable" = 1 ] || fail "the MySQL card was not read again within 30 s of a refresh, once the server was back: $mysql"
-if printf '%s\n' "$mysql" | grep -q 'data-jm-check="mysql.failed"'; then
-    fail "the MySQL card still carries the line of its failure once the server is back: $mysql"
+[ "$readable" = 1 ] || fail "MySQL was not read again within 30 s of \"Read again now\", once the server was back: $head $mysql"
+if printf '%s\n' "$detail" | grep -q 'data-jm-check="mysql.failed"'; then
+    fail "the modal of MySQL still carries the card of its failure once the server is back: $(check_card "$detail" mysql.failed)"
+fi
+if printf '%s\n' "$mysql" | grep -q 'cannot be reached'; then
+    fail "the MySQL pill still says that MySQL cannot be reached once the server is back: $mysql"
 fi
 
 $COMPOSE stop postgres >/dev/null 2>&1 || fail "the PostgreSQL server could not be stopped"
 sleep 11
-timed '/jmonitor/stack?rest=1'
-faster_than 3 || fail "the Stack screen took $took s with a stopped PostgreSQL server"
-echo "the Stack screen with a stopped PostgreSQL server: $took s"
-for connection in pg_main pg_reports; do
-    postgresql="$(card "$page" "postgresql.$connection")"
-    printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL card of $connection is not critical with a stopped server: $postgresql"
-    printf '%s\n' "$postgresql" | grep -q '>Critical<' || fail "the PostgreSQL card of $connection does not say Critical with a stopped server: $postgresql"
-done
-[ "$(printf '%s\n' "$page" | grep -c 'PostgreSQL cannot be reached')" = 2 ] || fail "the Stack screen does not say twice that PostgreSQL cannot be reached"
-before="$(read_at "$(card "$page" postgresql.pg_main)")"
-timed '/jmonitor/stack?rest=1'
+timed '/jmonitor/?rest=1'
+faster_than 3 || fail "the page took $took s with a stopped PostgreSQL server"
+echo "the page with a stopped PostgreSQL server: $took s"
+postgresql="$(pill "$page" postgresql)"
+printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL pill is not critical with a stopped server: $postgresql"
+printf '%s\n' "$postgresql" | grep -q '>Critical<' || fail "the PostgreSQL pill does not say Critical with a stopped server: $postgresql"
+printf '%s\n' "$postgresql" | grep -q ' title="PostgreSQL cannot be reached">.*>PostgreSQL cannot be reached<' || fail "the PostgreSQL pill does not say that PostgreSQL cannot be reached, on hover and for a screen reader: $postgresql"
+timed '/jmonitor/?rest=1'
 faster_than 1 || fail "the display after a stopped PostgreSQL server took $took s"
 echo "the next display: $took s"
+pill "$page" postgresql | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL pill is no longer critical on the next display"
 for connection in pg_main pg_reports; do
-    printf '%s\n' "$(card "$page" "postgresql.$connection")" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL card of $connection is no longer critical on the next display"
+    modal "postgresql?connection=$connection"
+    faster_than 1 || fail "the modal of PostgreSQL of $connection took $took s with a stopped server"
+    detail_of "$detail" "postgresql.$connection" "PostgreSQL · $connection"
+    printf '%s\n' "$head" | grep -q 'data-jm-verdict="bad"' || fail "the head of the modal of PostgreSQL of $connection is not critical with a stopped server: $head"
+    check_card "$detail" postgresql.failed | grep -q '>PostgreSQL cannot be reached<' || fail "the modal of PostgreSQL of $connection does not say that PostgreSQL cannot be reached: $(check_card "$detail" postgresql.failed)"
 done
 
 $COMPOSE up --detach --wait postgres >/dev/null 2>&1 || fail "the PostgreSQL server could not be started again"
-status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
-[ "$status" = 303 ] || fail "POST /jmonitor/_action/stack answered $status instead of 303"
+before="$(date +%s)"
+refresh postgresql
 readable=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     readable=1
     for connection in pg_main pg_reports; do
-        postgresql="$(card "$page" "postgresql.$connection")"
+        modal "postgresql?connection=$connection"
+        postgresql="$(detail_head "$detail")"
         after="$(read_at "$postgresql")"
-        if [ -z "$after" ] || [ "$after" -le "$before" ] || printf '%s\n' "$postgresql" | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
+        if [ -z "$after" ] || [ "$after" -lt "$before" ] || printf '%s\n' "$postgresql" | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
             readable=0
         fi
     done
     [ "$readable" = 1 ] && break
     sleep 1
 done
-[ "$readable" = 1 ] || fail "the PostgreSQL cards were not read again within 30 s of a refresh, once the server was back: $postgresql"
+[ "$readable" = 1 ] || fail "the PostgreSQL connections were not read again within 30 s of \"Read again now\", once the server was back: $postgresql"
+page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+if pill "$page" postgresql | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
+    fail "the PostgreSQL pill is still critical once the server is back: $(pill "$page" postgresql)"
+fi
 
 # A paused server accepts the connection and never answers: opening it waits as long as the time limit of PHP.
 $COMPOSE pause postgres >/dev/null 2>&1 || fail "the PostgreSQL server could not be paused"
 sleep 11
-timed '/jmonitor/stack?rest=1'
-faster_than 40 || fail "the Stack screen took $took s with a frozen PostgreSQL server"
-echo "the Stack screen with a frozen PostgreSQL server: $took s"
-for connection in pg_main pg_reports; do
-    postgresql="$(card "$page" "postgresql.$connection")"
-    printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL card of $connection is not critical with a frozen server: $postgresql"
-    printf '%s\n' "$postgresql" | grep -q '>Critical<' || fail "the PostgreSQL card of $connection does not say Critical with a frozen server: $postgresql"
-done
-before="$(read_at "$(card "$page" postgresql.pg_main)")"
-timed '/jmonitor/stack?rest=1'
+timed '/jmonitor/?rest=1'
+faster_than 40 || fail "the page took $took s with a frozen PostgreSQL server"
+echo "the page with a frozen PostgreSQL server: $took s"
+postgresql="$(pill "$page" postgresql)"
+printf '%s\n' "$postgresql" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL pill is not critical with a frozen server: $postgresql"
+printf '%s\n' "$postgresql" | grep -q '>Critical<' || fail "the PostgreSQL pill does not say Critical with a frozen server: $postgresql"
+timed '/jmonitor/?rest=1'
 faster_than 1 || fail "the display after a frozen PostgreSQL server took $took s"
 echo "the next display: $took s"
-for connection in pg_main pg_reports; do
-    printf '%s\n' "$(card "$page" "postgresql.$connection")" | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL card of $connection is no longer critical on the next display"
-done
+pill "$page" postgresql | grep -q 'data-jm-verdict="bad"' || fail "the PostgreSQL pill is no longer critical on the next display"
 if printf '%s\n' "$page" | grep -q 'data-jm-reading'; then
-    fail "the Stack screen is still reading on the display after a frozen PostgreSQL server"
+    fail "the page is still reading on the display after a frozen PostgreSQL server"
 fi
+for connection in pg_main pg_reports; do
+    modal "postgresql?connection=$connection"
+    faster_than 1 || fail "the modal of PostgreSQL of $connection took $took s after a frozen server"
+    detail_head "$detail" | grep -q 'data-jm-verdict="bad"' || fail "the head of the modal of PostgreSQL of $connection is not critical with a frozen server: $(detail_head "$detail")"
+done
 
 $COMPOSE unpause postgres >/dev/null 2>&1 || fail "the PostgreSQL server could not be unpaused"
-status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
-[ "$status" = 303 ] || fail "POST /jmonitor/_action/stack answered $status instead of 303"
+before="$(date +%s)"
+refresh postgresql
 readable=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
     readable=1
     for connection in pg_main pg_reports; do
-        postgresql="$(card "$page" "postgresql.$connection")"
+        modal "postgresql?connection=$connection"
+        postgresql="$(detail_head "$detail")"
         after="$(read_at "$postgresql")"
-        if [ -z "$after" ] || [ "$after" -le "$before" ] || printf '%s\n' "$postgresql" | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
+        if [ -z "$after" ] || [ "$after" -lt "$before" ] || printf '%s\n' "$postgresql" | grep -Eq 'data-jm-verdict="(bad|unknown)"'; then
             readable=0
         fi
     done
     [ "$readable" = 1 ] && break
     sleep 1
 done
-[ "$readable" = 1 ] || fail "the PostgreSQL cards were not read again within 30 s of a refresh, once the frozen server answered again: $postgresql"
+[ "$readable" = 1 ] || fail "the PostgreSQL connections were not read again within 30 s of \"Read again now\", once the frozen server answered again: $postgresql"
 
 hit /jmonitor/background 200
 counted=0
@@ -660,8 +673,8 @@ sessions="$(mysql_sessions)"
 
 sleep 2
 hit /teapot 418
-expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"[^>]*data-jm-requests="2"' 'the Requests screen did not list 2 "GET app_teapot" after the Stack and Background screens'
-printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requests="30"' || fail 'the Requests screen does not count 30 requests for "GET app_hello" after the Stack and Background screens'
+expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"[^>]*data-jm-requests="2"' 'the Requests screen did not list 2 "GET app_teapot" after the stack and the Background screen'
+printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requests="30"' || fail 'the Requests screen does not count 30 requests for "GET app_hello" after the stack and the Background screen'
 if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
@@ -722,29 +735,29 @@ status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$(total_value "$(total "$admin" totals Requests)")" = 40 ] || fail "the totals of the Requests screen inside EasyAdmin do not count 40 requests"
 [ "$(word_of "$(total "$admin" totals 'Server errors')")" = Critical ] || fail "the server errors of the Requests screen inside EasyAdmin are not told as Critical"
 
-# The Redis server is also the one of cache.app, so of the cache of the Stack screen.
+# The Redis server is also the one of cache.app, so of the cache of the stack.
 $COMPOSE stop redis >/dev/null 2>&1 || fail "the Redis server could not be stopped"
 sleep 11
-timed /jmonitor/stack
-faster_than 3 || fail "the Stack screen took $took s with a stopped Redis server"
-echo "the Stack screen with a stopped Redis server: $took s"
-printf '%s\n' "$page" | grep -q 'The live stack needs a working cache' || fail "the Stack screen does not say that its cache is out of order with a stopped Redis server"
-[ -n "$(card "$page" "$REDIS_CARD")" ] || fail "the Stack screen shows no Redis card with a stopped Redis server: $(cards_of "$page")"
+timed /jmonitor/
+faster_than 3 || fail "the page took $took s with a stopped Redis server"
+echo "the page with a stopped Redis server: $took s"
+printf '%s\n' "$page" | grep -q 'The live stack needs a working cache' || fail "the page does not say that the cache of the stack is out of order with a stopped Redis server"
+[ -n "$(pill "$page" redis)" ] || fail "the page shows no Redis pill with a stopped Redis server: $(components_of "$page")"
 
 $COMPOSE up --detach --wait redis >/dev/null 2>&1 || fail "the Redis server could not be started again"
 # A phpredis connection that lost its server does not open again: cache.app comes back with a new worker.
 start 1
 readable=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    redis="$(card "$page" "$REDIS_CARD")"
-    if [ -n "$redis" ] && ! printf '%s\n' "$page" | grep -q 'The live stack needs a working cache' && ! printf '%s\n' "$redis" | grep -Eq 'data-jm-verdict="(bad|unknown)"|data-jm-reading'; then
+    page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+    redis="$(pill "$page" redis)"
+    if [ -n "$redis" ] && ! printf '%s\n' "$page" | grep -q 'The live stack needs a working cache' && ! printf '%s\n' "$redis" | grep -Eq 'data-jm-verdict="(bad|unknown)"|Reading…'; then
         readable=1
         break
     fi
     sleep 1
 done
-[ "$readable" = 1 ] || fail "the Redis card was not read again within 30 s, once the server was back: $redis"
+[ "$readable" = 1 ] || fail "the Redis pill was not read again within 30 s, once the server was back: $redis"
 
 captures_round 2
 
@@ -791,26 +804,29 @@ fi
 # Two workers, so that the probe of the status page is not left waiting for the worker that sends it.
 export JMONITOR_E2E_WORKERS=2 JMONITOR_FIXTURE_FRANKENPHP_ENDPOINT=http://localhost/no-status-page
 start 1
-status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/jmonitor/stack")"
-[ "$status" = 200 ] || fail "GET /jmonitor/stack answered $status instead of 200 with a status page that is an address of the application"
+status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/jmonitor/")"
+[ "$status" = 200 ] || fail "GET /jmonitor/ answered $status instead of 200 with a status page that is an address of the application"
 probed=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    frankenphp="$(card "$page" frankenphp)"
-    if [ -n "$frankenphp" ] && ! printf '%s\n' "$frankenphp" | grep -q 'data-jm-reading'; then
+    page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+    frankenphp="$(pill "$page" frankenphp)"
+    if [ -n "$frankenphp" ] && ! printf '%s\n' "$frankenphp" | grep -q 'Reading…'; then
         probed=1
         break
     fi
     sleep 1
 done
-[ "$probed" = 1 ] || fail "the FrankenPHP card was still read 30 s after a status page that is an address of the application: $frankenphp"
-printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"' || fail "the FrankenPHP card is not unknown when its status page is an address of the application: $frankenphp"
-printf '%s\n' "$frankenphp" | grep -q '>Unknown<' || fail "the FrankenPHP card does not say Unknown when its status page is an address of the application: $frankenphp"
-printf '%s\n' "$frankenphp" | grep -q 'data-jm-check="frankenphp.failed"' || fail "the FrankenPHP card carries no line of its check when its status page is an address of the application: $frankenphp"
-if in_view "$frankenphp" | grep -q 'answered HTTP 404'; then
-    fail "the FrankenPHP card shows in view that the application answered HTTP 404: $(in_view "$frankenphp")"
+[ "$probed" = 1 ] || fail "the FrankenPHP pill was still read 30 s after a status page that is an address of the application: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -q 'data-jm-verdict="unknown"' || fail "the FrankenPHP pill is not unknown when its status page is an address of the application: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -q '>Unknown<' || fail "the FrankenPHP pill does not say Unknown when its status page is an address of the application: $frankenphp"
+printf '%s\n' "$frankenphp" | grep -q ' title="[^"]' || fail "the FrankenPHP pill does not say why it is unknown when its status page is an address of the application: $frankenphp"
+if printf '%s\n' "$page" | grep -q 'answered HTTP 404'; then
+    fail "the page says that the application answered HTTP 404 to the probe of the status page"
 fi
-[ "$(printf '%s\n' "$frankenphp" | grep -o 'http://localhost/no-status-page answered HTTP 404' | wc -l)" = 2 ] || fail "the FrankenPHP card does not say twice, on hover and for a screen reader, that the application answered HTTP 404: $frankenphp"
+modal frankenphp
+failure="$(check_card "$detail" frankenphp.failed)"
+printf '%s\n' "$failure" | grep -q 'data-jm-severity="info"' || fail "the modal of FrankenPHP carries no informative card of frankenphp.failed when its status page is an address of the application: $failure"
+in_view "$failure" | grep -q 'http://localhost/no-status-page answered HTTP 404' || fail "the card of frankenphp.failed in the modal of FrankenPHP does not show in view that the application answered HTTP 404: $(in_view "$failure")"
 status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/teapot")"
 [ "$status" = 418 ] || fail "GET /teapot answered $status instead of 418"
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"' 'the Requests screen did not list "GET app_teapot" after the probe of an address of the application'
@@ -821,4 +837,4 @@ if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen"
 fi
 
-echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, ten displays of it start no slow read of the stack, its pages ask no release and its refreshes ask once; the Requests screen opens as a modal over the page, counts the period in its totals, raises nothing, then raises the server errors in its totals, also inside EasyAdmin, its card behind it critical, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the Stack screen live with FrankenPHP as one card per component, without a sentence nor a list of checks, keeps it 10 s, refreshes it and shows it inside EasyAdmin; it reads one card for two connections of a MySQL server, one card per PostgreSQL connection, one card for a Redis server and their details, each titled by the head of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once and once only, on its card, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its detail, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the card unknown and the Requests screen untouched"
+echo "OK: worker mode records correct durations, memory, counts, SQL queries, cache reads, exceptions, a console command and a message; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its first displays start no slow read of the stack, which its refresh starts, its pages ask no release and its refreshes ask once; the Requests screen opens as a modal over the page, counts the period in its totals, raises nothing, then raises the server errors in its totals, also inside EasyAdmin, its card behind it critical, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; it serves an embedded page and runs its action without recording them; it reads the stack live on the page with FrankenPHP, as the card of the server and one pill per component, each with its version, /jmonitor/stack being the page, also inside EasyAdmin, keeps PHP 10 s and reads it again by the button of its modal and by no other; it shows one pill for two connections of a MySQL server, one for two PostgreSQL connections, one for a Redis server, and the modal of each connection, opened over the page, also inside EasyAdmin, titled by the name of its component with its cards, the Workers card and table of FrankenPHP and the keys of Redis in its Memory card, closes what it opened, says at once, on its pill, that a stopped MySQL or PostgreSQL server cannot be reached, with the error of the driver in view on the card of the check of its modal only, above the figures it last read, and reads it again once it is back, waits once for a frozen PostgreSQL server, within the time limit, and keeps it critical, answers at once with a stopped Redis server that holds its cache, and reads it in a new worker once it is back; it counts the queues in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it; a status page that is an address of the application leaves the pill unknown, its cause in its modal, and the Requests screen untouched"

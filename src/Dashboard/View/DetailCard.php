@@ -20,6 +20,7 @@ final class DetailCard
      * @param list<ValueBadge>   $badges  in its head
      * @param bool               $bounded its height is limited and its content scrolls, so that it does not stretch its row
      * @param int<1, 3>          $weight  its share of the width of its row
+     * @param bool               $aside   it stands beside the rest, with the checks
      */
     public function __construct(
         public readonly string $key,
@@ -30,10 +31,11 @@ final class DetailCard
         public readonly bool $bounded = false,
         public readonly int $weight = 1,
         public readonly ?BoxAge $age = null,
+        public readonly bool $aside = false,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age);
+        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age, $this->aside);
     }
 }

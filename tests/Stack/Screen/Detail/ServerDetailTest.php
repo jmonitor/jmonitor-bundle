@@ -21,7 +21,7 @@ final class ServerDetailTest extends TestCase
 {
     use DescribesSections;
 
-    public function testTheServerShowsItsUsageAndItsSystemOnOneRow(): void
+    public function testTheServerHasOneCardPerGaugeThenItsSystemAndItsLoadAside(): void
     {
         $snapshot = Snapshots::of(Component::System, ['system' => Snapshots::system()]);
 
@@ -29,24 +29,28 @@ final class ServerDetailTest extends TestCase
 
         self::assertCount(1, $sections);
         self::assertSame([
-            'usage' => ['Usage', [], [
-                'RAM usage' => '75 % (ok, Healthy, 5.6 GB / 7.5 GB)',
-                'CPU usage' => '62 % (ok, Healthy, 4 cores)',
-                'Disk usage' => '75 % (ok, Healthy, 70 GB / 93 GB)',
-            ]],
+            'cpu' => ['CPU usage', [], ['CPU usage' => '62 % (ok, Healthy, 4 cores)']],
+            'memory' => ['RAM usage', [], ['RAM usage' => '75 % (ok, Healthy, 5.6 GB / 7.5 GB)']],
+            'disk' => ['Disk usage', [], ['Disk usage' => '75 % (ok, Healthy, 70 GB / 93 GB)']],
             'system' => ['System information', [], [
                 'Hostname' => 'web-1',
                 'OS' => 'Debian GNU/Linux 12 (bookworm)',
                 'Server time' => '2025-10-09 10:53',
                 'Time zone' => 'Europe/Paris',
                 'Uptime' => '1 d',
+            ]],
+            'load' => ['Load average', [], [
                 '1 min' => '2.48',
                 '5 min' => '1.10',
                 '15 min' => '0.90',
             ]],
         ], self::plain(self::cards($sections)));
-        self::assertSame(['usage / CPU usage' => 'The load over 1 minute, against the CPU cores'], array_filter(self::cardHints($sections)));
-        self::assertSame([2, 1], array_map(static fn($card): int => $card->weight, self::detailCards($sections)));
+        self::assertSame(['cpu / CPU usage' => 'The load over 1 minute, against the CPU cores'], array_filter(self::cardHints($sections)));
+        self::assertSame([false, false, false, true, true], array_map(static fn($card): bool => $card->aside, self::detailCards($sections)));
+
+        foreach (array_slice(self::detailCards($sections), 0, 3) as $card) {
+            self::assertTrue($card->zones[0]->parts[0]->titled, $card->key . ': its card names it');
+        }
     }
 
     public function testInAContainerTheCgroupLimitsAreShownAndTheLoadIsNotJudged(): void
@@ -60,8 +64,8 @@ final class ServerDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame('130 % (info, 4 cores)', $cards['usage'][2]['CPU usage'], 'the load of the host node is only an information');
-        self::assertSame('Load is measured on the host node', self::cardHints($sections)['usage / CPU usage']);
+        self::assertSame('130 % (info, 4 cores)', $cards['cpu'][2]['CPU usage'], 'the load of the host node is only an information');
+        self::assertSame('Load is measured on the host node', self::cardHints($sections)['cpu / CPU usage']);
         self::assertSame('3 d 4 h', $cards['system'][2]['Uptime']);
         self::assertSame('2 GB', $cards['system'][2]['Memory limit']);
         self::assertSame('1.5 CPUs', $cards['system'][2]['CPU quota']);
@@ -75,17 +79,19 @@ final class ServerDetailTest extends TestCase
         $system['cpu']['load'] = 130;
         $snapshot = Snapshots::of(Component::System, ['system' => $system]);
 
+        $cards = self::plain(self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)));
+
         self::assertSame([
-            'RAM usage' => '87.5 % (warn, Warning, 6.5 GB / 7.5 GB)',
             'CPU usage' => '130 % (warn, Warning, 4 cores)',
+            'RAM usage' => '87.5 % (warn, Warning, 6.5 GB / 7.5 GB)',
             'Disk usage' => '97 % (bad, Critical, 90 GB / 93 GB)',
-        ], self::plain(self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)))['usage'][2]);
+        ], $cards['cpu'][2] + $cards['memory'][2] + $cards['disk'][2]);
 
         $ignored = new ServerDetail(new StackChecks(['system.disk'], false, new MockClock('@' . Snapshots::NOW)));
 
         self::assertSame(
             '75 % (info, 70 GB / 93 GB)',
-            self::plain(self::cards($ignored->sections(self::instance(Snapshots::of(Component::System, ['system' => Snapshots::system()])), [], Snapshots::NOW)))['usage'][2]['Disk usage'],
+            self::plain(self::cards($ignored->sections(self::instance(Snapshots::of(Component::System, ['system' => Snapshots::system()])), [], Snapshots::NOW)))['disk'][2]['Disk usage'],
             'an ignored check judges nothing',
         );
     }
@@ -97,7 +103,7 @@ final class ServerDetailTest extends TestCase
             $system['ram'] = ['total' => 1_000, 'available' => $available];
             $snapshot = Snapshots::of(Component::System, ['system' => $system]);
 
-            self::assertStringStartsWith($shown, self::plain(self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)))['usage'][2]['RAM usage']);
+            self::assertStringStartsWith($shown, self::plain(self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW)))['memory'][2]['RAM usage']);
         }
     }
 
@@ -124,7 +130,7 @@ final class ServerDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['usage', 'system'], array_keys(self::cards($sections)));
+        self::assertSame(['cpu', 'memory', 'disk', 'system', 'load'], array_keys(self::cards($sections)));
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
     }
 
@@ -136,7 +142,7 @@ final class ServerDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['usage', 'system'], array_keys(self::cards($sections)));
+        self::assertSame(['cpu', 'memory', 'disk', 'system', 'load'], array_keys(self::cards($sections)));
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
         self::assertSame(
             [['system.failed', 'Server could not be read again', 'open_basedir forbids /proc']],
@@ -170,17 +176,17 @@ final class ServerDetailTest extends TestCase
         ]);
 
         self::assertSame([
-            'usage' => ['Usage', [], ['RAM usage' => '— (info)', 'CPU usage' => '— (info)', 'Disk usage' => '— (info)']],
+            'cpu' => ['CPU usage', [], ['CPU usage' => '— (info)']],
+            'memory' => ['RAM usage', [], ['RAM usage' => '— (info)']],
+            'disk' => ['Disk usage', [], ['Disk usage' => '— (info)']],
             'system' => ['System information', [], [
                 'Hostname' => '—',
                 'OS' => '—',
                 'Server time' => '—',
                 'Time zone' => '—',
                 'Uptime' => '—',
-                '1 min' => '—',
-                '5 min' => '—',
-                '15 min' => '—',
             ]],
+            'load' => ['Load average', [], ['1 min' => '—', '5 min' => '—', '15 min' => '—']],
         ], self::plain(self::cards($empty)));
         self::assertSame('42', self::cards($odd)['system'][2]['Hostname']);
         self::assertSame('2026-05-28 20:26', self::cards($odd)['system'][2]['Server time'], 'in UTC when its time zone is unknown');

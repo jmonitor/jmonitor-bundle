@@ -4,7 +4,7 @@ What JMonitor does not do, or does not see. Each line is a choice or a limit tha
 
 ## Platform
 
-- JMonitor is developed and tested on Linux. The Server card of the Stack screen only exists there. Nothing else is known to depend on it, and nothing else was run on macOS or Windows.
+- JMonitor is developed and tested on Linux. The Server card of the page only exists there. Nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 - The databases the test suite runs on are MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. A compatible server that Doctrine DBAL takes for MySQL or PostgreSQL, such as TiDB or CockroachDB, is read with the rules of MySQL or PostgreSQL; none was tried.
 
 ## What is not recorded

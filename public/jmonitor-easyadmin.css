@@ -217,6 +217,7 @@
     margin-bottom: var(--ea-sp-10);
 }
 
+.jm--easyadmin .jm-srv .jm-digest__head,
 .jm--easyadmin .jm-digest .jm-digest__head {
     padding: 0 var(--ea-sp-2) 0 var(--ea-sp-8);
 }
@@ -235,6 +236,10 @@
 
 .jm--easyadmin .jm-card {
     border-radius: var(--border-radius-lg);
+}
+
+.jm--easyadmin .jm-pills .jm-pills__head {
+    padding: 0 var(--ea-sp-8);
 }
 
 .jm--easyadmin .jm-card__head {

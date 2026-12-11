@@ -21,6 +21,7 @@ final class Block
     public const CARDS = 'cards';
     public const SERVER = 'server';
     public const DIGESTS = 'digests';
+    public const STACK = 'stack';
 
     private function __construct(
         public readonly string $type,
@@ -100,6 +101,11 @@ final class Block
     public static function digests(array $digests): self
     {
         return new self(self::DIGESTS, BlockState::Ready, $digests);
+    }
+
+    public static function stack(StackGlance $stack): self
+    {
+        return new self(self::STACK, BlockState::Ready, $stack, reading: $stack->reading);
     }
 
     /** The name of the web server that answered. */

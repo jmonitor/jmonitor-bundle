@@ -491,7 +491,7 @@ final class ReadCostTest extends KernelTestCase
         static::assertCount(self::OVERVIEW_BUDGET + self::REPEATS_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 
-    public function testAStackScreenReadsNoStatement(): void
+    public function testTheModalOfAComponentReadsNoStatement(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate(self::units()), self::NOW, self::LABELS);
@@ -513,19 +513,12 @@ final class ReadCostTest extends KernelTestCase
         static::assertNotSame([], $recorder->statements);
         static::assertStringContainsString('data-jm-modal-content="requests"', $requests);
 
-        $displays = [
-            'stack' => static fn(): string => $renderer->page(Request::create('/'), 'stack', $urls)->html,
-            'the fragment of stack' => static fn(): string => (string) $renderer->fragment(Request::create('/'), 'stack', $urls)->getContent(),
-            'stack/php' => static fn(): string => $renderer->page(Request::create('/'), 'stack/php', $urls)->html,
-        ];
-        foreach ($displays as $display => $render) {
-            $recorder->statements = [];
+        $recorder->statements = [];
 
-            $html = $render();
+        $modal = (string) $renderer->fragment(Request::create('/'), 'stack/php', $urls)->getContent();
 
-            static::assertStringContainsString('data-jm-component="php"', $html, $display);
-            static::assertSame([], array_column($recorder->statements, 'sql'), $display);
-        }
+        static::assertStringContainsString('data-jm-component="php"', $modal);
+        static::assertSame([], array_column($recorder->statements, 'sql'));
     }
 
     private static function overview(): OverviewScreen

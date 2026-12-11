@@ -15,6 +15,7 @@ final class Gauge
      * @param ?string                  $word    what its tone means, under a judged gauge
      * @param ?string                  $detail  such as "55 MB / 128 MB"
      * @param ?string                  $hint    read on hover
+     * @param bool                     $titled  its card names it: its label is only read by a screen reader
      */
     public function __construct(
         public readonly string $label,
@@ -24,6 +25,7 @@ final class Gauge
         public readonly ?string $word = null,
         public readonly ?string $detail = null,
         public readonly ?string $hint = null,
+        public readonly bool $titled = false,
     ) {}
 
     public function isMissing(): bool

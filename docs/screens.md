@@ -2,11 +2,11 @@
 
 ![The Requests screen](images/requests.png)
 
-The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. The screens of the stack are tabs of one another.
+The page opens on the **Overview**, which leads to every other screen; its header holds the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. So does a component of the stack, from its name on the page.
 
 | Screen | Address | What it shows |
 |---|---|---|
-| Overview | `/jmonitor` | one card per screen of the application, with its key figures and what needs a look, then the components of the stack, the versions and the settings of the bundle |
+| Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with its key figures and what needs a look, then the versions and the settings of the bundle |
 | Requests | `/jmonitor/requests` | per route: requests, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | per SQL query: executions, total, average and maximum time, slow executions; then the queries repeated within one request, command, message or task (N+1), with where they run |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes |
@@ -14,7 +14,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
 | Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run, last run, runs, failures. `Commands`: runs, average and maximum duration, failures |
-| Stack | `/jmonitor/stack` | the server, PHP, Symfony, the web server, the databases and Redis, read live: see [The live stack](stack.md) |
+| A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
 
 What each screen counts, and what it never keeps, is in [Recording](recording.md).
 
@@ -22,11 +22,11 @@ A card or a section only appears when its component is installed and its recordi
 
 ## Period and refresh
 
-The period offers `1h`, `6h`, `24h` and `7d`, without those longer than `storage.retention`. The screens of the stack have no period: they show what is true now.
+The period offers `1h`, `6h`, `24h` and `7d`, without those longer than `storage.retention`. The stack has no period: it shows what is true now.
 
 The page refreshes itself every 10 seconds while it is in view. The `Live` button tells how old the figures are; a click pauses the refresh, a choice your browser remembers. A refused refresh, once your session has expired for instance, stops it. Without JavaScript, the page does not refresh.
 
-While a screen of the application is open, only that screen is refreshed, and the Overview once it closes. Its period is the one of the page: close the screen to choose another. Without JavaScript, each screen is a page of its own: the button of a card and the cross that closes the screen are plain links.
+While a screen is open over the Overview, only that screen is refreshed, and the Overview once it closes. Its period is the one of the page: close the screen to choose another. Without JavaScript, each screen is a page of its own: the button of a card and the cross that closes the screen are plain links.
 
 ## Tables
 
@@ -49,7 +49,7 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 | `tasks.failed` | Critical | Background | a run of a scheduled task that ended with an exception | none |
 | `commands.failed` | Critical | Background | a command run that ended with a non-zero exit code | none |
 
-- No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the Stack screen.
+- No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the stack.
 - `cache.low_hit_rate` leaves aside the pools added up on the `Other pools` row.
 - Exceptions shows no check of its own: the errors behind its exceptions show on Requests and Background. Users shows the two checks of Requests for the signed-in users.
 
@@ -57,8 +57,8 @@ A check is raised as soon as one occurrence is recorded in the period shown. It 
 
 `/jmonitor` opens on the Overview, whatever is recorded. It shows:
 
+- **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
 - **One card per screen of the application**: its key figures over the period, the state of its checks and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed, Cache the pools under the threshold of the hit rate. The button of a card opens its screen.
-- **Components**: one row per component of the Stack screen, read right now, with its state and its version. The components that were looked for and not found follow, with the reason.
 - **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show.
 
@@ -66,11 +66,11 @@ Three things to know:
 
 - Without a database to read, after a flush or a read that failed, or with nothing stored while the recording is off or its buffer directory cannot be used, the page says why in place of the cards. The screens of the application are then opened by their address.
 - The latest releases are read from GitHub, only during a refresh of the Overview, never while the page is being displayed. A release is kept a day in a cache pool of its own, under `cache.app`. When GitHub cannot be read, nothing is shown and it is not asked again for an hour.
-- The Overview never starts the slow readings of the stack, such as the end-of-life dates or the outdated Flex recipes, and does not count the queues: those show once the Stack screen or the Background screen has read them.
+- The slow readings of the stack, such as the end-of-life dates or the outdated Flex recipes, only start during a refresh of the Overview or of a component, never while the page is being displayed. The Overview does not count the queues: they show on the Background screen.
 
 ## The queues of Messenger
 
-On the Background screen, `Queues` shows how many messages wait in each Messenger transport. It is read live, like the Stack screen: it needs neither a database nor the recording. The transports are only counted while the Background screen is open.
+On the Background screen, `Queues` shows how many messages wait in each Messenger transport. It is read live, like the stack: it needs neither a database nor the recording. The transports are only counted while the Background screen is open.
 
 **How it counts.** The transports are counted by the console of your application, `bin/console jmonitor:stack:queues`, a hidden command started in a process of its own, so that a transport that hangs cannot hold the page. It needs:
 
@@ -79,7 +79,7 @@ On the Background screen, `Queues` shows how many messages wait in each Messenge
 
 Counting a transport connects to it as `messenger:stats` does: a Doctrine transport left with `auto_setup` creates its table on the first count, and an AMQP transport left with `auto_setup` declares its queues. The scheduler and `sync://` transports are left out, and at most 50 transports are counted.
 
-**How often.** The count is kept 30 seconds, shared by all your web servers through the cache: however many people watch the screen, the transports are counted at most once every 30 seconds. `Read again now`, on the Stack screen, forgets the count too.
+**How often.** The count is kept 30 seconds, shared by all your web servers through the cache: however many people watch the screen, the transports are counted at most once every 30 seconds. `Read again now`, in the detail of Symfony, forgets the count too.
 
 **When it fails.** A transport that cannot be counted shows `—`, with the reason on hover:
 

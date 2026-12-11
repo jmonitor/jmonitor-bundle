@@ -7,9 +7,12 @@ namespace Jmonitor\JmonitorBundle\Dashboard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 
 /**
- * What runs the application, as a screen outside the stack shows it: read without any slow read.
+ * What runs the application, as a screen outside the stack shows it.
  */
 interface StackGlanceInterface
 {
-    public function glance(): StackGlance;
+    /**
+     * @param bool $refresh the screen is asked again for a page already shown: the slow reads may start
+     */
+    public function glance(bool $refresh = false): StackGlance;
 }

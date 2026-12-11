@@ -39,7 +39,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
@@ -87,7 +87,7 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame('overview', $screen->id());
         static::assertSame('Overview', $screen->label());
-        static::assertSame('The application, the components, the versions and the settings', $screen->heading());
+        static::assertSame('The stack, the application, the versions and the settings', $screen->heading());
         static::assertTrue($screen->isAvailable());
     }
 
@@ -101,6 +101,8 @@ final class OverviewScreenTest extends TestCase
         static::assertSame(0, $stack->calls);
         static::assertEquals(new StackGlance(), $screen->stack());
         static::assertSame(1, $stack->calls);
+        $screen->stack(true);
+        static::assertSame([false, true], $stack->refreshes, 'a refresh of the page says so to the stack');
         static::assertNull($this->screen(withStack: false)->stack());
     }
 
@@ -132,16 +134,18 @@ final class OverviewScreenTest extends TestCase
         static::assertSame([], $reader->labelRequests);
     }
 
-    public function testThePageIsTheWebServerThenTheDigestsThenTheComponentsBesideTheVersionsAndTheSettings(): void
+    public function testThePageIsTheStackThenTheDigestsThenTheVersionsAndTheSettings(): void
     {
-        $view = $this->view(new FixedReader(), stack: new StackGlance([self::row('php')], node: 'web-1'));
+        $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
 
-        static::assertSame('web-1', $view->server);
+        $view = $this->view(new FixedReader(), stack: $stack);
+
+        static::assertSame($stack, $view->stack);
         static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], self::digestIds($view));
-        static::assertSame([['components'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
+        static::assertSame([[], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
         static::assertSame(
-            [['Components', Card::LIST, 'read now', false], ['Versions', Card::VERSIONS, null, false], ['Configuration', Card::SETTINGS, 'config/packages/jmonitor.yaml', true]],
-            array_map(static fn(Card $card): array => [$card->title, $card->shape, $card->mention, $card->code], [...$view->cards->main ?? [], ...$view->cards->side ?? []]),
+            [['Versions', Card::VERSIONS, null, false], ['Configuration', Card::SETTINGS, 'config/packages/jmonitor.yaml', true]],
+            array_map(static fn(Card $card): array => [$card->title, $card->shape, $card->mention, $card->code], $view->cards->side ?? []),
         );
         static::assertSame([], $view->tables);
         static::assertSame([], $view->tiles);
@@ -238,49 +242,27 @@ final class OverviewScreenTest extends TestCase
 
     public function testWithoutReadTheDigestsAreLeftOutAndTheRestStands(): void
     {
-        $stack = new StackGlance([self::row('php')], node: 'web-1');
+        $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
 
         $view = $this->screen()->view(null, $stack);
 
-        static::assertSame('web-1', $view->server);
+        static::assertSame($stack, $view->stack);
         static::assertSame([], $view->digests);
-        static::assertSame([['components'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
+        static::assertSame(['versions', 'configuration'], self::ids($view->cards->side ?? []));
         static::assertNull($view->raised);
     }
 
-    public function testWithoutStackThereIsNeitherComponentsNorWebServer(): void
+    public function testWithoutStackTheViewBringsNone(): void
     {
         $view = $this->screen(withStack: false)->view(null, null);
 
-        static::assertNull($view->server);
+        static::assertNull($view->stack);
         static::assertSame([[], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
 
         $read = $this->view(new FixedReader(), withStack: false);
 
-        static::assertNull($read->server);
-        static::assertSame([], self::ids($read->cards->main ?? []));
+        static::assertNull($read->stack);
         static::assertCount(7, $read->digests);
-    }
-
-    public function testTheComponentsAreTheRowsOfTheGlanceItsNoticeAndWhatItLeftOut(): void
-    {
-        $notice = new Notice('warn', 'The live stack needs a working cache');
-        $rows = [self::row('php'), self::row('mysql.main')];
-
-        $absent = [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')];
-
-        $card = self::components($this->view(new FixedReader(), stack: new StackGlance($rows, $notice, '2 more connections', 'web-1', $absent)));
-
-        static::assertSame([$rows, $notice, '2 more connections', $absent], [$card->rows, $card->notice, $card->more, $card->absent]);
-    }
-
-    public function testWithoutAnyComponentTheCardSaysSoUnlessItsNoticeSaysWhy(): void
-    {
-        $none = self::components($this->view(new FixedReader(), stack: new StackGlance()));
-        $failed = self::components($this->view(new FixedReader(), stack: new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Refused.'))));
-
-        static::assertSame([[], null, 'No component of the stack is read.'], [$none->rows, $none->notice, $none->more]);
-        static::assertSame([[], 'The stack could not be read', null], [$failed->rows, $failed->notice?->title, $failed->more]);
     }
 
     public function testAPageShowsTheVersionsOfTheCacheAndARefreshReadsTheReleases(): void
@@ -479,9 +461,9 @@ final class OverviewScreenTest extends TestCase
         return $screen->view($screen->read($reader, $period, self::NOW), $withStack ? $stack ?? new StackGlance() : null);
     }
 
-    private static function row(string $id): CardRow
+    private static function pill(string $id): ComponentPill
     {
-        return new CardRow('component-' . $id, ucfirst($id), 'ok', value: '1.0', path: 'stack/' . $id);
+        return new ComponentPill($id, ucfirst($id), 'ok', '1.0', path: 'stack/' . $id);
     }
 
     /**
@@ -509,11 +491,6 @@ final class OverviewScreenTest extends TestCase
     private static function digestIds(ScreenView $view): array
     {
         return array_map(static fn(Digest $digest): string => $digest->id, $view->digests);
-    }
-
-    private static function components(ScreenView $view): Card
-    {
-        return self::card($view, 'components');
     }
 
     private static function versionsOf(ScreenView $view): Card

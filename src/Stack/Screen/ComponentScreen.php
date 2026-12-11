@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\ActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\DetailScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
@@ -20,7 +21,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
@@ -29,21 +29,20 @@ use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\ComponentState;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
-use Jmonitor\JmonitorBundle\Stack\Read\StackState;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\DetailInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
 
-final class ComponentScreen implements BlockScreenInterface, ActionScreenInterface
+final class ComponentScreen implements BlockScreenInterface, ActionScreenInterface, DetailScreenInterface
 {
     private const SHOWN_NAME_LENGTH = 64;
 
     private readonly StackScreenParts $parts;
 
     /**
-     * @param ContainerInterface $services gives StackReaderInterface, StackChecks and StackSummary under their class names
+     * @param ContainerInterface $services gives StackReaderInterface and StackChecks under their class names
      */
     public function __construct(
         private readonly Component $component,
@@ -101,21 +100,16 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     {
         $asked = $this->component->isNodeLocal() ? null : $request->instance;
         $state = $this->parts->reader()->component($this->component, $asked, $request->fragment ? ReadMode::Fragment : ReadMode::Page);
+        $bare = Block::componentHead(new ComponentHead($this->component->value, $this->label(), 'unknown', node: $state->node));
 
         if ($state->error !== null) {
-            return [
-                Block::subnav($this->subnav(Verdict::Unknown, $state)),
-                Block::notice(StackScreenParts::engineFailure($state->error)),
-            ];
+            return [$bare, Block::notice(StackScreenParts::engineFailure($state->error))];
         }
 
         $health = $this->parts->health($state);
-        $this->parts->summary()->update($this->component, $state, $health);
-        $verdict = $health->componentVerdict($this->component);
-        $remembered = $this->remembered()[$this->component->value] ?? null;
-        $blocks = [Block::subnav($this->subnav($remembered === null ? $verdict : Verdict::worst($verdict, $remembered), $state))];
         $component = $state->component($this->component);
         $instance = $component === null ? null : self::shown($component, $asked);
+        $blocks = [];
 
         if ($component !== null && $instance === null) {
             $blocks[] = Block::notice(new Notice('warn', sprintf('No connection named "%s" is read', self::cut((string) $asked)), 'It may have been renamed or left out of the configuration.'));
@@ -132,11 +126,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         if ($component === null) {
-            return [...$blocks, ...$afterHead, Block::notice(new Notice('info', $this->label() . ' is not part of this stack', $state->notDetected[$this->component->value] ?? 'It is turned off, or was not found on this server.'))];
+            return [$bare, ...$afterHead, Block::notice(new Notice('info', $this->label() . ' is not part of this stack', $state->notDetected[$this->component->value] ?? 'It is turned off, or was not found on this server.'))];
         }
 
         if ($instance === null) {
-            return [...$blocks, ...$afterHead];
+            return [...$blocks, $bare, ...$afterHead];
         }
 
         $reading = $state->cache !== CacheState::OutOfOrder;
@@ -145,15 +139,17 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $findings = $health->of($this->component, $instance->id);
         $sections = $this->detail->sections($instance, $findings, $now, $reading);
         $carded = array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow) !== [];
+        $mentions = $this->cards->mentions($this->component, $instance);
         $head = Block::componentHead(new ComponentHead(
             $card->id,
             $card->name,
-            $card->mark->tone,
+            StackScreenParts::tone($this->component, $card, $findings)[0],
             $carded ? null : $card->version,
-            $this->cards->mentions($this->component, $instance),
+            $mentions === [] && $card->readAt !== null ? [Sections::read($card->readAt, $now)] : $mentions,
             $card->reading,
             $card->readAt,
             self::showsItsVersion($sections) ? null : CardBuilder::address($instance),
+            $state->node,
         ));
         $blocks = [...$blocks, $card->reading || StackScreenParts::followUp($state) ? $head->withReading() : $head, ...$afterHead];
         $checks = [];
@@ -326,37 +322,5 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $verdict = $instance->snapshot === null ? Verdict::Healthy : $health->verdict($this->component, $instance->id);
 
         return $verdict === Verdict::Healthy ? null : Marks::verdict($verdict);
-    }
-
-    private function subnav(Verdict $verdict, StackState $state): SubNav
-    {
-        $last = $this->remembered();
-        $items = [StackScreenParts::overview(false)];
-
-        foreach (Component::cases() as $component) {
-            if ($component === $this->component) {
-                $items[] = StackScreenParts::tab($component, true, $verdict);
-            } elseif (in_array($component, $state->available, true)) {
-                $items[] = StackScreenParts::tab($component, false, $last[$component->value] ?? Verdict::Healthy);
-            }
-        }
-
-        return new SubNav('Stack', $items, $state->node);
-    }
-
-    /**
-     * @return array<string, Verdict> the verdict of each component at the last read of the stack, by its value
-     */
-    private function remembered(): array
-    {
-        $last = [];
-
-        foreach ($this->parts->summary()->last()['components'] ?? [] as $component => $verdict) {
-            if (Component::tryFrom($component) !== null) {
-                $last[$component] = Verdict::from($verdict);
-            }
-        }
-
-        return $last;
     }
 }

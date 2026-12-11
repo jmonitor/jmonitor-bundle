@@ -2293,13 +2293,206 @@ body.jm .jm-table-wrap {
     }
 
     .jm-screen--wide .jm-columns__col:only-child {
-        max-width: calc((100% - 2 * var(--jm-grid-gap)) / 3);
+        grid-column: 1 / -1;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: none;
     }
 }
 
 .jm-screen--wide .jm-columns__grid,
 .jm-screen--wide .jm-columns__col {
     gap: var(--jm-grid-gap);
+}
+
+.jm-stack {
+    container-type: inline-size;
+    container-name: jm-stack;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--jm-grid-gap);
+    margin-bottom: var(--jm-grid-gap);
+}
+
+.jm-srv,
+.jm-pills {
+    display: flex;
+    flex: 1 1 calc(50% - var(--jm-grid-gap) / 2 - 1px);
+    flex-direction: column;
+    min-width: min(100%, 380px);
+}
+
+@container jm-stack (width < 820px) {
+    .jm-stack > .jm-card {
+        flex-basis: 100%;
+    }
+}
+
+.jm .jm-srv__mention {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--jm-muted);
+    font-size: 12px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jm .jm-srv .jm-card__title {
+    flex: none;
+}
+
+.jm .jm-srv .jm-digest__open {
+    margin-left: auto;
+}
+
+.jm-srv__gauges {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    align-items: end;
+    gap: 12px 24px;
+}
+
+.jm-srv__gauge {
+    min-width: 0;
+}
+
+.jm-srv__label {
+    display: block;
+    overflow: hidden;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.jm-srv__parts {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: -1em;
+}
+
+.jm-srv__part {
+    padding-left: 1em;
+}
+
+.jm-srv__sep {
+    display: inline-block;
+    width: 1em;
+    margin-left: -1em;
+    text-align: center;
+}
+
+.jm-srv__fill--warn {
+    fill: var(--jm-warn);
+}
+
+.jm-srv__fill--bad {
+    fill: var(--jm-bad-strong);
+}
+
+.jm-srv__fill--info {
+    fill: var(--jm-primary);
+}
+
+.jm .jm-srv__reason,
+.jm .jm-srv__reading {
+    margin: 0;
+    color: var(--jm-muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.jm .jm-pills__head {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+}
+
+.jm .jm-pills__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jm-pills__item {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.jm .jm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--jm-border);
+    border-radius: var(--jm-radius-sm);
+    color: var(--jm-text-strong);
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.jm a.jm-pill:hover {
+    border-color: var(--jm-muted);
+    color: var(--jm-text-strong);
+    text-decoration: none;
+}
+
+.jm .jm-pill--warn {
+    border-color: var(--jm-warn-border);
+    background: var(--jm-warn-bg);
+}
+
+.jm .jm-pill--bad {
+    border-color: var(--jm-bad-border);
+    background: var(--jm-bad-bg);
+}
+
+.jm-pill__dot {
+    flex: none;
+    margin: 0;
+}
+
+.jm-pill__name {
+    white-space: nowrap;
+}
+
+.jm-pill__version {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--jm-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jm-pill--warn .jm-pill__version {
+    color: var(--jm-warn);
+}
+
+.jm-pill--bad .jm-pill__version {
+    color: var(--jm-bad);
+}
+
+.jm .jm-pills__absent {
+    margin: 0;
+    color: var(--jm-muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.jm-pills__label {
+    margin-right: 6px;
+}
+
+.jm-pills__missing {
+    color: var(--jm-text);
 }
 
 .jm-digests {
@@ -3014,6 +3207,56 @@ body.jm .jm-table-wrap {
     font-size: 13px;
 }
 
+.jm-modal__notes {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 0 6px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--jm-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.jm-modal__note {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.jm-modal__note + .jm-modal__note::before {
+    content: "·";
+    margin-right: 6px;
+}
+
+.jm .jm-modal__action {
+    flex: none;
+    margin: 0 0 0 auto;
+}
+
+.jm .jm-modal__action + .jm-modal__action {
+    margin-left: 0;
+}
+
+.jm .jm-modal__action ~ .jm-modal__close {
+    margin-left: 0;
+}
+
+.jm .jm-modal__title {
+    flex: 0 1 auto;
+}
+
+.jm .jm-modal__nav,
+.jm .jm-modal__nav > .jm-instances,
+.jm .jm-modal__body > .jm-node {
+    margin: 0;
+}
+
+.jm-modal__aside > .jm-cchecks {
+    margin-bottom: 0;
+}
+
 .jm .jm-modal__close {
     display: grid;
     flex: none;
@@ -3076,22 +3319,23 @@ body.jm .jm-table-wrap {
 @container jm-modal (width >= 860px) {
     .jm-modal__body--split {
         display: grid;
+        grid-auto-flow: row dense;
         grid-template-columns: minmax(0, 1fr) clamp(244px, 24%, 288px);
         align-items: start;
     }
 
     .jm-modal__body--split > .jm-modal__aside {
-        grid-row: 1;
         grid-column: 2;
         grid-template-columns: minmax(0, 1fr);
     }
 
     .jm-modal__body--split > .jm-modal__main {
-        grid-row: 1;
         grid-column: 1;
     }
 
-    .jm-modal__body--split > .jm-rest {
+    .jm-modal__body--split > .jm-rest,
+    .jm-modal__body--split > .jm-modal__nav,
+    .jm-modal__body--split > .jm-node {
         grid-column: 1 / -1;
     }
 }
@@ -3104,6 +3348,21 @@ body.jm .jm-table-wrap {
 
     .jm-modal__frame--wide > .jm-modal__body--split > .jm-modal__aside {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr));
+    }
+}
+
+@container jm-modal (width < 560px) {
+    .jm-modal__head {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+
+    .jm-modal__notes {
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        order: 1;
+        padding: 0 16px 10px 24px;
+        white-space: normal;
     }
 }
 
@@ -3290,6 +3549,8 @@ body.jm .jm-modal .jm-table-wrap {
     }
 
     .jm-modal {
+        width: 100%;
+        max-width: none;
         margin: 0;
         border: 0;
         border-radius: 0;
@@ -3297,7 +3558,7 @@ body.jm .jm-modal .jm-table-wrap {
 
     .jm-modal__frame,
     .jm-modal__frame--wide {
-        width: 100vw;
+        width: 100%;
         height: 100dvh;
         max-height: none;
     }
@@ -3453,8 +3714,14 @@ body.jm .jm-modal .jm-table-wrap {
 
     .jm-bar__fill,
     .jm-digest__fill,
+    .jm-digest__fill[class*="jm-srv__fill--"],
     .jm-split__part--sql {
         fill: Highlight;
+    }
+
+    .jm .jm-pill {
+        border-color: CanvasText;
+        background: Canvas;
     }
 
     .jm-legend__swatch {
