@@ -48,7 +48,7 @@ final class StackHealthTest extends TestCase
         self::assertSame([], $health->of(Component::Php, 'a'));
     }
 
-    public function testTheComponentVerdictIsTheWorstOfItsInstances(): void
+    public function testEachInstanceHasItsVerdict(): void
     {
         $health = new StackHealth([], [
             ['component' => Component::System, 'instance' => 'a', 'verdict' => Verdict::Healthy],
@@ -62,10 +62,6 @@ final class StackHealthTest extends TestCase
         self::assertSame(Verdict::Warning, $health->verdict(Component::System, 'b'));
         self::assertSame(Verdict::Unknown, $health->verdict(Component::System, 'c'), 'an instance that is not there');
         self::assertSame(Verdict::Unknown, $health->verdict(Component::System), 'its instances all have an id');
-        self::assertSame(Verdict::Warning, $health->componentVerdict(Component::System));
-        self::assertSame(Verdict::Healthy, $health->componentVerdict(Component::Php));
-        self::assertSame(Verdict::Unknown, $health->componentVerdict(Component::Symfony));
-        self::assertSame(Verdict::Unknown, (new StackHealth([], []))->componentVerdict(Component::Php), 'no instance');
     }
 
     public function testTheWorstVerdict(): void

@@ -279,7 +279,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks));
         self::assertSame([true, false, true], array_map(static fn(Block $block): bool => $block->reading, $blocks));
         self::assertFalse(self::head($blocks)->reading, 'the component itself was read');
-        self::assertSame([['More figures', true]], array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], self::boxes($blocks)));
+        self::assertSame(['More figures'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)));
 
         $mysql = Snapshots::of(
             Component::Mysql,
@@ -291,8 +291,8 @@ final class ComponentScreenTest extends TestCase
 
         self::assertSame(['traffic', 'innodb', 'efficiency'], self::cardKeys($blocks));
         self::assertSame(
-            [['More figures', true]],
-            array_map(static fn(FigureBox $box): array => [$box->title, $box->reading], self::boxes($blocks)),
+            ['More figures'],
+            array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)),
             'three collectors are awaited: one box says so',
         );
     }

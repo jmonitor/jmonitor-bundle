@@ -61,13 +61,13 @@ final class Modal
         $findings = [];
         $cards = [];
 
-        foreach ($page->body() as $block) {
+        foreach ($page->blocks as $block) {
             if ($first === null && $block->content instanceof Table) {
                 $first = $block->content->id;
             }
         }
 
-        foreach ($page->body() as $block) {
+        foreach ($page->blocks as $block) {
             $section = $block->content instanceof Section ? $block->content : null;
 
             if ($section === null) {

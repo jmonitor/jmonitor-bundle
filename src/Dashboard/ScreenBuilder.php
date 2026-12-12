@@ -258,9 +258,9 @@ final class ScreenBuilder
                 $tiles = $view->tiles;
             }
 
-            $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables, $tallies !== [])];
+            $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables)];
 
-            if ($content === []) {
+            if ($content === [] && $tallies === []) {
                 continue;
             }
 
@@ -335,13 +335,12 @@ final class ScreenBuilder
     /**
      * @param list<Tile>  $tiles
      * @param list<Table> $tables
-     * @param bool        $ended  whether a tally ends the row of tiles, which then stands even without a tile
      *
      * @return list<Block>
      */
-    private static function sectionFigures(array $tiles, array $tables, bool $ended): array
+    private static function sectionFigures(array $tiles, array $tables): array
     {
-        return [...($tiles === [] && !$ended ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
+        return [...($tiles === [] ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
     }
 
     /** @return list<Block> */
@@ -357,9 +356,7 @@ final class ScreenBuilder
             $blocks[] = Block::digests($view->digests);
         }
 
-        if ($view->cards !== null) {
-            $blocks[] = Block::cards($view->cards);
-        } elseif ($view->tiles !== []) {
+        if ($view->tiles !== []) {
             $blocks[] = Block::tiles($view->tiles);
         }
 

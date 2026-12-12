@@ -34,11 +34,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
-use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Recording\Entry;
@@ -280,7 +277,7 @@ final class PageRendererTest extends TestCase
 
     public function testABlockScreenHasNoPeriodSelector(): void
     {
-        $screen = new StubBlockScreen('stub', blocks: [Block::tiles([new Tile('Hits', '12')])]);
+        $screen = new StubBlockScreen('stub', blocks: [self::hits()]);
 
         $html = $this->renderer([$screen])->page(Request::create('/', parameters: ['period' => '6h']), 'stub', new FakeHostUrls())->html;
 
@@ -481,7 +478,7 @@ final class PageRendererTest extends TestCase
 
     public function testASubScreenIsReachedThroughItsParent(): void
     {
-        $child = new StubParentScreen('child', blocks: [Block::tiles([new Tile('Hits', '12')])], actions: ['ping' => 'Ping']);
+        $child = new StubParentScreen('child', blocks: [self::hits()], actions: ['ping' => 'Ping']);
         $renderer = $this->renderer([new StubParentScreen('stub', ['child' => $child]), new StubBlockScreen('other')]);
 
         $content = $renderer->page(Request::create('/'), 'stub/child', new FakeHostUrls());
@@ -490,13 +487,13 @@ final class PageRendererTest extends TestCase
         static::assertSame('JMonitor — Child', $content->title);
         static::assertSame('Child', $crawler->filter('h1')->text());
         static::assertCount(0, $crawler->filter('.jm-heading__text'));
-        static::assertSame('12', $crawler->filter('.jm-tile__value')->text());
+        static::assertSame('12', $crawler->filter('#jm-hits-wrap tbody')->text());
         static::assertSame('/host/fragment/stub/child?menu=3', $crawler->filter('[data-jm-fragment-url]')->attr('data-jm-fragment-url'));
         static::assertSame('/host/action/stub/child?menu=3', $crawler->filter('.jm-toolbar form')->attr('action'));
 
         $fragment = (string) $renderer->fragment(Request::create('/'), 'stub/child', new FakeHostUrls())->getContent();
 
-        static::assertSame('12', (new Crawler($fragment))->filter('.jm-tile__value')->text());
+        static::assertSame('12', (new Crawler($fragment))->filter('#jm-hits-wrap tbody')->text());
     }
 
     public function testTheSortLinksOfASubScreenStayOnItsPath(): void
@@ -614,7 +611,7 @@ final class PageRendererTest extends TestCase
 
     public function testAFragmentAndTheRestKeepTheConnection(): void
     {
-        $renderer = $this->renderer([new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()])]);
+        $renderer = $this->renderer([new StubBlockScreen('probe', blocks: [self::hits()->withReading()])]);
         $request = Request::create('/', parameters: ['connection' => 'reports']);
 
         $crawler = new Crawler($renderer->page($request, 'probe', new FakeHostUrls())->html);
@@ -658,7 +655,7 @@ final class PageRendererTest extends TestCase
 
     public function testAnArrayInPlaceOfTheConnectionIsIgnored(): void
     {
-        $screen = new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()]);
+        $screen = new StubBlockScreen('probe', blocks: [self::hits()->withReading()]);
         $renderer = $this->renderer([$screen]);
         $request = Request::create('/', parameters: ['connection' => ['x']]);
 
@@ -672,11 +669,11 @@ final class PageRendererTest extends TestCase
     public function testAScreenWhoseActionsThrowStillRenders(): void
     {
         $logger = $this->logger();
-        $screen = new StubParentScreen('stub', blocks: [Block::tiles([new Tile('Hits', '12')])], actions: new \RuntimeException('Actions failed'));
+        $screen = new StubParentScreen('stub', blocks: [self::hits()], actions: new \RuntimeException('Actions failed'));
 
         $html = $this->renderer([$screen], logger: $logger)->page(Request::create('/'), 'stub', new FakeHostUrls())->html;
 
-        static::assertSame('12', (new Crawler($html))->filter('.jm-tile__value')->text());
+        static::assertSame('12', (new Crawler($html))->filter('#jm-hits-wrap tbody')->text());
         static::assertStringNotContainsString('<form', $html);
         static::assertSame(['error JMonitor could not list the actions of the "stub" screen: Actions failed'], $logger->messages);
     }
@@ -735,9 +732,9 @@ final class PageRendererTest extends TestCase
 
     public function testAReadingBlockMarksTheScreenAndOffersToLoadTheRest(): void
     {
-        $reading = new StubBlockScreen('probe', blocks: [Block::tiles([new Tile('Hits', '12')]), Block::tiles([new Tile('Hits', '12')])->withReading()]);
-        $partial = new StubParentScreen('child', blocks: [Block::tiles([new Tile('Hits', '12')])->withReading()]);
-        $renderer = $this->renderer([$reading, new StubParentScreen('stub', ['child' => $partial]), new StubBlockScreen('plain', blocks: [Block::tiles([new Tile('Hits', '12')])])]);
+        $reading = new StubBlockScreen('probe', blocks: [self::hits(), self::hits()->withReading()]);
+        $partial = new StubParentScreen('child', blocks: [self::hits()->withReading()]);
+        $renderer = $this->renderer([$reading, new StubParentScreen('stub', ['child' => $partial]), new StubBlockScreen('plain', blocks: [self::hits()])]);
 
         foreach (['probe' => '/host/page/probe?menu=3&rest=1', 'stub/child' => '/host/page/stub/child?menu=3&rest=1'] as $path => $rest) {
             foreach ([
@@ -878,7 +875,7 @@ final class PageRendererTest extends TestCase
         static::assertSame(['refresh symfony', 'refresh symfony', 'refresh symfony'], $reader->calls);
     }
 
-    public function testTheHeaderHoldsNoMenuAndAScreenOfTheApplicationNoTab(): void
+    public function testTheHeaderHoldsTheBrandAndTheToolbarAlone(): void
     {
         $renderer = $this->renderer([self::overview(), new StubScreen('requests'), new StubScreen('queries'), new StubBlockScreen('stack')]);
 
@@ -886,50 +883,22 @@ final class PageRendererTest extends TestCase
             $header = (new Crawler($renderer->page(Request::create('/'), $path, new FakeHostUrls(), true)->html))->filter('header.jm-header');
             $fragment = (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent();
 
-            static::assertSame(['jm-header__inner', 'jm-header__screens'], $header->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $path);
+            static::assertSame(['jm-header__inner'], $header->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $path);
             static::assertSame(['a.jm-brand', 'div.jm-toolbar'], $header->filter('.jm-header__inner')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), $path);
-            static::assertCount(0, $header->filter('.jm-header__screens a'), $path);
-            static::assertStringNotContainsString('jm-subnav', $fragment, $path);
+            static::assertStringNotContainsString('jm-header', $fragment, $path);
         }
     }
 
-    public function testAnEmptyRowOfTabsHoldsNothingSoThatItTakesNoRoom(): void
+    public function testUnderAHostHeaderThePageHasNoHeaderOfItsOwn(): void
     {
         $html = $this->renderer([new StubScreen('requests'), new StubBlockScreen('stack')])->page(Request::create('/'), 'requests', new FakeHostUrls(), hostHeader: true)->html;
 
-        static::assertStringContainsString('<div class="jm-header__screens" data-jm-slot="subnav"></div>', $html);
-        static::assertCount(1, (new Crawler($html))->filter('.jm-header')->children(), 'under a host header the tabs are all it holds');
-    }
-
-    public function testTheTabsAScreenBringsAreInTheHeaderOfThePageAndTheFragmentWhileTheTitleOpensTheScreen(): void
-    {
-        $tabbed = new StubBlockScreen('stub', blocks: [
-            Block::subnav(new SubNav('Stack', [new SubNavItem('Stub', 'stub', true), new SubNavItem('Queries', 'queries')])),
-            Block::tiles([new Tile('Hits', '12')]),
-        ]);
-        $renderer = $this->renderer([$tabbed, new StubBlockScreen('queries')]);
-        $page = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls())->html;
-        $fragment = (string) $renderer->fragment(Request::create('/'), 'stub', new FakeHostUrls())->getContent();
-
-        foreach (['page' => $page, 'fragment' => $fragment] as $kind => $html) {
-            $crawler = new Crawler($html);
-
-            static::assertSame('Stub', $crawler->filter('.jm-screen > .jm-heading:first-child > h1')->text(), $kind);
-            static::assertCount(0, $crawler->filter('.jm-screen > nav, .jm-screen > :not(template) nav.jm-subnav'), $kind);
-            static::assertSame(['Stub', 'Queries'], $crawler->filter('.jm-screen > template[data-jm-slot-content="subnav"] > nav.jm-subnav > a')->each(static fn(Crawler $tab): string => $tab->text()), $kind);
-        }
-
-        $header = (new Crawler($page))->filter('.jm-header > .jm-header__screens[data-jm-slot="subnav"] > nav.jm-subnav[aria-label="Stack"] > a');
-        static::assertSame(['Stub', 'Queries'], $header->each(static fn(Crawler $tab): string => $tab->text()));
-        static::assertSame(['jm-tab-stub', 'jm-tab-queries'], $header->each(static fn(Crawler $tab): ?string => $tab->attr('id')));
-        static::assertSame((new Crawler($page))->filter('.jm-screen > template[data-jm-slot-content="subnav"]')->html(), (new Crawler($page))->filter('[data-jm-slot="subnav"]')->html(), 'the page renders the row of the screens once in its header, as a refresh fills it');
-        static::assertStringNotContainsString('data-jm-slot="subnav"', $fragment);
-        static::assertLessThan((int) strpos($page, '<h1'), (int) strpos($page, 'class="jm-subnav"'));
+        static::assertCount(0, (new Crawler($html))->filter('.jm-header'));
     }
 
     public function testAHostThatShowsTheActionsInItsOwnHeaderGetsThemApartAndNamesTheScreenForAScreenReaderOnly(): void
     {
-        $renderer = $this->renderer([new StubParentScreen('stub', blocks: [Block::tiles([new Tile('Hits', '12')])], actions: ['ping' => 'Ping']), new StubBlockScreen('other')]);
+        $renderer = $this->renderer([new StubParentScreen('stub', blocks: [self::hits()], actions: ['ping' => 'Ping']), new StubBlockScreen('other')]);
 
         $content = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls(), hostHeader: true);
         $page = new Crawler($content->html);
@@ -951,28 +920,6 @@ final class PageRendererTest extends TestCase
         static::assertSame('', $own->actions, 'another host keeps the actions in the header of the page');
         static::assertCount(1, (new Crawler($own->html))->filter('.jm-header > .jm-header__inner > .jm-toolbar form'));
         static::assertSame(['Stub'], (new Crawler($own->html))->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $title): string => $title->text()));
-    }
-
-    public function testASubScreenShowsTheTabsItBringsAboveItsTitle(): void
-    {
-        $detail = new StubBlockScreen('php', blocks: [
-            Block::subnav(new SubNav('Stack', [new SubNavItem('All components', 'stack'), new SubNavItem('PHP', 'stack/php', true)])),
-            Block::tiles([new Tile('Hits', '12')]),
-        ]);
-        $renderer = $this->renderer([new StubScreen('requests'), new StubScreen('queries'), new StubParentScreen('stack', ['php' => $detail])]);
-
-        foreach ([
-            'page' => $renderer->page(Request::create('/'), 'stack/php', new FakeHostUrls())->html,
-            'fragment' => (string) $renderer->fragment(Request::create('/'), 'stack/php', new FakeHostUrls())->getContent(),
-        ] as $kind => $html) {
-            $crawler = new Crawler($html);
-
-            static::assertCount(1, $crawler->filter('.jm-screen nav.jm-subnav'), $kind);
-            static::assertSame(['All components', 'PHP'], $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()), $kind);
-            static::assertSame('PHP', $crawler->filter('template[data-jm-slot-content="subnav"] .jm-subnav__item[aria-current="page"]')->text(), $kind);
-            static::assertSame('Php', $crawler->filter('.jm-screen > .jm-heading:first-child > h1')->text(), $kind);
-            static::assertLessThan((int) strpos($html, 'jm-tile__value'), (int) strpos($html, '<h1'), $kind);
-        }
     }
 
     public function testTheAddressOfADetailRendersThePageWithItsModalOpen(): void
@@ -1060,7 +1007,7 @@ final class PageRendererTest extends TestCase
 
     public function testADetailOpensOverTheDefaultScreenWhateverItIs(): void
     {
-        $renderer = $this->renderer([new StubBlockScreen('home', blocks: [Block::tiles([new Tile('Hits', '12')])]), self::tableScreen('requests')]);
+        $renderer = $this->renderer([new StubBlockScreen('home', blocks: [self::hits()]), self::tableScreen('requests')]);
 
         $content = $renderer->page(Request::create('/'), 'requests', new FakeHostUrls());
         $crawler = new Crawler($content->html);
@@ -1467,6 +1414,11 @@ final class PageRendererTest extends TestCase
         return [new Flusher($buffer, new Aggregator(500), $storage, new FlushLock($directory, 10, $clock), $clock), $storage];
     }
 
+    private static function hits(): Block
+    {
+        return Block::table(new Table('hits', 'Hits', [new Column('hits', 'Hits', false)], [new Row('h1', ['hits' => new Cell('12')])]));
+    }
+
     private static function tableScreen(string $id): StubScreen
     {
         return new StubScreen($id, view: static fn(): ScreenView => self::tableView());
@@ -1513,6 +1465,6 @@ final class PageRendererTest extends TestCase
             new Table('stubs', 'Stubs', [new Column('name', 'Name', false, 'name'), new Column('count', 'Count', sort: 'count')], [
                 new Row('k1', ['name' => new Cell('a'), 'count' => new Cell('1')]),
             ]),
-        ], tiles: [new Tile('Hits', '12')]));
+        ]));
     }
 }

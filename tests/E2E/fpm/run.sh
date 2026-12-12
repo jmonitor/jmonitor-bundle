@@ -345,8 +345,8 @@ detail_of() {
     printf '%s\n' "$head" | grep -q "^<div class=\"jm-modal__head\" data-jm-component=\"$2\"" || fail "the head of the modal of $3 does not name its component $2: $head"
     printf '%s\n' "$head" | grep -q "<h2 class=\"jm-modal__title\" id=\"jm-modal-title\">$3</h2>" || fail "the modal of $3 is not titled by the name of the component: $head"
     printf '%s\n' "$head" | grep -q "<form class=\"jm-modal__action\" method=\"post\" action=\"/jmonitor/_action/stack/${2%%.*}\">.*>Read again now</button>" || fail "the head of the modal of $3 has no \"Read again now\" button: $head"
-    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag|class="jm-subnav'; then
-        fail "the modal of $3 shows a \"Worth a look\" block, \"Nothing to flag\" or tabs"
+    if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
+        fail "the modal of $3 shows a \"Worth a look\" block or \"Nothing to flag\""
     fi
     if printf '%s\n' "$1" | grep '>Healthy<' | grep -v 'jm-visually-hidden' | grep -vq 'jm-dgauge__word'; then
         fail "the modal of $3 shows the word Healthy elsewhere than under a gauge"
@@ -373,8 +373,8 @@ php_read_at() {
 
 page="$(curl -sf "$BASE/jmonitor/stack")" || fail "GET /jmonitor/stack did not return 2xx"
 flat "$page" | grep -q '<h1 class="jm-visually-hidden">Overview</h1>' || fail "/jmonitor/stack is not the page"
-if flat "$page" | grep -Eq '<dialog [^>]*id="jm-modal"[^>]* open>|class="jm-subnav'; then
-    fail "/jmonitor/stack opens a modal or shows tabs"
+if flat "$page" | grep -q '<dialog [^>]*id="jm-modal"[^>]* open>'; then
+    fail "/jmonitor/stack opens a modal"
 fi
 
 complete=0

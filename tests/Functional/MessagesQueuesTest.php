@@ -120,7 +120,7 @@ final class MessagesQueuesTest extends WebTestCase
         self::assertCount(1, $modal->filter('section#jm-messages tr[data-jm-message]'));
         self::assertSame('Background', $modal->filter('h2#jm-modal-title')->text());
         self::assertSame(['Overview'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        self::assertCount(0, $modal->filter('.jm-tile, .jm-tiles, .jm-tally'));
+        self::assertCount(0, $modal->filter('.jm-tile'));
     }
 
     public function testTheQueuesCardIsTheSameWithOrWithoutRecordedMessages(): void
@@ -164,7 +164,7 @@ final class MessagesQueuesTest extends WebTestCase
 
         $home = $client->request('GET', '/jmonitor/');
         self::assertResponseIsSuccessful();
-        self::assertCount(0, $home->filter('.jm-digests, .jm-nav, .jm-subnav, #jm-modal[open], .jm-mtally'), 'no card without storage');
+        self::assertCount(0, $home->filter('.jm-digests, .jm-nav, #jm-modal[open], .jm-mtally'), 'no card without storage');
         self::assertCount(1, $home->filter('dialog#jm-modal'));
 
         $requests = $client->request('GET', '/jmonitor/requests?period=1h');
@@ -267,7 +267,7 @@ final class MessagesQueuesTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/background');
 
         self::assertResponseIsSuccessful();
-        self::assertCount(0, $crawler->filter('.jm-mtally, .jm-tally, .jm-facts'));
+        self::assertCount(0, $crawler->filter('.jm-mtally, .jm-facts'));
         self::assertCount(0, $crawler->filter('#jm-modal [data-jm-reading]'));
         self::assertSame(['Sent 0', 'Handled 0', 'Failed 0'], $crawler->filter('#jm-modal[open] section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
         self::assertCount(0, $crawler->filter('#jm-modal table'));

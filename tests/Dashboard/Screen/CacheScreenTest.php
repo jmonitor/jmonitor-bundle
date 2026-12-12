@@ -72,7 +72,7 @@ final class CacheScreenTest extends TestCase
 
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
-        static::assertSame([null, null], [$view->cards, $view->stack]);
+        static::assertNull($view->stack);
     }
 
     public function testTheTableOfThePools(): void

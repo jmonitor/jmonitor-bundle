@@ -12,7 +12,7 @@ Coming from 2.x or from `jmonitor/easyadmin-bundle`: see [UPGRADE-3.0.md](UPGRAD
 ### Added
 - `/jmonitor` page: what the application does, recorded in its own database and shown over the last hour, 6 hours, 24 hours or 7 days.
 - Application screens: Requests, Queries with the repeated queries (N+1), Cache, HTTP, Exceptions, Users, and Background for the messages, the scheduled tasks and the commands. Each opens over the Overview, from its card.
-- Checks on the application: server errors, slow requests and queries, N+1, failed calls, messages, tasks and commands, listed at the top of their screen.
+- Checks on the application: server errors, slow requests and queries, N+1, failed calls, messages, tasks and commands, listed in their screen.
 - Header: two counters, critical checks and warnings of the application and the stack, which list them and open the screen or the component of each.
 - Live stack: the server, PHP, Symfony, the web server, MySQL, MariaDB, PostgreSQL, Redis and Valkey read live at the top of the page, with their checks and a detail per component.
 - Server card: curves of the CPU and of the memory over the period of the page, measured each time the recording writes to the database.

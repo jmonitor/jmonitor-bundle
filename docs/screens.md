@@ -30,11 +30,11 @@ While a screen is open over the Overview, only that screen is refreshed, and the
 
 ## Tables
 
-Each table lists the first 50 rows of its sort and says how many more are not shown; the key figures above it count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
+Each table lists the first 50 rows of its sort and says how many more are not shown; the key figures of its screen count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
 
 ## The checks of the application
 
-A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier at the top of its screen, shows on a key figure and on the tag of its row, and gives its tone to the card of its screen on the Overview.
+A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier in its screen, shows on its key figure and on the tag of its row, and gives its tone to the card of its screen on the Overview.
 
 The two counters of the header add up the critical checks and the warnings raised: those of the application over the period shown, and those of the stack at its last read, an `Info` check of the stack not counting. A click lists them, the critical ones first; each line opens the screen or the component that raised it.
 

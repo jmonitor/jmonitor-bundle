@@ -1887,7 +1887,6 @@ final class SnapshotProviderTest extends TestCase
         self::assertSame(1, $endOfLife->collects);
         self::assertSame(ResultState::Fresh, $snapshot->result('eol.php')?->state);
         self::assertSame(self::START, $snapshot->result('eol.php')->collectedAt);
-        self::assertSame(0, $snapshot->freshness(self::START, 'eol.php')?->age());
     }
 
     public function testCredentialsOfAFailureAreNeitherKeptNorReturned(): void

@@ -8,9 +8,7 @@ final class Block
 {
     public const TILES = 'tiles';
     public const TABLE = 'table';
-    public const SUBNAV = 'subnav';
     public const NOTICE = 'notice';
-    public const COMPONENT_TILES = 'component_tiles';
     public const COMPONENT_HEAD = 'component_head';
     public const COMPONENT_CHECKS = 'component_checks';
     public const FIGURE_BOXES = 'figure_boxes';
@@ -18,8 +16,6 @@ final class Block
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
     public const TALLY = 'tally';
-    public const CARDS = 'cards';
-    public const SERVER = 'server';
     public const DIGESTS = 'digests';
     public const AWAITED_DIGESTS = 'awaited_digests';
     public const STACK = 'stack';
@@ -44,19 +40,9 @@ final class Block
         return new self(self::TABLE, BlockState::Ready, $table);
     }
 
-    public static function subnav(SubNav $subnav): self
-    {
-        return new self(self::SUBNAV, BlockState::Ready, $subnav);
-    }
-
     public static function notice(Notice $notice): self
     {
         return new self(self::NOTICE, BlockState::Ready, $notice);
-    }
-
-    public static function componentTiles(ComponentTiles $tiles): self
-    {
-        return new self(self::COMPONENT_TILES, BlockState::Ready, $tiles);
     }
 
     public static function componentHead(ComponentHead $head): self
@@ -70,12 +56,10 @@ final class Block
         return new self(self::COMPONENT_CHECKS, BlockState::Ready, $checks);
     }
 
-    /** @param list<FigureBox> $boxes */
+    /** @param non-empty-list<FigureBox> $boxes */
     public static function figureBoxes(array $boxes): self
     {
-        $reading = array_filter($boxes, static fn(FigureBox $box): bool => $box->reading) !== [];
-
-        return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: $reading);
+        return new self(self::FIGURE_BOXES, BlockState::Ready, $boxes, reading: true);
     }
 
     public static function detailRow(DetailRow $row): self
@@ -93,11 +77,6 @@ final class Block
         return new self(self::TALLY, BlockState::Ready, $tally);
     }
 
-    public static function cards(Cards $cards): self
-    {
-        return new self(self::CARDS, BlockState::Ready, $cards);
-    }
-
     /** @param non-empty-list<Digest> $digests */
     public static function digests(array $digests): self
     {
@@ -113,12 +92,6 @@ final class Block
     public static function stack(StackGlance $stack): self
     {
         return new self(self::STACK, BlockState::Ready, $stack, reading: $stack->reading);
-    }
-
-    /** The name of the web server that answered. */
-    public static function server(string $name): self
-    {
-        return new self(self::SERVER, BlockState::Ready, $name);
     }
 
     public static function section(Section $section): self

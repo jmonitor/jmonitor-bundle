@@ -1,7 +1,5 @@
 # The live stack
 
-![The Stack screen](images/stack.png)
-
 The top of the page (`/jmonitor`) tells whether the server, PHP, Symfony, the web server that answers, and the MySQL, MariaDB, PostgreSQL, Redis and Valkey servers of your application are fine right now. Nothing is stored in the database: they are read when the page is displayed, and found from the configuration of your application.
 
 What each server needs before it can be read, a status page or a privilege, is in [The servers of the stack](stack-servers.md).
