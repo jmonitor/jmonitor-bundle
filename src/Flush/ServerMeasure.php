@@ -9,7 +9,7 @@ use Jmonitor\JmonitorBundle\Stack\Collector\ProcSystemAdapter;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 
 /**
- * The CPU and the memory of the web server, taken at each flush.
+ * The CPU, the memory and the disk of the web server, taken at each flush.
  */
 final class ServerMeasure
 {
@@ -18,6 +18,7 @@ final class ServerMeasure
         private readonly bool $enabled = true,
         private readonly ProcSystemAdapter $adapter = new ProcSystemAdapter(),
         private readonly string $osFamily = \PHP_OS_FAMILY,
+        private readonly string $disk = '/',
     ) {}
 
     public function key(): string
@@ -47,6 +48,11 @@ final class ServerMeasure
         $available = $this->adapter->getAvailableMemory();
         if ($total !== null && $total > 0 && $available !== null) {
             $values[Metric::SYSTEM_MEMORY] = max(0, $total - $available) / $total * 100;
+        }
+
+        $space = $this->adapter->getDiskTotalSpace($this->disk);
+        if ($space > 0) {
+            $values[Metric::SYSTEM_DISK] = max(0, $space - $this->adapter->getDiskFreeSpace($this->disk)) / $space * 100;
         }
 
         return array_filter($values, is_finite(...));

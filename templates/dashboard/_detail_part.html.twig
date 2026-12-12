@@ -12,7 +12,7 @@
 {% endif %}
     <span class="jm-dgauge__value">{% if part.missing and part.hint is not null %}<span aria-hidden="true">{{ part.value }}</span> <span class="jm-visually-hidden">{{ part.hint }}</span>{% else %}{{ part.value }}{% endif %}</span>
 {% if part.curve is not empty %}
-    {{ jmonitor_percent_curve(part.curve, part.label) }}
+    {{ jmonitor_percent_curve(part.curve, part.label, part.span) }}
 {% endif %}
 {% if part.detail is not null %}
     <span class="jm-dgauge__detail">{{ part.detail }}</span>

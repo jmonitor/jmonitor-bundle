@@ -9,20 +9,21 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
- * The CPU and the memory of one web server over the period, measured at each flush.
+ * The CPU, the memory and the disk of one web server over the period, measured at each flush.
  */
 final class ServerCurves
 {
     /**
      * @param ?string $node the name of the web server, null when it has none
      *
-     * @return array{list<?float>, list<?float>} the CPU and the memory, each empty without a measure in the period
+     * @return list<list<?float>> the CPU, the memory and the disk, each empty without a measure in the period
      */
     public static function read(ReaderInterface $reader, Period $period, int $now, ?string $node): array
     {
-        $averages = $reader->averages($period, $now, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], $node ?? '');
+        $types = [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY, Metric::SYSTEM_DISK];
+        $averages = $reader->averages($period, $now, $types, $node ?? '');
 
-        return [self::curve($averages[Metric::SYSTEM_CPU] ?? []), self::curve($averages[Metric::SYSTEM_MEMORY] ?? [])];
+        return array_map(static fn(string $type): array => self::curve($averages[$type] ?? []), $types);
     }
 
     /**

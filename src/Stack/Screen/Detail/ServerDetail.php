@@ -23,22 +23,21 @@ final class ServerDetail implements DetailInterface
     private const TITLES = ['CPU usage', 'RAM usage', 'Disk usage'];
 
     /**
-     * @param list<?float> $cpu    the curve of the CPU over the period of the page
-     * @param list<?float> $memory the curve of the memory
+     * @param list<list<?float>> $curves the CPU, the memory and the disk over the period of the page
+     * @param string             $span   that period, such as 1h
      */
     public function __construct(
         private readonly StackChecks $checks,
-        private readonly array $cpu = [],
-        private readonly array $memory = [],
+        private readonly array $curves = [],
+        private readonly string $span = '',
     ) {}
 
     /**
-     * @param list<?float> $cpu
-     * @param list<?float> $memory
+     * @param list<list<?float>> $curves
      */
-    public function withCurves(array $cpu, array $memory): self
+    public function withCurves(array $curves, string $span): self
     {
-        return new self($this->checks, $cpu, $memory);
+        return new self($this->checks, $curves, $span);
     }
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
@@ -51,9 +50,11 @@ final class ServerDetail implements DetailInterface
 
         return Sections::of($snapshot, 'system', $now, $reading, function () use ($snapshot, $findings): array {
             $server = ServerReading::of($snapshot);
-            [$cpu, $memory, $disk] = self::gauges($server, $findings, $this->checks, self::TITLES, true);
-            $cpu = $cpu->withCurve($this->cpu);
-            $memory = $memory->withCurve($this->memory);
+            [$cpu, $memory, $disk] = array_map(
+                fn(Gauge $gauge, int $i): Gauge => $gauge->withCurve($this->curves[$i] ?? [], $this->span),
+                self::gauges($server, $findings, $this->checks, self::TITLES, true),
+                [0, 1, 2],
+            );
 
             return [new DetailRow([
                 new DetailCard('cpu', self::TITLES[0], [new DetailZone([$cpu])]),

@@ -32,7 +32,7 @@
                     <span class="jm-srv__label"><span class="jm-srv__parts"><span class="jm-srv__part">{{ gauge.label }}</span>{% if gauge.detail is not null %}<span class="jm-srv__part"><span class="jm-srv__sep"> · </span>{{ gauge.detail }}</span>{% endif %}</span></span>
                     <p class="jm-digest__value{{ gauge.missing ? ' jm-digest__value--zero' }}{{ raised ? ' jm-digest__value--' ~ gauge.tone }}">{{ gauge.value }}{% if raised %}<span class="jm-visually-hidden"> {{ gauge.word }}</span>{% endif %}</p>
 {% if gauge.curve is not empty %}
-                    {{ jmonitor_percent_curve(gauge.curve, gauge.label) }}
+                    {{ jmonitor_percent_curve(gauge.curve, gauge.label, gauge.span) }}
 {% elseif gauge.percent is not null %}
                     <svg class="jm-digest__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-digest__fill jm-srv__fill--{{ gauge.tone }}" width="{{ max(0, min(100, gauge.percent))|round }}" height="6"/></svg>
 {% endif %}

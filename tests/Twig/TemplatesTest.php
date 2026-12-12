@@ -1190,19 +1190,21 @@ final class TemplatesTest extends TestCase
     {
         $curve = [null, 10.0, 20.0];
         $server = new ServerCard('ok', [
-            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve),
+            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve, span: '<b>1h</b>'),
             new Gauge('Memory', '40 %', 40.0, 'ok'),
         ], path: 'stack/system');
         $card = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server)))))->filter('.jm-srv');
 
         static::assertSame(['CPU over the period, peak 20' . "\u{a0}" . '%'], $card->filter('svg.jm-sparkline')->each(static fn(Crawler $svg): string => (string) $svg->attr('aria-label')));
         static::assertSame([[1, 0], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-digest__bar')->count()]));
+        static::assertSame(["\u{2212}<b>1h</b>", 'now'], $card->filter('.jm-curve__axis[aria-hidden="true"] span')->each(static fn(Crawler $span): string => $span->text()), 'the curve says the period it covers');
 
-        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve)])]);
+        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve, span: '24h')])]);
         $gauge = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('figure.jm-dgauge');
 
         static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--curve', $gauge->attr('class'));
         static::assertSame([0, 1, '20 %', '4 cores'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__detail')->text()]);
+        static::assertSame("\u{2212}24h", $gauge->filter('.jm-curve__axis span')->first()->text());
     }
 
     public function testAServerNeverReadOrInErrorSaysSoInPlaceOfItsGaugesAndIsOnlyALinkWhileItsScreenIsAvailable(): void
