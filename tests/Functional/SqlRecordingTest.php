@@ -22,6 +22,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\ConnectionLogger;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Filesystem\Filesystem;
@@ -83,15 +84,17 @@ final class SqlRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $queries = self::requestUntil($client, '/jmonitor/queries', 'tr[data-jm-nplus1="GET app_n_plus_one"][data-jm-repeats-max="12"]');
 
-        static::assertSame(['jm-heading', 'jm-tiles', 'jm-card', 'jm-card'], $queries->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
-        static::assertSame(['Queries'], $queries->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertCount(1, $queries->filter('.jm-screen > .jm-heading > h1'));
-        static::assertCount(0, $queries->filter('.jm-tiles h1, .jm-lead, .jm-checks, .jm-guide, .jm-cards, [data-jm-check], .jm-heading__text'));
-        $tiles = $queries->filter('.jm-tiles > .jm-tile');
-        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $tiles->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['div', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame(['0', '1 Warning'], [$tiles->eq(2)->filter('.jm-tile__line')->text(), $tiles->eq(3)->filter('.jm-tile__line')->text()]);
-        static::assertSame('/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $tiles->eq(3)->attr('href'));
+        $modal = $queries->filter('#jm-modal[open]');
+        static::assertSame(['jm-modal__aside', 'jm-modal__main'], $modal->filter('.jm-modal__body')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertSame(['Queries'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertStringContainsString('jm-modal__frame--wide', (string) $modal->filter('[data-jm-modal-content]')->attr('class'));
+        static::assertSame(['jm-card', 'jm-card'], $modal->filter('.jm-modal__main')->children()->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]));
+        $figures = $modal->filter('.jm-mtotals [data-jm-figure]');
+        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame(['0', '1 Warning'], [$figures->eq(2)->filter('dd')->text(), $figures->eq(3)->filter('dd')->text()]);
+        $checks = $modal->filter('.jm-mchecks [data-jm-check]');
+        static::assertSame([['queries.repeated', 'Warning 1 repeated query (N+1) queries.repeated']], $checks->each(static fn(Crawler $check): array => [(string) $check->attr('data-jm-check'), $check->text()]));
+        static::assertSame('/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $checks->filter('a')->attr('href'));
         $tag = $queries->filter('tr[data-jm-query][data-jm-executions="12"] .jm-tag--warn');
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
@@ -99,11 +102,11 @@ final class SqlRecordingTest extends WebTestCase
         static::assertStringContainsString('demo_items', $queries->filter('tr[data-jm-query][data-jm-executions="12"]')->text());
         $repeated = $queries->filter('#jm-nplus1-wrap');
         static::assertSame('jm-nplus1-title', $repeated->attr('aria-labelledby'));
-        static::assertSame('Repeated queries (N+1)', $queries->filter('h2#jm-nplus1-title')->text());
+        static::assertSame('Repeated queries (N+1)', $queries->filter('h3#jm-nplus1-title')->text());
         static::assertCount(0, $queries->filter('.jm-panel__meta'));
         static::assertSame(['Where', 'Query', 'Calls', 'Repeats', 'Total time'], $repeated->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
         static::assertSame('12.0', $repeated->filter('tr[data-jm-nplus1="GET app_n_plus_one"] td')->eq(2)->text());
-        static::assertSame(['queries' => '1 warning in the last hour'], self::badges($queries));
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
 
         $requests = $client->request('GET', '/jmonitor/requests');
         static::assertResponseIsSuccessful();
@@ -112,8 +115,8 @@ final class SqlRecordingTest extends WebTestCase
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/queries?period=1h#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
         static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{16}-tag-queries-table-nplus1$/', (string) $tag->attr('id'));
-        static::assertCount(0, $requests->filter('[data-jm-check]'));
-        static::assertSame(['queries' => '1 warning in the last hour'], self::badges($requests));
+        static::assertCount(0, $requests->filter('#jm-modal [data-jm-check]'), 'the check of Queries is told on Queries');
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
 
         $landing = $client->request('GET', (string) $tag->attr('href'));
         static::assertResponseIsSuccessful();
@@ -135,16 +138,17 @@ final class SqlRecordingTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/queries');
         static::assertResponseIsSuccessful();
 
-        $tiles = $crawler->filter('.jm-tiles > .jm-tile');
-        static::assertSame(['2', '270 ms', '1 Warning', '0'], $tiles->filter('.jm-tile__line')->each(static fn(Crawler $line): string => $line->text()));
-        static::assertSame(['div', 'div', 'a', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('/jmonitor/queries?period=1h&sort=problems&dir=desc#jm-queries-wrap', $tiles->eq(2)->attr('href'));
-        static::assertSame('100 ms or more.', $tiles->eq(2)->attr('title'));
-        static::assertCount(0, $crawler->filter('[data-jm-check], #jm-nplus1-wrap'));
+        $figures = $crawler->filter('#jm-modal[open] .jm-mtotals [data-jm-figure]');
+        static::assertSame(['2', '270 ms', '1 Warning', '0'], $figures->each(static fn(Crawler $figure): string => $figure->filter('dd')->text()));
+        static::assertSame('100 ms or more.', $figures->eq(2)->attr('title'));
+        $checks = $crawler->filter('#jm-modal .jm-mchecks [data-jm-check]');
+        static::assertSame([['queries.slow', 'Warning 1 slow query queries.slow']], $checks->each(static fn(Crawler $check): array => [(string) $check->attr('data-jm-check'), $check->text()]));
+        static::assertSame('/jmonitor/queries?period=1h&sort=problems&dir=desc#jm-queries-wrap', $checks->filter('a')->attr('href'));
+        static::assertCount(0, $crawler->filter('#jm-nplus1-wrap'));
         $row = $crawler->filter('tr[data-jm-query][data-jm-executions="2"]');
         static::assertSame('SELECT * FROM demo_orders WHERE customer_id = ?', $row->filter('.jm-sql')->text());
         static::assertSame(['span', '1 slow'], [$row->filter('.jm-tag--warn')->nodeName(), $row->filter('.jm-tag--warn')->text()]);
-        static::assertSame(['queries' => '1 warning in the last hour'], self::badges($crawler));
+        static::assertSame(['queries' => 'warn'], self::raisedCards($client));
     }
 
     public function testTheQueriesOfJMonitorAreNeverRecorded(): void
@@ -285,18 +289,19 @@ final class SqlRecordingTest extends WebTestCase
         return (new DbalReader($this->connection()))->read(new ReportQuery(Period::OneHour, time(), $family, $sortMetric));
     }
 
-    /** @return array<string, string> tab of the Application space => title of its badge */
-    private static function badges(Crawler $page): array
+    /** @return array<string, string> screen => tone of its card, for the cards that are not healthy */
+    private static function raisedCards(KernelBrowser $client): array
     {
-        $badges = [];
-        $page->filter('.jm-header nav.jm-subnav[aria-label="Application"] .jm-subnav__item')->each(static function (Crawler $tab) use (&$badges): void {
-            $badge = $tab->filter('.jm-nav__badge');
-            if ($badge->count() > 0) {
-                $badges[basename((string) parse_url((string) $tab->attr('href'), \PHP_URL_PATH))] = (string) $badge->attr('title');
+        $cards = [];
+        $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest')->each(static function (Crawler $card) use (&$cards): void {
+            foreach (['warn', 'bad'] as $tone) {
+                if ($card->filter('.jm-digest__head .jm-card__dot--' . $tone)->count() > 0) {
+                    $cards[(string) preg_replace('/^.*jm-digest--/', '', (string) $card->attr('class'))] = $tone;
+                }
             }
         });
 
-        return $badges;
+        return $cards;
     }
 
     private static function rowLabelled(Report $report, string $label): ReportRow

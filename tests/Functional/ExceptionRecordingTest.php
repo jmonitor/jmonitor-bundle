@@ -51,7 +51,7 @@ final class ExceptionRecordingTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/exceptions', 'tr[data-jm-exception="RuntimeException"]:not(.jm-row--nested)[data-jm-count="3"]');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('Exceptions', $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"]')->text());
+        static::assertSame('Exceptions', $crawler->filter('#jm-modal[open] #jm-modal-title')->text());
         static::assertCount(1, self::exceptionRows($crawler));
         static::assertSame('3', self::exceptionRows($crawler)->attr('data-jm-count'));
         static::assertStringNotContainsString('NotFoundHttpException', (string) $client->getResponse()->getContent());
@@ -89,33 +89,29 @@ final class ExceptionRecordingTest extends WebTestCase
         }
         $crawler = self::requestUntil($client, '/jmonitor/exceptions', 'tr.jm-row--nested[data-jm-exception="RuntimeException"][data-jm-place="request GET app_boom"][data-jm-count="2"]');
 
-        static::assertSame(
-            ['jm-heading', 'jm-tiles', 'jm-card'],
-            $crawler->filter('.jm-screen')->children()->reduce(static fn(Crawler $block): bool => $block->nodeName() !== 'template')->each(static fn(Crawler $block): string => explode(' ', (string) $block->attr('class'))[0]),
-        );
-        static::assertSame(['Exceptions'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-heading__title', $crawler->filter('h1')->attr('class'));
-        static::assertCount(0, $crawler->filter('.jm-heading__text, .jm-tiles h1, .jm-lead, .jm-checks, .jm-cards, .jm-guide, [data-jm-check], .jm-panel__footnote'));
+        $modal = $crawler->filter('#jm-modal[open]');
 
-        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
-        static::assertSame('jm-tiles', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
-        static::assertSame(['Exceptions', 'Classes', 'Last one'], $tiles->filter('.jm-tile__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['2', '1'], \array_slice($tiles->filter('.jm-tile__value')->each(static fn(Crawler $value): string => $value->text()), 0, 2));
-        static::assertSame(['jm-tile jm-tile--series', 'jm-tile', 'jm-tile'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame(['div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertCount(0, $tiles->filter('.jm-tag'));
-        static::assertSame('Errors your code did not recover from. The trace is in your logs.', $tiles->eq(0)->attr('title'));
+        static::assertSame(['jm-modal__aside', 'jm-modal__main'], $modal->filter('.jm-modal__body')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertSame(['Exceptions'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--ok'));
+        static::assertCount(0, $modal->filter('h1, .jm-tile, .jm-mchecks, [data-jm-check], .jm-panel__footnote'));
 
-        $table = $crawler->filter('#jm-exceptions-wrap');
-        static::assertSame('Exceptions by class', $table->filter('.jm-card__head > h2')->text());
+        $figures = $modal->filter('.jm-mtotals [data-jm-figure]');
+        static::assertSame(['Totals'], $modal->filter('.jm-mtotals h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Exceptions', 'Classes', 'Last one'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame(['2', '1'], \array_slice($figures->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')), 0, 2));
+        static::assertCount(1, $modal->filter('.jm-mtotals svg.jm-sparkline'));
+        static::assertSame('Errors your code did not recover from. The trace is in your logs.', $figures->eq(0)->attr('title'));
+
+        $table = $modal->filter('#jm-exceptions-wrap');
+        static::assertSame('Exceptions by class', $table->filter('.jm-card__head > h3')->text());
         static::assertSame([null, 'jm-row--nested'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('class')));
         static::assertSame(['RuntimeException', 'RuntimeException'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-exception')));
         static::assertSame(['2', '2'], $table->filter('tbody tr')->each(static fn(Crawler $row): ?string => $row->attr('data-jm-count')));
         static::assertSame(['GET', 'app_boom'], [trim(self::placeRows($crawler)->filter('.jm-method')->text()), self::placeRows($crawler)->filter('.jm-route')->text()]);
-
-        $tabs = $crawler->filter('.jm-header .jm-subnav__item');
-        static::assertSame('1 critical in the last hour', $tabs->eq(0)->filter('.jm-nav__badge')->attr('title'));
-        static::assertCount(0, $crawler->filter('.jm-header .jm-subnav__item[aria-current="page"] .jm-nav__badge'));
+        $cards = $client->request('GET', '/jmonitor/_fragment?cards=1');
+        static::assertCount(1, $cards->filter('.jm-digest--requests .jm-digest__head .jm-card__dot--bad'), 'the server errors tone the card of Requests, not the one of Exceptions');
+        static::assertCount(1, $cards->filter('.jm-digest--exceptions .jm-digest__head .jm-card__dot--ok'));
     }
 
     public function testWithoutExceptionTheScreenShowsItsTilesAtZeroAlone(): void
@@ -125,13 +121,14 @@ final class ExceptionRecordingTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/exceptions');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('ready', $crawler->filter('.jm-screen')->attr('data-jm-state'));
-        static::assertSame(['Exceptions'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => $h1->text()));
-        static::assertSame('jm-tiles jm-tiles--compact', $crawler->filter('.jm-screen > section.jm-tiles')->attr('class'));
-        $tiles = $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile');
-        static::assertSame(['Exceptions 0', 'Classes 0', 'Last one —'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
-        static::assertSame(['jm-tile jm-tile--zero', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--zero'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertCount(0, $crawler->filter('table, .jm-panel, .jm-state, .jm-heading__text, svg.jm-sparkline'));
+        $modal = $crawler->filter('#jm-modal[open]');
+        static::assertSame('ready', $modal->filter('[data-jm-modal-content]')->attr('data-jm-state'));
+        static::assertSame(['Exceptions'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['jm-modal__aside'], $modal->filter('.jm-modal__body')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        $figures = $modal->filter('.jm-mtotals [data-jm-figure]');
+        static::assertSame(['Exceptions 0', 'Classes 0', 'Last one —'], $figures->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertSame(array_fill(0, 3, 'jm-dlist__figure jm-dlist__figure--zero'), $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertCount(0, $modal->filter('table, .jm-panel, .jm-state, svg.jm-sparkline'));
         static::assertStringNotContainsString('No exceptions recorded', (string) $client->getResponse()->getContent());
     }
 

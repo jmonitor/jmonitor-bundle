@@ -10,22 +10,26 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class ExceptionsScreen implements StorageScreenInterface
+final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const OTHER_EXCEPTIONS = 'Other exceptions';
@@ -45,6 +49,11 @@ final class ExceptionsScreen implements StorageScreenInterface
         return 'Exceptions';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Errors per exception class';
@@ -53,11 +62,6 @@ final class ExceptionsScreen implements StorageScreenInterface
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -94,6 +98,22 @@ final class ExceptionsScreen implements StorageScreenInterface
             tables: [self::table($rows, max(0, \count($classes) - self::LIMIT))],
             raised: $this->checks->raised($reader, $period, $now),
             tiles: self::tiles($report, $now),
+        );
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
+        $empty = $report->rows === [] && $report->other === null;
+        $tiles = self::tiles($report, $context->now);
+
+        return new Digest(
+            $this->id(),
+            $this->digestTitle(),
+            $context->tone($this->id()),
+            [[DigestFigure::ofTile($tiles, 'Exceptions'), DigestFigure::ofTile($tiles, 'Last one')]],
+            array_map(static fn(ReportRow $class): DigestLine => DigestLine::valued(new Cell($class->key, kind: 'code'), Format::number($class->count(Metric::EXCEPTION_COUNT))), \array_slice(self::sorted($report->rows, 'count', 'desc'), 0, Digest::MAX_LINES)),
+            $empty,
         );
     }
 

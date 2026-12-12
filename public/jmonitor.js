@@ -3,18 +3,100 @@
 
     var STORAGE_KEY = 'jmonitor.live';
     var CHECKS_KEY = 'jmonitor.checks';
+    var AVATARS_KEY = 'jmonitor.avatars';
+    var GRAVATAR = 'https://gravatar.com/avatar/';
     var INTERVAL = 10000;
     var FAST_DELAY = 2000;
     var FAST_TRIES = 5;
     var SECOND = 1000;
     var PAGE_PARAMETERS = ['period', 'sort', 'dir'];
-    var ROWS = '.jm-subnav, .jm-instances__row';
+    var ROWS = '.jm-instances__row';
     var root = document.querySelector('[data-jm-live]');
 
-    revealCurrentScreen(document.querySelector('.jm-nav'));
-    revealCurrentTabs(document);
     revealCurrentInstances(document);
     foldChecks(document);
+    var missingPhotos = {};
+    var photos = readAvatars() === 'gravatar';
+    showAvatars(document);
+    offerAvatars();
+
+    function readAvatars() {
+        try {
+            return window.localStorage.getItem(AVATARS_KEY);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function offerAvatars() {
+        var display = document.querySelector('[data-jm-display]');
+        if (!display) {
+            return;
+        }
+
+        var choices = display.querySelectorAll('[data-jm-avatars]');
+        for (var i = 0; i < choices.length; i++) {
+            choices[i].checked = choices[i].value === (photos ? 'gravatar' : 'initials');
+        }
+        display.hidden = false;
+    }
+
+    document.addEventListener('change', function (event) {
+        var choice = event.target;
+        if (!choice.matches || !choice.matches('[data-jm-avatars]') || !choice.checked) {
+            return;
+        }
+
+        photos = choice.value === 'gravatar';
+        try {
+            window.localStorage.setItem(AVATARS_KEY, choice.value);
+        } catch (e) {
+            // storage blocked: the choice lasts until the page is left
+        }
+        showAvatars(document);
+    });
+
+    function showAvatars(scope) {
+        var avatars = scope.querySelectorAll('[data-jm-gravatar]');
+
+        for (var i = 0; i < avatars.length; i++) {
+            var avatar = avatars[i];
+            var hash = avatar.getAttribute('data-jm-gravatar');
+            var photo = avatar.querySelector('img');
+
+            if (!photos || missingPhotos[hash]) {
+                if (photo) {
+                    avatar.removeChild(photo);
+                }
+
+                continue;
+            }
+
+            if (photo) {
+                continue;
+            }
+
+            photo = document.createElement('img');
+            photo.className = 'jm-avatar__photo';
+            photo.alt = '';
+            photo.width = 44;
+            photo.height = 44;
+            photo.referrerPolicy = 'no-referrer';
+            photo.addEventListener('error', forgetPhoto);
+            photo.src = GRAVATAR + encodeURIComponent(hash) + '?s=44&d=404';
+            avatar.appendChild(photo);
+        }
+    }
+
+    function forgetPhoto(event) {
+        var photo = event.target;
+        var avatar = photo.parentNode;
+
+        if (avatar) {
+            missingPhotos[avatar.getAttribute('data-jm-gravatar')] = true;
+            avatar.removeChild(photo);
+        }
+    }
 
     function foldChecks(scope) {
         var closed;
@@ -43,16 +125,45 @@
         }
     }, true);
 
-    function revealCurrentScreen(nav) {
-        reveal(nav, nav ? nav.querySelector('[aria-current="page"]') : null);
-    }
-
-    function revealCurrentTabs(scope) {
-        var navs = scope.querySelectorAll('.jm-subnav');
-        for (var n = 0; n < navs.length; n++) {
-            revealCurrentScreen(navs[n]);
+    function isOpen(popover) {
+        try {
+            return popover.matches(':popover-open');
+        } catch (e) {
+            return false;
         }
     }
+
+    function placeAlerts(list) {
+        var toggler = document.querySelector('[popovertarget="' + list.id + '"]');
+
+        if (!toggler) {
+            return;
+        }
+
+        var rect = toggler.getBoundingClientRect();
+        var width = document.documentElement.clientWidth;
+        var listWidth = Math.min(400, width - 32);
+
+        list.parentNode.style.setProperty('--jm-raised-top', Math.round(rect.bottom + 8) + 'px');
+        list.parentNode.style.setProperty('--jm-raised-right', Math.round(Math.max(16, Math.min(width - rect.right, width - 16 - listWidth))) + 'px');
+    }
+
+    function placeOpenAlerts() {
+        var list = document.querySelector('[data-jm-raised]');
+
+        if (list && isOpen(list)) {
+            placeAlerts(list);
+        }
+    }
+
+    document.addEventListener('beforetoggle', function (event) {
+        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-raised]')) {
+            placeAlerts(event.target);
+        }
+    }, true);
+
+    window.addEventListener('resize', placeOpenAlerts);
+    window.addEventListener('scroll', placeOpenAlerts, { capture: true, passive: true });
 
     function revealCurrentInstances(scope) {
         var rows = scope.querySelectorAll('.jm-instances__row');
@@ -129,11 +240,14 @@
     }
 
     var url = root.getAttribute('data-jm-fragment-url');
-    var content = root.querySelector('[data-jm-content]');
+    var pageContent = root.querySelector('[data-jm-content]');
+    var content = pageContent;
     var toggle = document.querySelector('[data-jm-live-toggle]');
     var enabled = readPreference();
     var failed = false;
     var receivedAt = Date.now();
+    var pageReceivedAt = receivedAt;
+    var generation = 0;
     var ageTimer = null;
     var timer = null;
     var inFlight = false;
@@ -147,6 +261,12 @@
     }
 
     var scope = root.closest('.jm') || document;
+    var dialog = scope.querySelector('dialog[data-jm-dialog]');
+    var pressedOutside = false;
+
+    if (dialog && typeof dialog.showModal !== 'function') {
+        dialog = null;
+    }
 
     function readPreference() {
         try {
@@ -264,7 +384,15 @@
         }
     }
 
+    function frame() {
+        return dialog ? dialog.querySelector('[data-jm-modal-content]') : null;
+    }
+
     function fragmentUrl() {
+        if (content === dialog) {
+            return new URL(frame().getAttribute('data-jm-fragment-url'), window.location.href).toString();
+        }
+
         var fragment = new URL(url, window.location.href);
         var page = new URL(window.location.href).searchParams;
 
@@ -274,7 +402,23 @@
             }
         }
 
+        if (isAwaited()) {
+            fragment.searchParams.set('cards', '1');
+        }
+
         return fragment.toString();
+    }
+
+    function isAwaited() {
+        return pageContent.querySelector('[data-jm-awaited]') !== null;
+    }
+
+    function isCurrent(target) {
+        try {
+            return fragmentUrl() === target;
+        } catch (e) {
+            return false;
+        }
     }
 
     function findIn(parent, selector, attribute, value) {
@@ -365,10 +509,21 @@
         var row = focusedRow();
         var opened = openKeys();
         var node = currentNode();
+        var body = content.querySelector('[data-jm-modal-body]');
+        var shownModal = body ? frame().getAttribute('data-jm-modal-content') : null;
+        var scrollTop = body ? body.scrollTop : 0;
+        var awaited = content === pageContent && isAwaited();
 
         content.innerHTML = html;
+
+        body = content.querySelector('[data-jm-modal-body]');
+        if (body && shownModal === frame().getAttribute('data-jm-modal-content')) {
+            body.scrollTop = scrollTop;
+        }
+
         reopen(opened);
         foldChecks(content);
+        showAvatars(content);
 
         for (s = 0; s < tabIds.length; s++) {
             var tab = findIn(content, '[data-jm-tab]', 'id', tabIds[s]);
@@ -396,10 +551,13 @@
         fillSlots();
         tellNodeChange(node);
         receivedAt = Date.now();
+        if (content === pageContent) {
+            pageReceivedAt = receivedAt;
+        }
         tickAge();
         restartProgress();
 
-        if (!isReading()) {
+        if (awaited || !isReading()) {
             fastTries = 0;
         }
     }
@@ -408,7 +566,7 @@
         var templates = content.querySelectorAll('template[data-jm-slot-content]');
 
         for (var i = 0; i < templates.length; i++) {
-            var slot = findIn(scope, '[data-jm-slot]', 'data-jm-slot', templates[i].getAttribute('data-jm-slot-content'));
+            var slot = findIn(document, '[data-jm-slot]', 'data-jm-slot', templates[i].getAttribute('data-jm-slot-content'));
 
             if (slot && slot.innerHTML !== templates[i].innerHTML) {
                 fillSlot(slot, templates[i].innerHTML);
@@ -419,10 +577,17 @@
     function fillSlot(slot, html) {
         var active = document.activeElement;
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
-        var row = focused ? active.closest(ROWS) : null;
-        var scrollLeft = row ? row.scrollLeft : 0;
+        var popover = slot.querySelector('[popover]');
+        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
 
         slot.innerHTML = html;
+
+        popover = opened ? findIn(slot, '[popover]', 'id', opened.id) : null;
+
+        if (popover) {
+            popover.showPopover();
+            popover.scrollTop = opened.scrollTop;
+        }
 
         var element = focused && focused.id ? findIn(slot, '[id]', 'id', focused.id) : null;
 
@@ -432,16 +597,6 @@
 
         if (element) {
             element.focus({ preventScroll: true });
-        }
-
-        var rows = slot.querySelectorAll(ROWS);
-
-        for (var r = 0; r < rows.length; r++) {
-            if (element && rows[r].contains(element)) {
-                rows[r].scrollLeft = scrollLeft;
-            } else {
-                reveal(rows[r], rows[r].querySelector('[aria-current]'));
-            }
         }
     }
 
@@ -501,8 +656,8 @@
         load(true);
     }
 
-    function settle() {
-        scheduleFastTry(FAST_DELAY);
+    function settle(delay) {
+        scheduleFastTry(delay === undefined ? FAST_DELAY : delay);
         showRestLink();
     }
 
@@ -530,6 +685,7 @@
 
     function load(forced) {
         var target;
+        var asked = generation;
 
         function mark(failed) {
             if (enabled || !forced) {
@@ -581,7 +737,7 @@
                 return response.ok ? response.text() : null;
             })
             .then(function (html) {
-                if (html !== null && (enabled || forced) && !hasSelectionInside(content)) {
+                if (html !== null && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content)) {
                     replaceContent(html);
                 }
             })
@@ -590,6 +746,11 @@
             })
             .then(function () {
                 inFlight = false;
+
+                if (asked !== generation) {
+                    refresh();
+                }
+
                 settle();
             });
     }
@@ -607,6 +768,190 @@
             window.clearInterval(timer);
             timer = null;
         }
+    }
+
+    function sameAddress(a, b) {
+        return new URL(a, window.location.href).toString() === new URL(b, window.location.href).toString();
+    }
+
+    function showAnchor(hash) {
+        var anchor = hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+
+        if (anchor && dialog.contains(anchor)) {
+            anchor.scrollIntoView({ block: 'start' });
+        }
+    }
+
+    function shown(fragment, address, hash) {
+        var current = frame();
+
+        content = dialog;
+        document.title = (current && current.getAttribute('data-jm-title')) || document.title;
+
+        if (address) {
+            var entry = { jmModal: fragment };
+
+            if (new URL(address, window.location.href).pathname === window.location.pathname) {
+                window.history.replaceState(entry, '', address);
+            } else {
+                window.history.pushState(entry, '', address);
+            }
+        }
+
+        if (!dialog.contains(document.activeElement)) {
+            var close = dialog.querySelector('[data-jm-modal-close]');
+            (close || dialog).focus({ preventScroll: true });
+        }
+
+        showAnchor(hash);
+        fastTries = 0;
+        start();
+        settle();
+    }
+
+    function openModal(fragment, address, hash) {
+        var current = frame();
+        var alerts = document.querySelector('[data-jm-raised]');
+
+        if (alerts && isOpen(alerts)) {
+            alerts.hidePopover();
+        }
+
+        if (content === dialog && current && sameAddress(current.getAttribute('data-jm-fragment-url'), fragment)) {
+            shown(fragment, address, hash);
+
+            return;
+        }
+
+        var asked = ++generation;
+
+        fetch(new URL(fragment, window.location.href).toString(), {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            redirect: 'manual',
+            headers: { Accept: 'text/html' },
+        })
+            .then(function (response) {
+                return response.ok ? response.text() : null;
+            })
+            .catch(function () {
+                return null;
+            })
+            .then(function (html) {
+                if (asked !== generation) {
+                    return;
+                }
+
+                if (html === null) {
+                    window.location.assign(address || window.location.href);
+
+                    return;
+                }
+
+                if (content === dialog) {
+                    replaceContent(html);
+                } else {
+                    content = dialog;
+                    dialog.innerHTML = html;
+                    foldChecks(dialog);
+                    showAvatars(dialog);
+                    dialog.showModal();
+                    receivedAt = Date.now();
+                    tickAge();
+                    restartProgress();
+                }
+
+                shown(fragment, address, hash);
+            });
+    }
+
+    function closeModal(address) {
+        if (content !== dialog) {
+            return;
+        }
+
+        var current = frame();
+        var opener = current ? document.getElementById(current.getAttribute('data-jm-opener') || '') : null;
+
+        content = pageContent;
+        generation++;
+
+        if (dialog.open) {
+            dialog.close();
+        }
+
+        dialog.innerHTML = '';
+        document.title = dialog.getAttribute('data-jm-page-title') || document.title;
+
+        if (address) {
+            window.history.pushState({ jmModal: null }, '', address);
+        }
+
+        if (opener) {
+            opener.focus({ preventScroll: true });
+        }
+
+        receivedAt = pageReceivedAt;
+        fastTries = 0;
+        tickAge();
+        start();
+        refresh();
+        settle(isAwaited() ? 0 : FAST_DELAY);
+    }
+
+    if (dialog) {
+        if (dialog.hasAttribute('open') && frame()) {
+            dialog.removeAttribute('open');
+            dialog.showModal();
+            content = dialog;
+        }
+
+        window.history.replaceState({ jmModal: content === dialog ? frame().getAttribute('data-jm-fragment-url') : null }, '');
+
+        dialog.addEventListener('close', function () {
+            closeModal(dialog.getAttribute('data-jm-page-url'));
+        });
+
+        dialog.addEventListener('mousedown', function (event) {
+            pressedOutside = event.target === dialog;
+        });
+
+        dialog.addEventListener('click', function (event) {
+            if (event.target === dialog && pressedOutside) {
+                closeModal(dialog.getAttribute('data-jm-page-url'));
+            }
+        });
+
+        document.addEventListener('click', function (event) {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !event.target.closest) {
+                return;
+            }
+
+            var close = event.target.closest('[data-jm-modal-close]');
+            var link = event.target.closest('a[data-jm-modal]');
+
+            if (close && dialog.contains(close)) {
+                event.preventDefault();
+                closeModal(dialog.getAttribute('data-jm-page-url'));
+            } else if (link && (scope.contains(link) || link.closest('[data-jm-slot="alerts"]'))) {
+                event.preventDefault();
+                openModal(link.getAttribute('data-jm-modal'), link.href, link.hash);
+            }
+        });
+
+        window.addEventListener('popstate', function (event) {
+            var state = event.state;
+
+            if (!state || !Object.prototype.hasOwnProperty.call(state, 'jmModal')) {
+                return;
+            }
+
+            if (state.jmModal) {
+                openModal(state.jmModal, null, window.location.hash);
+            } else {
+                closeModal(null);
+            }
+        });
     }
 
     if (toggle) {

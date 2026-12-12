@@ -56,7 +56,7 @@ See [below](#what-turns-on-by-itself): recording starts, and two tables are crea
 
 ### What replaces the collectors
 
-The stack is no longer configured: it is detected from your application, and read when the Stack screen is displayed. See [The live stack](docs/stack.md).
+The stack is no longer configured: it is detected from your application, and read when the page is displayed. See [The live stack](docs/stack.md).
 
 | `collectors` of 2.x | In 3.0 |
 |---|---|
@@ -117,7 +117,7 @@ The menu link and its route name, `admin_jmonitor_index` for a dashboard whose r
 
 ### The pages
 
-- The former tabs are now under the `Stack` entry. Their addresses, such as `/admin/jmonitor/mysql`, answer 404: the detail of MySQL is at `/admin/jmonitor/stack/mysql`, and so on for each component.
+- The former tabs now open from the top of the page, each from the name of its component. Their addresses, such as `/admin/jmonitor/mysql`, answer 404: the detail of MySQL is at `/admin/jmonitor/stack/mysql`, and so on for each component.
 - The Messenger transports are counted on the Background screen: see [The queues of Messenger](docs/screens.md#the-queues-of-messenger).
 - The Cloudflare tab has no equivalent.
 - The pages also show what your application does: Requests, Queries, Cache, HTTP, Exceptions, Users and Background.

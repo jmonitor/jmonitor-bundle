@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -71,7 +72,7 @@ final class CacheScreenTest extends TestCase
 
         static::assertCount(1, $view->tables);
         static::assertCount(3, $view->tiles);
-        static::assertSame([null, null], [$view->cards, $view->server]);
+        static::assertNull($view->stack);
     }
 
     public function testTheTableOfThePools(): void
@@ -128,7 +129,7 @@ final class CacheScreenTest extends TestCase
 
         static::assertEquals([
             new Tile('Reads', '1,668', 'Times your code asked the cache.'),
-            new Tile('Hit rate', '96 %', 'Reads found in the cache.'),
+            new Tile('Hit rate', '96 %', 'Reads found in the cache.', share: 1601 / 1668),
             new Tile('Pools under 50 %', '0', 'With 20 reads or more.'),
         ], $view->tiles);
     }
@@ -138,8 +139,8 @@ final class CacheScreenTest extends TestCase
         $rows = [self::pool('h1', 'app.hot', 90, 0), self::pool('h2', 'app.cold', 2, 18), self::pool('h3', 'app.colder', 1, 30)];
         $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc');
 
-        static::assertEquals(new Tile('Hit rate', '66 %', 'Reads found in the cache.'), $view->tiles[1]);
-        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'problems', table: 'pools'), $view->tiles[2]);
+        static::assertEquals(new Tile('Hit rate', '66 %', 'Reads found in the cache.', share: 93 / 141), $view->tiles[1]);
+        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'problems', table: 'pools', check: new CheckLine('cache.low_hit_rate', 'warn', 'Warning', '2 pools under 50 %')), $view->tiles[2]);
         static::assertSame('pools', $view->tables[0]->id);
     }
 
@@ -300,7 +301,7 @@ final class CacheScreenTest extends TestCase
             }
         }
 
-        return new RaisedChecks($check->raisedBy($keys) ? [$check->id() => $check] : [], [], Period::OneHour);
+        return new RaisedChecks($check->raisedBy($keys) ? [$check->id() => $check] : [], []);
     }
 
     /**

@@ -1,0 +1,30 @@
+{% autoescape 'html' %}{% if alerts %}<button type="button" class="jm-raised__toggle" id="jm-raised-toggle" popovertarget="jm-raised-list"><span class="jm-visually-hidden">Raised checks: </span>{{ include('@Jmonitor/dashboard/_badge.html.twig', {badge: alerts}, with_context = false) }}</button>
+{% set words = {bad: 'Critical', warn: 'Warning'} %}
+{% set period_query = period ? {period: period.label} : {} %}
+<div class="jm-raised__list" id="jm-raised-list" popover aria-labelledby="jm-raised-head" data-jm-raised>
+    <p class="jm-raised__head" id="jm-raised-head">{{ alerts.mention }}</p>
+    <ul class="jm-raised__items">
+{% for alert in alerts.alerts %}
+{% set root = alert.path|split('/')|first %}
+{% set target = period_query|merge(alert.query) %}
+        <li>
+{% if root in screens %}
+            <a class="jm-raised__item" id="jm-alert-{{ (alert.path ~ '-' ~ alert.id)|url_encode }}" href="{{ urls.page(alert.path, target) }}{{ alert.anchor is null ? '' : '#' ~ alert.anchor }}"{% if root in modals or alert.path != root %} data-jm-modal="{{ urls.fragment(alert.path, target) }}"{% endif %} data-jm-alert="{{ alert.id }}" data-jm-severity="{{ alert.tone }}">
+{% else %}
+            <span class="jm-raised__item" data-jm-alert="{{ alert.id }}" data-jm-severity="{{ alert.tone }}">
+{% endif %}
+                <span class="jm-visually-hidden">{{ words[alert.tone] }}</span>
+                {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: alert.tone, class: 'jm-raised__dot'}, with_context = false) }}
+                <span class="jm-raised__text">
+                    <span class="jm-raised__headline">{{ alert.headline }}</span>
+                    <span class="jm-raised__source">{{ alert.source }}</span>
+                </span>
+{% if root in screens %}
+            </a>
+{% else %}
+            </span>
+{% endif %}
+        </li>
+{% endfor %}
+    </ul>
+</div>{% endif %}{% endautoescape %}

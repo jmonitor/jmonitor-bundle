@@ -4,7 +4,7 @@ What JMonitor does not do, or does not see. Each line is a choice or a limit tha
 
 ## Platform
 
-- JMonitor is developed and tested on Linux. The Server card of the Stack screen only exists there. Nothing else is known to depend on it, and nothing else was run on macOS or Windows.
+- JMonitor is developed and tested on Linux. The Server card of the page only exists there. Nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 - The databases the test suite runs on are MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. A compatible server that Doctrine DBAL takes for MySQL or PostgreSQL, such as TiDB or CockroachDB, is read with the rules of MySQL or PostgreSQL; none was tried.
 
 ## What is not recorded
@@ -30,6 +30,7 @@ A query whose text cannot be read with certainty is counted on the `Other querie
 - Under the worker mode of FrankenPHP, a connection of the `redis` extension that lost its server does not open again: `cache.app`, and the cache of the stack with it, stays out of order until the worker restarts.
 - Behind a proxy that adds no relay header, a visitor can hide their requests to addresses that do not exist, by sending the header of the status page probe: see [A status page that cannot be read](stack-servers.md#a-status-page-that-cannot-be-read).
 - The tables of a PostgreSQL database are counted in one schema, the same for every connection.
+- With several web servers, the curves of the CPU and of the memory are only drawn for the one that answered: see [The curves of the server](recording.md#the-curves-of-the-server).
 - Without Composer on the web server, the abandoned packages are not told and the advisories your `composer.json` ignores are listed: see [What it reads outside PHP](stack.md#what-it-reads-outside-php).
 
 ## EasyAdmin

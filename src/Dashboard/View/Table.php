@@ -13,6 +13,7 @@ final class Table
      * @param ?string      $hint   read on hover of its title
      * @param ?BoxAge      $age    how old its rows are, shown beside its title
      * @param ?ValueBadge  $badge  what its rows amount to, shown beside its title
+     * @param bool         $wide   whether its columns need the whole width of a modal
      */
     public function __construct(
         public readonly string $id,
@@ -26,11 +27,12 @@ final class Table
         public readonly ?string $hint = null,
         public readonly ?BoxAge $age = null,
         public readonly ?ValueBadge $badge = null,
+        public readonly bool $wide = false,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age, $this->badge);
+        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age, $this->badge, $this->wide);
     }
 
     public function nounFor(int $count): string

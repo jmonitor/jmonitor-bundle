@@ -62,27 +62,6 @@ final readonly class ComponentSnapshot
         return $this->result($name)?->delta;
     }
 
-    /**
-     * The oldest read and the earliest next read of the given collectors, among those with a value.
-     */
-    public function freshness(int $now, string ...$names): ?Freshness
-    {
-        $results = array_filter(
-            array_map($this->result(...), $names),
-            static fn(?CollectorResult $result): bool => $result !== null && $result->ok() && $result->collectedAt !== null && $result->expiresAt !== null,
-        );
-
-        if ($results === []) {
-            return null;
-        }
-
-        $readAt = min(array_map(static fn(CollectorResult $result): int => (int) $result->collectedAt, $results));
-        $expiresAt = min(array_map(static fn(CollectorResult $result): int => (int) $result->expiresAt, $results));
-        $lifetime = min(array_map(static fn(CollectorResult $result): int => (int) $result->expiresAt - (int) $result->collectedAt, $results));
-
-        return new Freshness(min($readAt, $now), $expiresAt, $lifetime, $now);
-    }
-
     public function isReading(): bool
     {
         foreach ($this->results as $result) {

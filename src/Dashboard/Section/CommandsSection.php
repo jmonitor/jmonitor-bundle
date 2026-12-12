@@ -9,23 +9,27 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
  * @phpstan-type Command array{row: ReportRow, runs: int, avg: float, max: float, failed: int, last: int}
  */
-final class CommandsSection implements SectionInterface
+final class CommandsSection implements SectionInterface, DigestPartInterface
 {
     private const LIMIT = 50;
     private const CHECK = 'commands.failed';
@@ -81,9 +85,36 @@ final class CommandsSection implements SectionInterface
                 new Column('last', 'Last run', sort: 'last'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false)],
+            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, wide: true)],
             tiles: $this->tiles($report),
         );
+    }
+
+    public function digestPart(DigestContext $context): DigestPart
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
+        $tiles = $this->tiles($report);
+        $failures = [];
+
+        foreach ($report->rows as $row) {
+            $failed = $row->count(Metric::COMMAND_FAILED);
+
+            if ($failed > 0) {
+                $failures[] = [$failed, DigestLine::tagged(Cell::entryPoint(Entry::TYPE_COMMAND, $row->key), self::failedTag($failed))];
+            }
+        }
+
+        return new DigestPart(
+            [DigestFigure::ofTile($tiles, 'Runs', 'Command runs'), DigestFigure::ofTile($tiles, 'Failed')],
+            $failures,
+            $report->rows === [] && $report->other === null,
+            $tiles,
+        );
+    }
+
+    private static function failedTag(int $failed): Tag
+    {
+        return new Tag(Format::number($failed) . ' failed', 'bad', 'exceptions');
     }
 
     /** @return list<Tile> */
@@ -101,6 +132,7 @@ final class CommandsSection implements SectionInterface
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : $this->id() . '.problems',
                 table: $severity === null ? null : 'commands',
+                check: $this->checks->line(self::CHECK, $failed),
             ),
         ];
     }
@@ -133,7 +165,7 @@ final class CommandsSection implements SectionInterface
             'max' => new Cell(Format::duration($command['max'])),
             'last' => new Cell(Format::ago($command['last'], $now)),
             'split' => $runs === 0 ? new Cell('') : Cell::averageSplit($command['avg'], $row->sum(Metric::COMMAND_SQL_TIME) / $runs, $row->sum(Metric::COMMAND_HTTP_TIME) / $runs),
-            'problems' => Cell::tags($command['failed'] > 0 ? [new Tag(Format::number($command['failed']) . ' failed', 'bad', 'exceptions')] : []),
+            'problems' => Cell::tags($command['failed'] > 0 ? [self::failedTag($command['failed'])] : []),
         ], [
             'data-jm-command' => $row->key,
             'data-jm-runs' => (string) $runs,

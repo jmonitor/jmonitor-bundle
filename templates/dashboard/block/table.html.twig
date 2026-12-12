@@ -3,10 +3,12 @@
 {% set section = section ?? null %}
 {% set title_id = section ? 'jm-section-' ~ section.id ~ '-title' : 'jm-' ~ table.id ~ '-title' %}
 {% set panel = section or not table.titled ? 'div' : 'section' %}
+{% set inside = in_modal %}
+{% set heading = inside ? 'h3' : 'h2' %}
 <{{ panel }} class="{{ section ? 'jm-panel' : 'jm-card jm-panel' }}"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
 {% if table.titled and not section %}
     <div class="jm-card__head jm-panel__header">
-        <h2 class="jm-card__title jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</h2>
+        <{{ heading }} class="jm-card__title jm-panel__title" id="{{ title_id }}"{% if table.hint is not null %} title="{{ table.hint }}"{% endif %}>{{ table.title }}</{{ heading }}>
 {% if table.badge is not null %}
         <span class="jm-tag jm-panel__badge{{ table.badge.tone is not null ? ' jm-tag--' ~ table.badge.tone }}"{% if table.badge.hint is not null %} title="{{ table.badge.hint }}"{% endif %}>{{ table.badge.text }}</span>{% if table.badge.hint is not null %}<span class="jm-visually-hidden"> {{ table.badge.hint }}</span>{% endif %}
 
@@ -27,9 +29,10 @@
                         <th scope="col"{% if column.definition is not null %} title="{{ column.definition }}"{% endif %} class="{{ column.numeric ? 'jm-num' : 'jm-col-' ~ column.id }}{{ active ? ' is-sorted' }}"
                             {% if active %}aria-sort="{{ direction == 'asc' ? 'ascending' : 'descending' }}"{% endif %}>
                             {% if column.sort is not null %}
-                                <a class="jm-sort" href="{{ section
-                                    ? urls.page(path ?? page.screen.id, (page.period ? {period: page.period.label} : {})|merge({sort: section.id ~ '.' ~ column.sort, dir: section.directionFor(column.sort)})) ~ '#jm-' ~ section.id
-                                    : urls.page(path ?? page.screen.id, page.period ? {period: page.period.label, sort: column.sort, dir: page.directionFor(column.sort)} : {}) }}">
+                                {% set sort_query = section
+                                    ? (page.period ? {period: page.period.label} : {})|merge({sort: section.id ~ '.' ~ column.sort, dir: section.directionFor(column.sort)})
+                                    : (page.period ? {period: page.period.label, sort: column.sort, dir: page.directionFor(column.sort)} : {}) %}
+                                <a class="jm-sort" href="{{ urls.page(path ?? page.screen.id, sort_query) ~ (section ? '#jm-' ~ section.id) }}"{% if inside %} id="jm-{{ table.id }}-sort-{{ column.sort }}" data-jm-modal="{{ urls.fragment(path ?? page.screen.id, sort_query) }}"{% endif %}>
 {% if column.legend %}
                                     {{ include('@Jmonitor/dashboard/_legend.html.twig', {label: column.label}, with_context = false) }}
 {% else %}
@@ -72,11 +75,13 @@
                                     <span class="jm-bar"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-bar__fill" width="{{ cell.data.share }}" height="6"/></svg><span class="jm-bar__value">{{ cell.text }}</span></span>
                                 {%- elseif cell.kind == 'split' -%}
                                     {{ include('@Jmonitor/dashboard/_split.html.twig', {cell: cell}, with_context = false) }}
+                                {%- elseif cell.kind == 'user' -%}
+                                    {{ include('@Jmonitor/dashboard/_avatar.html.twig', {cell: cell}, with_context = false) }}{{ cell.text }}
                                 {%- elseif cell.kind == 'tags' -%}
                                     {%- for chip in cell.tags -%}
                                         {%- set chip_here = chip.path is null and chip.table is not null -%}
                                         {%- set chip_linked = chip_here ? page.showsTable(chip.table) : (chip.path is not null and (chip.path|split('/')|first) in screens) -%}
-                                        {{ loop.first ? '' : ' ' }}{% if chip.href is not null %}{% set chip_same = cell.tags|slice(0, loop.index0)|filter(other => other.href is same as(chip.href))|length %}<a class="jm-tag jm-tag--{{ chip.tone }}" id="jm-{{ table.id }}-{{ row.key }}-tag-{{ chip.href|url_encode }}{{ chip_same > 0 ? '-' ~ (chip_same + 1) }}" href="{{ chip.href }}" rel="noreferrer"{% if chip.hint is not null %} title="{{ chip.hint }}"{% endif %}>{{ chip.text }}{% if chip.hint is not null %}<span class="jm-visually-hidden"> {{ chip.hint }}</span>{% endif %}</a>{% elseif chip_linked %}{% set chip_same = cell.tags|slice(0, loop.index0)|filter(other => other.path is same as(chip.path) and other.table is same as(chip.table))|length %}{% set chip_query = chip_here ? (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query) : (page.period ? {period: page.period.label} : {}) %}<a class="jm-tag jm-tag--{{ chip.tone }}" id="jm-{{ table.id }}-{{ row.key }}-tag{{ chip.path is not null ? '-' ~ chip.path }}{{ chip.table is not null ? '-table-' ~ chip.table }}{{ chip_same > 0 ? '-' ~ (chip_same + 1) }}" href="{{ urls.page(chip_here ? (path ?? page.screen.id) : chip.path, chip_query) }}{{ chip.table is not null ? '#jm-' ~ chip.table ~ '-wrap' }}">{{ chip.text }}</a>{% else %}<span class="jm-tag jm-tag--{{ chip.tone }}"{% if chip.hint is not null %} title="{{ chip.hint }}"{% endif %}>{{ chip.text }}{% if chip.hint is not null %}<span class="jm-visually-hidden"> {{ chip.hint }}</span>{% endif %}</span>{% endif %}
+                                        {{ loop.first ? '' : ' ' }}{% if chip.href is not null %}{% set chip_same = cell.tags|slice(0, loop.index0)|filter(other => other.href is same as(chip.href))|length %}<a class="jm-tag jm-tag--{{ chip.tone }}" id="jm-{{ table.id }}-{{ row.key }}-tag-{{ chip.href|url_encode }}{{ chip_same > 0 ? '-' ~ (chip_same + 1) }}" href="{{ chip.href }}" rel="noreferrer"{% if chip.hint is not null %} title="{{ chip.hint }}"{% endif %}>{{ chip.text }}{% if chip.hint is not null %}<span class="jm-visually-hidden"> {{ chip.hint }}</span>{% endif %}</a>{% elseif chip_linked %}{% set chip_same = cell.tags|slice(0, loop.index0)|filter(other => other.path is same as(chip.path) and other.table is same as(chip.table))|length %}{% set chip_query = chip_here ? (page.period ? {period: page.period.label}|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {})|merge(page.query) : (page.period ? {period: page.period.label} : {}) %}<a class="jm-tag jm-tag--{{ chip.tone }}" id="jm-{{ table.id }}-{{ row.key }}-tag{{ chip.path is not null ? '-' ~ chip.path }}{{ chip.table is not null ? '-table-' ~ chip.table }}{{ chip_same > 0 ? '-' ~ (chip_same + 1) }}" href="{{ urls.page(chip_here ? (path ?? page.screen.id) : chip.path, chip_query) }}{{ chip.table is not null ? '#jm-' ~ chip.table ~ '-wrap' }}"{% if chip_here ? inside : chip.path in modals %} data-jm-modal="{{ urls.fragment(chip_here ? (path ?? page.screen.id) : chip.path, chip_query) }}"{% endif %}>{{ chip.text }}</a>{% else %}<span class="jm-tag jm-tag--{{ chip.tone }}"{% if chip.hint is not null %} title="{{ chip.hint }}"{% endif %}>{{ chip.text }}{% if chip.hint is not null %}<span class="jm-visually-hidden"> {{ chip.hint }}</span>{% endif %}</span>{% endif %}
                                     {%- endfor -%}
                                 {%- else -%}
                                     {{ cell.text }}

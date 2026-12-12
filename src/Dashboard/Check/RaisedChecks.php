@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
-use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 
 final class RaisedChecks
@@ -18,7 +15,6 @@ final class RaisedChecks
     public function __construct(
         private readonly array $checks,
         private readonly array $totals,
-        private readonly Period $period,
     ) {}
 
     public function has(string $id): bool
@@ -44,18 +40,5 @@ final class RaisedChecks
     public function total(string $metric): ?MetricValue
     {
         return $this->totals[$metric] ?? null;
-    }
-
-    public function badge(string ...$screens): ?NavBadge
-    {
-        $counts = ['critical' => 0, 'warning' => 0];
-
-        foreach ($this->checks as $check) {
-            if (\in_array($check->screen(), $screens, true)) {
-                ++$counts[$check->severity()->value];
-            }
-        }
-
-        return NavBadge::of($counts['critical'], $counts['warning'], 'in the ' . strtolower(Format::period($this->period)));
     }
 }

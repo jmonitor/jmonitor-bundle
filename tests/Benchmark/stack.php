@@ -6,13 +6,16 @@ use Jmonitor\JmonitorBundle\Dashboard\ActionGuard;
 use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
+use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
-use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Collector\CollectorRunner;
 use Jmonitor\JmonitorBundle\Stack\Collector\PhpCli;
@@ -34,8 +37,8 @@ use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
+use Jmonitor\JmonitorBundle\Stack\Screen\OverviewGlance;
 use Jmonitor\JmonitorBundle\Stack\Screen\QueuesBlocks;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\MysqlDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\PhpDetail;
@@ -50,6 +53,7 @@ use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeProcessRunner;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeStatusPages;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeUrlFetcher;
@@ -169,31 +173,33 @@ function engine(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInte
 }
 
 /**
- * The Stack screen of one request, on services of its own, as the container gives them.
- *
- * @param list<string>                          $built  the services of the stack the screen asked for
- * @param array<string, ComponentDetectorInterface> $remote
- */
-function stackScreen(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInterface $kernel, array &$built, ?FakeUrlFetcher $endOfLife = null, ?WebStack $web = null, ?MysqlDetector $mysql = null, array $remote = []): StackScreen
-{
-    return screens($cache, $clock, $kernel, $built, $endOfLife, $web, $mysql, $remote)[0];
-}
-
-/**
- * The Stack and Background screens of one request, on services of their own, as the container gives them.
+ * The page and the Stack screen of one request, on services of their own, as the container gives them.
  *
  * @param list<string>                          $built  the services of the stack the screens asked for
  * @param array<string, ComponentDetectorInterface> $remote
  *
- * @return array{StackScreen, ComposedScreen} Background counts the queues when $web is given
+ * @return array{OverviewScreen, StackScreen}
+ */
+function stackScreen(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInterface $kernel, array &$built, ?FakeUrlFetcher $endOfLife = null, ?WebStack $web = null, ?MysqlDetector $mysql = null, array $remote = []): array
+{
+    [$overview, $stack] = screens($cache, $clock, $kernel, $built, $endOfLife, $web, $mysql, $remote);
+
+    return [$overview, $stack];
+}
+
+/**
+ * The page, the Stack and the Background screens of one request, on services of their own, as the container gives them.
+ *
+ * @param list<string>                          $built  the services of the stack the screens asked for
+ * @param array<string, ComponentDetectorInterface> $remote
+ *
+ * @return array{OverviewScreen, StackScreen, ComposedScreen} Background counts the queues when $web is given
  */
 function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInterface $kernel, array &$built, ?FakeUrlFetcher $endOfLife = null, ?WebStack $web = null, ?MysqlDetector $mysql = null, array $remote = []): array
 {
-    $node = new WebNode();
     $services = [
         StackReaderInterface::class => static fn(): StackReaderInterface => engine($cache, $clock, $kernel, $endOfLife, $web, $mysql, $remote)[0],
         StackChecks::class => static fn(): StackChecks => new StackChecks([], false, $clock),
-        StackSummary::class => static fn(): StackSummary => new StackSummary(new ServiceLocator(['cache' => static fn(): CacheItemPoolInterface => $cache]), $node, $clock),
     ];
     $counted = [];
 
@@ -208,23 +214,30 @@ function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInt
     $locator = new ServiceLocator($counted);
 
     return [
+        new OverviewScreen(
+            new ApplicationChecks([]),
+            [],
+            new PackageVersions(new Releases(new ArrayAdapter(), new FakeReleaseSource()), installed: []),
+            new OverviewSettings(true, 10, 604800, 'default', 1000, 100, 10, null, null, []),
+            new OverviewGlance($locator, new CardBuilder($clock), $clock),
+        ),
         new StackScreen($locator, new CardBuilder($clock), $clock, new ServiceLocator([
             Component::System->value => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
             Component::Php->value => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
             Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(),
             Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(new StackChecks([], false, $clock)),
         ])),
-        new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),
+        new ComposedScreen('background', 'Background', 'Work done in the background', [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),
     ];
 }
 
 /**
- * @param array{StackScreen, ComposedScreen}|StackScreen $screens
+ * @param array{OverviewScreen, StackScreen, 2?: ComposedScreen} $screens
  */
-function renderer(array|StackScreen $screens, Environment $twig, ClockInterface $clock, FixedReader $storage = new FixedReader()): PageRenderer
+function renderer(array $screens, Environment $twig, ClockInterface $clock, FixedReader $storage = new FixedReader()): PageRenderer
 {
     return new PageRenderer(
-        new ScreenRegistry([new RequestsScreen(new ApplicationChecks([]), 1000), ...(is_array($screens) ? $screens : [$screens])]),
+        new ScreenRegistry([$screens[0], new RequestsScreen(new ApplicationChecks([]), 1000), ...array_slice($screens, 1)]),
         new ScreenBuilder($storage, true, $clock),
         null,
         $twig,
@@ -250,11 +263,11 @@ function coldDisplays(ClockInterface $clock, KernelInterface $kernel, Environmen
         $endOfLife = $cycles === null ? null : new FakeUrlFetcher($cycles);
         $html = '';
         $slowest = max($slowest, millis(static function () use ($cache, $clock, $kernel, $twig, $urls, $endOfLife, &$built, &$html): void {
-            $html = renderer(stackScreen($cache, $clock, $kernel, $built, $endOfLife), $twig, $clock)->page(Request::create('/'), 'stack', $urls)->html;
+            $html = renderer(stackScreen($cache, $clock, $kernel, $built, $endOfLife), $twig, $clock)->page(Request::create('/'), '', $urls)->html;
         }));
         $refreshes = 0;
         while (str_contains($html, 'data-jm-reading') && $refreshes < 10) {
-            $html = (string) renderer(stackScreen($cache, $clock, $kernel, $built, $endOfLife), $twig, $clock)->fragment(Request::create('/'), 'stack', $urls)->getContent();
+            $html = (string) renderer(stackScreen($cache, $clock, $kernel, $built, $endOfLife), $twig, $clock)->fragment(Request::create('/'), '', $urls)->getContent();
             ++$refreshes;
         }
         $mostRefreshes = max($mostRefreshes, str_contains($html, 'data-jm-reading') ? PHP_INT_MAX : $refreshes);
@@ -472,34 +485,45 @@ $built = [];
 
 $dirs[] = $dir = workDir();
 $cache = filesystemCache($dir);
-renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), 'stack', $urls);
+renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), '', $urls);
 $cache->reset();
 $built = [];
 $applicationMillis = millis(static function () use ($cache, $clock, $kernel, $twig, $urls, &$built): void {
-    renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), 'requests', $urls);
+    renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->fragment(Request::create('/'), 'requests', $urls);
 });
-report('application screen, cache round trips of the stack', $cache->roundTrips(), 'trips', 1, sprintf('(%s; page %.2f ms with Twig)', json_encode($cache->calls, JSON_THROW_ON_ERROR), $applicationMillis), true);
-report('application screen, stack readers built', count(array_filter($built, static fn(string $id): bool => $id === StackReaderInterface::class)), 'built', 0, sprintf('(services asked for: %s; without a reader no collector runs)', implode(', ', array_map(static fn(string $id): string => substr((string) strrchr('\\' . $id, '\\'), 1), $built))), true);
+report('modal of an application screen, cache round trips of the stack', $cache->roundTrips(), 'trips', 1, sprintf('(%s; modal %.2f ms with Twig)', json_encode($cache->calls, JSON_THROW_ON_ERROR), $applicationMillis), true);
+report('modal of an application screen, stack readers built', count(array_filter($built, static fn(string $id): bool => $id === StackReaderInterface::class)), 'built', 0, sprintf('(services asked for: %s; without a reader no collector runs)', implode(', ', array_map(static fn(string $id): string => substr((string) strrchr('\\' . $id, '\\'), 1), $built))), true);
 
 $dirs[] = $dir = workDir();
 $cache = filesystemCache($dir);
-renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), 'stack', $urls);
-renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->fragment(Request::create('/'), 'stack', $urls);
+renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), '', $urls);
+renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->fragment(Request::create('/'), '', $urls);
 $cache->reset();
-$html = renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), 'stack', $urls)->html;
+$html = renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), '', $urls)->html;
 $cards = substr_count($html, 'data-jm-component=');
-report('Stack screen, everything in cache, cache round trips', $cache->roundTrips(), 'trips', 2 * $cards + 2, sprintf('(%d cards; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
+report('Page, everything in cache, cache round trips', $cache->roundTrips(), 'trips', $cards + 2, sprintf('(%d components; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
 
 $total = 0.0;
 for ($i = 0; $i < SCREEN_RUNS; ++$i) {
-    $screen = stackScreen($cache, $clock, $kernel, $built);
-    $total += millis(static fn(): array => $screen->blocks(new ScreenRequest($clock->now()->getTimestamp())));
+    $screen = stackScreen($cache, $clock, $kernel, $built)[0];
+    $total += millis(static fn(): ?StackGlance => $screen->stack(true));
 }
-report('Stack screen, warm, blocks without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading, checks and summary included)', SCREEN_RUNS));
+report('Page, warm, the two cards without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading and checks included)', SCREEN_RUNS));
+
+$cache->reset();
+$componentMillis = millis(static function () use ($cache, $clock, $kernel, $twig, $urls, &$built): void {
+    renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->fragment(Request::create('/'), 'stack/php', $urls);
+});
+report('modal of PHP alone, everything in cache, cache round trips', $cache->roundTrips(), 'trips', 3, sprintf('(%s; %.2f ms with Twig)', json_encode($cache->calls, JSON_THROW_ON_ERROR), $componentMillis), true);
+$cache->reset();
+$componentMillis = millis(static function () use ($cache, $clock, $kernel, $twig, $urls, &$built): void {
+    renderer(stackScreen($cache, $clock, $kernel, $built), $twig, $clock)->page(Request::create('/'), 'stack/php', $urls);
+});
+report('modal of PHP over the page, everything in cache, cache round trips', $cache->roundTrips(), 'trips', $cards + 4, sprintf('(%s; %.2f ms with Twig)', json_encode($cache->calls, JSON_THROW_ON_ERROR), $componentMillis), true);
 
 [$slowest, $mostRefreshes] = coldDisplays($clock, $kernel, $twig, null, $dirs);
-report('Stack screen, first display on an empty cache, page duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included)', COLD_RUNS));
-report('Stack screen, first display, refreshes until complete', $mostRefreshes, 'refr.', 2, sprintf('(most of %d; no slow collector)', COLD_RUNS), true);
+report('Page, first display on an empty cache, page duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included)', COLD_RUNS));
+report('Page, first display, refreshes until complete', $mostRefreshes, 'refr.', 2, sprintf('(most of %d; no slow collector)', COLD_RUNS), true);
 [$slowest, $mostRefreshes] = coldDisplays($clock, $kernel, $twig, CYCLES, $dirs);
 report('same, with end of life read offline, page duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included)', COLD_RUNS));
 report('same, with end of life read offline, refreshes until complete', $mostRefreshes, 'refr.', null, '(slow collectors only run in a refresh)');
@@ -507,27 +531,31 @@ report('same, with end of life read offline, refreshes until complete', $mostRef
 $web = new WebStack();
 $storage = new FixedReader();
 $display = static function (CacheItemPoolInterface $cache, string $screen, bool $rest = false) use ($clock, $kernel, $twig, $urls, $web, $storage, &$built): string {
-    return renderer(screens($cache, $clock, $kernel, $built, null, $web), $twig, $clock, $storage)->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), $screen, $urls)->html;
+    $renderer = renderer(screens($cache, $clock, $kernel, $built, null, $web), $twig, $clock, $storage);
+
+    return $rest && $screen !== ''
+        ? (string) $renderer->fragment(Request::create('/'), $screen, $urls)->getContent()
+        : $renderer->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), $screen, $urls)->html;
 };
 $readersBuilt = static fn(array $built): int => count(array_filter($built, static fn(string $id): bool => $id === StackReaderInterface::class));
 
 $dirs[] = $dir = workDir();
 $cache = filesystemCache($dir);
-$display($cache, 'stack');
-$display($cache, 'stack', true);
+$display($cache, '');
+$display($cache, '', true);
 $display($cache, 'background');
 $display($cache, 'background', true);
 $cache->reset();
 $web->reset();
 $built = [];
-$display($cache, 'requests');
-report('with Nginx and the queues: application screen, cache round trips', $cache->roundTrips(), 'trips', 1, sprintf('(%s)', json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
-report('with Nginx and the queues: application screen, stack readers built', $readersBuilt($built), 'built', 0, '', true);
-report('with Nginx and the queues: application screen, status pages and commands', $web->calls(), 'calls', 0, '', true);
+$display($cache, 'requests', true);
+report('with Nginx and the queues: modal of an application screen, cache round trips', $cache->roundTrips(), 'trips', 1, sprintf('(%s)', json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
+report('with Nginx and the queues: modal of an application screen, stack readers built', $readersBuilt($built), 'built', 0, '', true);
+report('with Nginx and the queues: modal of an application screen, status pages and commands', $web->calls(), 'calls', 0, '', true);
 
 $cache->reset();
 $web->reset();
-$html = $display($cache, 'background');
+$html = $display($cache, 'background', true);
 report('Messages, queues in cache, cache round trips', $cache->roundTrips(), 'trips', 2, sprintf('(the badge, then the queues; %s; the design aims at 1 for the queues)', json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
 report('Messages, queues in cache, commands run', count($web->queues->calls), 'calls', 0, str_contains($html, 'data-jm-reading') ? '(still reading)' : '', true);
 
@@ -545,27 +573,27 @@ $restMillis = millis(static function () use ($display, $cache, &$html): void {
     $html = $display($cache, 'background', true);
 });
 report('Messages, first page on an empty cache, commands run', $pageCommands, 'calls', 0, sprintf('(%d cache round trips, %d storage reads)', $pageTrips, $pageReads), true);
-report('Messages, follow-up (?rest=1), commands run', count($web->queues->calls), 'calls', 1, sprintf('(%.2f ms with Twig; %s)', $restMillis, str_contains($html, 'data-jm-reading') ? 'still reading' : 'complete'), true);
-report('Messages, follow-up (?rest=1), cache round trips', $cache->roundTrips(), 'trips', null, sprintf('(%s)', json_encode($cache->calls, JSON_THROW_ON_ERROR)));
-report('Messages, follow-up (?rest=1), storage reads added', count($storage->queries), 'reads', null, sprintf('(the same as the page: %d)', $pageReads));
+report('Messages, refresh of the modal, commands run', count($web->queues->calls), 'calls', 1, sprintf('(%.2f ms with Twig; %s)', $restMillis, str_contains($html, 'data-jm-reading') ? 'still reading' : 'complete'), true);
+report('Messages, refresh of the modal, cache round trips', $cache->roundTrips(), 'trips', null, sprintf('(%s)', json_encode($cache->calls, JSON_THROW_ON_ERROR)));
+report('Messages, refresh of the modal, storage reads added', count($storage->queries), 'reads', null, sprintf('(the same as the page: %d)', $pageReads));
 
 $dirs[] = $dir = workDir();
 $cache = filesystemCache($dir);
-$display($cache, 'stack');
-$display($cache, 'stack', true);
+$display($cache, '');
+$display($cache, '', true);
 $cache->reset();
 $web->reset();
-$html = $display($cache, 'stack');
+$html = $display($cache, '');
 $cards = substr_count($html, 'data-jm-component=');
-report('Stack screen with Nginx, everything in cache, cache round trips', $cache->roundTrips(), 'trips', 2 * $cards + 2, sprintf('(%d cards; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
-report('Stack screen with Nginx, everything in cache, status pages and commands', $web->calls(), 'calls', 0, '', true);
+report('Page with Nginx, everything in cache, cache round trips', $cache->roundTrips(), 'trips', $cards + 2, sprintf('(%d components; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
+report('Page with Nginx, everything in cache, status pages and commands', $web->calls(), 'calls', 0, '', true);
 
 $total = 0.0;
 for ($i = 0; $i < SCREEN_RUNS; ++$i) {
-    $screen = stackScreen($cache, $clock, $kernel, $built, null, $web);
-    $total += millis(static fn(): array => $screen->blocks(new ScreenRequest($clock->now()->getTimestamp())));
+    $screen = stackScreen($cache, $clock, $kernel, $built, null, $web)[0];
+    $total += millis(static fn(): ?StackGlance => $screen->stack(true));
 }
-report('Stack screen with Nginx, warm, blocks without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading, checks and summary included)', SCREEN_RUNS));
+report('Page with Nginx, warm, the two cards without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading and checks included)', SCREEN_RUNS));
 
 $dirs[] = $dir = workDir();
 $mockClock = new MockClock();
@@ -599,18 +627,18 @@ for ($i = 0; $i < COLD_RUNS; ++$i) {
     $cache = filesystemCache($dir);
     $web->reset();
     $slowest = max($slowest, millis(static function () use ($display, $cache, &$html): void {
-        $html = $display($cache, 'stack');
+        $html = $display($cache, '');
     }));
     $firstCalls = max($firstCalls, $web->calls());
     $refreshes = 0;
     while (str_contains($html, 'data-jm-reading') && $refreshes < 10) {
-        $html = $display($cache, 'stack', true);
+        $html = $display($cache, '', true);
         ++$refreshes;
     }
     $mostRefreshes = max($mostRefreshes, str_contains($html, 'data-jm-reading') ? PHP_INT_MAX : $refreshes);
 }
-report('Stack screen with Nginx, first display on an empty cache, page duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included; %d status page or command calls in the page at most)', COLD_RUNS, $firstCalls));
-report('Stack screen with Nginx, first display, follow-ups until complete', $mostRefreshes, 'refr.', null, sprintf('(most of %d; the nginx commands only run in a follow-up)', COLD_RUNS));
+report('Page with Nginx, first display on an empty cache, page duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included; %d status page or command calls in the page at most)', COLD_RUNS, $firstCalls));
+report('Page with Nginx, first display, follow-ups until complete', $mostRefreshes, 'refr.', null, sprintf('(most of %d; the nginx commands only run in a follow-up)', COLD_RUNS));
 
 $outOfOrder = new FakeUrlFetcher(CYCLES);
 [$reader] = engine(new ArrayAdapter(), $clock, $kernel, $outOfOrder);
@@ -668,7 +696,7 @@ report('with Nginx and MySQL: detection of all components, warm, network calls',
 
 $mysql = mysqlDetector($kernel);
 $showStack = static function (CacheItemPoolInterface $cache, bool $rest = false) use ($clock, $kernel, $twig, $urls, $web, $storage, $mysql, &$built): string {
-    return renderer(screens($cache, $clock, $kernel, $built, null, $web, $mysql), $twig, $clock, $storage)->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), 'stack', $urls)->html;
+    return renderer(screens($cache, $clock, $kernel, $built, null, $web, $mysql), $twig, $clock, $storage)->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), '', $urls)->html;
 };
 
 $dirs[] = $dir = workDir();
@@ -681,15 +709,15 @@ $before = serverConnections($mysqlUrl);
 $html = $showStack($cache);
 $opened = serverConnections($mysqlUrl) - $before - 1;
 $cards = substr_count($html, 'data-jm-component=');
-report('Stack screen with Nginx and MySQL, everything in cache, cache round trips', $cache->roundTrips(), 'trips', 2 * $cards + 2, sprintf('(%d cards; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
-report('Stack screen with Nginx and MySQL, everything in cache, MySQL connections', $opened, 'conn.', 0, sprintf('(%d status pages or commands)', $web->calls()), true);
+report('Page with Nginx and MySQL, everything in cache, cache round trips', $cache->roundTrips(), 'trips', $cards + 2, sprintf('(%d components; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
+report('Page with Nginx and MySQL, everything in cache, MySQL connections', $opened, 'conn.', 0, sprintf('(%d status pages or commands)', $web->calls()), true);
 
 $total = 0.0;
 for ($i = 0; $i < SCREEN_RUNS; ++$i) {
-    $screen = stackScreen($cache, $clock, $kernel, $built, null, $web, $mysql);
-    $total += millis(static fn(): array => $screen->blocks(new ScreenRequest($clock->now()->getTimestamp())));
+    $screen = stackScreen($cache, $clock, $kernel, $built, null, $web, $mysql)[0];
+    $total += millis(static fn(): ?StackGlance => $screen->stack(true));
 }
-report('Stack screen with Nginx and MySQL, warm, blocks without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading, checks and summary included)', SCREEN_RUNS));
+report('Page with Nginx and MySQL, warm, the two cards without Twig, duration', $total / SCREEN_RUNS, 'ms', 15, sprintf('(mean of %d; detection, reading and checks included)', SCREEN_RUNS));
 
 $dirs[] = $dir = workDir();
 $mockClock = new MockClock();
@@ -734,8 +762,8 @@ for ($i = 0; $i < COLD_RUNS; ++$i) {
     }
     $mostRefreshes = max($mostRefreshes, str_contains($html, 'data-jm-reading') ? PHP_INT_MAX : $refreshes);
 }
-report('Stack screen with Nginx and MySQL, first display, empty cache, duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included; %d connections to MySQL in the page at most)', COLD_RUNS, $firstOpened));
-report('Stack screen with Nginx and MySQL, first display, follow-ups until complete', $mostRefreshes, 'refr.', null, sprintf('(most of %d)', COLD_RUNS));
+report('Page with Nginx and MySQL, first display, empty cache, duration', $slowest, 'ms', 1200, sprintf('(slowest of %d, Twig included; %d connections to MySQL in the page at most)', COLD_RUNS, $firstOpened));
+report('Page with Nginx and MySQL, first display, follow-ups until complete', $mostRefreshes, 'refr.', null, sprintf('(most of %d)', COLD_RUNS));
 $kernel->shutdown();
 
 $pgsqlUrl = getenv('JMONITOR_TEST_PGSQL_URL');
@@ -774,7 +802,7 @@ if (!is_string($pgsqlUrl) || $pgsqlUrl === '' || !is_string($redisUrl) || $redis
     $mysql = mysqlDetector($kernel);
     $remote = remoteDetectors($kernel);
     $showStack = static function (CacheItemPoolInterface $cache, bool $rest = false) use ($clock, $kernel, $twig, $urls, $web, $storage, &$mysql, &$remote, &$built): string {
-        return renderer(screens($cache, $clock, $kernel, $built, null, $web, $mysql, $remote), $twig, $clock, $storage)->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), 'stack', $urls)->html;
+        return renderer(screens($cache, $clock, $kernel, $built, null, $web, $mysql, $remote), $twig, $clock, $storage)->page(Request::create('/', 'GET', $rest ? ['rest' => '1'] : []), '', $urls)->html;
     };
     $dirs[] = $dir = workDir();
     $cache = filesystemCache($dir);
@@ -792,8 +820,8 @@ if (!is_string($pgsqlUrl) || $pgsqlUrl === '' || !is_string($redisUrl) || $redis
     $mysqlOpened = serverConnections($mysqlUrl) - $mysqlBefore - 1;
     $redisOpened = redisConnections($redisUrl) - $redisBefore - 1;
     $cards = substr_count($html, 'data-jm-component=');
-    report('Stack screen with Nginx, MySQL, PostgreSQL and Redis, in cache, cache round trips', $cache->roundTrips(), 'trips', 2 * $cards + 2, sprintf('(%d cards; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
-    report('Stack screen with Nginx, MySQL, PostgreSQL and Redis, in cache, connections', $mysqlOpened + $redisOpened + (int) $kernel->getContainer()->initialized('doctrine.dbal.shop_connection'), 'conn.', 0, sprintf('(MySQL %d, Redis %d, PostgreSQL connection built %s; %d status pages or commands)', $mysqlOpened, $redisOpened, $kernel->getContainer()->initialized('doctrine.dbal.shop_connection') ? 'yes' : 'no', $web->calls()), true);
+    report('Page with Nginx, MySQL, PostgreSQL and Redis, in cache, cache round trips', $cache->roundTrips(), 'trips', $cards + 2, sprintf('(%d components; %s)', $cards, json_encode($cache->calls, JSON_THROW_ON_ERROR)), true);
+    report('Page with Nginx, MySQL, PostgreSQL and Redis, in cache, connections', $mysqlOpened + $redisOpened + (int) $kernel->getContainer()->initialized('doctrine.dbal.shop_connection'), 'conn.', 0, sprintf('(MySQL %d, Redis %d, PostgreSQL connection built %s; %d status pages or commands)', $mysqlOpened, $redisOpened, $kernel->getContainer()->initialized('doctrine.dbal.shop_connection') ? 'yes' : 'no', $web->calls()), true);
 
     $web->reset();
     [$millis, $renewed] = renewals($kernel, $web, $mysql, ['redis' => $remote['redis']], $dirs);

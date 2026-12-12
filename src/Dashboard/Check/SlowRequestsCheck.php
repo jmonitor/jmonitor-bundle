@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
+use Jmonitor\JmonitorBundle\Dashboard\Format;
 
 final class SlowRequestsCheck implements CheckInterface
 {
@@ -21,6 +22,11 @@ final class SlowRequestsCheck implements CheckInterface
     public function screen(): string
     {
         return 'requests';
+    }
+
+    public function headline(int $count): string
+    {
+        return Format::count($count, 'slow request');
     }
 
     public function metrics(): array

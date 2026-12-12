@@ -19,6 +19,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,6 +47,38 @@ final class ApplicationChecksTest extends TestCase
         static::assertSame([[Period::SixHours, self::NOW, array_keys(self::RAISED_BY)]], $reader->totalRequests);
         static::assertSame([], $reader->queries);
         static::assertTrue($raised->has('requests.server_errors'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, string}>
+     */
+    public static function headlines(): iterable
+    {
+        yield 'requests.server_errors' => ['requests.server_errors', 'bad', 'Critical', '1 server error', '1,204 server errors'];
+        yield 'requests.slow' => ['requests.slow', 'warn', 'Warning', '1 slow request', '1,204 slow requests'];
+        yield 'queries.slow' => ['queries.slow', 'warn', 'Warning', '1 slow query', '1,204 slow queries'];
+        yield 'queries.repeated' => ['queries.repeated', 'warn', 'Warning', '1 repeated query (N+1)', '1,204 repeated queries (N+1)'];
+        yield 'http.failures' => ['http.failures', 'bad', 'Critical', '1 call without an answer', '1,204 calls without an answer'];
+        yield 'http.errors' => ['http.errors', 'warn', 'Warning', '1 error response', '1,204 error responses'];
+        yield 'cache.low_hit_rate' => ['cache.low_hit_rate', 'warn', 'Warning', '1 pool under 50 %', '1,204 pools under 50 %'];
+        yield 'messages.failed' => ['messages.failed', 'bad', 'Critical', '1 failed message', '1,204 failed messages'];
+        yield 'tasks.failed' => ['tasks.failed', 'bad', 'Critical', '1 failed task run', '1,204 failed task runs'];
+        yield 'commands.failed' => ['commands.failed', 'bad', 'Critical', '1 failed command run', '1,204 failed command runs'];
+    }
+
+    #[DataProvider('headlines')]
+    public function testEveryCheckTellsWhatItFoundInOneLine(string $id, string $tone, string $severity, string $one, string $many): void
+    {
+        $checks = self::allChecks();
+
+        static::assertEquals(new CheckLine($id, $tone, $severity, $one), $checks->line($id, 1));
+        static::assertEquals(new CheckLine($id, $tone, $severity, $many), $checks->line($id, 1204));
+        static::assertNull($checks->line($id, 0));
+    }
+
+    public function testAnUnknownCheckHasNoLine(): void
+    {
+        static::assertNull(self::allChecks()->line('requests.unknown', 3));
     }
 
     public function testRaisedStillReadsTheTotalsOnce(): void
@@ -113,6 +146,11 @@ final class ApplicationChecksTest extends TestCase
                 return 'cache';
             }
 
+            public function headline(int $count): string
+            {
+                return $count . ' spied';
+            }
+
             public function metrics(): array
             {
                 return [Metric::CACHE_MISS];
@@ -154,7 +192,7 @@ final class ApplicationChecksTest extends TestCase
         $raised = (new ApplicationChecks([]))->raised($reader, Period::OneHour, self::NOW);
 
         static::assertSame([], $reader->totalRequests);
-        static::assertNull($raised->badge('requests'));
+        static::assertFalse($raised->any());
     }
 
     /**
@@ -218,7 +256,7 @@ final class ApplicationChecksTest extends TestCase
         $raised = self::allChecks()->raised($reader, Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]);
 
         static::assertCount(1, $reader->totalRequests);
-        static::assertNull($raised->badge('requests', 'queries', 'cache', 'http', 'background', 'exceptions'));
+        static::assertFalse($raised->any());
         static::assertEquals(new MetricValue(3, 0.0, 0.0), $raised->total(Metric::EXCEPTION_COUNT));
     }
 

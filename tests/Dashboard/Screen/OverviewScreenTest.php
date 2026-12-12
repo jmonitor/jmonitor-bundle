@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
+use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
@@ -19,6 +20,8 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
@@ -33,23 +36,33 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\Report;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedGlance;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\StubSection;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\ThrowingTotals;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 final class OverviewScreenTest extends TestCase
 {
@@ -78,9 +91,8 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame('overview', $screen->id());
         static::assertSame('Overview', $screen->label());
-        static::assertSame('The components, the application, the versions and the settings', $screen->heading());
+        static::assertSame('The stack and the application', $screen->heading());
         static::assertTrue($screen->isAvailable());
-        static::assertSame(Space::Overview, $screen->space());
     }
 
     public function testBuildingOrReadingItLeavesTheStackAlone(): void
@@ -93,14 +105,63 @@ final class OverviewScreenTest extends TestCase
         static::assertSame(0, $stack->calls);
         static::assertEquals(new StackGlance(), $screen->stack());
         static::assertSame(1, $stack->calls);
+        $screen->stack(true);
+        static::assertSame([false, true], $stack->refreshes, 'a refresh of the page says so to the stack');
         static::assertNull($this->screen(withStack: false)->stack());
     }
 
-    public function testItReadsTheApplicationOnceInTheTotalsThatRaiseTheChecks(): void
+    public function testTheCardOfTheServerDrawsTheCurvesOfTheWebServerThatAnswered(): void
     {
-        $reader = new FixedReader(totals: [Metric::REQUEST_DURATION => self::counted(3)]);
+        $gauges = [new Gauge('CPU', '7 %', 7.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok'), new Gauge('Disk', '11 %', 11.0, 'ok')];
+        $screen = $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges), node: 'web1')));
+        $reader = new FixedReader();
+        $cpu = [...array_fill(0, 58, null), 12.0, 7.0];
+        $reader->averages = [Metric::SYSTEM_CPU => $cpu];
 
-        $read = $this->screen()->read($reader, Period::SixHours, self::NOW);
+        $server = $screen->stack(false, $reader, Period::SixHours, self::NOW)?->server;
+
+        static::assertSame([[Period::SixHours, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], 'web1']], $reader->averageRequests);
+        static::assertSame([$cpu, [], []], array_map(static fn(Gauge $gauge): array => $gauge->curve, $server?->gauges ?? []), 'a period without a measure draws no curve');
+        static::assertSame('7 %', $server?->gauges[0]->value);
+    }
+
+    public function testWithoutStorageOrServerNoCurveIsRead(): void
+    {
+        $reader = new FixedReader();
+        $gauges = [new Gauge('CPU', '7 %', 7.0, 'ok')];
+
+        static::assertSame([], $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges))))->stack()?->server?->gauges[0]->curve);
+        $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('unknown', reading: true))))->stack(false, $reader, Period::OneHour, self::NOW);
+        $this->screen(stack: new FixedGlance(new StackGlance()))->stack(false, $reader, Period::OneHour, self::NOW);
+
+        static::assertSame([], $reader->averageRequests);
+    }
+
+    public function testACurveThatCannotBeReadIsLoggedAndTheCardStands(): void
+    {
+        $logger = new BufferingLogger();
+        $glance = new StackGlance(new ServerCard('ok', [new Gauge('CPU', '7 %', 7.0, 'ok')]));
+        $screen = new OverviewScreen(self::checks(), [], self::versions(null), self::settings(), new FixedGlance($glance), $logger);
+
+        static::assertSame($glance, $screen->stack(false, new ThrowingTotals(new \RuntimeException('Storage is down')), Period::OneHour, self::NOW));
+        static::assertSame(['JMonitor could not read the curves of the server: Storage is down'], array_map(static fn(array $log): string => $log[1], $logger->cleanLogs()));
+    }
+
+    public function testAPageThatAwaitsItsCardsLeavesAFailedCurveToTheirRead(): void
+    {
+        $logger = new BufferingLogger();
+        $glance = new StackGlance(new ServerCard('ok', [new Gauge('CPU', '7 %', 7.0, 'ok')]));
+        $screen = new OverviewScreen(self::checks(), [], self::versions(null), self::settings(), new FixedGlance($glance), $logger);
+
+        static::assertSame($glance, $screen->stack(false, new ThrowingTotals(new \RuntimeException('Storage is down')), Period::OneHour, self::NOW, true));
+        static::assertSame([], $logger->cleanLogs());
+    }
+
+    public function testItReadsTheTotalsOfTheChecksOnceThenTheReportsOfItsDigests(): void
+    {
+        $reader = new FixedReader();
+
+        $this->screen()->read($reader, Period::SixHours, self::NOW);
 
         static::assertSame([[Period::SixHours, self::NOW, [
             self::SERVER_ERRORS,
@@ -115,125 +176,37 @@ final class OverviewScreenTest extends TestCase
             Metric::MESSAGE_FAILED,
             Metric::TASK_FAILED,
             Metric::COMMAND_FAILED,
-            Metric::REQUEST_DURATION,
-            Metric::MESSAGE_DURATION,
-            Metric::MESSAGE_SENT,
-            Metric::TASK_DURATION,
-            Metric::COMMAND_DURATION,
-            Metric::EXCEPTION_COUNT,
-            Metric::USER_DURATION,
-            Metric::QUERY_DURATION,
-            Metric::HTTP_DURATION,
         ]]], $reader->totalRequests);
-        static::assertSame([], $reader->queries, 'no report is read');
+        static::assertSame(
+            [Family::Request, Family::Query, Family::Exception, Family::Http, Family::User, Family::Message, Family::Task, Family::Command, Family::Cache],
+            array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries),
+        );
+        static::assertSame([[Period::SixHours, self::NOW]], array_values(array_unique(array_map(static fn(ReportQuery $query): array => [$query->period, $query->now], $reader->queries), \SORT_REGULAR)));
         static::assertSame([], $reader->labelRequests);
-        static::assertSame(3, $read->count(Metric::REQUEST_DURATION));
     }
 
-    public function testThePageIsTheWebServerThenTheComponentsAndTheApplicationBesideTheVersionsAndTheSettings(): void
+    public function testThePageIsTheStackThenTheDigestsAndTheDrawerHoldsTheVersionsAndTheSettings(): void
     {
-        $view = $this->view(new FixedReader(totals: [Metric::REQUEST_DURATION => self::counted(1)]), stack: new StackGlance([self::row('php')], node: 'web-1'));
+        $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
 
-        static::assertSame('web-1', $view->server);
-        static::assertSame([['components', 'application'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
-        static::assertSame(
-            [['Components', Card::LIST, 'read now', false], ['Application', Card::LIST, 'last hour', false], ['Versions', Card::VERSIONS, null, false], ['Configuration', Card::SETTINGS, 'config/packages/jmonitor.yaml', true]],
-            array_map(static fn(Card $card): array => [$card->title, $card->shape, $card->mention, $card->code], [...$view->cards->main ?? [], ...$view->cards->side ?? []]),
-        );
+        $view = $this->view(new FixedReader(), stack: $stack);
+
+        static::assertSame($stack, $view->stack);
+        static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], self::digestIds($view));
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], array_map(static fn(CardSetting $version): string => $version->label, self::drawer($view)->versions));
+        static::assertEquals(self::settings()->settings(), self::drawer($view)->settings);
         static::assertSame([], $view->tables);
         static::assertSame([], $view->tiles);
     }
 
-    public function testTheApplicationHasOneRowPerScreenInTheOrderOfItsTabsWithWhatItCounts(): void
-    {
-        $view = $this->view(new FixedReader(totals: [
-            Metric::REQUEST_DURATION => self::counted(1284),
-            Metric::QUERY_DURATION => self::counted(3402),
-            Metric::HTTP_DURATION => self::counted(84),
-            Metric::CACHE_HIT => self::counted(500),
-            Metric::CACHE_MISS => self::counted(25),
-            Metric::EXCEPTION_COUNT => self::counted(7),
-            Metric::USER_DURATION => self::counted(140),
-            Metric::MESSAGE_DURATION => self::counted(40),
-            Metric::MESSAGE_SENT => self::counted(90),
-            Metric::TASK_DURATION => self::counted(2),
-            Metric::COMMAND_DURATION => self::counted(3),
-        ]));
-
-        static::assertSame(
-            [
-                ['screen-requests', 'Requests', 'ok', '1,284', 'requests'],
-                ['screen-queries', 'Queries', 'ok', '3,402', 'queries'],
-                ['screen-cache', 'Cache', 'ok', '525', 'cache'],
-                ['screen-http', 'HTTP', 'ok', '84', 'http'],
-                ['screen-exceptions', 'Exceptions', 'ok', '7', 'exceptions'],
-                ['screen-users', 'Users', 'ok', '140', 'users'],
-                ['screen-background', 'Background', 'ok', '45', 'background'],
-            ],
-            array_map(static fn(CardRow $row): array => [$row->id, $row->name, $row->tone, $row->value, $row->path], self::application($view)->rows),
-        );
-        static::assertSame([null], array_values(array_unique(array_map(static fn(CardRow $row): ?string => $row->detail, self::application($view)->rows))));
-    }
-
-    public function testARowWithoutDataSaysZeroAndIsHealthy(): void
-    {
-        $rows = self::application($this->view(new FixedReader()))->rows;
-
-        static::assertSame(['0'], array_values(array_unique(array_map(static fn(CardRow $row): ?string => $row->value, $rows))));
-        static::assertSame(['ok'], array_values(array_unique(array_map(static fn(CardRow $row): string => $row->tone, $rows))));
-        static::assertSame([false], array_values(array_unique(array_map(static fn(CardRow $row): bool => $row->reading, $rows))));
-    }
-
-    /**
-     * @return iterable<string, array{Period, string}>
-     */
-    public static function periods(): iterable
-    {
-        yield '1h' => [Period::OneHour, 'last hour'];
-        yield '6h' => [Period::SixHours, 'last 6 hours'];
-        yield '24h' => [Period::OneDay, 'last 24 hours'];
-        yield '7d' => [Period::SevenDays, 'last 7 days'];
-    }
-
-    #[DataProvider('periods')]
-    public function testARowLeadsToItsScreenKeepingThePeriodThatTheCardNames(Period $period, string $mention): void
-    {
-        $card = self::application($this->view(new FixedReader(), $period));
-
-        static::assertSame($mention, $card->mention);
-        static::assertSame([['period' => $period->label()]], array_values(array_unique(array_map(static fn(CardRow $row): array => $row->query, $card->rows), \SORT_REGULAR)));
-    }
-
-    public function testEveryCheckOfTheApplicationTonesTheRowOfItsScreen(): void
+    public function testEveryCheckOfTheApplicationTonesTheDigestOfItsScreen(): void
     {
         $view = $this->view(new FixedReader(totals: self::allRaised(), keyTotals: self::lowHitRate()));
-        $rows = [];
-        foreach (self::application($view)->rows as $row) {
-            $rows[substr($row->id, \strlen('screen-'))] = $row;
-        }
 
         static::assertSame(
-            ['requests' => 'bad', 'queries' => 'warn', 'cache' => 'warn', 'http' => 'bad', 'exceptions' => 'ok', 'users' => 'ok', 'background' => 'bad'],
-            array_map(static fn(CardRow $row): string => $row->tone, $rows),
+            ['Requests' => 'bad', 'Queries' => 'warn', 'Exceptions' => 'ok', 'HTTP calls' => 'bad', 'Users' => 'ok', 'Background' => 'bad', 'Cache' => 'warn'],
+            array_combine(array_map(static fn(Digest $digest): string => $digest->title, $view->digests), array_map(static fn(Digest $digest): string => $digest->tone, $view->digests)),
         );
-    }
-
-    public function testTheDotOfTheCacheAndOfHttpFollowsTheirOwnChecksOnly(): void
-    {
-        $failures = self::application($this->view(new FixedReader(totals: [Metric::HTTP_FAILED => self::counted(1)])))->rows;
-        $cold = self::application($this->view(new FixedReader(keyTotals: self::lowHitRate())))->rows;
-        $tones = static fn(array $rows): array => array_combine(array_map(static fn(CardRow $row): string => $row->id, $rows), array_map(static fn(CardRow $row): string => $row->tone, $rows));
-
-        static::assertSame(['ok', 'bad'], [$tones($failures)['screen-cache'], $tones($failures)['screen-http']]);
-        static::assertSame(['warn', 'ok'], [$tones($cold)['screen-cache'], $tones($cold)['screen-http']]);
-    }
-
-    public function testTheDotOfARowIsTheWorstToneOfItsChecks(): void
-    {
-        $warning = self::application($this->view(new FixedReader(totals: [Metric::REQUEST_SLOW => self::counted(2)])))->rows[0];
-        $critical = self::application($this->view(new FixedReader(totals: [self::SERVER_ERRORS => self::counted(1), Metric::REQUEST_SLOW => self::counted(2)])))->rows[0];
-
-        static::assertSame(['warn', 'bad'], [$warning->tone, $critical->tone]);
     }
 
     /**
@@ -241,83 +214,103 @@ final class OverviewScreenTest extends TestCase
      */
     public static function unavailable(): iterable
     {
-        yield 'every screen' => [[], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no SQL recorded' => [['queries'], ['Requests', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no exception recorded' => [['exceptions'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Users', 'Background']];
-        yield 'no user recorded' => [['users'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Background']];
-        yield 'the cache alone' => [['http'], ['Requests', 'Queries', 'Cache', 'Exceptions', 'Users', 'Background']];
-        yield 'HTTP alone' => [['cache'], ['Requests', 'Queries', 'HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'neither cache nor HTTP' => [['cache', 'http'], ['Requests', 'Queries', 'Exceptions', 'Users', 'Background']];
-        yield 'the commands alone' => [['messages', 'tasks'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users', 'Background']];
-        yield 'no background work' => [['messages', 'tasks', 'commands'], ['Requests', 'Queries', 'Cache', 'HTTP', 'Exceptions', 'Users']];
+        yield 'every screen' => [[], ['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache']];
+        yield 'no SQL recorded' => [['queries'], ['requests', 'exceptions', 'http', 'users', 'background', 'cache']];
+        yield 'no exception recorded' => [['exceptions'], ['requests', 'queries', 'http', 'users', 'background', 'cache']];
+        yield 'no user recorded' => [['users'], ['requests', 'queries', 'exceptions', 'http', 'background', 'cache']];
+        yield 'the cache alone' => [['http'], ['requests', 'queries', 'exceptions', 'users', 'background', 'cache']];
+        yield 'HTTP alone' => [['cache'], ['requests', 'queries', 'exceptions', 'http', 'users', 'background']];
+        yield 'neither cache nor HTTP' => [['cache', 'http'], ['requests', 'queries', 'exceptions', 'users', 'background']];
+        yield 'the commands alone' => [['messages', 'tasks'], ['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache']];
+        yield 'no background work' => [['messages', 'tasks', 'commands'], ['requests', 'queries', 'exceptions', 'http', 'users', 'cache']];
     }
 
     /**
      * @param list<string> $off
-     * @param list<string> $names
+     * @param list<string> $ids
      */
     #[DataProvider('unavailable')]
-    public function testARowOnlyExistsWhileItsScreenIsAvailable(array $off, array $names): void
+    public function testADigestOnlyExistsWhileItsScreenIsAvailable(array $off, array $ids): void
     {
         $screen = $this->screen($off);
-        $view = $screen->view($screen->read(new FixedReader(totals: self::allRaised(), keyTotals: self::lowHitRate()), Period::OneHour, self::NOW), null, Period::OneHour);
+        $reader = new FixedReader();
 
-        static::assertSame($names, array_map(static fn(CardRow $row): string => $row->name, self::application($view)->rows));
+        static::assertSame($ids, self::digestIds($screen->view($screen->read($reader, Period::OneHour, self::NOW), null)));
+        static::assertCount(\count(array_diff(['requests', 'queries', 'exceptions', 'http', 'users', 'messages', 'tasks', 'commands', 'cache'], $off)), $reader->queries, 'a screen that is not available is not read');
     }
 
-    public function testAScreenUnknownToTheOverviewHasNoRow(): void
+    public function testAScreenWithoutAFigureHasNoDigest(): void
     {
         $checks = self::checks();
-        $screen = new OverviewScreen($checks, [new RequestsScreen($checks, 1000)], self::versions(), self::settings());
+        $screen = new OverviewScreen($checks, [
+            new RequestsScreen($checks, 1000),
+            new ComposedScreen('background', 'Background', 'Work', [new StubSection()]),
+        ], self::versions(), self::settings());
 
-        $view = $screen->view($screen->read(new FixedReader(totals: self::allRaised()), Period::OneHour, self::NOW), null, Period::OneHour);
-
-        static::assertSame(['Requests'], array_map(static fn(CardRow $row): string => $row->name, self::application($view)->rows));
+        static::assertSame(['requests'], self::digestIds($screen->view($screen->read(new FixedReader(), Period::OneHour, self::NOW), null)));
     }
 
-    public function testWithoutReadTheApplicationIsLeftOutAndTheRestStands(): void
+    public function testACardThatThrowsIsLeftOutAndLoggedWhileTheOthersStand(): void
     {
-        $stack = new StackGlance([self::row('php')], node: 'web-1');
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
 
-        $view = $this->screen()->view(null, $stack, Period::OneHour);
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->messages[] = $level . ' ' . $message;
+            }
+        };
+        $screen = new OverviewScreen(self::checks(), [self::source('requests'), self::source('queries', new \LogicException('Division by zero')), self::source('cache')], self::versions(), self::settings(), null, $logger);
 
-        static::assertSame('web-1', $view->server);
-        static::assertSame([['components'], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
+        $read = $screen->read(new FixedReader(), Period::OneHour, self::NOW);
+
+        static::assertSame(['requests', 'cache'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
+        static::assertSame(['error JMonitor could not display the "queries" card: Division by zero'], $logger->messages);
+    }
+
+    public function testAStorageThatFailsUnderACardStopsThePage(): void
+    {
+        $failure = new \RuntimeException('Gone');
+        $reader = new FixedReader(static fn(): Report => throw $failure);
+        $reading = self::source('queries', read: true);
+        $after = self::source('cache');
+        $screen = new OverviewScreen(self::checks(), [self::source('requests'), $reading, $after], self::versions(), self::settings());
+
+        try {
+            $screen->read($reader, Period::OneHour, self::NOW);
+            static::fail('The read went on.');
+        } catch (\RuntimeException $e) {
+            static::assertSame($failure, $e);
+        }
+
+        static::assertCount(1, $reader->queries, 'the cards after the failure ask nothing');
+        static::assertSame(0, $after->asked);
+    }
+
+    public function testWithoutReadTheDigestsAreLeftOutAndTheRestStands(): void
+    {
+        $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
+
+        $view = $this->screen()->view(null, $stack);
+
+        static::assertSame($stack, $view->stack);
+        static::assertSame([], $view->digests);
+        self::drawer($view);
         static::assertNull($view->raised);
     }
 
-    public function testWithoutStackThereIsNeitherComponentsNorWebServer(): void
+    public function testWithoutStackTheViewBringsNone(): void
     {
-        $view = $this->screen(withStack: false)->view(null, null, Period::OneHour);
+        $view = $this->screen(withStack: false)->view(null, null);
 
-        static::assertNull($view->server);
-        static::assertSame([[], ['versions', 'configuration']], [self::ids($view->cards->main ?? []), self::ids($view->cards->side ?? [])]);
+        static::assertNull($view->stack);
+        self::drawer($view);
 
         $read = $this->view(new FixedReader(), withStack: false);
 
-        static::assertNull($read->server);
-        static::assertSame(['application'], self::ids($read->cards->main ?? []));
-    }
-
-    public function testTheComponentsAreTheRowsOfTheGlanceItsNoticeAndWhatItLeftOut(): void
-    {
-        $notice = new Notice('warn', 'The live stack needs a working cache');
-        $rows = [self::row('php'), self::row('mysql.main')];
-
-        $absent = [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.')];
-
-        $card = self::components($this->view(new FixedReader(), stack: new StackGlance($rows, $notice, '2 more connections', 'web-1', $absent)));
-
-        static::assertSame([$rows, $notice, '2 more connections', $absent], [$card->rows, $card->notice, $card->more, $card->absent]);
-    }
-
-    public function testWithoutAnyComponentTheCardSaysSoUnlessItsNoticeSaysWhy(): void
-    {
-        $none = self::components($this->view(new FixedReader(), stack: new StackGlance()));
-        $failed = self::components($this->view(new FixedReader(), stack: new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Refused.'))));
-
-        static::assertSame([[], null, 'No component of the stack is read.'], [$none->rows, $none->notice, $none->more]);
-        static::assertSame([[], 'The stack could not be read', null], [$failed->rows, $failed->notice?->title, $failed->more]);
+        static::assertNull($read->stack);
+        static::assertCount(7, $read->digests);
     }
 
     public function testAPageShowsTheVersionsOfTheCacheAndARefreshReadsTheReleases(): void
@@ -325,53 +318,68 @@ final class OverviewScreenTest extends TestCase
         $source = new FakeReleaseSource(['jmonitor/jmonitor-bundle' => '3.0.0', 'jmonitor/collector' => '2.7.0']);
         $screen = $this->screen(source: $source);
 
-        $page = self::versionsOf($screen->view(null, null, Period::OneHour));
+        $page = self::versionsOf($screen->view(null, null));
 
         static::assertSame([], $source->asked);
-        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $page->rows);
+        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $page);
 
-        $refresh = self::versionsOf($screen->view(null, null, Period::OneHour, true));
+        $refresh = self::versionsOf($screen->view(null, null, true));
 
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], $source->asked);
         static::assertEquals([
             new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
             new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
-        ], $refresh->rows);
-        static::assertEquals($refresh->rows, self::versionsOf($screen->view(null, null, Period::OneHour))->rows, 'a page then shows what the refresh put in the cache');
+        ], $refresh);
+        static::assertEquals($refresh, self::versionsOf($screen->view(null, null)), 'a page then shows what the refresh put in the cache');
         static::assertCount(2, $source->asked);
     }
 
     public function testTheConfigurationIsTheSettingsOfTheBundle(): void
     {
-        $card = self::configuration($this->view(new FixedReader()));
-
-        static::assertEquals(self::settings()->settings(), $card->rows);
-        static::assertEquals(self::settings()->settings(false), self::configuration($this->screen()->view(null, null, Period::OneHour, storage: false))->rows, 'without a connection to store the metrics in');
+        static::assertEquals(self::settings()->settings(), self::drawer($this->view(new FixedReader()))->settings);
+        static::assertEquals(self::settings()->settings(false), self::drawer($this->screen()->view(null, null, storage: false))->settings, 'without a connection to store the metrics in');
     }
 
     /**
-     * @return iterable<string, array{array<string, MetricValue>, bool}>
+     * @return iterable<string, array{array<string, MetricValue>, ?Family, bool}>
      */
     public static function emptiness(): iterable
     {
-        yield 'nothing' => [[], true];
-        yield 'a request' => [[Metric::REQUEST_DURATION => self::counted(1)], false];
-        yield 'a command' => [[Metric::COMMAND_DURATION => self::counted(1)], false];
-        yield 'a cache read' => [[Metric::CACHE_MISS => self::counted(1)], false];
-        yield 'an exception' => [[Metric::EXCEPTION_COUNT => self::counted(1)], false];
-        yield 'a message sent' => [[Metric::MESSAGE_SENT => self::counted(1)], false];
-        yield 'server errors alone' => [[self::SERVER_ERRORS => self::counted(2)], false];
-        yield 'a slow query alone' => [[Metric::QUERY_SLOW => self::counted(1)], false];
-        yield 'a count at zero' => [[Metric::MESSAGE_DURATION => new MetricValue(0, 0.0, 0.0)], true];
+        yield 'nothing' => [[], null, true];
+        yield 'a request' => [[], Family::Request, false];
+        yield 'a query' => [[], Family::Query, false];
+        yield 'an exception' => [[], Family::Exception, false];
+        yield 'an HTTP call' => [[], Family::Http, false];
+        yield 'a user' => [[], Family::User, false];
+        yield 'a message' => [[], Family::Message, false];
+        yield 'a task' => [[], Family::Task, false];
+        yield 'a command' => [[], Family::Command, false];
+        yield 'a cache read' => [[], Family::Cache, false];
+        yield 'server errors alone' => [[self::SERVER_ERRORS => self::counted(2)], null, false];
+        yield 'a slow query alone' => [[Metric::QUERY_SLOW => self::counted(1)], null, false];
+        yield 'a count at zero' => [[Metric::MESSAGE_FAILED => new MetricValue(0, 0.0, 0.0)], null, true];
     }
 
     /**
      * @param array<string, MetricValue> $totals
      */
     #[DataProvider('emptiness')]
-    public function testTheReadIsEmptyWhenNothingIsCounted(array $totals, bool $empty): void
+    public function testTheReadIsEmptyWhenNoCheckIsRaisedAndNoDigestHasData(array $totals, ?Family $counted, bool $empty): void
     {
-        static::assertSame($empty, $this->screen()->read(new FixedReader(totals: $totals), Period::OneHour, self::NOW)->isEmpty());
+        $row = new ReportRow('hash', 'key', 'key', [
+            Metric::REQUEST_DURATION => self::counted(1),
+            Metric::QUERY_DURATION => self::counted(1),
+            Metric::EXCEPTION_COUNT => self::counted(1),
+            Metric::HTTP_DURATION => self::counted(1),
+            Metric::USER_DURATION => self::counted(1),
+            Metric::MESSAGE_SENT => self::counted(1),
+            Metric::TASK_DURATION => self::counted(1),
+            Metric::COMMAND_DURATION => self::counted(1),
+            Metric::CACHE_MISS => self::counted(1),
+        ]);
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => $query->family === $counted ? new Report([$row], null, 1) : new Report(), totals: $totals);
+
+        static::assertSame($empty, $this->screen()->read($reader, Period::OneHour, self::NOW)->isEmpty());
     }
 
     public function testTheViewHandsItsRaisedChecksOn(): void
@@ -379,7 +387,7 @@ final class OverviewScreenTest extends TestCase
         $screen = $this->screen();
         $read = $screen->read(new FixedReader(totals: [self::SERVER_ERRORS => self::counted(1)]), Period::OneHour, self::NOW);
 
-        static::assertSame($read->raised, $screen->view($read, null, Period::OneHour)->raised);
+        static::assertSame($read->raised, $screen->view($read, null)->raised);
     }
 
     /** @return list<CheckInterface> */
@@ -427,15 +435,15 @@ final class OverviewScreenTest extends TestCase
             [
                 new RequestsScreen($checks, 1000),
                 new QueriesScreen($on('queries'), $checks, 100, 10),
-                new CacheScreen($on('cache'), $checks),
-                new HttpScreen($on('http'), $checks),
                 new ExceptionsScreen($on('exceptions'), $checks),
+                new HttpScreen($on('http'), $checks),
                 new UsersScreen($on('users'), $checks, 1000),
-                new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', Space::Application, [
+                new ComposedScreen('background', 'Background', 'Everything your application does without a visitor waiting for the answer', [
                     new MessagesSection($on('messages'), true, null, $checks),
                     new TasksSection($on('tasks'), new DeclaredTasks(), $checks),
                     new CommandsSection($on('commands'), $checks),
                 ]),
+                new CacheScreen($on('cache'), $checks),
             ],
             self::versions($source),
             self::settings(),
@@ -443,57 +451,87 @@ final class OverviewScreenTest extends TestCase
         );
     }
 
+    /**
+     * @param non-empty-string $id
+     *
+     * @return DigestSourceInterface&object{asked: int}
+     */
+    private static function source(string $id, ?\Throwable $failure = null, bool $read = false): DigestSourceInterface
+    {
+        return new class ($id, $failure, $read) implements DigestSourceInterface {
+            public int $asked = 0;
+
+            public function __construct(private readonly string $id, private readonly ?\Throwable $failure, private readonly bool $read) {}
+
+            public function id(): string
+            {
+                return $this->id;
+            }
+
+            public function label(): string
+            {
+                return ucfirst($this->id);
+            }
+
+            public function digestTitle(): string
+            {
+                return ucfirst($this->id);
+            }
+
+            public function heading(): string
+            {
+                return '';
+            }
+
+            public function isAvailable(): bool
+            {
+                return true;
+            }
+
+            public function digest(DigestContext $context): Digest
+            {
+                ++$this->asked;
+
+                if ($this->read) {
+                    $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request));
+                }
+
+                if ($this->failure !== null) {
+                    throw $this->failure;
+                }
+
+                return new Digest($this->id, ucfirst($this->id), 'ok', [[new DigestFigure('Hits', '12')]]);
+            }
+        };
+    }
+
     private function view(FixedReader $reader, Period $period = Period::OneHour, ?StackGlance $stack = null, bool $withStack = true): ScreenView
     {
         $screen = $this->screen(withStack: $withStack);
 
-        return $screen->view($screen->read($reader, $period, self::NOW), $withStack ? $stack ?? new StackGlance() : null, $period);
+        return $screen->view($screen->read($reader, $period, self::NOW), $withStack ? $stack ?? new StackGlance() : null);
     }
 
-    private static function row(string $id): CardRow
+    private static function pill(string $id): ComponentPill
     {
-        return new CardRow('component-' . $id, ucfirst($id), 'ok', value: '1.0', path: 'stack/' . $id);
+        return new ComponentPill($id, ucfirst($id), 'ok', '1.0', path: 'stack/' . $id);
     }
 
-    /**
-     * @param list<Card> $cards
-     *
-     * @return list<string>
-     */
-    private static function ids(array $cards): array
+    private static function drawer(ScreenView $view): Drawer
     {
-        return array_map(static fn(Card $card): string => $card->id, $cards);
+        return $view->drawer ?? static::fail('No drawer.');
     }
 
-    private static function card(ScreenView $view, string $id): Card
+    /** @return list<string> */
+    private static function digestIds(ScreenView $view): array
     {
-        foreach ([...$view->cards->main ?? [], ...$view->cards->side ?? []] as $card) {
-            if ($card->id === $id) {
-                return $card;
-            }
-        }
-
-        static::fail('No ' . $id . ' card.');
+        return array_map(static fn(Digest $digest): string => $digest->id, $view->digests);
     }
 
-    private static function application(ScreenView $view): Card
+    /** @return list<CardSetting> */
+    private static function versionsOf(ScreenView $view): array
     {
-        return self::card($view, 'application');
-    }
-
-    private static function components(ScreenView $view): Card
-    {
-        return self::card($view, 'components');
-    }
-
-    private static function versionsOf(ScreenView $view): Card
-    {
-        return self::card($view, 'versions');
-    }
-
-    private static function configuration(ScreenView $view): Card
-    {
-        return self::card($view, 'configuration');
+        return self::drawer($view)->versions;
     }
 
     private static function counted(int $count): MetricValue

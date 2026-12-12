@@ -7,15 +7,12 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack;
 use Jmonitor\JmonitorBundle\Dashboard\ActionGuard;
 use Jmonitor\JmonitorBundle\Dashboard\Assets;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
-use Jmonitor\JmonitorBundle\Dashboard\NavBadge;
 use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\Verdict;
 use Jmonitor\JmonitorBundle\Stack\Collector\CollectorRunner;
@@ -41,9 +38,14 @@ use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
 use Jmonitor\JmonitorBundle\Stack\Read\StackState;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 use Jmonitor\JmonitorBundle\Stack\Screen\OverviewGlance;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\PhpDetail;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Stack\Screen\QueuesBlocks;
 use Jmonitor\JmonitorBundle\Stack\Screen\StackScreen;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheProbe;
@@ -219,34 +221,52 @@ final class DisplayCostTest extends TestCase
         self::assertLessThanOrEqual(2 * count(Component::cases()) + 2, $cache->roundTrips());
     }
 
-    public function testAWarmStackScreenCostsAtMostTwoRoundTripsPerCardPlusTwo(): void
+    public function testAWarmPageCostsAtMostOneRoundTripPerComponentPlusTwo(): void
     {
         $cache = new CountingCachePool();
-        $this->renderer($cache)->page(Request::create('/'), 'stack', new FakeHostUrls());
-        $this->renderer($cache)->fragment(Request::create('/'), 'stack', new FakeHostUrls());
+        $this->renderer($cache)->page(Request::create('/'), '', new FakeHostUrls());
+        $this->renderer($cache)->fragment(Request::create('/'), '', new FakeHostUrls());
         $calls = $this->calls();
         $cache->reset();
 
-        $html = (string) $this->renderer($cache)->fragment(Request::create('/'), 'stack', new FakeHostUrls())->getContent();
+        $html = (string) $this->renderer($cache)->fragment(Request::create('/'), '', new FakeHostUrls())->getContent();
 
         self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
-        $cards = (new Crawler($html))->filter('[data-jm-component]')->count();
-        self::assertSame(count(Component::cases()), $cards);
-        self::assertLessThanOrEqual(2 * $cards + 2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        $components = (new Crawler($html))->filter('.jm-stack [data-jm-component]')->count();
+        self::assertSame(count(Component::cases()), $components, 'the card of the server and one pill per other component');
+        self::assertSame(0, $cache->calls['save'] ?? 0, 'nothing is written');
+        self::assertLessThanOrEqual($components + 2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testAnApplicationScreenCostsOneRoundTripForTheBadge(): void
+    public function testAWarmModalOfAComponentUnderItsPageCostsAtMostTwoMoreRoundTrips(): void
     {
         $cache = new CountingCachePool();
-        $this->renderer($cache)->page(Request::create('/'), 'stack', new FakeHostUrls());
+        $this->renderer($cache)->page(Request::create('/'), 'stack/php', new FakeHostUrls());
+        $this->renderer($cache)->fragment(Request::create('/'), 'stack/php', new FakeHostUrls());
+        $this->renderer($cache)->fragment(Request::create('/'), '', new FakeHostUrls());
+        $calls = $this->calls();
+        $cache->reset();
+
+        $html = $this->renderer($cache)->page(Request::create('/'), 'stack/php', new FakeHostUrls())->html;
+
+        self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
+        self::assertCount(1, (new Crawler($html))->filter('dialog[open] .jm-modal__head[data-jm-component="php"]'));
+        self::assertLessThanOrEqual(count(Component::cases()) + 4, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+    }
+
+    public function testTheModalOfAnApplicationScreenCostsTheStackNothing(): void
+    {
+        $cache = new CountingCachePool();
+        $this->renderer($cache)->page(Request::create('/'), '', new FakeHostUrls());
         $calls = $this->calls();
         $cache->reset();
         $this->built = [];
 
-        $this->renderer($cache)->page(Request::create('/'), 'requests', new FakeHostUrls());
+        $modal = (string) $this->renderer($cache)->fragment(Request::create('/'), 'requests', new FakeHostUrls())->getContent();
 
-        self::assertSame(['getItem' => 1], $cache->calls);
-        self::assertSame([StackSummary::class], $this->built);
+        self::assertStringContainsString('data-jm-modal-content="requests"', $modal);
+        self::assertSame([], $cache->calls);
+        self::assertSame([], $this->built);
         self::assertSame($calls, $this->calls());
     }
 
@@ -262,38 +282,38 @@ final class DisplayCostTest extends TestCase
         self::assertSame(['Immediate' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Network' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Slow' => [0, 0, 0, 0, 0, 0, 0, 0, 0]], $this->calls());
     }
 
-    public function testAWarmGlanceCostsAtMostThreeRoundTripsPlusOnePerCard(): void
+    public function testFiftyRefreshesOfTheGlanceStartEachSlowCollectorOnce(): void
+    {
+        $cache = new CountingCachePool();
+        $glance = null;
+
+        for ($i = 0; $i < self::DISPLAYS; ++$i) {
+            $glance = $this->glance($this->stackServices($cache))->glance(true);
+            $this->clock->sleep(self::BETWEEN_DISPLAYS);
+        }
+
+        self::assertSame(['Immediate' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Network' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Slow' => [1, 1, 1, 1, 1, 1, 1, 1, 1]], $this->calls());
+        self::assertFalse($glance?->reading);
+    }
+
+    public function testAWarmGlanceCostsAtMostOneRoundTripPerComponentPlusTwo(): void
     {
         $cache = new CountingCachePool();
         $this->glance($this->stackServices($cache))->glance();
-        $this->glance($this->stackServices($cache))->glance();
+        $this->glance($this->stackServices($cache))->glance(true);
         $calls = $this->calls();
         $cache->reset();
 
-        $glance = $this->glance($this->stackServices($cache))->glance();
+        $glance = $this->glance($this->stackServices($cache))->glance(true);
 
         self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
-        self::assertCount(count(Component::cases()), $glance->rows);
-        self::assertSame(1, $cache->calls['save'] ?? 0, 'the summary is written');
-        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertNotNull($glance->server);
+        self::assertCount(count(Component::cases()) - 1, $glance->pills);
+        self::assertSame(0, $cache->calls['save'] ?? 0, 'nothing is written');
+        self::assertLessThanOrEqual(count(Component::cases()) + 2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testAGlanceAfterTheStackScreenCostsAtMostThreeRoundTripsPlusOnePerCard(): void
-    {
-        $cache = new CountingCachePool();
-        $this->renderer($cache)->page(Request::create('/'), 'stack', new FakeHostUrls());
-        $this->renderer($cache)->fragment(Request::create('/'), 'stack', new FakeHostUrls());
-        $calls = $this->calls();
-        $cache->reset();
-
-        $glance = $this->glance($this->stackServices($cache))->glance();
-
-        self::assertSame($calls, $this->calls(), 'warm: nothing is collected');
-        self::assertCount(count(Component::cases()), $glance->rows);
-        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
-    }
-
-    public function testAWarmGlanceAtEightConnectionsCostsAtMostThreeRoundTripsPlusOnePerCard(): void
+    public function testAWarmGlanceAtEightConnectionsCostsAtMostOneRoundTripPerConnectionPlusTwo(): void
     {
         $container = new Container();
         $params = [];
@@ -304,54 +324,42 @@ final class DisplayCostTest extends TestCase
         $cache = new CountingCachePool();
         $reader = fn(): LocalStackReader => $this->postgresqlReader($container, $params, $cache);
         $this->glance($this->stackServices($cache, $reader))->glance();
-        $this->glance($this->stackServices($cache, $reader))->glance();
+        $this->glance($this->stackServices($cache, $reader))->glance(true);
         $cache->reset();
 
-        $glance = $this->glance($this->stackServices($cache, $reader))->glance();
+        $glance = $this->glance($this->stackServices($cache, $reader))->glance(true);
 
-        self::assertCount(8, $glance->rows);
-        self::assertLessThanOrEqual(count($glance->rows) + 3, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertCount(1, $glance->pills, 'one pill for the eight connections');
+        self::assertLessThanOrEqual(8 + 2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testTheStackBadgeOfADisplayFollowsItsGlance(): void
-    {
-        $system = new FakeCollector('system', Snapshots::system());
-        $this->registry = Detectors::registry(
-            [Component::System->value => new StaticDetector(Component::System, Detection::found(new CollectorSet(Component::System, [
-                new CollectorSpec($system, Lifetime::Dynamic, CostClass::Immediate),
-            ])))],
-            [Component::System->value => ['enabled' => 'auto']],
-        );
-        $cache = new CountingCachePool();
-        $this->renderer($cache)->page(Request::create('/'), 'stack', new FakeHostUrls());
-        $this->clock->sleep(60);
-        $full = Snapshots::system();
-        $full['disk']['free'] = 10_000_000_000;
-        $system->setData($full);
-        $services = $this->stackServices($cache);
-
-        $rows = $this->glance($services)->glance()->rows;
-        $cache->reset();
-        $badge = (new StackScreen($services, new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge();
-
-        self::assertSame(['warn'], array_map(static fn(CardRow $row): string => $row->tone, $rows));
-        self::assertEquals(NavBadge::of(0, 1, 'at the last read of the stack, just now'), $badge);
-        self::assertSame(0, $cache->roundTrips(), 'the badge reads what the glance wrote');
-        self::assertEquals($badge, (new StackScreen($this->stackServices($cache), new CardBuilder($this->clock), $this->clock, new ServiceLocator([])))->navBadge(), 'the next display');
-    }
-
-    public function testFiftyPagesAskedForTheRestInTenSecondsCostOneCallPerCollector(): void
+    public function testFiftyRefreshesOfThePageInTenSecondsCostOneCallPerCollector(): void
     {
         $cache = new CountingCachePool();
         $html = '';
 
         for ($i = 0; $i < self::DISPLAYS; ++$i) {
-            $html = $this->renderer($cache)->page(Request::create('/', parameters: ['rest' => '1']), 'stack', new FakeHostUrls())->html;
+            $html = (string) $this->renderer($cache)->fragment(Request::create('/'), '', new FakeHostUrls())->getContent();
             $this->clock->sleep(self::BETWEEN_DISPLAYS);
         }
 
         self::assertSame(['Immediate' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Network' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Slow' => [1, 1, 1, 1, 1, 1, 1, 1, 1]], $this->calls());
         self::assertStringNotContainsString('data-jm-rest', $html);
+        self::assertStringNotContainsString('data-jm-reading', $html);
+    }
+
+    public function testFiftyFirstDisplaysOfThePageNeverStartASlowCollector(): void
+    {
+        $cache = new CountingCachePool();
+        $html = '';
+
+        for ($i = 0; $i < self::DISPLAYS; ++$i) {
+            $html = $this->renderer($cache)->page(Request::create('/'), '', new FakeHostUrls())->html;
+            $this->clock->sleep(self::BETWEEN_DISPLAYS);
+        }
+
+        self::assertSame(['Immediate' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Network' => [1, 1, 1, 1, 1, 1, 1, 1, 1], 'Slow' => [0, 0, 0, 0, 0, 0, 0, 0, 0]], $this->calls());
+        self::assertStringContainsString('data-jm-reading', $html, 'the page asks for its rest');
     }
 
     public function testFiftyMessagesFragmentsInThirtySecondsStartOneProcess(): void
@@ -367,7 +375,7 @@ final class DisplayCostTest extends TestCase
 
         self::assertLessThan(self::START + Lifetime::HalfMinute->seconds(), $this->clock->now()->getTimestamp() - self::BETWEEN_QUEUE_DISPLAYS);
         self::assertCount(1, $runner->calls);
-        self::assertSame('12', (new Crawler($html))->filter('.jm-tally [data-jm-figure]')->attr('data-jm-value'));
+        self::assertSame('12', (new Crawler($html))->filter('.jm-mtally [data-jm-figure]')->attr('data-jm-value'));
     }
 
     public function testFiftyMessagesPagesStartNone(): void
@@ -401,7 +409,7 @@ final class DisplayCostTest extends TestCase
         self::assertSame([], $runner->calls, $cache->name);
     }
 
-    public function testTheQueuesCostTwoCacheRoundTripsPerDisplay(): void
+    public function testTheQueuesCostTwoCacheRoundTripsPerDisplayOfTheirModal(): void
     {
         $cache = new CountingCachePool();
         $runner = (new FakeProcessRunner())->answer(null, self::QUEUES);
@@ -409,14 +417,14 @@ final class DisplayCostTest extends TestCase
         $this->renderer($cache, null, $runner)->fragment(Request::create('/'), 'background', new FakeHostUrls());
         $cache->reset();
 
-        $html = $this->renderer($cache, null, $runner)->page(Request::create('/'), 'background', new FakeHostUrls())->html;
+        $html = (string) $this->renderer($cache, null, $runner)->fragment(Request::create('/'), 'background', new FakeHostUrls())->getContent();
 
         self::assertCount(1, $runner->calls);
-        self::assertSame('12', (new Crawler($html))->filter('.jm-tally [data-jm-figure]')->attr('data-jm-value'));
-        self::assertSame(1 + 2, $cache->roundTrips(), 'the badge, then the queues: ' . json_encode($cache->calls, \JSON_THROW_ON_ERROR));
+        self::assertSame('12', (new Crawler($html))->filter('.jm-mtally [data-jm-figure]')->attr('data-jm-value'));
+        self::assertSame(2, $cache->roundTrips(), json_encode($cache->calls, \JSON_THROW_ON_ERROR));
     }
 
-    public function testAnotherApplicationScreenStillCostsOneRoundTrip(): void
+    public function testAnotherApplicationScreenCostsTheStackNothing(): void
     {
         $cache = new CountingCachePool();
         $runner = (new FakeProcessRunner())->answer(null, self::QUEUES);
@@ -425,10 +433,10 @@ final class DisplayCostTest extends TestCase
         $cache->reset();
         $this->built = [];
 
-        $this->renderer($cache, null, $runner)->page(Request::create('/'), 'requests', new FakeHostUrls());
+        $this->renderer($cache, null, $runner)->fragment(Request::create('/'), 'requests', new FakeHostUrls());
 
-        self::assertSame(['getItem' => 1], $cache->calls);
-        self::assertSame([StackSummary::class], $this->built);
+        self::assertSame([], $cache->calls);
+        self::assertSame([], $this->built);
         self::assertCount(1, $runner->calls);
     }
 
@@ -522,10 +530,9 @@ final class DisplayCostTest extends TestCase
         $html = $this->renderer(new ThrowingCachePool(), $logger)->page(Request::create('/'), 'requests', new FakeHostUrls())->html;
 
         $crawler = new Crawler($html);
-        self::assertSame('Application', $crawler->filter('.jm-nav__item[aria-current="page"]')->text());
-        self::assertSame('Requests', $crawler->filter('h1')->text());
-        self::assertSame('<span data-jm-slot="nav-stack"></span>', $crawler->filter('[data-jm-slot="nav-stack"]')->outerHtml());
-        self::assertSame(['warning The summary of the live stack could not be read: Connection refused'], $logger->messages);
+        self::assertSame('Requests', $crawler->filter('dialog[open] h2#jm-modal-title')->text());
+        self::assertCount(1, $crawler->filter('.jm-stack'), 'the page behind still shows what PHP reads in its own process');
+        self::assertSame([], $logger->messages);
     }
 
     public function testFiftyDisplaysOfADeadDatabaseAskItOnce(): void
@@ -598,6 +605,45 @@ final class DisplayCostTest extends TestCase
         foreach (['mysql', 'mysql.variables', 'mysql.sizes', 'mysql.slow_queries'] as $name) {
             self::assertSame(ResultState::Failed, $snapshot?->result($name)?->state, $name);
         }
+    }
+
+    public function testAFrozenDatabaseMakesAModalAndThePageUnderItWaitOnce(): void
+    {
+        $container = new class ($this->clock) extends Container {
+            public int $asked = 0;
+
+            public function __construct(
+                private readonly MockClock $clock,
+            ) {
+                parent::__construct();
+            }
+
+            public function get(string $id, int $invalidBehavior = self::EXCEPTION_ON_INVALID_REFERENCE): ?object
+            {
+                ++$this->asked;
+                $this->clock->sleep(10);
+
+                throw new \RuntimeException('SQLSTATE[HY000] [2006] MySQL server has gone away');
+            }
+        };
+        $cache = new CountingCachePool();
+        $reader = fn(): LocalStackReader => $this->mysqlReader($container, ['default' => self::MYSQL], $cache);
+
+        $request = $reader();
+        $request->component(Component::Mysql, 'default', ReadMode::Page);
+        $request->overview(ReadMode::Page);
+
+        for ($i = 1; $i < self::DISPLAYS; ++$i) {
+            $this->clock->sleep(self::BETWEEN_DISPLAYS);
+            $reader()->component(Component::Mysql, 'default', ReadMode::Fragment);
+        }
+
+        $this->clock->sleep(self::BETWEEN_DISPLAYS);
+        $page = $reader()->overview(ReadMode::Fragment);
+
+        self::assertSame(1, $container->asked);
+        self::assertEqualsWithDelta(self::START + 10 + self::DISPLAYS * self::BETWEEN_DISPLAYS, (float) $this->clock->now()->format('U.u'), 0.001, 'one wait of ten seconds');
+        self::assertSame(ResultState::Failed, $page->component(Component::Mysql)?->instances[0]->snapshot?->result('mysql')?->state);
     }
 
     public function testAFrozenDatabaseMakesOneGlanceWait(): void
@@ -1018,16 +1064,14 @@ final class DisplayCostTest extends TestCase
     }
 
     /**
-     * The page of one request: the Requests and Stack screens on a reader, checks and summary of their own,
+     * The page of one request: the Overview, the Requests and the Stack screens on a reader and checks of their own,
      * which share the collectors and the cache of the test, and the Background screen when the queues are counted.
      */
     private function renderer(CacheItemPoolInterface $cache, ?LoggerInterface $logger = null, ?FakeProcessRunner $queues = null): PageRenderer
     {
-        $node = new WebNode('web-1');
         $services = [
             StackReaderInterface::class => fn(): StackReaderInterface => $this->reader($cache, $queues),
             StackChecks::class => fn(): StackChecks => new StackChecks([], false, $this->clock),
-            StackSummary::class => fn(): StackSummary => new StackSummary(new ServiceLocator(['cache' => static fn(): CacheItemPoolInterface => $cache]), $node, $this->clock, $logger),
         ];
         $locator = new ServiceLocator(array_map(fn(\Closure $factory): \Closure => function () use ($factory): object {
             $service = $factory();
@@ -1035,8 +1079,18 @@ final class DisplayCostTest extends TestCase
 
             return $service;
         }, $services));
-        $screen = new StackScreen($locator, new CardBuilder($this->clock), $this->clock, new ServiceLocator([]));
-        $screens = [new RequestsScreen(new ApplicationChecks([]), 1000), ...($queues === null ? [] : [new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, [new MessagesSection(true, true, new QueuesBlocks($locator, $this->clock), new ApplicationChecks([]))])]), $screen];
+        $screen = new StackScreen($locator, new CardBuilder($this->clock), $this->clock, new ServiceLocator([
+            Component::Php->value => fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $this->clock)),
+        ]));
+        $overview = new OverviewScreen(
+            new ApplicationChecks([]),
+            [],
+            new PackageVersions(new Releases(new ArrayAdapter(), new FakeReleaseSource()), installed: []),
+            new OverviewSettings(true, 10, 604800, 'default', 1000, 100, 10, null, null, []),
+            new OverviewGlance($locator, new CardBuilder($this->clock), $this->clock),
+            $logger,
+        );
+        $screens = [$overview, new RequestsScreen(new ApplicationChecks([]), 1000), ...($queues === null ? [] : [new ComposedScreen('background', 'Background', 'Work done in the background', [new MessagesSection(true, true, new QueuesBlocks($locator, $this->clock), new ApplicationChecks([]))])]), $screen];
 
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
@@ -1061,11 +1115,9 @@ final class DisplayCostTest extends TestCase
      */
     private function stackServices(CacheItemPoolInterface $cache, ?\Closure $reader = null): ServiceLocator
     {
-        $node = new WebNode('web-1');
         $factories = [
             StackReaderInterface::class => $reader ?? fn(): StackReaderInterface => $this->reader($cache),
             StackChecks::class => fn(): StackChecks => new StackChecks([], false, $this->clock),
-            StackSummary::class => fn(): StackSummary => new StackSummary(new ServiceLocator(['cache' => static fn(): CacheItemPoolInterface => $cache]), $node, $this->clock),
         ];
 
         return new ServiceLocator(array_map(static function (\Closure $factory): \Closure {

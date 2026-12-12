@@ -1,5 +1,6 @@
 {% autoescape 'html' %}
 <div class="jm-toolbar">
+    <div class="jm-raised" data-jm-slot="alerts">{{ include('@Jmonitor/dashboard/_alerts.html.twig', {alerts: page.alerts, period: page.period, urls: urls, screens: screens, modals: modals}, with_context = false) }}</div>
     {% if page.period %}
         <nav class="jm-period" aria-label="Period">
             <span class="jm-period__label" aria-hidden="true">Period</span>
@@ -35,5 +36,8 @@
         <span class="jm-live__age" data-jm-live-age aria-hidden="true">updated just now</span>
         <span class="jm-live__progress" data-jm-live-progress aria-hidden="true"></span>
     </button>
+{% if page.drawer %}
+    {{ include('@Jmonitor/dashboard/_drawer.html.twig', {drawer: page.drawer}, with_context = false) }}
+{% endif %}
 </div>
 {% endautoescape %}

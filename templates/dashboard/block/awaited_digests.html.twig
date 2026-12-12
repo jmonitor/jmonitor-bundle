@@ -1,0 +1,25 @@
+{% autoescape 'html' %}
+<div class="jm-digests" aria-busy="true" data-jm-awaited>
+{% for digest in block.content %}
+    <section class="jm-card jm-digest jm-digest--{{ digest.id }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
+        <div class="jm-card__head jm-digest__head">
+            <span class="jm-card__dot jm-awaited jm-awaited--dot" aria-hidden="true"></span>
+            <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
+{% if digest.id in screens %}
+            <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, page.period ? {period: page.period.label} : {}) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, page.period ? {period: page.period.label} : {}) }}"{% endif %} aria-label="{{ digest.title }} details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>
+{% endif %}
+        </div>
+        <div class="jm-digest__figures">
+            <span class="jm-visually-hidden">Reading…</span>
+            <span class="jm-awaited jm-awaited--label" aria-hidden="true"></span>
+            <span class="jm-awaited jm-awaited--value" aria-hidden="true"></span>
+        </div>
+        <div class="jm-awaited__lines" aria-hidden="true">
+{% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
+            <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
+{% endfor %}
+        </div>
+    </section>
+{% endfor %}
+</div>
+{% endautoescape %}

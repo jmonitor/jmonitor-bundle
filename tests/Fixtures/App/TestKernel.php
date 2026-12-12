@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\PageRenderer;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\EasyAdmin\JmonitorController;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -36,7 +35,6 @@ use Jmonitor\JmonitorBundle\Stack\Detection\SymfonyDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\SystemDetector;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheProbe;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\SnapshotProvider;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
@@ -384,7 +382,7 @@ final class TestKernel extends Kernel
                     if ($container->hasDefinition(JmonitorController::class)) {
                         $container->getDefinition(JmonitorController::class)->setPublic(true);
                     }
-                    foreach (['jmonitor.stack.cache', ComponentRegistry::class, SnapshotProvider::class, LocalStackReader::class, CacheProbe::class, SystemDetector::class, PhpDetector::class, SymfonyDetector::class, FrankenPhpDetector::class, ApacheDetector::class, NginxDetector::class, ProcessRunner::class, FakeStatusPages::class, FakeProcessRunner::class, StackChecks::class, StackSummary::class, DoctrineConnections::class, DatabaseInstances::class, MysqlDetector::class, PostgresqlDetector::class, RedisDetector::class, RedisDsns::class] as $id) {
+                    foreach (['jmonitor.stack.cache', ComponentRegistry::class, SnapshotProvider::class, LocalStackReader::class, CacheProbe::class, SystemDetector::class, PhpDetector::class, SymfonyDetector::class, FrankenPhpDetector::class, ApacheDetector::class, NginxDetector::class, ProcessRunner::class, FakeStatusPages::class, FakeProcessRunner::class, StackChecks::class, DoctrineConnections::class, DatabaseInstances::class, MysqlDetector::class, PostgresqlDetector::class, RedisDetector::class, RedisDsns::class] as $id) {
                         if ($container->hasDefinition($id)) {
                             $container->getDefinition($id)->setPublic(true);
                         }
@@ -587,7 +585,6 @@ final class TestKernel extends Kernel
                     'gallery-composed',
                     'Gallery composed',
                     'A composed screen',
-                    Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GallerySection::class)->args([$id]), ['failing', 'steady', 'unbriefed']),
                 ])
                 ->tag('jmonitor.screen', ['priority' => 4]);
@@ -596,7 +593,6 @@ final class TestKernel extends Kernel
                     'gallery-tiled',
                     'Gallery tiled',
                     'A composed screen of tiled sections',
-                    Space::Application,
                     [
                         inline_service(GalleryTiledSection::class)->args(['uploads']),
                         inline_service(GalleryTiledSection::class)->args(['webhooks']),
@@ -608,7 +604,6 @@ final class TestKernel extends Kernel
                     'gallery-tallied',
                     'Gallery tallied',
                     'A screen of tiled sections that end their row with a tally',
-                    Space::Application,
                     array_map(static fn(string $id): InlineServiceConfigurator => inline_service(GalleryTalliedSection::class)->args([$id]), ['transfers', 'backlog', 'exports']),
                 ])
                 ->tag('jmonitor.screen', ['priority' => 2]);

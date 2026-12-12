@@ -39,7 +39,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -159,23 +158,28 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold')])
         ->tag('jmonitor.screen', ['priority' => 100]);
 
-    $services->set(OverviewScreen::class)
+    $overview = $services->set(OverviewScreen::class)
         ->args([
             service(ApplicationChecks::class),
             [
                 service(RequestsScreen::class),
                 service(QueriesScreen::class),
-                service(CacheScreen::class),
-                service(HttpScreen::class)->ignoreOnInvalid(),
                 service(ExceptionsScreen::class),
+                service(HttpScreen::class)->ignoreOnInvalid(),
                 service(UsersScreen::class)->ignoreOnInvalid(),
                 service('jmonitor.screen.background'),
+                service(CacheScreen::class),
             ],
             service(PackageVersions::class),
             service(OverviewSettings::class),
             service(StackGlanceInterface::class)->nullOnInvalid(),
+            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
         ])
         ->tag('jmonitor.screen', ['priority' => 110]);
+
+    if ($customLogger === null) {
+        $overview->tag('monolog.logger', ['channel' => 'jmonitor']);
+    }
 
     $services->set(OverviewSettings::class)
         ->args([
@@ -244,7 +248,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             'background',
             'Background',
             'Everything your application does without a visitor waiting for the answer',
-            Space::Application,
             [service(MessagesSection::class), service(TasksSection::class), service(CommandsSection::class)],
         ])
         ->tag('jmonitor.screen', ['priority' => 15]);

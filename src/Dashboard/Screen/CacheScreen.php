@@ -9,22 +9,26 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class CacheScreen implements StorageScreenInterface
+final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const CHECK = 'cache.low_hit_rate';
@@ -47,6 +51,11 @@ final class CacheScreen implements StorageScreenInterface
         return 'Cache';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Reads, hit rate and writes per cache pool';
@@ -55,11 +64,6 @@ final class CacheScreen implements StorageScreenInterface
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -81,6 +85,30 @@ final class CacheScreen implements StorageScreenInterface
             tables: [new Table('pools', 'Pools', self::columns(), $poolRows, max(0, \count($rows) - self::LIMIT), 'pool')],
             tiles: $this->tiles($report),
         );
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Cache));
+        $hits = self::total($report, Metric::CACHE_HIT);
+        $reads = $hits + self::total($report, Metric::CACHE_MISS);
+        $low = array_values(array_filter(self::sorted($report->rows, 'problems', 'desc'), self::isLow(...)));
+        $tiles = $this->tiles($report);
+
+        return new Digest(
+            $this->id(),
+            $this->digestTitle(),
+            $context->tone($this->id()),
+            [[DigestFigure::ofTile($tiles, 'Hit rate', share: $reads === 0 ? null : $hits / $reads), DigestFigure::ofTile($tiles, 'Reads')]],
+            array_map(static fn(ReportRow $row): DigestLine => DigestLine::tagged(new Cell($row->key, kind: 'code'), self::lowTag()), \array_slice($low, 0, Digest::MAX_LINES)),
+            $report->rows === [] && $report->other === null,
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
+        );
+    }
+
+    private static function lowTag(): Tag
+    {
+        return new Tag('low hit rate', 'warn');
     }
 
     /** @return list<Column> */
@@ -105,7 +133,7 @@ final class CacheScreen implements StorageScreenInterface
 
         return [
             new Tile('Reads', Format::number($reads), 'Times your code asked the cache.'),
-            new Tile('Hit rate', $reads === 0 ? self::NO_RATE : Format::percent($hits / $reads), self::HIT_RATE),
+            new Tile('Hit rate', $reads === 0 ? self::NO_RATE : Format::percent($hits / $reads), self::HIT_RATE, share: $reads === 0 ? null : $hits / $reads),
             new Tile(
                 CacheHitRateCheck::lowPoolsLabel(),
                 Format::number($low),
@@ -113,6 +141,7 @@ final class CacheScreen implements StorageScreenInterface
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : 'problems',
                 table: $severity === null ? null : 'pools',
+                check: $this->checks->line(self::CHECK, $low),
             ),
         ];
     }
@@ -143,7 +172,7 @@ final class CacheScreen implements StorageScreenInterface
             'reads' => new Cell(Format::number($reads)),
             'rate' => $reads === 0 ? new Cell(self::NO_RATE, 'zero') : Cell::bar(Format::percent($hits / $reads), $hits / $reads, $low ? 'warn' : null),
             'writes' => new Cell(Format::number($row->count(Metric::CACHE_WRITE))),
-            'problems' => Cell::tags($low ? [new Tag('low hit rate', 'warn')] : []),
+            'problems' => Cell::tags($low ? [self::lowTag()] : []),
         ], [
             'data-jm-pool' => $row->key,
             'data-jm-reads' => (string) $reads,

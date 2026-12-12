@@ -56,7 +56,7 @@ final class StubSection implements SectionInterface
     {
         $this->builds[] = [$period, $now, $sort, $direction];
         $this->raised[] = $raised;
-        $reader->read(new ReportQuery($period, $now, Family::Message));
+        $reader->read(new ReportQuery($period, $now, Family::Message, limit: 1 + crc32($this->id) % 1000));
 
         return $this->view === null ? new ScreenView() : ($this->view)($raised);
     }

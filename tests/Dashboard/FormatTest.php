@@ -17,6 +17,14 @@ final class FormatTest extends TestCase
         static::assertSame('<1 ms', Format::duration(0.4));
     }
 
+    public function testCount(): void
+    {
+        static::assertSame('1 server error', Format::count(1, 'server error'));
+        static::assertSame('1,204 server errors', Format::count(1204, 'server error'));
+        static::assertSame('0 server errors', Format::count(0, 'server error'));
+        static::assertSame(['1 slow query', '2 slow queries'], [Format::count(1, 'slow query', 'slow queries'), Format::count(2, 'slow query', 'slow queries')]);
+    }
+
     public function testNumber(): void
     {
         static::assertSame('48,210', Format::number(48210));

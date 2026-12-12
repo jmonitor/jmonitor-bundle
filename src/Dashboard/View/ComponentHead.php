@@ -13,6 +13,7 @@ final class ComponentHead
      * @param bool                        $reading     it was never read yet
      * @param ?int                        $readAt      Unix timestamp of the data shown
      * @param ?string                     $address     the address of its server, when it is not its name
+     * @param ?string                     $node        the name of the web server that answered
      */
     public function __construct(
         public readonly string $id,
@@ -23,5 +24,6 @@ final class ComponentHead
         public readonly bool $reading = false,
         public readonly ?int $readAt = null,
         public readonly ?string $address = null,
+        public readonly ?string $node = null,
     ) {}
 }

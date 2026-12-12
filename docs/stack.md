@@ -1,29 +1,28 @@
 # The live stack
 
-![The Stack screen](images/stack.png)
-
-The **Stack** screen (`/jmonitor/stack`) tells whether the server, PHP, Symfony, the web server that answers, and the MySQL, MariaDB, PostgreSQL, Redis and Valkey servers of your application are fine right now. Nothing is stored in the database: they are read when the screen is displayed, and found from the configuration of your application.
+The top of the page (`/jmonitor`) tells whether the server, PHP, Symfony, the web server that answers, and the MySQL, MariaDB, PostgreSQL, Redis and Valkey servers of your application are fine right now. Nothing is stored in the database: they are read when the page is displayed, and found from the configuration of your application.
 
 What each server needs before it can be read, a status page or a privilege, is in [The servers of the stack](stack-servers.md).
 
 ## What it shows
 
-One card per component: one for each MySQL or MariaDB server, one for each PostgreSQL connection, one for each Redis or Valkey server. A card names its critical and warning checks, and leads to the detail of its component: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings.
+The server, with its processor, its memory and its disk, then one name per component, in the state of the worst of its servers or connections: it tells its worst critical or warning check on hover, and opens the detail of its component over the page: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings. A component with several servers or connections opens on the worst one, and its detail leads to the others. `/jmonitor/stack` is the page itself.
 
 ![The detail of a Redis server](images/stack-redis.png)
 
 - A component that was looked for and not found is named under `Not detected`, with the reason on hover.
-- A component that cannot be read keeps its card, which says why.
+- A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.
+- The curves of the CPU and of the memory are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
 
 ## When it reads
 
-Nothing is read while nobody looks at it: no listener and no scheduled task reads the stack.
+Nothing is read while nobody looks at it: no listener and no scheduled task reads the stack. Only the CPU and the memory of the server are also measured when the recording writes to the database, for their curves.
 
-- What is read is kept in the cache for a lifetime of its own: 10 seconds for the figures of the server, PHP, Symfony, the web server, the databases and Redis. However many people watch the screen, each web server reads them at most once every 10 seconds, and a database or a Redis server is read at most once every 10 seconds for all your web servers.
+- What is read is kept in the cache for a lifetime of its own: 10 seconds for the figures of the server, PHP, Symfony, the web server, the databases and Redis. However many people watch the page, each web server reads them at most once every 10 seconds, and a database or a Redis server is read at most once every 10 seconds for all your web servers.
 - A value that takes longer to read shows `Reading…` and fills in within a few seconds.
-- `Read again now` forgets what the cache holds and reads it again, apart from the end-of-life dates. On a detail, it only reads that component. It works at most once every 10 seconds for the same screen.
-- The other screens only read, from the cache, the count behind the badge of the `Stack` entry: the critical checks and the warnings found at the last read, kept 15 minutes.
+- The values that take longer, such as the end-of-life dates or the outdated Flex recipes, are only read during a refresh, never while the page is being displayed.
+- `Read again now`, in the detail of a component, forgets what the cache holds of that component and reads it again, apart from the end-of-life dates. It works at most once every 10 seconds for the same component.
 
 ## Configuration
 
@@ -33,7 +32,7 @@ Defaults, all optional:
 # config/packages/jmonitor.yaml
 jmonitor:
     stack:
-        enabled: true            # false: no Stack screen and nothing read; `stack: false` does the same
+        enabled: true            # false: no stack on the page and nothing read; `stack: false` does the same
         end_of_life: true        # look up the support dates on endoflife.date, once a day
         ignore_checks: []        # identifiers of the checks to silence, e.g. ['symfony.flex_recipes']
         exclude_connections: []  # Doctrine connections never read, as fnmatch patterns, e.g. ['*_replica']
@@ -65,7 +64,7 @@ jmonitor:
             connections: {}      # DSN of the servers to read, each under an id, e.g. { cache: '%env(REDIS_URL)%' }
 ```
 
-- `auto` reads the component when it is found, and names it under `Not detected` otherwise. `true` keeps its card, which says why, when it cannot be read. `false` never reads it. A component also takes the value alone: `nginx: false`.
+- `auto` reads the component when it is found, and names it under `Not detected` otherwise. `true` keeps it on the page when it cannot be read, and its detail says why. `false` never reads it. A component also takes the value alone: `nginx: false`.
 - `stack` and `stack.enabled` cannot be read from an environment variable: the services of the stack are registered when the container is built.
 
 ## What it reads outside PHP
@@ -105,7 +104,7 @@ In containers, give each web server its own host name: two containers that share
 
 ## Checks
 
-To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component or in the badge. A check is a `Warning` unless the table says otherwise.
+To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component nor in the counters of the header. A check is a `Warning` unless the table says otherwise.
 
 | Identifier | Raised when |
 |---|---|
@@ -162,6 +161,6 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `mysql.variables.failed`, `mysql.sizes.failed`, `mysql.slow_queries.failed` | the settings of the server, the size of the database or its slowest queries could not be read (`Info`) |
 | `postgresql.settings.failed`, `postgresql.database.failed`, `postgresql.slow_queries.failed` | the settings of the server, the tables of the database or its slowest statements could not be read (`Info`) |
 
-- A component that was read before but cannot be read again keeps its last reading on its card, and its `.failed` check says why.
+- A component that was read before but cannot be read again keeps its last reading in its detail, and its `.failed` check says why.
 - A database server that cannot be reached is `Critical`: the application cannot reach it either.
 - The support status of MySQL and MariaDB is not looked up for Percona Server, TiDB and Aurora, whose versions follow cycles of their own.

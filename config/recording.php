@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\ExceptionRecorder;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
@@ -22,6 +23,7 @@ use Jmonitor\JmonitorBundle\Recording\Sql\Dbal\Middleware;
 use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Jmonitor\JmonitorBundle\Recording\Sql\QueryDigester;
 use Jmonitor\JmonitorBundle\Recording\UserRecorder;
+use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Storage\Dbal\SchemaAssetFilter;
@@ -121,6 +123,14 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
     if ($builder->getParameter('jmonitor.recording.enabled') === false) {
         return;
+    }
+
+    if ($builder->getParameter('jmonitor.stack.enabled') === true
+        && ($builder->getParameter('jmonitor.stack.components')['system']['enabled'] ?? 'auto') !== false
+    ) {
+        $services->set(ServerMeasure::class)
+            ->args([service(WebNode::class), param('jmonitor.recording.enabled')]);
+        $flusher->arg('$server', service(ServerMeasure::class));
     }
 
     $recorder = $services->set(Recorder::class)

@@ -7,14 +7,13 @@ namespace Jmonitor\JmonitorBundle\Tests\Fixtures\App\Embed;
 use Jmonitor\JmonitorBundle\Dashboard\ActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
-use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
 final class ProbeScreen implements BlockScreenInterface, ActionScreenInterface
 {
@@ -40,21 +39,16 @@ final class ProbeScreen implements BlockScreenInterface, ActionScreenInterface
         return true;
     }
 
-    public function space(): Space
-    {
-        return Space::Application;
-    }
-
     public function blocks(ScreenRequest $request): array
     {
         $runs = $this->runs();
-        $tiles = Block::tiles([new Tile('Runs', (string) $runs)]);
+        $count = Block::notice(new Notice('info', $runs . ' runs'));
 
         if ($runs === 0) {
-            return [$tiles, Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing probed yet', 'Send the probe.')];
+            return [$count, Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing probed yet', 'Send the probe.')];
         }
 
-        return [$tiles, Block::table(new Table(
+        return [$count, Block::table(new Table(
             'probes',
             'Probes',
             [new Column('runs', 'Runs')],

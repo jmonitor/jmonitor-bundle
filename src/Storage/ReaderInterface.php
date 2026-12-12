@@ -29,4 +29,13 @@ interface ReaderInterface
      * @throws \InvalidArgumentException when a type of $keyed is not in $metricTypes
      */
     public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals;
+
+    /**
+     * The average of each bucket of the period for one key, null where the bucket has no entry.
+     *
+     * @param non-empty-list<string> $metricTypes
+     *
+     * @return array<string, list<?float>> metric type => one value per bucket, the oldest first
+     */
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array;
 }

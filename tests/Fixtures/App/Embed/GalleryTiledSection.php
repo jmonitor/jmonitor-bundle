@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -57,7 +58,7 @@ final class GalleryTiledSection implements SectionInterface
         return new ScreenView(tables: [$this->table([['avatars', '1,180', ''], ['invoices', '24', '3 too large']])], tiles: [
             new Tile('Uploads', '1,204', 'Files your users sent.'),
             new Tile('Rejected', '0', 'Files refused before they were read.'),
-            new Tile('Too large', '3', 'Files over the size limit.', new Tag('Warning', 'warn'), sort: 'uploads.problems', table: 'uploads'),
+            new Tile('Too large', '3', 'Files over the size limit.', new Tag('Warning', 'warn'), sort: 'uploads.problems', table: 'uploads', check: new CheckLine('uploads.too_large', 'warn', 'Warning', '3 files too large')),
         ]);
     }
 

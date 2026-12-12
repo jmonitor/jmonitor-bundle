@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Flush;
 
+use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
 use Jmonitor\JmonitorBundle\Buffer\BufferInterface;
@@ -20,6 +21,7 @@ final class Flusher
     private ?\Throwable $lastFailure = null;
     private bool $labelsConfirmed = false;
     private bool $bookkeepingFailureLogged = false;
+    private bool $measureFailureLogged = false;
     private bool $stored = false;
 
     public function __construct(
@@ -34,6 +36,7 @@ final class Flusher
         private readonly ?Recorder $recorder = null,
         private readonly ?LabelSync $labels = null,
         private readonly ?FlushFailures $failures = null,
+        private readonly ?ServerMeasure $server = null,
     ) {}
 
     public function flushIfDue(): bool
@@ -85,7 +88,15 @@ final class Flusher
                     return false;
                 }
 
-                $this->buffer->drain(fn(iterable $entries) => $this->store($entries), $includeCurrent);
+                $measures = $this->measures();
+                $drained = false;
+                $this->buffer->drain(function (iterable $entries) use ($measures, &$drained): void {
+                    $drained = true;
+                    $this->store($entries, $measures);
+                }, $includeCurrent);
+                if (!$drained && $measures !== []) {
+                    $this->store([], $measures);
+                }
                 $this->purgeIfDue();
             } finally {
                 if ($acquired && !$this->labelsConfirmed) {
@@ -132,14 +143,36 @@ final class Flusher
     }
 
     /**
-     * @param iterable<Entry> $entries
+     * @return list<Aggregate>
      */
-    private function store(iterable $entries): void
+    private function measures(): array
+    {
+        if ($this->server === null) {
+            return [];
+        }
+
+        try {
+            return $this->aggregator->measures($this->server->take(), $this->server->key(), $this->clock->now()->getTimestamp());
+        } catch (\Throwable $e) {
+            if (!$this->measureFailureLogged) {
+                $this->measureFailureLogged = true;
+                $this->logger?->error('JMonitor could not measure the server: ' . $e->getMessage(), ['exception' => $e]);
+            }
+
+            return [];
+        }
+    }
+
+    /**
+     * @param iterable<Entry>  $entries
+     * @param list<Aggregate> $measures
+     */
+    private function store(iterable $entries, array $measures): void
     {
         if ($this->storage->prepare()) {
             $this->forgetStoredLabels();
         }
-        $aggregates = $this->aggregator->aggregate($entries);
+        $aggregates = [...$this->aggregator->aggregate($entries), ...$measures];
         $now = $this->clock->now()->getTimestamp();
         $labels = $this->labels?->labelsFor($aggregates, $now) ?? [];
         $this->storage->store($aggregates, $now, $labels);

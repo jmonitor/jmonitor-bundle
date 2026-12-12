@@ -8,22 +8,27 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class UsersScreen implements StorageScreenInterface
+final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
@@ -53,6 +58,11 @@ final class UsersScreen implements StorageScreenInterface
         return 'Users';
     }
 
+    public function digestTitle(): string
+    {
+        return $this->label();
+    }
+
     public function heading(): string
     {
         return 'Activity per signed-in user';
@@ -61,11 +71,6 @@ final class UsersScreen implements StorageScreenInterface
     public function isAvailable(): bool
     {
         return $this->available;
-    }
-
-    public function space(): Space
-    {
-        return Space::Application;
     }
 
     public function sorts(): array
@@ -99,6 +104,26 @@ final class UsersScreen implements StorageScreenInterface
             tables: [self::table($rows, max(0, $report->keyCount - \count($report->rows)))],
             raised: $raised,
             tiles: $this->tiles($report, $raised->total(Metric::REQUEST_DURATION)?->count),
+        );
+    }
+
+    public function digest(DigestContext $context): Digest
+    {
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()));
+        $users = $report->rows;
+        $rank = static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW), $row->count(Metric::USER_DURATION)];
+
+        usort($users, static fn(ReportRow $a, ReportRow $b): int => $rank($b) <=> $rank($a) ?: strcmp($a->key, $b->key));
+
+        $tiles = $this->tiles($report, null);
+
+        return new Digest(
+            $this->id(),
+            $this->digestTitle(),
+            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
+            [[DigestFigure::ofTile($tiles, 'Users'), DigestFigure::ofTile($tiles, 'Requests', 'Their requests')]],
+            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(Cell::user($row->key), self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests'), \array_slice($users, 0, Digest::MAX_LINES)),
+            $report->rows === [] && $report->other === null,
         );
     }
 
@@ -145,6 +170,7 @@ final class UsersScreen implements StorageScreenInterface
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
             sort: $severity === null ? null : $sort,
+            check: $this->checks->line($check, $count),
         );
     }
 
@@ -153,7 +179,7 @@ final class UsersScreen implements StorageScreenInterface
         $count = $row->count(Metric::USER_DURATION);
 
         return new Row($row->hash, [
-            'user' => new Cell($other ? 'Other users' : $row->key),
+            'user' => $other ? new Cell('Other users') : Cell::user($row->key),
             'requests' => Cell::bar(Format::number($count), $largest > 0 ? $count / $largest : 0.0),
             'avg' => new Cell(Format::duration($count === 0 ? 0 : $row->sum(Metric::USER_DURATION) / $count)),
             'problems' => Cell::tags(self::tags($row)),

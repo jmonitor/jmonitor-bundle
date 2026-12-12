@@ -28,11 +28,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
@@ -41,13 +43,17 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
+use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\Entry;
@@ -60,6 +66,7 @@ use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Jmonitor\JmonitorBundle\Recording\Sql\QueryDigester;
 use Jmonitor\JmonitorBundle\Recording\Sql\SqlDialect;
 use Jmonitor\JmonitorBundle\Recording\Sql\SqlNormalizer;
+use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
@@ -326,7 +333,7 @@ function fillSlot(BufferDirectory $directory, ClockInterface $clock, array $data
  *
  * @return array{float, int} milliseconds, rows written
  */
-function flushMillis(Connection $connection, callable $fill, bool $onExit = false): array
+function flushMillis(Connection $connection, callable $fill, bool $onExit = false, ?ServerMeasure $server = null): array
 {
     $dir = workDir();
     $clock = new MockClock('@1000');
@@ -347,6 +354,7 @@ function flushMillis(Connection $connection, callable $fill, bool $onExit = fals
         null,
         new LabelSync(new LabelStore($directory), $hotKeys),
         new FlushFailures($directory, $clock),
+        $server,
     );
 
     $connection->executeStatement('DROP TABLE IF EXISTS ' . AggregatesTable::NAME);
@@ -531,7 +539,7 @@ function displayMillis(Connection $connection, int $now, StorageScreenInterface|
     $rows = 0;
     for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
         $start = hrtime(true);
-        $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [], $period)) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
+        $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [])) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
         $timings[] = (hrtime(true) - $start) / 1_000_000;
         $rows = array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables));
     }
@@ -560,18 +568,18 @@ function composedDisplayMillis(Connection $connection, int $now, ComposedScreen 
     foreach ($screen->sections() as $section) {
         $sorts = $section->sorts();
         $sort = (string) array_key_first($sorts);
-        $view = $section->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [], $period));
+        $view = $section->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], []));
         $rows += array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables));
     }
 
     return [$timings[intdiv(DISPLAY_RUNS, 2)], $rows];
 }
 
-/** Times each kind of read of the Overview: the totals and the Request family. */
+/** Times each kind of read of the Overview: the totals, then the reports of each family. */
 final class TimedReader implements ReaderInterface
 {
-    /** @var array{totals: float, requests: float} milliseconds */
-    public array $millis = ['totals' => 0.0, 'requests' => 0.0];
+    /** @var array<string, float> milliseconds, by `totals` or by the name of a family */
+    public array $millis = ['totals' => 0.0];
 
     public function __construct(private readonly ReaderInterface $reader) {}
 
@@ -579,7 +587,7 @@ final class TimedReader implements ReaderInterface
     {
         $start = hrtime(true);
         $report = $this->reader->read($query);
-        $this->millis['requests'] += (hrtime(true) - $start) / 1_000_000;
+        $this->millis[$query->family->name] = ($this->millis[$query->family->name] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $report;
     }
@@ -596,6 +604,15 @@ final class TimedReader implements ReaderInterface
         $this->millis['totals'] += (hrtime(true) - $start) / 1_000_000;
 
         return $totals;
+    }
+
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        $start = hrtime(true);
+        $averages = $this->reader->averages($period, $now, $metricTypes, $key);
+        $this->millis['averages'] = ($this->millis['averages'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $averages;
     }
 }
 
@@ -617,6 +634,25 @@ function raiseEveryCheck(Connection $connection, int $now): void
     }
 }
 
+/**
+ * A measure of the CPU and the memory of one web server every ten seconds, in every bucket of every period.
+ */
+function fillServerMeasures(Connection $connection, int $now): void
+{
+    $storage = new DbalStorage($connection, 31_536_000);
+    foreach (Period::cases() as $period) {
+        $aggregates = [];
+        $count = intdiv($period->bucketSeconds(), 10);
+        for ($bucket = 0; $bucket < 60; ++$bucket) {
+            $at = $period->bucketFor($now) - $bucket * $period->bucketSeconds();
+            foreach ([Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0] as $type => $value) {
+                $aggregates[] = new Aggregate($period, $at, $type, 'bench', $count, $value * $count, $value + 5.0);
+            }
+        }
+        $storage->store($aggregates, $now, []);
+    }
+}
+
 /** @param list<string> $kept the types of CHECK_TYPES left in the table */
 function keepCheckTypes(Connection $connection, array $kept): void
 {
@@ -625,27 +661,41 @@ function keepCheckTypes(Connection $connection, array $kept): void
 }
 
 /**
- * @return array{float, int, array{totals: float, requests: float}} median milliseconds of the whole screen, checks raised, milliseconds of each kind of read in the median run
+ * @return array{float, int, array<string, float>} median milliseconds of the whole screen, checks raised, milliseconds of each kind of read in the median run
  */
-function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen $screen, Period $period): array
+function overviewDisplayMillis(Connection $connection, int $now, OverviewScreen $screen, Period $period, bool $deferred = false): array
 {
     $runs = [];
     for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
         $reader = new TimedReader(new DbalReader($connection));
         $builder = new ScreenBuilder($reader, true, new MockClock('@' . $now));
         $start = hrtime(true);
-        $page = $builder->create($screen, $period->label(), null, null);
+        $page = $builder->create($screen, $period->label(), null, null, deferred: $deferred);
         $runs[] = [(hrtime(true) - $start) / 1_000_000, $page, $reader->millis];
     }
     usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
     [$milliseconds, $page, $reads] = $runs[intdiv(DISPLAY_RUNS, 2)];
-    $raised = 0;
-    foreach (['requests', 'queries', 'cache', 'http', 'background'] as $screenId) {
-        $badge = $page->raised?->badge($screenId);
-        $raised += $badge === null ? 0 : $badge->critical + $badge->warning;
-    }
+    return [$milliseconds, \count($page->alerts()->alerts ?? []), $reads];
+}
 
-    return [$milliseconds, $raised, $reads];
+/**
+ * @return array{float, array<string, float>} median milliseconds of the page with the modal of a screen over it, milliseconds of each kind of read in the median run
+ */
+function detailDisplayMillis(Connection $connection, int $now, OverviewScreen $home, StorageScreenInterface $detail, Period $period): array
+{
+    $runs = [];
+    for ($run = 0; $run < DISPLAY_RUNS; ++$run) {
+        $reader = new TimedReader(new DbalReader($connection));
+        $builder = new ScreenBuilder($reader, true, new MockClock('@' . $now));
+        $start = hrtime(true);
+        $display = $builder->display();
+        $builder->create($detail, $period->label(), null, null, display: $display);
+        $builder->create($home, $period->label(), null, null, display: $display, deferred: true);
+        $runs[] = [(hrtime(true) - $start) / 1_000_000, $reader->millis];
+    }
+    usort($runs, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+    return $runs[intdiv(DISPLAY_RUNS, 2)];
 }
 
 $dir = workDir();
@@ -770,6 +820,10 @@ report(sprintf('read and aggregate %d units, no database', LOADED[2]), $aggregat
 $sqlitePath = tempnam(sys_get_temp_dir(), 'jmonitor_bench_') ?: ':memory:';
 $sqlite = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $sqlitePath]);
 report('flush 10k requests, no SQL (sqlite)', flushMillis($sqlite, 'requestsOnly')[0], 'ms', 50);
+$serverMeasure = new ServerMeasure(new WebNode('bench'));
+report('measure of the server, per flush', microsPerCall(static fn() => $serverMeasure->take()), 'µs', 1000, sprintf('(%d values)', \count($serverMeasure->take())));
+[$milliseconds, $rows] = flushMillis($sqlite, static function (): void {}, server: $serverMeasure);
+report('flush of the measure of the server alone (sqlite)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
 $sqlite->close();
 @unlink($sqlitePath);
 
@@ -791,6 +845,8 @@ if (isset($bases['mysql'])) {
     report('flush 10k requests, no SQL (mysql)', flushMillis($bases['mysql'], 'requestsOnly')[0], 'ms', 50);
     [$milliseconds, $rows] = flushMillis($bases['mysql'], 'oneCommand', true);
     report('exit flush, one command line (mysql)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
+    [$milliseconds, $rows] = flushMillis($bases['mysql'], static function (): void {}, server: $serverMeasure);
+    report('flush of the measure of the server alone (mysql)', $milliseconds, 'ms', null, sprintf('(%d rows written)', $rows));
     foreach (['typical' => [TYPICAL, 100], 'loaded' => [LOADED, 500]] as $name => [$dataSet, $target]) {
         $sampled = 0;
         [$milliseconds, $rows] = flushMillis($bases['mysql'], static function (BufferDirectory $directory, ClockInterface $clock) use ($dataSet, &$sampled): void {
@@ -829,7 +885,7 @@ foreach ($bases as $name => $connection) {
         }
     }
     foreach ([
-        new ComposedScreen('background', 'Background', '', Space::Application, [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
+        new ComposedScreen('background', 'Background', '', [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
     ] as $screen) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks);
         report(sprintf('display, %s screen, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100 * \count($screen->sections()), sprintf('(%d rows shown, %d rows stored)', $rows, $stored));
@@ -840,23 +896,55 @@ foreach ($bases as $name => $connection) {
     report(sprintf('purge, five one-minute buckets, loaded database (%s)', $name), $milliseconds, 'ms', null, sprintf('(%d of %d rows deleted)', $deleted, $stored));
     $overview = new OverviewScreen(
         $checks,
-        [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)],
-        [new QueriesScreen(true, $checks, 100, 10), new CacheScreen(true, $checks), new HttpScreen(true, $checks), new ExceptionsScreen(true, $checks), new UsersScreen(true, $checks, 1000)],
+        [
+            new RequestsScreen($checks, 1000),
+            new QueriesScreen(true, $checks, 100, 10),
+            new ExceptionsScreen(true, $checks),
+            new HttpScreen(true, $checks),
+            new UsersScreen(true, $checks, 1000),
+            new ComposedScreen('background', 'Background', '', [new MessagesSection(true, true, null, $checks), new TasksSection(true, new DeclaredTasks(), $checks), new CommandsSection(true, $checks)]),
+            new CacheScreen(true, $checks),
+        ],
+        new PackageVersions(null),
+        new OverviewSettings(true, 1, 604_800, 'default', 1000, 100, 10, null, null, []),
+        new class implements StackGlanceInterface {
+            public function glance(bool $refresh = false): StackGlance
+            {
+                return new StackGlance(new ServerCard('ok', [new Gauge('CPU', '20 %', 20.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok'), new Gauge('Disk', '11 %', 11.0, 'ok')]), node: 'bench');
+            }
+        },
     );
     fillPeriods($connection, $now, DISPLAYED);
+    fillServerMeasures($connection, $now);
     raiseEveryCheck($connection, $now);
     foreach (['ten checks raised' => null, 'three checks raised' => THREE_CHECK_TYPES, 'no check raised' => []] as $case => $kept) {
         if ($kept !== null) {
             keepCheckTypes($connection, $kept);
         }
         foreach ([Period::OneHour, Period::SevenDays] as $period) {
-            [$milliseconds, $raised, $reads] = overviewDisplayMillis($connection, $now, $overview, $period);
+            [$milliseconds, , $reads] = overviewDisplayMillis($connection, $now, $overview, $period, true);
             report(
-                sprintf('display, overview, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                sprintf('display, overview awaiting its cards, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
                 $milliseconds,
                 'ms',
                 100,
-                sprintf('(%d raised; totals %.1f ms, requests %.1f ms)', $raised, $reads['totals'], $reads['requests']),
+                sprintf('(%s)', implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
+            );
+            [$milliseconds, $raised, $reads] = overviewDisplayMillis($connection, $now, $overview, $period);
+            report(
+                sprintf('display, cards of the overview, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                $milliseconds,
+                'ms',
+                100,
+                sprintf('(%d raised; %s)', $raised, implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
+            );
+            [$milliseconds, $reads] = detailDisplayMillis($connection, $now, $overview, new RequestsScreen($checks, 1000), $period);
+            report(
+                sprintf('display, overview awaiting its cards under the modal of requests, %s, %s (%s)', $case, $period === Period::OneHour ? 'last hour' : 'last 7 days', $name),
+                $milliseconds,
+                'ms',
+                100,
+                sprintf('(%s)', implode(', ', array_map(static fn(string $read, float $ms): string => sprintf('%s %.1f ms', $read, $ms), array_keys($reads), $reads))),
             );
         }
     }

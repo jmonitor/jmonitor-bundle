@@ -375,6 +375,41 @@ final class DbalReaderTest extends TestCase
         static::assertEquals(new Totals(), $this->totals($connection, [Metric::REQUEST_DURATION, Metric::CACHE_HIT], [Metric::CACHE_HIT]));
     }
 
+    #[DataProvider('connections')]
+    public function testAveragesGiveTheMeanOfEachBucketOfOneKey(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+        $aggregator = new Aggregator(1000);
+        $storage = new DbalStorage($connection, 604800);
+        foreach ([
+            ['web1', self::NOW - 10, [Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0]],
+            ['web1', self::NOW - 5, [Metric::SYSTEM_CPU => 30.0]],
+            ['web1', self::NOW - 125, [Metric::SYSTEM_CPU => 50.0]],
+            ['web2', self::NOW - 10, [Metric::SYSTEM_CPU => 90.0]],
+            ['web1', self::NOW - 3600, [Metric::SYSTEM_CPU => 70.0]],
+        ] as [$key, $at, $values]) {
+            $storage->store($aggregator->measures($values, $key, $at), $at);
+        }
+
+        $averages = (new DbalReader($connection))->averages(Period::OneHour, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], 'web1');
+
+        static::assertSame([Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], array_keys($averages));
+        static::assertCount(60, $averages[Metric::SYSTEM_CPU]);
+        static::assertEqualsWithDelta(25.0, $averages[Metric::SYSTEM_CPU][59], 0.0001);
+        static::assertEqualsWithDelta(50.0, $averages[Metric::SYSTEM_CPU][57], 0.0001);
+        static::assertSame(2, \count(array_filter($averages[Metric::SYSTEM_CPU], static fn(?float $value): bool => $value !== null)));
+        static::assertEqualsWithDelta(40.0, $averages[Metric::SYSTEM_MEMORY][59], 0.0001);
+        static::assertNull($averages[Metric::SYSTEM_MEMORY][58]);
+    }
+
+    #[DataProvider('connections')]
+    public function testAveragesWithoutTheTableAreEmpty(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+
+        static::assertSame([Metric::SYSTEM_CPU => array_fill(0, 60, null)], (new DbalReader($connection))->averages(Period::SixHours, self::NOW, [Metric::SYSTEM_CPU], 'web1'));
+    }
+
     public function testTotalsOfNoTypeAreRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

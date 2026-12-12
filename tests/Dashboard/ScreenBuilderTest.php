@@ -13,9 +13,9 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
-use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Page;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
@@ -25,18 +25,15 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
-use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -45,7 +42,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
@@ -212,7 +208,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertNull($page->period);
         static::assertSame([], $page->sorts);
         static::assertSame(['', ''], [$page->sort, $page->direction]);
-        static::assertEquals([new ScreenRequest(1800000000)], $screen->requests);
+        static::assertEquals([new ScreenRequest(1800000000, period: Period::SixHours)], $screen->requests);
     }
 
     public function testABlockScreenThatThrowsIsLoggedAndShownAsOneErrorBlock(): void
@@ -256,11 +252,6 @@ final class ScreenBuilderTest extends TestCase
                 return true;
             }
 
-            public function space(): Space
-            {
-                return Space::Application;
-            }
-
             public function sorts(): array
             {
                 return $this->storage->sorts();
@@ -297,18 +288,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([Block::TILES, Block::TABLE], self::types($page->blocks));
         static::assertSame([$tiles, $first], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
         static::assertSame([Block::TABLE], self::types($this->builder()->create($view(new ScreenView([$first])), null, null, null)->blocks), 'A view without tiles is its tables alone.');
-    }
-
-    public function testCardsStandInForTheTiles(): void
-    {
-        $cards = new Cards([Card::ofRows('application', 'Application', [])]);
-        $first = $this->table(rows: 1);
-        $screen = new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([$first], cards: $cards, tiles: [new Tile('Requests', '12')]));
-
-        $page = $this->builder()->create($screen, null, null, null);
-
-        static::assertSame([Block::CARDS, Block::TABLE], self::types($page->blocks));
-        static::assertSame([$cards, $first], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
     }
 
     public function testAnEmptyScreenWithTilesShowsItsTilesAlone(): void
@@ -682,7 +661,73 @@ final class ScreenBuilderTest extends TestCase
         static::assertFalse($this->builder()->create(self::composed($this->section('first', rows: 1), $this->section('quiet', rows: 0)), null, null, null)->isReading());
     }
 
-    public function testTheRaisedChecksOfAViewGoToThePageAndStayWithItsTabs(): void
+    public function testTheScreensOfOneDisplayShareItsInstantAndItsReads(): void
+    {
+        $clock = new MockClock('@1800000000');
+        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
+        $builder = new ScreenBuilder($reader, true, $clock, checks: new ApplicationChecks([new ServerErrorsCheck()]));
+        $first = $this->section('first', rows: 1);
+        $second = $this->section('second', rows: 1);
+
+        $display = $builder->display();
+        $clock->sleep(5);
+        $builder->create(self::composed($first), null, null, null, display: $display);
+        $builder->create(self::composed($second), null, null, null, display: $display);
+
+        static::assertSame([1800000000, 1800000000], [$first->builds[0][1], $second->builds[0][1]]);
+        static::assertCount(1, $reader->totalRequests);
+
+        $builder->create(self::composed($first), null, null, null);
+
+        static::assertSame(1800000005, $first->builds[1][1], 'a screen built alone reads at its own instant');
+        static::assertCount(2, $reader->totalRequests);
+        static::assertNull((new ScreenBuilder(null, true, $clock))->display()->reader);
+    }
+
+    public function testAReadThatThrewStopsTheNextScreensOfItsDisplay(): void
+    {
+        $reader = new class implements ReaderInterface {
+            public int $calls = 0;
+
+            public function read(ReportQuery $query): Report
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+
+            public function labels(array $keys): array
+            {
+                return [];
+            }
+
+            public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('Storage is down');
+            }
+
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
+            }
+        };
+        $logger = $this->logger();
+        $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
+        $second = $this->section('second', rows: 1);
+
+        $display = $builder->display();
+        $builder->create(self::composed($this->section('first', rows: 1)), null, null, null, display: $display);
+        $page = $builder->create(self::composed($second), null, null, null, display: $display);
+
+        static::assertSame(1, $reader->calls);
+        static::assertSame([], $second->builds);
+        static::assertSame(['table storage_error'], self::shape($page));
+        static::assertSame(['error JMonitor could not read its data: Storage is down'], $logger->messages);
+    }
+
+    public function testTheRaisedChecksOfAViewGoToThePage(): void
     {
         $raised = (new ApplicationChecks([new ServerErrorsCheck()]))->raised(new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]), Period::OneHour, 1800000000);
         $table = $this->table(1);
@@ -690,30 +735,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder()->create(new StubScreen(view: static fn(): ScreenView => new ScreenView([$table], raised: $raised)), null, null, null);
 
         static::assertSame($raised, $page->raised);
-        static::assertSame($raised, $page->withTabs(new SubNav('Application', []))->raised);
         static::assertNull($this->builder()->create($this->screen(rows: 1), null, null, null)->raised);
-    }
-
-    public function testTheChecksAreReadForAPageWithAPeriod(): void
-    {
-        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
-        $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), null, null, new ApplicationChecks([new ServerErrorsCheck()]));
-        $page = $builder->create($this->screen(rows: 1), '6h', null, null);
-
-        static::assertTrue($builder->raisedChecks($page)?->has('requests.server_errors'));
-        static::assertSame([[Period::SixHours, 1800000000, [self::SERVER_ERRORS]]], $reader->totalRequests);
-
-        static::assertNull($builder->raisedChecks($builder->create($this->screen(rows: 1), '6h', null, null, storageFailed: true)));
-        static::assertNull($builder->raisedChecks($builder->create(new StubScreen(view: static fn(): ScreenView => throw new \RuntimeException('Gone')), null, null, null)));
-        static::assertNull($builder->raisedChecks($builder->create(new StubBlockScreen('probe'), null, null, null)));
-        static::assertCount(1, $reader->totalRequests);
-    }
-
-    public function testTheChecksAreNotReadWithoutReader(): void
-    {
-        $builder = new ScreenBuilder(null, true, new MockClock('@1800000000'), null, null, new ApplicationChecks([new ServerErrorsCheck()]));
-
-        static::assertNull($builder->raisedChecks($builder->create($this->screen(rows: 1), null, null, null)));
     }
 
     public function testTheRaisedChecksAreReadOnceAndBeforeTheSections(): void
@@ -741,6 +763,11 @@ final class ScreenBuilderTest extends TestCase
                 return new Totals([self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
             }
 
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
+            }
+
             private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
         };
         $first = $this->section('first', rows: 1);
@@ -754,7 +781,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertTrue($page->raised->has('requests.server_errors'));
         static::assertSame([$page->raised], $first->raised);
         static::assertSame([$page->raised], $second->raised);
-        static::assertSame($page->raised, $page->withTabs(new SubNav('Application', []))->raised);
     }
 
     /**
@@ -789,6 +815,11 @@ final class ScreenBuilderTest extends TestCase
             public function totals(Period $period, int $now, array $metricTypes, array $keyed = []): Totals
             {
                 throw $this->failure;
+            }
+
+            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            {
+                return [];
             }
         };
         $logger = $this->logger();
@@ -919,7 +950,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([], $plain->tallies);
     }
 
-    public function testAScreenOfTiledSectionsKeepsTheTiledFormWithoutTiles(): void
+    public function testASectionWithoutTilesKeepsItsTallies(): void
     {
         $tally = self::tally();
         $screen = self::composed(
@@ -931,8 +962,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages', 'section tasks'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::TILES, Block::TABLE], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[0]->content);
+        static::assertSame([Block::TABLE], self::types($messages->blocks));
         static::assertSame([$tally], $messages->tallies);
         $tasks = self::sectionOf($page, 'tasks');
         static::assertSame([Block::TABLE], self::types($tasks->blocks));
@@ -949,8 +979,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages', 'section commands'], self::shape($page), 'a section with neither tile, table nor block of its own is left out');
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::NOTICE, Block::TILES], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[1]->content);
+        static::assertSame([Block::NOTICE], self::types($messages->blocks));
         static::assertSame([$tally], $messages->tallies);
         $commands = self::sectionOf($page, 'commands');
         static::assertSame([Block::TILES], self::types($commands->blocks));
@@ -958,7 +987,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame('ready', $page->state());
     }
 
-    public function testACauseOfTheWholePageLeavesASectionOfAScreenOfTiledSectionsItsTallyAloneInTheTiledForm(): void
+    public function testACauseOfTheWholePageLeavesASectionItsTallyAlone(): void
     {
         $file = $this->path();
         touch($file);
@@ -979,8 +1008,7 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertSame([Block::TILES], self::types($messages->blocks), $case);
-            static::assertSame([], $messages->blocks[0]->content, $case);
+            static::assertSame([], $messages->blocks, $case);
             static::assertSame([$tally], $messages->tallies, $case);
         }
     }
@@ -1066,8 +1094,7 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertSame([Block::TILES], self::types($messages->blocks), $case);
-            static::assertSame([], $messages->blocks[0]->content, $case);
+            static::assertSame([], $messages->blocks, $case);
             static::assertCount(1, $messages->tallies, $case);
         }
     }
@@ -1082,8 +1109,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::TILES], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[0]->content);
+        static::assertSame([], $messages->blocks);
         static::assertCount(1, $messages->tallies);
         static::assertSame([], $this->builder()->create(self::composed($uncounted), null, null, null)->blocks);
     }
@@ -1132,7 +1158,7 @@ final class ScreenBuilderTest extends TestCase
 
     private static function composed(SectionInterface ...$sections): ComposedScreen
     {
-        return new ComposedScreen('background', 'Background', 'Work done in the background', Space::Application, $sections);
+        return new ComposedScreen('background', 'Background', 'Work done in the background', $sections);
     }
 
     /**
@@ -1191,43 +1217,53 @@ final class ScreenBuilderTest extends TestCase
         ));
     }
 
-    public function testTheWebServerOpensThePage(): void
+    public function testTheStackOpensThePageBeforeItsTilesAndItsTables(): void
     {
-        $cards = new Cards([Card::ofRows('application', 'Application', [])]);
+        $tiles = [new Tile('Requests', '12')];
         $table = $this->table(rows: 1);
+        $stack = new StackGlance(pills: [self::pill()], node: 'web-1');
         $view = static fn(ScreenView $view): StubScreen => new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => $view);
 
-        $page = $this->builder()->create($view(new ScreenView([$table], server: 'web-1', cards: $cards)), null, null, null);
+        $page = $this->builder()->create($view(new ScreenView([$table], tiles: $tiles, stack: $stack)), null, null, null);
 
-        static::assertSame([Block::SERVER, Block::CARDS, Block::TABLE], self::types($page->blocks));
-        static::assertSame(['web-1', $cards], [$page->blocks[0]->content, $page->blocks[1]->content]);
+        static::assertSame([Block::STACK, Block::TILES, Block::TABLE], self::types($page->blocks));
+        static::assertSame([$stack, $tiles], [$page->blocks[0]->content, $page->blocks[1]->content]);
+        static::assertFalse($page->blocks[0]->reading);
         static::assertSame([Block::TABLE], self::types($this->builder()->create($view(new ScreenView([$table])), null, null, null)->blocks));
-        static::assertSame([Block::SERVER, Block::TABLE], self::types($this->builder()->create($view(new ScreenView([$table], server: 'web-1')), null, null, null)->blocks));
+
+        $reading = $this->builder()->create($view(new ScreenView([$table], stack: new StackGlance(reading: true))), null, null, null);
+
+        static::assertTrue($reading->blocks[0]->reading, 'a stack still read asks for the rest of the page');
     }
 
-    public function testTheOverviewReadsTheApplicationOnceThenTheStack(): void
+    public function testTheOverviewReadsItsChecksThenItsDigestsThenTheStack(): void
     {
         $journal = [];
         $reader = new FixedReader(static function (ReportQuery $query) use (&$journal): Report {
             $journal[] = 'read ' . $query->family->value;
 
-            return new Report();
-        }, totals: self::requestRow()->metrics);
+            return new Report([self::requestRow()], null, 1);
+        });
         $glance = new FixedGlance(static function () use (&$journal, $reader): StackGlance {
             $journal[] = 'stack after ' . \count($reader->totalRequests) . ' totals';
 
-            return new StackGlance([self::row()], node: 'web-1');
+            return new StackGlance(pills: [self::pill()], node: 'web-1');
         });
 
         $page = $this->builder($reader)->create(self::overview($glance), '6h', 'total', 'asc');
 
-        static::assertSame(['stack after 1 totals'], $journal, 'no report is read');
-        static::assertSame([Block::SERVER, Block::CARDS], self::types($page->blocks));
+        static::assertSame(['read request', 'stack after 1 totals'], $journal);
+        static::assertSame([Block::STACK, Block::DIGESTS], self::types($page->blocks));
         static::assertSame(Period::SixHours, $page->period);
         static::assertSame('', $page->sort);
         static::assertSame([], $page->sorts);
-        static::assertSame(1, $glance->calls);
-        static::assertSame([['components', 'application'], ['versions', 'configuration']], self::cardIds($page));
+        static::assertSame([1, [false]], [$glance->calls, $glance->refreshes]);
+        static::assertSame(['requests'], self::digestIds($page));
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page));
+
+        $this->builder($reader)->create(self::overview($glance), '6h', null, null, false, true);
+
+        static::assertSame([false, true], $glance->refreshes, 'the refresh of the page is told to the stack');
     }
 
     /**
@@ -1244,86 +1280,78 @@ final class ScreenBuilderTest extends TestCase
     {
         $reader = new ThrowingTotals($failure);
         $logger = $this->logger();
-        $glance = new FixedGlance(new StackGlance([self::row('warn')], node: 'web-1'));
+        $glance = new FixedGlance(new StackGlance(pills: [self::pill('warn')], node: 'web-1'));
 
         $page = (new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
 
-        static::assertSame(['server ready', 'table storage_error', 'cards ready'], self::shape($page));
+        static::assertSame(['stack ready', 'table storage_error'], self::shape($page));
         static::assertSame(1, $glance->calls);
         static::assertNull($page->raised);
-        static::assertSame([['components'], ['versions', 'configuration']], self::cardIds($page));
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page));
         static::assertSame(['error JMonitor could not read its data: Storage is down'], $logger->messages);
     }
 
     public function testWithoutConnectionOrAfterAFailedFlushTheOverviewStillShowsTheStack(): void
     {
-        $glance = new FixedGlance(new StackGlance([self::row()]));
+        $glance = new FixedGlance(new StackGlance(pills: [self::pill()]));
 
-        static::assertSame(['table no_connection', 'cards ready'], self::shape($this->builder(null)->create(self::overview($glance), null, null, null)));
-        static::assertSame(['table storage_error', 'cards ready'], self::shape($this->builder()->create(self::overview($glance), null, null, null, true)));
-        static::assertSame(['table storage_error', 'cards ready'], self::shape($this->builder()->create(self::overview(null), null, null, null, true)));
-        static::assertSame([[], ['versions', 'configuration']], self::cardIds($this->builder()->create(self::overview(null), null, null, null, true)));
+        static::assertSame(['stack ready', 'table no_connection'], self::shape($this->builder(null)->create(self::overview($glance), null, null, null)));
+        static::assertSame(['stack ready', 'table storage_error'], self::shape($this->builder()->create(self::overview($glance), null, null, null, true)));
+        static::assertSame(['table storage_error'], self::shape($this->builder()->create(self::overview(null), null, null, null, true)));
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($this->builder()->create(self::overview(null), null, null, null, true)));
     }
 
-    public function testAStackThatThrowsKeepsTheApplicationOfTheOverview(): void
+    public function testAStackThatThrowsKeepsTheDigestsOfTheOverview(): void
     {
         $logger = $this->logger();
         $glance = new FixedGlance(static fn(): StackGlance => throw new \LogicException('No reader of the live stack.'));
 
-        $page = (new ScreenBuilder(new FixedReader(totals: self::requestRow()->metrics), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
+        $page = (new ScreenBuilder(self::requestReader(), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
 
-        static::assertSame([Block::CARDS], self::types($page->blocks));
-        static::assertSame([['application'], ['versions', 'configuration']], self::cardIds($page));
+        static::assertSame([Block::DIGESTS], self::types($page->blocks));
+        static::assertSame(['requests'], self::digestIds($page));
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page));
         static::assertSame(['error JMonitor could not read the stack: No reader of the live stack.'], $logger->messages);
     }
 
-    public function testAnErrorOfTheStackKeepsTheApplicationOfTheOverview(): void
+    public function testAnErrorOfTheStackKeepsTheDigestsOfTheOverview(): void
     {
         $logger = $this->logger();
         $glance = new FixedGlance(static fn(): StackGlance => throw new \Error('Call to a member function on null'));
 
-        $page = (new ScreenBuilder(new FixedReader(totals: self::requestRow()->metrics), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
+        $page = (new ScreenBuilder(self::requestReader(), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
 
-        static::assertSame([Block::CARDS], self::types($page->blocks));
+        static::assertSame([Block::DIGESTS], self::types($page->blocks));
         static::assertSame(['error JMonitor could not read the stack: Call to a member function on null'], $logger->messages);
+    }
+
+    public function testADigestThatThrowsIsAReadThatFailed(): void
+    {
+        $logger = $this->logger();
+        $reader = new FixedReader(static fn(): Report => throw new \RuntimeException('Storage is down'));
+
+        $page = (new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger))->create(self::overview(new FixedGlance(new StackGlance(pills: [self::pill()]))), null, null, null);
+
+        static::assertSame(['stack ready', 'table storage_error'], self::shape($page));
+        static::assertNull($page->raised);
+        static::assertSame(['error JMonitor could not read its data: Storage is down'], $logger->messages);
     }
 
     public function testAViewThatThrowsLeavesTheErrorStateOfTheOverview(): void
     {
         $logger = $this->logger();
-        $broken = new class implements SectionInterface {
-            public function id(): string
+        $requests = new class extends RequestStack {
+            public function getMainRequest(): ?Request
             {
-                return 'commands';
-            }
-
-            public function title(): string
-            {
-                return 'Commands';
-            }
-
-            public function isAvailable(): bool
-            {
-                throw new \LogicException('Broken section');
-            }
-
-            public function sorts(): array
-            {
-                return ['runs' => 'desc'];
-            }
-
-            public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView
-            {
-                return new ScreenView();
+                throw new \LogicException('No request.');
             }
         };
-        $screen = self::overview(new FixedGlance(), [new ComposedScreen('background', 'Background', 'Work', Space::Application, [$broken])]);
-        $reader = new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)] + self::requestRow()->metrics);
+        $reader = new FixedReader(new Report([self::requestRow()], null, 1), totals: [self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
 
-        $page = (new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger))->create($screen, null, null, null);
+        $page = (new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger))->create(self::overview(new FixedGlance(), requests: $requests), null, null, null);
 
         static::assertSame(['table error'], self::shape($page));
-        static::assertSame(['error JMonitor could not display the "overview" screen: Broken section'], $logger->messages);
+        static::assertSame(['error JMonitor could not display the "overview" screen: No request.'], $logger->messages);
         static::assertNotNull($page->raised);
         static::assertTrue($page->raised->has('requests.server_errors'));
     }
@@ -1353,19 +1381,15 @@ final class ScreenBuilderTest extends TestCase
         static::assertNotNull($page->raised);
         static::assertTrue($page->raised->has('requests.server_errors'));
         static::assertCount(1, $reader->totalRequests);
-        static::assertSame([], $reader->queries);
+        static::assertCount(1, $reader->queries);
     }
 
     public function testWithoutConnectionTheConfigurationSaysThereIsNoStorage(): void
     {
         $storage = static function (Page $page): ?string {
-            foreach ($page->blocks as $block) {
-                if ($block->content instanceof Cards) {
-                    foreach ($block->content->side[1]->rows as $setting) {
-                        if ($setting instanceof CardSetting && $setting->label === 'Storage') {
-                            return $setting->value;
-                        }
-                    }
+            foreach ($page->drawer->settings ?? [] as $setting) {
+                if ($setting->label === 'Storage') {
+                    return $setting->value;
                 }
             }
 
@@ -1389,9 +1413,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder()->create(self::overview(null, source: $source), null, null, null, fragment: true);
 
         static::assertSame(['jmonitor/collector'], $source->asked);
-        $cards = $page->blocks[0]->content;
-        static::assertInstanceOf(Cards::class, $cards);
-        static::assertSame('2.7.0 available', $cards->side[0]->rows[1]->mark?->label ?? null);
+        static::assertSame('2.7.0 available', $page->drawer->versions[1]->mark->label ?? null);
     }
 
     public function testWithoutConnectionTheOverviewSaysItOnceThenShowsTheStack(): void
@@ -1426,16 +1448,17 @@ final class ScreenBuilderTest extends TestCase
     {
         $file = $this->path();
         touch($file);
-        $glance = new FixedGlance(new StackGlance([self::row()]));
+        $glance = new FixedGlance(new StackGlance(pills: [self::pill()]));
 
         foreach ([
-            'recording off' => $this->builder(new FixedReader(totals: self::requestRow()->metrics), false),
-            'buffer directory unusable' => $this->builder(new FixedReader(totals: self::requestRow()->metrics), bufferDirectory: new BufferDirectory($file, 'test')),
+            'recording off' => $this->builder(self::requestReader(), false),
+            'buffer directory unusable' => $this->builder(self::requestReader(), bufferDirectory: new BufferDirectory($file, 'test')),
         ] as $case => $builder) {
             $page = $builder->create(self::overview($glance), null, null, null);
 
-            static::assertSame(['cards ready'], self::shape($page), $case);
-            static::assertSame([['components', 'application'], ['versions', 'configuration']], self::cardIds($page), $case);
+            static::assertSame(['stack ready', 'digests ready'], self::shape($page), $case);
+            static::assertSame(['requests'], self::digestIds($page), $case);
+            static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page), $case);
             static::assertSame('ready', $page->state(), $case);
         }
     }
@@ -1452,14 +1475,14 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => $builder) {
             $page = $builder->create(self::overview(null), null, null, null);
 
-            static::assertSame(['cards ready'], self::shape($page), $case);
-            $cards = $page->blocks[0]->content;
-            static::assertInstanceOf(Cards::class, $cards);
-            static::assertSame('bad', $cards->main[0]->rows[0]->tone ?? null, $case);
+            static::assertSame(['digests ready'], self::shape($page), $case);
+            $digests = $page->blocks[0]->content;
+            static::assertIsArray($digests);
+            static::assertSame(['bad', true], [$digests[0]->tone, $digests[0]->empty], $case);
         }
     }
 
-    public function testWithoutStackACauseLeavesTheStateAndTheSideCards(): void
+    public function testWithoutStackACauseLeavesTheStateAndTheDrawer(): void
     {
         foreach ([
             'no_connection' => $this->builder(null),
@@ -1468,41 +1491,41 @@ final class ScreenBuilderTest extends TestCase
         ] as $state => $builder) {
             $page = $builder->create(self::overview(null), null, null, null);
 
-            static::assertSame(['table ' . $state, 'cards ready'], self::shape($page), $state);
-            static::assertSame([[], ['versions', 'configuration']], self::cardIds($page), $state);
+            static::assertSame(['table ' . $state], self::shape($page), $state);
+            static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page), $state);
         }
     }
 
-    public function testNothingInThePeriodWithoutCauseShowsTheApplicationAtZero(): void
+    public function testNothingInThePeriodWithoutCauseShowsTheDigestsAtZero(): void
     {
-        $glance = new FixedGlance(new StackGlance([self::row()]));
+        $glance = new FixedGlance(new StackGlance(pills: [self::pill()]));
 
         $page = $this->builder()->create(self::overview($glance), null, null, null);
 
-        static::assertSame(['cards ready'], self::shape($page));
+        static::assertSame(['stack ready', 'digests ready'], self::shape($page));
         static::assertNotNull($page->raised);
-        static::assertSame([['components', 'application'], ['versions', 'configuration']], self::cardIds($page));
-        static::assertSame(['cards ready'], self::shape($this->builder()->create(self::overview(null), null, null, null)));
+        $digests = $page->blocks[1]->content;
+        static::assertIsArray($digests);
+        static::assertSame([true, []], [$digests[0]->empty, $digests[0]->lines]);
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page));
+        static::assertSame(['digests ready'], self::shape($this->builder()->create(self::overview(null), null, null, null)));
     }
 
     private function assertTheOverviewTellsItsCauseOnce(ScreenBuilder $builder, bool $storageFailed, string $state): void
     {
-        $stack = new StackGlance([self::row('warn')], node: 'web-1');
+        $stack = new StackGlance(pills: [self::pill('warn')], node: 'web-1');
         $glance = new FixedGlance($stack);
 
         $page = $builder->create(self::overview($glance), null, null, null, $storageFailed);
 
-        static::assertSame(['server ready', 'table ' . $state, 'cards ready'], self::shape($page));
+        static::assertSame(['stack ready', 'table ' . $state], self::shape($page), 'the stack stays above the cause');
         static::assertSame(1, $glance->calls);
-        static::assertSame('web-1', $page->blocks[0]->content);
-        static::assertSame([['components'], ['versions', 'configuration']], self::cardIds($page));
-        $cards = $page->blocks[2]->content;
-        static::assertInstanceOf(Cards::class, $cards);
-        static::assertSame($stack->rows, $cards->main[0]->rows);
+        static::assertSame($stack, $page->blocks[0]->content);
+        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], self::versionNames($page));
     }
 
     /**
-     * @param ?list<ScreenInterface> $screens
+     * @param ?list<DigestSourceInterface> $screens
      */
     private static function overview(?FixedGlance $glance, ?array $screens = null, ?FakeReleaseSource $source = null, ?RequestStack $requests = null): OverviewScreen
     {
@@ -1517,22 +1540,33 @@ final class ScreenBuilderTest extends TestCase
         );
     }
 
-    /** @return list<list<string>> the ids of the cards of each column */
-    private static function cardIds(Page $page): array
+    private static function requestReader(): FixedReader
+    {
+        return new FixedReader(new Report([self::requestRow()], null, 1));
+    }
+
+    /** @return list<string> */
+    private static function digestIds(Page $page): array
     {
         foreach ($page->blocks as $block) {
-            if ($block->content instanceof Cards) {
-                return [array_map(static fn(Card $card): string => $card->id, $block->content->main), array_map(static fn(Card $card): string => $card->id, $block->content->side)];
+            if ($block->type === Block::DIGESTS && \is_array($block->content)) {
+                return array_map(static fn(Digest $digest): string => $digest->id, $block->content);
             }
         }
 
-        static::fail('No cards.');
+        static::fail('No digests.');
+    }
+
+    /** @return list<string> the packages of the drawer */
+    private static function versionNames(Page $page): array
+    {
+        return array_map(static fn(CardSetting $version): string => $version->label, $page->drawer->versions ?? static::fail('No drawer.'));
     }
 
     /** @param 'ok'|'warn'|'bad'|'unknown' $tone */
-    private static function row(string $tone = 'ok'): CardRow
+    private static function pill(string $tone = 'ok'): ComponentPill
     {
-        return new CardRow('component-php', 'PHP', $tone, value: '8.4.1', path: 'stack/php');
+        return new ComponentPill('php', 'PHP', $tone, '8.4.1', path: 'stack/php');
     }
 
     private static function requestRow(): ReportRow

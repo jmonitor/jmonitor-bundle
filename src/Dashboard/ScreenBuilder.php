@@ -40,16 +40,29 @@ final class ScreenBuilder
         return Period::kept($this->retention);
     }
 
-    public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null): Page
+    public function display(): Display
     {
-        $now = $this->clock->now()->getTimestamp();
+        return new Display($this->clock->now()->getTimestamp(), $this->reader === null ? null : new DisplayReader($this->reader));
+    }
+
+    /**
+     * @param ?Display $display  the one of the other screens built for the same response
+     * @param bool     $deferred the Overview shows the frames of its digests, read by a later request
+     */
+    public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null, ?Display $display = null, bool $deferred = false): Page
+    {
+        $display ??= $this->display();
+        $asked = $period;
+        $now = $display->now;
+        $reader = $display->reader;
+        $storageFailed = $storageFailed || $reader?->failed() === true;
 
         if ($screen instanceof ComposedScreen) {
-            return $this->composedPage($screen, $this->period($period), $sort, $direction, $storageFailed, new ScreenRequest($now, $fragment, $instance));
+            return $this->composedPage($screen, $reader, $this->period($period), $sort, $direction, $storageFailed, new ScreenRequest($now, $fragment, $instance));
         }
 
         if ($screen instanceof OverviewScreen) {
-            return $this->overviewPage($screen, $this->period($period), $storageFailed, $now, $fragment);
+            return $this->overviewPage($screen, $reader, $this->period($period), $storageFailed, $now, $fragment, $deferred);
         }
 
         $blocks = [];
@@ -67,7 +80,7 @@ final class ScreenBuilder
                 $direction = $sorts[$sort];
             }
 
-            [$blocks, $raised] = $this->storageBlocks($screen, $period, $now, $sort, $direction, $storageFailed);
+            [$blocks, $raised] = $this->storageBlocks($screen, $reader, $period, $now, $sort, $direction, $storageFailed);
         } else {
             $period = null;
             $sort = '';
@@ -75,25 +88,16 @@ final class ScreenBuilder
         }
 
         if ($screen instanceof BlockScreenInterface) {
-            $blocks = [...$this->screenBlocks($screen, new ScreenRequest($now, $fragment, $instance)), ...$blocks];
+            $blocks = [...$this->screenBlocks($screen, new ScreenRequest($now, $fragment, $instance, $this->period($asked), $storageFailed ? null : $reader)), ...$blocks];
         }
 
-        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $instance === null ? [] : [ScreenRequest::INSTANCE => $instance], raised: $raised);
-    }
+        $query = $instance === null ? [] : [ScreenRequest::INSTANCE => $instance];
 
-    public function raisedChecks(Page $page): ?RaisedChecks
-    {
-        if ($page->period === null || $this->reader === null || $page->hasState(BlockState::StorageError)) {
-            return null;
+        if ($screen instanceof DetailScreenInterface && $period === null && $asked !== null && $this->period($asked)->label() === $asked) {
+            $query = ['period' => $asked] + $query;
         }
 
-        try {
-            return $this->checks->raised($this->reader, $page->period, $this->clock->now()->getTimestamp());
-        } catch (\Throwable $e) {
-            $this->logger?->error('JMonitor could not read the checks of the application: ' . $e->getMessage(), ['exception' => $e]);
-
-            return null;
-        }
+        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $query, raised: $raised);
     }
 
     private function period(?string $label): Period
@@ -104,9 +108,9 @@ final class ScreenBuilder
     }
 
     /** @return array{list<Block>, ?RaisedChecks} */
-    private function storageBlocks(StorageScreenInterface $screen, Period $period, int $now, string $sort, string $direction, bool $storageFailed): array
+    private function storageBlocks(StorageScreenInterface $screen, ?DisplayReader $reader, Period $period, int $now, string $sort, string $direction, bool $storageFailed): array
     {
-        if ($this->reader === null) {
+        if ($reader === null) {
             return [[Block::unavailable(Block::TABLE, BlockState::NoConnection)], null];
         }
 
@@ -115,7 +119,7 @@ final class ScreenBuilder
         }
 
         try {
-            $view = $screen->build($this->reader, $period, $now, $sort, $direction);
+            $view = $screen->build($reader, $period, $now, $sort, $direction);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read its data: ' . $e->getMessage(), ['exception' => $e]);
 
@@ -143,18 +147,23 @@ final class ScreenBuilder
         return [[Block::unavailable(Block::TABLE, BlockState::Empty, $view->emptyState['title'], $view->emptyState['text'])], $view->raised];
     }
 
-    private function overviewPage(OverviewScreen $screen, Period $period, bool $storageFailed, int $now, bool $fragment): Page
+    private function overviewPage(OverviewScreen $screen, ?DisplayReader $reader, Period $period, bool $storageFailed, int $now, bool $fragment, bool $deferred): Page
     {
         $read = null;
         $cause = null;
+        $awaited = [];
 
-        if ($this->reader === null) {
+        if ($reader === null) {
             $cause = BlockState::NoConnection;
         } elseif ($storageFailed) {
             $cause = BlockState::StorageError;
         } else {
             try {
-                $read = $screen->read($this->reader, $period, $now);
+                if ($deferred) {
+                    $awaited = $screen->awaited();
+                } else {
+                    $read = $screen->read($reader, $period, $now);
+                }
             } catch (\Throwable $e) {
                 $this->logger?->error('JMonitor could not read its data: ' . $e->getMessage(), ['exception' => $e]);
                 $cause = BlockState::StorageError;
@@ -166,33 +175,36 @@ final class ScreenBuilder
         }
 
         try {
-            $stack = $screen->stack();
+            $stack = $screen->stack($fragment, $cause === BlockState::StorageError ? null : $reader, $period, $now, $deferred);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read the stack: ' . $e->getMessage(), ['exception' => $e]);
             $stack = null;
         }
 
+        $drawer = null;
+
         try {
-            $blocks = self::figures($screen->view($cause === null ? $read : null, $stack, $period, $fragment, $this->reader !== null));
+            $view = $screen->view($cause === null ? $read : null, $stack, $fragment, $reader !== null);
+            $drawer = $view->drawer;
+            $blocks = self::figures($view);
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not display the "%s" screen: %s', $screen->id(), $e->getMessage()), ['exception' => $e]);
             $blocks = [Block::unavailable(Block::TABLE, BlockState::Error)];
+            $awaited = [];
         }
+
+        $at = ($blocks[0] ?? null)?->type === Block::STACK ? 1 : 0;
 
         if ($cause !== null) {
-            $at = 0;
-
-            while (($blocks[$at] ?? null)?->type === Block::SERVER) {
-                ++$at;
-            }
-
             array_splice($blocks, $at, 0, [Block::unavailable(Block::TABLE, $cause)]);
+        } elseif ($awaited !== []) {
+            array_splice($blocks, $at, 0, [Block::awaitedDigests($awaited)]);
         }
 
-        return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised);
+        return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised, drawer: $drawer);
     }
 
-    private function composedPage(ComposedScreen $screen, Period $period, ?string $sort, ?string $direction, bool $storageFailed, ScreenRequest $request): Page
+    private function composedPage(ComposedScreen $screen, ?DisplayReader $reader, Period $period, ?string $sort, ?string $direction, bool $storageFailed, ScreenRequest $request): Page
     {
         $sections = $screen->sections();
         $chosen = self::chosenSort($sections, $sort, $direction);
@@ -208,16 +220,16 @@ final class ScreenBuilder
         $raised = null;
         $cause = null;
 
-        if ($this->reader === null) {
+        if ($reader === null) {
             $cause = BlockState::NoConnection;
         } elseif ($storageFailed) {
             $cause = BlockState::StorageError;
         } else {
             try {
-                $raised = $this->checks->raised($this->reader, $period, $request->now);
+                $raised = $this->checks->raised($reader, $period, $request->now);
 
                 foreach ($parts as [$section, , $sectionSort, $sectionDirection]) {
-                    $views[] = $section->build($this->reader, $period, $request->now, $sectionSort, $sectionDirection, $raised);
+                    $views[] = $section->build($reader, $period, $request->now, $sectionSort, $sectionDirection, $raised);
                 }
             } catch (\Throwable $e) {
                 $this->logger?->error('JMonitor could not read its data: ' . $e->getMessage(), ['exception' => $e]);
@@ -246,9 +258,9 @@ final class ScreenBuilder
                 $tiles = $view->tiles;
             }
 
-            $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables, $tallies !== [])];
+            $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables)];
 
-            if ($content === []) {
+            if ($content === [] && $tallies === []) {
                 continue;
             }
 
@@ -323,13 +335,12 @@ final class ScreenBuilder
     /**
      * @param list<Tile>  $tiles
      * @param list<Table> $tables
-     * @param bool        $ended  whether a tally ends the row of tiles, which then stands even without a tile
      *
      * @return list<Block>
      */
-    private static function sectionFigures(array $tiles, array $tables, bool $ended): array
+    private static function sectionFigures(array $tiles, array $tables): array
     {
-        return [...($tiles === [] && !$ended ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
+        return [...($tiles === [] ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
     }
 
     /** @return list<Block> */
@@ -337,13 +348,15 @@ final class ScreenBuilder
     {
         $blocks = [];
 
-        if ($view->server !== null) {
-            $blocks[] = Block::server($view->server);
+        if ($view->stack !== null) {
+            $blocks[] = Block::stack($view->stack);
         }
 
-        if ($view->cards !== null) {
-            $blocks[] = Block::cards($view->cards);
-        } elseif ($view->tiles !== []) {
+        if ($view->digests !== []) {
+            $blocks[] = Block::digests($view->digests);
+        }
+
+        if ($view->tiles !== []) {
             $blocks[] = Block::tiles($view->tiles);
         }
 

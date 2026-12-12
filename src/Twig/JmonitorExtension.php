@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Twig;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
@@ -27,6 +28,7 @@ final class JmonitorExtension extends AbstractExtension
     {
         return [
             new TwigFunction('jmonitor_sparkline', $this->sparkline(...), ['is_safe' => ['html']]),
+            new TwigFunction('jmonitor_percent_curve', $this->percentCurve(...), ['is_safe' => ['html']]),
         ];
     }
 
@@ -58,6 +60,42 @@ final class JmonitorExtension extends AbstractExtension
             htmlspecialchars($label, \ENT_QUOTES),
             $peak,
             implode(' ', $points),
+        );
+    }
+
+    /**
+     * Percentages on a scale from 0 to 100, or to their peak above it; a bucket without value breaks the line, and a value alone between two of them is a dot.
+     *
+     * @param array<?float> $values
+     */
+    public function percentCurve(array $values, string $label): string
+    {
+        $values = array_values($values);
+        $present = array_filter($values, static fn(?float $value): bool => $value !== null);
+        $peak = $present === [] ? 0.0 : max(0.0, ...$present);
+        $top = max(100.0, $peak);
+        $step = \count($values) > 1 ? self::SPARKLINE_WIDTH / (\count($values) - 1) : 0;
+        $range = self::SPARKLINE_HEIGHT - 2 * self::SPARKLINE_PADDING;
+        $path = '';
+        $previous = null;
+
+        foreach ($values as $index => $value) {
+            if ($value !== null) {
+                $point = round($index * $step, 2) . ',' . round(self::SPARKLINE_HEIGHT - self::SPARKLINE_PADDING - max(0.0, $value) / $top * $range, 2);
+                $alone = $previous === null && ($values[$index + 1] ?? null) === null;
+                $path .= ($previous === null ? ' M' : ' L') . $point . ($alone ? ' L' . $point : '');
+            }
+            $previous = $value;
+        }
+
+        return sprintf(
+            '<svg class="jm-sparkline jm-sparkline--percent" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s over the period, peak %s">'
+            . '<path d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg>',
+            self::SPARKLINE_WIDTH,
+            self::SPARKLINE_HEIGHT,
+            htmlspecialchars($label, \ENT_QUOTES),
+            Figures::percent($peak),
+            ltrim($path),
         );
     }
 }

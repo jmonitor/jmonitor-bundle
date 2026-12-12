@@ -32,6 +32,11 @@ final class OtherSeverityCheck implements CheckInterface
         return $this->check->screen();
     }
 
+    public function headline(int $count): string
+    {
+        return $this->check->headline($count);
+    }
+
     public function metrics(): array
     {
         return $this->check->metrics();

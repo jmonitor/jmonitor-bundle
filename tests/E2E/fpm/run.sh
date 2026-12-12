@@ -69,28 +69,24 @@ css_path="$(printf '%s\n' "$page" | sed -n 's|.*href="\(/bundles/jmonitor/jmonit
 css="$(curl -s -o /dev/null -w '%{http_code}' "$BASE$css_path")"
 [ "$css" = 200 ] || fail "$css_path answered $css"
 
-heading_of() {
-    flat "$1" | sed -n 's|.*<div class="jm-heading">\(.*\)|\1|p' | sed 's|</div>.*||'
+digest_of() {
+    flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-digest-$2\"\)|\1|p" | sed 's|</section>.*||'
+}
+
+figure_value() {
+    printf '%s\n' "$1" | sed -n "s|.*data-jm-figure=\"$2\" data-jm-value=\"\([^\"]*\)\".*|\1|p"
 }
 
 card_of() {
     flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-card-$2\"\)|\1|p" | sed 's|</section>.*||'
 }
 
-names_of() {
-    printf '%s\n' "$1" | sed 's|<li |\n&|g' | grep -v 'jm-card__row--absent' | grep -o 'class="jm-card__name">[^<]*<' | sed 's/.*>\(.*\)</\1/' | sort | tr '\n' ' '
-}
-
-row_of() {
-    printf '%s\n' "$1" | sed 's|<a |\n&|g' | grep "id=\"jm-$2\"" | sed 's|</a>.*||' || true
-}
-
-row_value() {
-    printf '%s\n' "$1" | sed -n 's|.*class="jm-card__value">\([^<]*\)<.*|\1|p'
+components_of() {
+    printf '%s\n' "$1" | grep -o 'data-jm-component="[a-z]*"' | sed 's/.*="\(.*\)"/\1/' | sort | tr '\n' ' '
 }
 
 server_of() {
-    flat "$1" | sed -n 's|.*title="Web server that answered">\(.*\)|\1|p' | sed 's|</span> *</div>.*||' | sed 's|.*</span>||'
+    flat "$1" | sed -n 's|.*<span data-jm-node="\([^"]*\)" title="Web server that answered">.*|\1|p'
 }
 
 release_calls() {
@@ -106,18 +102,18 @@ expect_overview() {
         /admin/*)
             flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring[ ]*</h1>' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
             flat "$1" | grep -q '<h2 class="jm-visually-hidden">Overview</h2>' || fail "$2 does not name the Overview for a screen reader"
+            screens=/admin/jmonitor
             ;;
         *)
-            heading="$(heading_of "$1")"
-            printf '%s\n' "$heading" | grep -q '<h1[^>]*>Overview</h1>' || fail "$2 does not open on the title Overview: $heading"
-            if printf '%s\n' "$heading" | grep -q '<span'; then
-                fail "$2 shows a pill beside its title: $heading"
-            fi
+            flat "$1" | grep -q '<h1 class="jm-visually-hidden">Overview</h1>' || fail "$2 does not name the Overview for a screen reader"
+            screens=/jmonitor
             ;;
     esac
-    requests="$(row_of "$(card_of "$1" application)" screen-requests)"
-    [ "$(row_value "$requests")" = 30 ] || fail "the Requests row of the Application card of $2 does not count 30 requests: $requests"
-    [ "$(names_of "$(card_of "$1" components)")" = 'PHP Server Symfony ' ] || fail "the rows of the Components card of $2 are: $(names_of "$(card_of "$1" components)")"
+    flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited>' || fail "$2 does not frame the cards it awaits"
+    requests="$(digest_of "$3" requests)"
+    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card that $2 awaits does not count 30 requests: $requests"
+    printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
+    [ "$(components_of "$1")" = 'php symfony system ' ] || fail "the card of the server and the pills of $2 are: $(components_of "$1")"
     [ -n "$(server_of "$1")" ] || fail "$2 does not name the web server that answered"
 }
 
@@ -125,39 +121,51 @@ flat() {
     printf '%s\n' "$1" | tr -s '\n ' '  '
 }
 
-tiles_row() {
-    flat "$1" | sed -n 's|.*<section class="jm-tiles[ "]\(.*\)|\1|p' | sed 's|</section>.*||'
+modal_of() {
+    flat "$1" | sed -n 's|.*\(<dialog [^>]*id="jm-modal".*\)|\1|p' | sed 's|</dialog>.*||'
 }
 
-tile() {
-    tiles_row "$1" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$2<" || true
+totals_of() {
+    modal_of "$1" | sed 's|<section class="jm-card jm-mtotals"|\n&|g' | grep "aria-labelledby=\"jm-modal-totals-$2\"" | sed 's|</section>.*||' || true
 }
 
-tile_value() {
-    printf '%s\n' "$1" | sed -n 's|.*class="jm-tile__value">\([^<]*\)<.*|\1|p'
+total() {
+    totals_of "$1" "$2" | sed 's|<div class="jm-dlist__figure|\n&|g' | grep "data-jm-figure=\"$3\"" | sed 's|</div>.*||' || true
+}
+
+total_value() {
+    printf '%s\n' "$1" | sed -n 's|.*data-jm-value="\([^"]*\)".*|\1|p'
+}
+
+word_of() {
+    printf '%s\n' "$1" | sed -n 's|.*<span class="jm-visually-hidden"> *\([^<]*\)</span>.*|\1|p'
+}
+
+check_line() {
+    modal_of "$1" | sed 's|<li class="jm-mchecks__line"|\n&|g' | grep "data-jm-check=\"$2\"" | sed 's|</li>.*||' || true
+}
+
+queues_of() {
+    modal_of "$1" | sed 's|<section class="jm-card jm-mtally|\n&|g' | grep '^<section class="jm-card jm-mtally' | sed 's|</section>.*||' || true
+}
+
+titled() {
+    flat "$1" | grep -q "<dialog [^>]*id=\"jm-modal\"[^>]* open>.*<h2 class=\"jm-modal__title\" id=\"jm-modal-title\">$2</h2>"
 }
 
 tags_of() {
     printf '%s\n' "$1" | grep -o 'class="jm-tag[^"]*"[^>]*>[^<]*<' | sed 's/.*>\(.*\)</\1/' || true
 }
 
-part_tiles() {
-    flat "$1" | sed -n "s|.*<section class=\"jm-part jm-card\" id=\"jm-$2\"\(.*\)|\1|p" | sed 's|</section>.*||' | sed 's|<div class="jm-panel.*||'
-}
-
-part_tile() {
-    part_tiles "$1" "$2" | sed 's/<[a-z]* class="jm-tile[ "]/\n&/g' | grep "class=\"jm-tile__label\">$3<" || true
-}
-
 route_row() {
     flat "$1" | sed 's/<tr[ >]/\n&/g' | grep "data-jm-route=\"$2\"" || true
 }
 
-expect_tile() {
+expect_total() {
     found=0
     for _ in $(seq 1 30); do
         page="$(curl -sf "$BASE$1")" || fail "GET $1 did not return 2xx"
-        if [ "$(tile_value "$(tile "$page" "$2")")" = "$3" ]; then
+        if [ "$(total_value "$(total "$page" totals "$2")")" = "$3" ]; then
             found=1
             break
         fi
@@ -168,22 +176,27 @@ expect_tile() {
 
 counted=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
-    if [ "$(row_value "$(row_of "$(card_of "$page" application)" screen-requests)")" = 30 ]; then
+    cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+    if [ "$(figure_value "$(digest_of "$cards" requests)" Requests)" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests in the Requests row of its Application card within 30 s'
-expect_overview "$page" /jmonitor/
-printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/?period=1h" aria-current="page">Overview</a>' || fail "the navigation of the Overview has no current Overview entry"
+[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Requests card within 30 s'
+page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
+expect_overview "$page" /jmonitor/ "$cards"
+if printf '%s\n' "$page" | grep -q 'class="jm-nav"'; then
+    fail "the Overview still shows a menu in its header"
+fi
 page="$(curl -sf "$BASE/jmonitor/overview")" || fail "GET /jmonitor/overview did not return 2xx"
-expect_overview "$page" /jmonitor/overview
+cards="$(curl -sf "$BASE/jmonitor/_fragment/overview?cards=1")" || fail "GET /jmonitor/_fragment/overview?cards=1 did not return 2xx"
+expect_overview "$page" /jmonitor/overview "$cards"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor")" || fail "GET /admin/jmonitor failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor answered $status instead of 200"
-expect_overview "$admin" /admin/jmonitor
+cards="$(curl -sf -u "$ADMIN" "$BASE/admin/jmonitor/_fragment?cards=1")" || fail "GET /admin/jmonitor/_fragment?cards=1 did not return 2xx"
+expect_overview "$admin" /admin/jmonitor "$cards"
 calls="$(release_calls)"
 [ "$calls" = 0 ] || fail "the displays of the Overview asked the source of the releases $calls times"
 released="$(released_packages)"
@@ -207,15 +220,14 @@ for _ in $(seq 1 30); do
 done
 [ "$repeated" = 1 ] || fail 'the Queries screen did not list the N+1 of "GET app_n_plus_one" within 30 s'
 
-expect_tile /jmonitor/queries Queries 39 'the Queries tile of the Queries screen did not count 39 SQL queries'
-printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Queries</h1>' || fail "the Queries screen does not open on its name"
-if tile "$page" Queries | grep -q '<h1[ >]'; then
-    fail "the Queries tile titles the Queries screen"
-fi
-repeated_tile="$(tile "$page" 'Repeated queries')"
-[ "$(tile_value "$repeated_tile")" = 1 ] || fail "the Repeated queries tile of the Queries screen does not count 1 repeated query: $repeated_tile"
-[ "$(tags_of "$repeated_tile")" = Warning ] || fail "the Repeated queries tile of the Queries screen is not tagged Warning: $repeated_tile"
-printf '%s\n' "$repeated_tile" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the Repeated queries tile does not lead to the table of repeated queries: $repeated_tile"
+expect_total /jmonitor/queries Queries 39 'the totals of the Queries screen did not count 39 SQL queries'
+titled "$page" Queries || fail "the Queries screen does not open as a modal titled by its name"
+repeated_total="$(total "$page" totals 'Repeated queries')"
+[ "$(total_value "$repeated_total")" = 1 ] || fail "the totals of the Queries screen do not count 1 repeated query: $repeated_total"
+[ "$(word_of "$repeated_total")" = Warning ] || fail "the repeated queries of the Queries screen are not told as a Warning: $repeated_total"
+repeated_line="$(check_line "$page" queries.repeated)"
+printf '%s\n' "$repeated_line" | grep -q 'data-jm-severity="warn"' || fail "the Queries screen does not raise queries.repeated as a warning: $repeated_line"
+printf '%s\n' "$repeated_line" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the line of the repeated queries does not lead to their table: $repeated_line"
 printf '%s\n' "$page" | grep -Eq 'data-jm-nplus1="GET app_n_plus_one"[^>]*data-jm-repeats-max="12"' || fail "the table of repeated queries does not name GET app_n_plus_one as the route that repeats a query 12 times"
 
 for _ in 1 2 3; do
@@ -226,43 +238,45 @@ for _ in 1 2; do
     [ "$status" = 500 ] || fail "GET /boom answered $status instead of 500"
 done
 
-expect_tile /jmonitor/requests Requests 38 'the Requests tile of the Requests screen did not count 38 requests'
-printf '%s\n' "$page" | grep -q '<h1 class="jm-heading__title">Requests</h1>' || fail "the Requests screen does not open on its name"
-if tile "$page" Requests | grep -q '<h1[ >]'; then
-    fail "the Requests tile titles the Requests screen"
-fi
-server_errors="$(tile "$page" 'Server errors')"
-[ "$(tile_value "$server_errors")" = 2 ] || fail "the Server errors tile of the Requests screen does not count 2 server errors: $server_errors"
-[ "$(tags_of "$server_errors")" = Critical ] || fail "the Server errors tile of the Requests screen is not tagged Critical: $server_errors"
+expect_total /jmonitor/requests Requests 38 'the totals of the Requests screen did not count 38 requests'
+titled "$page" Requests || fail "the Requests screen does not open as a modal titled by its name"
+server_errors="$(total "$page" totals 'Server errors')"
+[ "$(total_value "$server_errors")" = 2 ] || fail "the totals of the Requests screen do not count 2 server errors: $server_errors"
+[ "$(word_of "$server_errors")" = Critical ] || fail "the server errors of the Requests screen are not told as Critical: $server_errors"
+errors_line="$(check_line "$page" requests.server_errors)"
+printf '%s\n' "$errors_line" | grep -q 'data-jm-severity="bad"' || fail "the Requests screen does not raise requests.server_errors as critical: $errors_line"
+printf '%s\n' "$errors_line" | grep -q 'href="/jmonitor/requests?[^"]*sort=problems[^"]*#jm-routes-wrap"' || fail "the line of the server errors does not lead to the routes sorted by their problems: $errors_line"
 boom="$(route_row "$page" 'GET app_boom')"
 [ "$(tags_of "$boom")" = '2 × 5xx' ] || fail "the route GET app_boom of the Requests screen is not tagged 2 × 5xx: $boom"
 printf '%s\n' "$boom" | grep -q '<a [^>]*href="/jmonitor/exceptions[?"][^>]*>2 × 5xx<' || fail "the 2 × 5xx tag of GET app_boom does not lead to the Exceptions screen: $boom"
 n_plus_one="$(route_row "$page" 'GET app_n_plus_one')"
 tags_of "$n_plus_one" | grep -qxF 'N+1' || fail "the route GET app_n_plus_one of the Requests screen is not tagged N+1: $n_plus_one"
 printf '%s\n' "$n_plus_one" | grep -q '<a [^>]*href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"[^>]*>N+1<' || fail "the N+1 tag of GET app_n_plus_one does not lead to the table of repeated queries of the Queries screen: $n_plus_one"
-printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application">.*title="1 critical in the last hour".*title="1 warning in the last hour"' || fail "the Application entry of the Requests screen does not count 1 critical check, the server errors, and 1 warning, the repeated query"
-[ "$(printf '%s\n' "$page" | grep -o 'class="jm-nav__item"' | wc -l)" = 3 ] || fail "the navigation of the Requests screen does not have three entries"
+digest_of "$page" requests | grep -q 'jm-digest--awaited' || fail "the Requests card behind the modal does not arrive after the page: $(digest_of "$page" requests)"
+cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
+digest_of "$cards" requests | grep -q 'jm-card__dot--bad' || fail "the Requests card is not critical with a server error: $(digest_of "$cards" requests)"
+digest_of "$cards" queries | grep -q 'jm-card__dot--warn' || fail "the Queries card is not a warning with a repeated query: $(digest_of "$cards" queries)"
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
-[ "$(tile_value "$(tile "$admin" Requests)")" = 38 ] || fail "the Requests tile of the Requests screen inside EasyAdmin does not count 38 requests"
-[ "$(tags_of "$(tile "$admin" 'Server errors')")" = Critical ] || fail "the Server errors tile of the Requests screen inside EasyAdmin is not tagged Critical"
+[ "$(total_value "$(total "$admin" totals Requests)")" = 38 ] || fail "the totals of the Requests screen inside EasyAdmin do not count 38 requests"
+[ "$(word_of "$(total "$admin" totals 'Server errors')")" = Critical ] || fail "the server errors of the Requests screen inside EasyAdmin are not told as Critical"
 
 expect_page /jmonitor/cache 'data-jm-pool="cache.app" data-jm-reads="3"' 'the Cache screen did not list 3 reads of cache.app'
-[ "$(tile_value "$(tile "$page" Reads)")" = 3 ] || fail "the Reads tile of the Cache screen does not count 3 reads"
-[ "$(tile_value "$(tile "$page" 'Hit rate')")" = '67 %' ] || fail "the Hit rate tile of the Cache screen does not say 67 %"
-[ -z "$(tags_of "$(tiles_row "$page")")" ] || fail "a tile of the Cache screen carries a tag without a low hit rate"
-expect_page /jmonitor/http 'class="jm-tile__label">Calls<' 'the HTTP screen did not show its Calls tile'
-[ "$(tile_value "$(tile "$page" Calls)")" = 0 ] || fail "the Calls tile of the HTTP screen does not count 0 outgoing calls"
-[ -z "$(tags_of "$(tiles_row "$page")")" ] || fail "a tile of the HTTP screen carries a tag without a call without answer or an error response"
+[ "$(total_value "$(total "$page" totals Reads)")" = 3 ] || fail "the totals of the Cache screen do not count 3 reads"
+[ "$(total_value "$(total "$page" totals 'Hit rate')")" = '67 %' ] || fail "the totals of the Cache screen do not say a hit rate of 67 %"
+[ -z "$(check_line "$page" cache.low_hit_rate)" ] || fail "the Cache screen raises a check without a low hit rate"
+expect_page /jmonitor/http 'id="jm-modal-title">HTTP<' 'the HTTP screen did not open as a modal'
+[ "$(total_value "$(total "$page" totals Calls)")" = 0 ] || fail "the totals of the HTTP screen do not count 0 outgoing calls"
+[ -z "$(check_line "$page" 'http\.[a-z]*')" ] || fail "the HTTP screen raises a check without a call without answer or an error response"
 expect_page /jmonitor/exceptions 'data-jm-exception="RuntimeException" data-jm-count="2"' 'the Exceptions screen did not list 2 RuntimeException'
-exceptions_tile="$(tile "$page" Exceptions)"
-[ "$(tile_value "$exceptions_tile")" = 2 ] || fail "the Exceptions tile of the Exceptions screen does not count 2 exceptions: $exceptions_tile"
-[ "$(tile_value "$(tile "$page" Classes)")" = 1 ] || fail "the Classes tile of the Exceptions screen does not count 1 class"
-if printf '%s\n' "$page" | grep -q 'data-jm-check='; then
+exceptions_total="$(total "$page" totals Exceptions)"
+[ "$(total_value "$exceptions_total")" = 2 ] || fail "the totals of the Exceptions screen do not count 2 exceptions: $exceptions_total"
+[ "$(total_value "$(total "$page" totals Classes)")" = 1 ] || fail "the totals of the Exceptions screen do not count 1 class"
+if modal_of "$page" | grep -q 'data-jm-check='; then
     fail "the Exceptions screen shows a line of check"
 fi
-[ -z "$(tags_of "$page")" ] || fail "the Exceptions screen carries a tag: $(tags_of "$page" | tr '\n' ' ')"
+[ -z "$(tags_of "$(modal_of "$page")")" ] || fail "the Exceptions screen carries a tag: $(tags_of "$(modal_of "$page")" | tr '\n' ' ')"
 
 $COMPOSE exec -T -u www-data php php tests/Fixtures/App/bin/console app:work || fail "app:work failed as the PHP-FPM pool user"
 expect_page /jmonitor/background 'data-jm-command="app:work" data-jm-runs="1"' 'the Background screen did not list 1 run of app:work'
@@ -272,20 +286,19 @@ for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Ru
     part="${expected%%:*}"
     label="${expected#*:}"
     label="${label%%:*}"
-    shown="$(part_tile "$page" "$part" "$label")"
-    [ "$(tile_value "$shown")" = "${expected##*:}" ] || fail "the $label tile of the $part part of the Background screen does not show ${expected##*:}: $shown"
-    [ -z "$(tags_of "$shown")" ] || fail "the $label tile of the $part part of the Background screen carries a tag without a failed message or command run: $shown"
+    shown="$(total "$page" "$part" "$label")"
+    [ "$(total_value "$shown")" = "${expected##*:}" ] || fail "the $label total of the $part part of the Background screen does not show ${expected##*:}: $shown"
+    [ -z "$(word_of "$shown")" ] || fail "the $label total of the $part part of the Background screen is told as a check without a failed message or command run: $shown"
 done
-printf '%s\n' "$page" | grep -q 'class="jm-nav__item" href="/jmonitor/requests?period=1h" aria-current="page">Application' || fail "the Background screen is not under the Application entry"
-printf '%s\n' "$page" | grep -q 'class="jm-subnav__item" id="jm-tab-background" href="/jmonitor/background?period=1h" aria-current="page"' || fail "the Background screen is not the current card of Application"
-if printf '%s\n' "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
+titled "$page" Background || fail "the Background screen does not open as a modal titled by its name"
+if modal_of "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
     fail "the Background screen shows a sentence or a line of check"
 fi
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/background")" || fail "GET /admin/jmonitor/background failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/background answered $status instead of 200"
-[ "$(tile_value "$(part_tile "$admin" messages Sent)")" = 1 ] || fail "the Sent tile of the Messages part inside EasyAdmin does not count 1 sent message"
-[ "$(tile_value "$(part_tile "$admin" commands Runs)")" = 1 ] || fail "the Runs tile of the Commands part inside EasyAdmin does not count 1 run"
+[ "$(total_value "$(total "$admin" messages Sent)")" = 1 ] || fail "the totals of the Messages part inside EasyAdmin do not count 1 sent message"
+[ "$(total_value "$(total "$admin" commands Runs)")" = 1 ] || fail "the totals of the Commands part inside EasyAdmin do not count 1 run"
 
 expect_page /back-office/monitoring/requests 'data-jm-route="GET app_hello"' 'the embedded Requests screen did not list "GET app_hello"' "$ADMIN"
 
@@ -303,20 +316,16 @@ if printf '%s\n' "$page" | grep -q 'back_office_'; then
     fail "the Requests screen lists a request to an embedded page"
 fi
 
-cards_of() {
-    printf '%s\n' "$1" | grep -o 'data-jm-component="[a-z]*"' | sed 's/.*="\(.*\)"/\1/' | sort | tr '\n' ' '
+pill() {
+    flat "$1" | sed 's|<[a-z]* class="jm-pill |\n&|g' | grep "^<[a-z]* class=\"jm-pill [^>]*data-jm-component=\"$2\"" | sed 's|</li>.*||' || true
 }
 
-card() {
-    printf '%s\n' "$1" | tr '\n' ' ' | sed 's/<[a-z][a-z0-9]* [^>]*data-jm-component="/\n&/g' | grep "data-jm-component=\"$2\"" | sed 's|</section>.*||'
-}
-
-titles_of() {
-    flat "$1" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//'
+server_card() {
+    flat "$1" | sed -n 's|.*\(<section [^>]*aria-labelledby="jm-stack-server"\)|\1|p' | sed 's|</section>.*||'
 }
 
 detail_head() {
-    flat "$1" | sed -n "s|.*\(<[a-z0-9]* [^>]*data-jm-component=\"$2\".*\)|\1|p" | sed -e 's|<[a-z0-9]* [^>]*data-jm-check=.*||' -e 's|<[a-z0-9]* [^>]*data-jm-figure=.*||'
+    flat "$1" | sed -n 's|.*\(<div class="jm-modal__head".*\)|\1|p' | sed 's|<div class="jm-modal__body.*||'
 }
 
 box() {
@@ -332,86 +341,94 @@ check_card() {
 }
 
 detail_of() {
-    [ "$(titles_of "$1")" = "$3" ] || fail "the only first-level title of the $3 screen is not the name of the component: $(titles_of "$1")"
-    head="$(detail_head "$1" "$2")"
-    printf '%s\n' "$head" | grep -q "<h1[^>]*>$3<" || fail "the title of the $3 screen is not in the head of the component: $head"
+    head="$(detail_head "$1")"
+    printf '%s\n' "$head" | grep -q "^<div class=\"jm-modal__head\" data-jm-component=\"$2\"" || fail "the head of the modal of $3 does not name its component $2: $head"
+    printf '%s\n' "$head" | grep -q "<h2 class=\"jm-modal__title\" id=\"jm-modal-title\">$3</h2>" || fail "the modal of $3 is not titled by the name of the component: $head"
+    printf '%s\n' "$head" | grep -q "<form class=\"jm-modal__action\" method=\"post\" action=\"/jmonitor/_action/stack/${2%%.*}\">.*>Read again now</button>" || fail "the head of the modal of $3 has no \"Read again now\" button: $head"
     if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
-        fail "the $3 screen shows a \"Worth a look\" block or \"Nothing to flag\""
+        fail "the modal of $3 shows a \"Worth a look\" block or \"Nothing to flag\""
     fi
-    if printf '%s\n' "$1" | grep '>Healthy<' | grep -vq 'jm-dgauge__word'; then
-        fail "the $3 screen shows the word Healthy elsewhere than under a gauge"
+    if printf '%s\n' "$1" | grep '>Healthy<' | grep -v 'jm-visually-hidden' | grep -vq 'jm-dgauge__word'; then
+        fail "the modal of $3 shows the word Healthy elsewhere than under a gauge"
     fi
     verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
     serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"
     case "$verdict" in
-        ok) [ "$serious" = 0 ] || fail "the $3 screen is healthy and shows $serious cards of a critical or warning check" ;;
-        bad | warn) [ "$serious" -gt 0 ] || fail "the $3 screen is $verdict and shows no card of a critical or warning check" ;;
+        ok) [ "$serious" = 0 ] || fail "the modal of $3 is healthy and shows $serious cards of a critical or warning check" ;;
+        bad | warn) [ "$serious" -gt 0 ] || fail "the modal of $3 is $verdict and shows no card of a critical or warning check" ;;
         unknown) ;;
-        *) fail "the head of the $3 screen carries no verdict: $head" ;;
+        *) fail "the head of the modal of $3 carries no verdict: $head" ;;
     esac
     for id in $(printf '%s\n' "$1" | grep -o 'data-jm-check="[^"]*"' | sed 's/.*="\(.*\)"/\1/'); do
-        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id on the $3 screen does not write its identifier: $(check_card "$1" "$id")"
+        check_card "$1" "$id" | grep -q ">$id<" || fail "the card of $id in the modal of $3 does not write its identifier: $(check_card "$1" "$id")"
     done
 }
 
 php_read_at() {
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    value="$(printf '%s\n' "$page" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p' | head -n 1)"
-    [ -n "$value" ] || fail "the PHP card of the Stack screen carries no data-jm-read-at"
+    detail="$(curl -sf "$BASE/jmonitor/_fragment/stack/php")" || fail "GET /jmonitor/_fragment/stack/php did not return 2xx"
+    value="$(detail_head "$detail" | sed -n 's/.*data-jm-component="php"[^>]*data-jm-read-at="\([0-9]*\)".*/\1/p')"
+    [ -n "$value" ] || fail "the head of the modal of PHP carries no data-jm-read-at"
     echo "$value"
 }
 
-status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/jmonitor/stack")"
-[ "$status" = 200 ] || fail "GET /jmonitor/stack answered $status instead of 200"
+page="$(curl -sf "$BASE/jmonitor/stack")" || fail "GET /jmonitor/stack did not return 2xx"
+flat "$page" | grep -q '<h1 class="jm-visually-hidden">Overview</h1>' || fail "/jmonitor/stack is not the page"
+if flat "$page" | grep -q '<dialog [^>]*id="jm-modal"[^>]* open>'; then
+    fail "/jmonitor/stack opens a modal"
+fi
 
 complete=0
 for _ in $(seq 1 30); do
-    page="$(curl -sf "$BASE/jmonitor/stack?rest=1")" || fail "GET /jmonitor/stack?rest=1 did not return 2xx"
-    if [ "$(cards_of "$page")" = 'php symfony system ' ] && ! printf '%s\n' "$page" | grep -q 'data-jm-reading'; then
+    page="$(curl -sf "$BASE/jmonitor/?rest=1")" || fail "GET /jmonitor/?rest=1 did not return 2xx"
+    if [ "$(components_of "$page")" = 'php symfony system ' ] && ! printf '%s\n' "$page" | grep -q 'data-jm-reading'; then
         complete=1
         break
     fi
     sleep 1
 done
-[ "$complete" = 1 ] || fail 'the Stack screen did not show the system, php and symfony cards without data-jm-reading within 30 s'
-printf '%s\n' "$page" | grep -q '>Not detected<' || fail 'the Stack screen has no "Not detected" line'
-printf '%s\n' "$page" | grep -Eq '<[a-z]+ [^>]*title="FrankenPHP, Apache and Nginx were not found serving this page\."[^>]*>Web server *<[a-z]+ [^>]*>FrankenPHP, Apache and Nginx were not found serving this page\.<' || fail 'the "Not detected" line of the Stack screen does not name "Web server" with its reason on the same element, on hover and for a screen reader'
-if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen'; then
-    fail 'the Stack screen shows a "Worth a look" block, a sentence or a guide'
+[ "$complete" = 1 ] || fail "the page did not show the card of the server and the pills of php and symfony without data-jm-reading within 30 s: $(components_of "$page")"
+flat "$page" | grep -Eq '<span class="jm-pills__label">Not detected</span> *<span class="jm-pills__missing" title="FrankenPHP, Apache and Nginx were not found serving this page\.">Web server<span class="jm-visually-hidden"> FrankenPHP, Apache and Nginx were not found serving this page\.</span>' || fail 'the "Not detected" line of the page does not name "Web server" with its reason on hover and for a screen reader'
+if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen|Read again now'; then
+    fail 'the page shows a "Worth a look" block, a sentence, a guide or a "Read again now" button'
 fi
-[ "$(printf '%s\n' "$page" | grep -o '<h1[^>]*>[^<]*<' | sed 's/<h1[^>]*>//;s/<$//')" = Stack ] || fail 'the only first-level title of the Stack screen is not the name of the screen'
-for component in system php symfony; do
-    shown="$(card "$page" "$component")"
-    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the Stack screen does not show one $component card: $shown"
-    printf '%s\n' "$shown" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the $component card of the Stack screen does not say when it was read: $shown"
+server="$(server_card "$page")"
+printf '%s\n' "$server" | grep -Eq 'data-jm-component="system" data-jm-verdict="(ok|warn|bad)" data-jm-read-at="[0-9]+"' || fail "the card of the server carries no verdict or does not say when it was read: $server"
+printf '%s\n' "$server" | grep -q '<a [^>]*id="jm-component-system" href="/jmonitor/stack/system?period=1h" data-jm-modal="/jmonitor/_fragment/stack/system?period=1h"' || fail "the card of the server does not open its modal: $server"
+for gauge in CPU Memory Disk; do
+    printf '%s\n' "$server" | grep -Eq "data-jm-figure=\"$gauge\" data-jm-value=\"[0-9]+(\.[0-9])?[^0-9\"]+%\"" || fail "the card of the server has no $gauge figure in percent: $server"
+done
+for component in php symfony; do
+    shown="$(pill "$page" "$component")"
+    [ "$(printf '%s\n' "$shown" | grep -c .)" = 1 ] || fail "the page does not show one $component pill: $shown"
+    printf '%s\n' "$shown" | grep -q "^<a class=\"jm-pill jm-pill--[a-z]*\" id=\"jm-component-$component\" href=\"/jmonitor/stack/$component?period=1h\" data-jm-modal=\"/jmonitor/_fragment/stack/$component?period=1h\"" || fail "the $component pill does not open its modal: $shown"
+    printf '%s\n' "$shown" | grep -Eq 'data-jm-verdict="(ok|warn|bad)"' || fail "the $component pill carries no verdict: $shown"
+    printf '%s\n' "$shown" | grep -Eq '<span class="jm-pill__version">[0-9]+\.[0-9]+\.[0-9]+</span>' || fail "the $component pill shows no version: $shown"
     if printf '%s\n' "$shown" | grep -q 'data-jm-verdict="ok"'; then
-        if printf '%s\n' "$shown" | grep -q 'data-jm-check='; then
-            fail "the $component card of the Stack screen is healthy and carries a line of check: $shown"
+        if printf '%s\n' "$shown" | grep -q ' title='; then
+            fail "the $component pill is healthy and tells a check: $shown"
         fi
     else
-        printf '%s\n' "$shown" | grep -q 'data-jm-check=' || fail "the $component card of the Stack screen is not healthy and carries no line of check: $shown"
+        printf '%s\n' "$shown" | grep -q ' title="[^"]' || fail "the $component pill is not healthy and tells no check: $shown"
     fi
 done
-php_version="$(printf '%s\n' "$(card "$page" php)" | grep -Eo '>[0-9]+\.[0-9]+\.[0-9]+<' | head -n 1 | tr -d '<>')"
-[ -n "$php_version" ] || fail "the PHP card of the Stack screen shows no version: $(card "$page" php)"
-printf '%s\n' "$(card "$page" symfony)" | grep -Eq '>[0-9]+\.[0-9]+\.[0-9]+<' || fail "the Symfony card of the Stack screen shows no version: $(card "$page" symfony)"
-printf '%s\n' "$page" | grep -q '<button type="submit" class="jm-button">Read again now</button>' || fail 'the Stack screen has no "Read again now" button'
-printf '%s\n' "$page" | grep -q 'data-jm-slot="nav-application"></span>' || fail "the Application entry of the Stack screen is not an empty slot, while the Requests screen badges the server errors"
+php_version="$(pill "$page" php | sed -n 's|.*<span class="jm-pill__version">\([^<]*\)</span>.*|\1|p')"
 
 first="$(php_read_at)"
 sleep 1
 second="$(php_read_at)"
-[ "$first" = "$second" ] || fail "the PHP card was read again within a second: read at $first, then $second"
+if [ "$first" != "$second" ]; then
+    sleep 1
+    third="$(php_read_at)"
+    [ "$second" = "$third" ] || fail "PHP was read again within a second, twice in a row: read at $first, then $second, then $third"
+fi
 sleep 11
 renewed="$(php_read_at)"
-[ "$renewed" -gt "$second" ] || fail "the PHP card was still read at $second after 11 s"
+[ "$renewed" -gt "$second" ] || fail "PHP was still read at $second after 11 s"
+
+status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
+[ "$status" = 404 ] || fail "POST /jmonitor/_action/stack answered $status instead of 404: the whole stack is not read again at once"
 
 sleep 1
-status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack")"
-[ "$status" = 303 ] || fail "POST /jmonitor/_action/stack answered $status instead of 303"
-refreshed="$(php_read_at)"
-[ "$refreshed" -gt "$renewed" ] || fail "the PHP card was still read at $renewed after a refresh"
-
 for _ in 1 2 3; do
     (for _ in $(seq 1 30); do curl -s -o /dev/null "$BASE/slow"; done) &
     slow_loops="$slow_loops $!"
@@ -420,22 +437,25 @@ sleep 0.2
 before="$(date +%s)"
 status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data 'action=refresh' "$BASE/jmonitor/_action/stack/php")"
 [ "$status" = 303 ] || fail "POST /jmonitor/_action/stack/php answered $status instead of 303"
-detail="$(curl -sf "$BASE/jmonitor/stack/php?inflight=e2e")" || fail "GET /jmonitor/stack/php did not return 2xx"
+page="$(curl -sf "$BASE/jmonitor/stack/php?inflight=e2e")" || fail "GET /jmonitor/stack/php did not return 2xx"
+detail="$(curl -sf "$BASE/jmonitor/_fragment/stack/php?inflight=e2e")" || fail "GET /jmonitor/_fragment/stack/php did not return 2xx"
 wait
 slow_loops=
+titled "$page" PHP || fail "the address of PHP does not open its modal over the page"
+[ "$(components_of "$page" | tr ' ' '\n' | grep -c '^php$')" = 2 ] || fail "the address of PHP does not show the page, with its PHP pill, behind its modal: $(components_of "$page")"
 detail_of "$detail" php PHP
-[ "$(figure "$(box "$detail" 'Version')" Version)" = "$php_version" ] || fail "the version card of the PHP screen does not show the version $php_version of its card: $(box "$detail" 'Version')"
+[ "$(figure "$(box "$detail" 'Version')" Version)" = "$php_version" ] || fail "the version card of the modal of PHP does not show the version $php_version of its pill: $(box "$detail" 'Version')"
 if printf '%s\n' "$head" | grep -q ">$php_version<" || [ "$(printf '%s\n' "$detail" | grep -c "data-jm-value=\"$php_version\"")" != 1 ]; then
-    fail "the PHP screen shows its version elsewhere than in its version card"
+    fail "the modal of PHP shows its version elsewhere than in its version card"
 fi
 fpm="$(box "$detail" PHP-FPM)"
-[ "$(figure "$fpm" Pool)" = www ] || fail "the PHP-FPM box of the PHP screen does not name the pool www: $fpm"
-figure "$fpm" 'Busy workers' | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the PHP-FPM box of the PHP screen does not count its busy workers against their total: $fpm"
+[ "$(figure "$fpm" Pool)" = www ] || fail "the PHP-FPM box of the modal of PHP does not name the pool www: $fpm"
+figure "$fpm" 'Busy workers' | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the PHP-FPM box of the modal of PHP does not count its busy workers against their total: $fpm"
 read_at="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-read-at="\([0-9]*\)".*/\1/p')"
-[ -n "$read_at" ] && [ "$read_at" -ge "$before" ] || fail "the PHP screen did not read PHP during its own request: read at ${read_at:-never}, refreshed at $before"
+[ -n "$read_at" ] && [ "$read_at" -ge "$before" ] || fail "\"Read again now\" did not read PHP again: read at ${read_at:-never}, asked at $before"
 for address in inflight /hello/ /slow /n-plus-one /cached /boom /teapot; do
     if printf '%s\n' "$detail" | grep -q "$address"; then
-        fail "the PHP screen shows $address, the address of a request"
+        fail "the modal of PHP shows $address, the address of a request"
     fi
 done
 pools='/tmp/jmonitor-bundle-tests/*/cache/*/pools'
@@ -448,10 +468,12 @@ case "$searched" in
     *) fail "the search of the cache of the stack under $pools failed with exit code $searched" ;;
 esac
 
-admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack")" || fail "GET /admin/jmonitor/stack failed"
+admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack/php")" || fail "GET /admin/jmonitor/stack/php failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
-[ "$status" = 200 ] || fail "GET /admin/jmonitor/stack answered $status instead of 200"
-[ "$(cards_of "$admin")" = 'php symfony system ' ] || fail "the Stack screen inside EasyAdmin shows the cards: $(cards_of "$admin")"
+[ "$status" = 200 ] || fail "GET /admin/jmonitor/stack/php answered $status instead of 200"
+titled "$admin" PHP || fail "the address of PHP inside EasyAdmin does not open its modal over the page"
+[ "$(components_of "$admin")" = 'php php symfony system ' ] || fail "the modal of PHP inside EasyAdmin does not show its head over the card of the server and the pills: $(components_of "$admin")"
+flat "$admin" | grep -q '<form class="jm-modal__action" method="post" action="/admin/jmonitor/_action/stack/php">' || fail "the modal of PHP inside EasyAdmin has no \"Read again now\" button"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/background")"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/background answered $status instead of 200"
@@ -465,15 +487,15 @@ status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/jmonitor/background")"
 counted=0
 for _ in $(seq 1 30); do
     page="$(curl -sf "$BASE/jmonitor/background?rest=1")" || fail "GET /jmonitor/background?rest=1 did not return 2xx"
-    queues="$(part_tile "$page" messages Queues)"
+    queues="$(queues_of "$page")"
     if printf '%s\n' "$queues" | grep -q 'data-jm-figure="counted" data-jm-value="3"'; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Queues tile of the Messages part did not count 3 messages in the "counted" transport within 30 s'
-printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues tile is not without a number for not answering in time: $queues"
+[ "$counted" = 1 ] || fail 'the Queues card of the Background screen did not count 3 messages in the "counted" transport within 30 s'
+printf '%s\n' "$queues" | grep -q 'data-jm-figure="hanging" data-jm-value=""[^>]*title="did not answer in time"' || fail "the \"hanging\" transport of the Queues card is not without a number for not answering in time: $queues"
 sleep 10
 processes="$($COMPOSE exec -T php sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\000" " " < "$f" 2>/dev/null; echo; done')" || fail "the processes of the php container could not be listed"
 printf '%s\n' "$processes" | grep -q 'php-fpm' || fail "the process list of the php container does not show PHP-FPM: $processes"
@@ -498,4 +520,4 @@ if printf '%s\n' "$commands" | grep -q 'jmonitor:stack:queues'; then
     fail "the Background screen lists jmonitor:stack:queues"
 fi
 
-echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, its pages asking no release that its refresh asks for; the Requests screen counts the period and tags the server errors in its tiles, also inside EasyAdmin, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its tiles; the Cache screen counts the reads and the hit rate of the cache in its tiles, the HTTP screen no call, none of them tagged; the Exceptions screen counts the exceptions and their classes in its tiles, without a check nor a tag; the Background screen counts the message sent and the run of the command in the tiles of their parts, also inside EasyAdmin, none of them tagged, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the Stack screen read live as one card per component, each with its version and its time of reading, without a web server it knows, without a sentence nor a list of checks, without the badges of the application, kept 10 s, refreshed and shown inside EasyAdmin; the detail of PHP titled by the head of the component, its version in its own card and nowhere else, its time of reading, its PHP-FPM card and a card for each check it raises, without a list of checks nor the word Healthy outside a gauge; the queues counted by the PHP of the command line in the Queues tile of the Messages part, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"
+echo "OK: 30 requests, an N+1, cache reads, exceptions, a console command and a message recorded under PHP-FPM; the Overview opens /jmonitor, also inside EasyAdmin, with its title without pill, the web server that answered, its count of requests and the components it runs on, on the card of the server and the pills, its pages asking no release that its refresh asks for; the Requests screen opens as a modal over the page, counts the period and raises the server errors in its totals, also inside EasyAdmin, its card critical once the cards arrive after the page, and tags the server errors and the repeated query on their routes, the repeated query leading to the table of repeated queries; the Queries screen counts the period and the repeated query in its totals, its line of check leading to their table; the Cache screen counts the reads and the hit rate of the cache in its totals, the HTTP screen no call, neither raising a check; the Exceptions screen counts the exceptions and their classes in its totals, without a check nor a tag; the Background screen counts the message sent and the run of the command in the totals of their parts, also inside EasyAdmin, none of them told as a check, without a sentence nor a line of check; an embedded page served, its action run, its requests not recorded; the stack read live on the page as the card of the server and one pill per component, each with its version, without a web server it knows, without a sentence nor a button, /jmonitor/stack being the page; the modal of PHP opened over the page, also inside EasyAdmin, titled by the name of the component, its version in its own card and nowhere else, kept 10 s, read again by its button and by no other, its PHP-FPM card and a card for each check it raises, without the word Healthy outside a gauge; the queues counted by the PHP of the command line in the Queues card of the Background screen, a transport that hangs shown without a number with its reason, in a process that ends, without recording it"

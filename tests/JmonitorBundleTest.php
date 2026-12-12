@@ -23,6 +23,7 @@ use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
+use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\ExceptionRecorder;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
@@ -52,7 +53,6 @@ use Jmonitor\JmonitorBundle\Stack\Detection\SymfonyDetector;
 use Jmonitor\JmonitorBundle\Stack\Detection\SystemDetector;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
-use Jmonitor\JmonitorBundle\Stack\Read\StackSummary;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheProbe;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\SnapshotProvider;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
@@ -372,6 +372,27 @@ class JmonitorBundleTest extends TestCase
             static::assertFalse($container->hasDefinition($id), $id);
         }
         static::assertFalse($container->getDefinition(Flusher::class)->getArguments()['$labels'] ?? false);
+    }
+
+    public function testTheFlushMeasuresTheServerWhileRecordingAndTheServerOfTheStackAreOn(): void
+    {
+        $bundles = ['FrameworkBundle' => FrameworkBundle::class];
+        $container = $this->loadBundle([], environment: 'prod', bundles: $bundles);
+
+        static::assertSame(ServerMeasure::class, (string) $container->getDefinition(Flusher::class)->getArgument('$server'));
+        static::assertSame([WebNode::class, '%jmonitor.recording.enabled%'], array_map('strval', $container->getDefinition(ServerMeasure::class)->getArguments()));
+
+        foreach ([
+            'recording off' => [['recording' => ['enabled' => false]], $bundles],
+            'stack off' => [['stack' => false], $bundles],
+            'server off' => [['stack' => ['system' => false]], $bundles],
+            'no FrameworkBundle' => [[], []],
+        ] as $case => [$config, $with]) {
+            $container = $this->loadBundle($config, environment: 'prod', bundles: $with);
+
+            static::assertFalse($container->hasDefinition(ServerMeasure::class), $case);
+            static::assertArrayNotHasKey('$server', $container->getDefinition(Flusher::class)->getArguments(), $case);
+        }
     }
 
     public function testNoSqlServiceWhenRecordingIsOff(): void
@@ -982,7 +1003,6 @@ class JmonitorBundleTest extends TestCase
         static::assertSame('index', $locator->getTaggedIteratorArgument()->getIndexAttribute());
         static::assertSame('%jmonitor.stack.components%', $registry->getArgument(1));
         static::assertSame([['method' => 'reset']], $registry->getTag('kernel.reset'));
-        static::assertSame([['method' => 'reset']], $container->getDefinition(StackSummary::class)->getTag('kernel.reset'));
     }
 
     public function testTheStackIsReadThroughOnePrivateReader(): void

@@ -4,102 +4,170 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackHealth;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
+use Jmonitor\JmonitorBundle\Stack\Reading\ServerReading;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
 
 /**
- * The overview of the stack read without any slow collector, remembered at each read for the badge of the navigation.
+ * The stack as the page shows it above the application: the card of the server and one pill per other component.
  */
 final class OverviewGlance implements StackGlanceInterface
 {
+    private const RANKS = ['ok' => 0, 'unknown' => 1, 'warn' => 2, 'bad' => 3];
+    private const LABELS = ['CPU', 'Memory', 'Disk'];
+
     private readonly StackScreenParts $parts;
 
     /**
-     * @param ContainerInterface $services gives StackReaderInterface, StackChecks and StackSummary under their class names
+     * @param ContainerInterface $services gives StackReaderInterface and StackChecks under their class names
      */
     public function __construct(
         ContainerInterface $services,
         private readonly CardBuilder $cards,
-        ClockInterface $clock,
+        private readonly ClockInterface $clock,
     ) {
         $this->parts = new StackScreenParts($services, $clock);
     }
 
-    public function glance(): StackGlance
+    public function glance(bool $refresh = false): StackGlance
     {
-        $state = $this->parts->reader()->overview(ReadMode::Page);
+        $state = $this->parts->reader()->overview($refresh ? ReadMode::Fragment : ReadMode::Page);
 
         if ($state->error !== null) {
             return new StackGlance(notice: StackScreenParts::engineFailure($state->error), node: $state->node);
         }
 
         $health = $this->parts->health($state);
-        $this->parts->summary()->remember($state, $health);
-
-        if ($state->components === []) {
-            return new StackGlance(node: $state->node, absent: StackScreenParts::notDetected($state));
-        }
-
         $working = $state->cache !== CacheState::OutOfOrder;
-        $rows = [];
+        $server = null;
+        $pills = [];
+        $readAt = [];
 
         foreach ($state->components as $component) {
-            foreach ($component->instances as $instance) {
-                if (StackScreenParts::tells($instance)) {
-                    $rows[] = $this->row($component->component, $instance, $health, $working);
-                }
+            $instances = array_values(array_filter($component->instances, StackScreenParts::tells(...)));
+
+            if ($instances === []) {
+                continue;
+            }
+
+            if ($component->component === Component::System) {
+                $server = $this->server($instances[0], $health, $working);
+            } else {
+                [$pills[], $readAt[]] = $this->pill($component->component, $instances, $health, $working);
             }
         }
 
+        $read = max([0, ...$readAt]);
+
         return new StackGlance(
-            $rows,
+            $server,
+            $pills,
             $working ? null : StackScreenParts::cacheOutOfOrder(),
             StackScreenParts::more($state, true),
             $state->node,
             StackScreenParts::notDetected($state),
+            StackScreenParts::followUp($state),
+            $read === 0 ? null : Sections::read($read, $this->clock->now()->getTimestamp()),
+            self::alerts($health),
         );
     }
 
-    /** Its dot takes the tone of its worst critical or warning point, the verdict without one. */
-    private function row(Component $component, InstanceState $instance, StackHealth $health, bool $working): CardRow
+    /**
+     * @return list<Alert> one per check of a component, leading to the first instance it was found on
+     */
+    private static function alerts(StackHealth $health): array
     {
-        $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
-        $tone = null;
+        $alerts = [];
 
-        foreach ($health->of($component, $instance->id) as $finding) {
-            if ($finding->severity === Severity::Critical) {
-                $tone = 'bad';
+        foreach ($health->findings as $finding) {
+            $key = $finding->component->value . ' ' . $finding->id;
 
-                break;
+            if ($finding->severity === Severity::Info || isset($alerts[$key])) {
+                continue;
             }
 
-            if ($finding->severity === Severity::Warning) {
-                $tone = 'warn';
+            $alerts[$key] = new Alert(
+                $finding->id,
+                $finding->severity === Severity::Critical ? 'bad' : 'warn',
+                $finding->headline,
+                $finding->component->label(),
+                StackScreenParts::path($finding->component),
+                $finding->instance === null ? [] : [ScreenRequest::INSTANCE => $finding->instance],
+            );
+        }
+
+        return array_values($alerts);
+    }
+
+    private function server(InstanceState $instance, StackHealth $health, bool $working): ServerCard
+    {
+        $card = $this->cards->card(Component::System, $instance, $health, StackScreenParts::path(Component::System), $working);
+        $read = $instance->snapshot !== null && $card->reason === null && !$card->reading;
+        $reading = $read ? ServerReading::of($instance->snapshot) : null;
+
+        return new ServerCard(
+            StackScreenParts::tone(Component::System, $card, $health->of(Component::System, $instance->id))[0],
+            $reading === null ? [] : ServerDetail::gauges($reading, $health->of(Component::System, $instance->id), $this->parts->checks(), self::LABELS),
+            $reading?->os,
+            $card->reason === null && $card->reading,
+            $card->reason,
+            $card->path,
+            $card->readAt,
+        );
+    }
+
+    /**
+     * @param non-empty-list<InstanceState> $instances
+     *
+     * @return array{ComponentPill, int} the pill, and when the latest of its instances was read, 0 when none was
+     */
+    private function pill(Component $component, array $instances, StackHealth $health, bool $working): array
+    {
+        $worst = null;
+        $versions = [];
+        $readAt = 0;
+
+        foreach ($instances as $instance) {
+            $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
+            [$tone, $hint, $checked] = StackScreenParts::tone($component, $card, $health->of($component, $instance->id));
+            $versions[] = self::version($component, $card->version);
+            $readAt = max($readAt, $card->readAt ?? 0);
+
+            if ($worst === null || self::RANKS[$tone] > self::RANKS[$worst[1]]) {
+                $worst = [$card, $tone, $hint, $checked];
             }
         }
 
-        return new CardRow(
-            'component-' . $card->id,
+        [$card, $tone, $hint, $checked] = $worst;
+        $versions = array_unique($versions);
+
+        return [new ComponentPill(
+            $component->value,
             $component->label(),
-            $tone ?? ($card->mark->tone === 'info' ? 'unknown' : $card->mark->tone),
-            $instance->id,
-            self::version($component, $card->version),
-            $tone === null && $card->reason === null && $card->reading,
+            $tone,
+            \count($versions) === 1 ? $versions[0] : null,
+            $hint,
+            !$checked && $card->reason === null && $card->reading,
             $card->path,
             $card->query,
-        );
+        ), $readAt];
     }
 
-    /** Such as "8.4.3" for "MySQL 8.4.3" on the row of MySQL; another product keeps its name, such as "MariaDB 11.4.2". */
+    /** Such as "8.4.3" for "MySQL 8.4.3" on the pill of MySQL; another product keeps its name, such as "MariaDB 11.4.2". */
     private static function version(Component $component, ?string $version): ?string
     {
         $prefix = $component->label() . ' ';

@@ -76,34 +76,4 @@ final class ComponentSnapshotTest extends TestCase
 
         self::assertSame(['php.failed: opcache is not loaded', 'php.unrenewed: Connection refused'], $snapshot->errors());
     }
-
-    public function testFreshnessTakesTheOldestReadAndTheEarliestNextRead(): void
-    {
-        $snapshot = new ComponentSnapshot(Component::Php, [
-            'php.a' => new CollectorResult('php.a', [], ResultState::Fresh, collectedAt: 1_000, expiresAt: 1_900),
-            'php.b' => new CollectorResult('php.b', [], ResultState::Fresh, collectedAt: 1_100, expiresAt: 1_400),
-            'php.failed' => new CollectorResult('php.failed', [], ResultState::Failed, 'boom', expiresAt: 910),
-            'php.pending' => new CollectorResult('php.pending', [], ResultState::Pending),
-        ]);
-
-        $freshness = $snapshot->freshness(1_200, 'php.a', 'php.b', 'php.failed', 'php.pending', 'php.missing');
-
-        self::assertNotNull($freshness);
-        self::assertSame(200, $freshness->age());
-        self::assertSame(200, $freshness->nextReadIn());
-        self::assertSame(300, $freshness->lifetime);
-        self::assertNull($snapshot->freshness(1_200, 'php.failed', 'php.pending'), 'no value tells nothing');
-        self::assertSame(0, $snapshot->freshness(1_050, 'php.b')?->age(), 'read by a web server whose clock is ahead');
-        self::assertSame(1_050, $snapshot->freshness(1_050, 'php.b')?->readAt);
-    }
-
-    public function testFreshnessCountsAnOutdatedValue(): void
-    {
-        $snapshot = new ComponentSnapshot(Component::Php, [
-            'php' => new CollectorResult('php', [], ResultState::Stale, collectedAt: 1_000, expiresAt: 1_010),
-        ]);
-
-        self::assertSame(200, $snapshot->freshness(1_200, 'php')?->age());
-        self::assertSame(0, $snapshot->freshness(1_200, 'php')?->nextReadIn());
-    }
 }

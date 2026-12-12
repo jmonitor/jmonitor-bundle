@@ -4,74 +4,39 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
-use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
-use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
-use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Space;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
+use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Psr\Log\LoggerInterface;
 
 final class OverviewScreen implements RecordedScreenInterface
 {
-    /**
-     * The rows of the application in the order of the tabs: the screen each opens and the types it adds up.
-     *
-     * @var array<string, list<string>>
-     */
-    private const ROWS = [
-        'requests' => [Metric::REQUEST_DURATION],
-        'queries' => [Metric::QUERY_DURATION],
-        'cache' => [Metric::CACHE_HIT, Metric::CACHE_MISS],
-        'http' => [Metric::HTTP_DURATION],
-        'exceptions' => [Metric::EXCEPTION_COUNT],
-        'users' => [Metric::USER_DURATION],
-        'background' => [Metric::MESSAGE_DURATION, Metric::TASK_DURATION, Metric::COMMAND_DURATION],
-    ];
-
-    /** the types read beside those of the checks, which tell whether the period is empty too */
-    private const MORE = [
-        Metric::REQUEST_DURATION,
-        Metric::MESSAGE_DURATION,
-        Metric::MESSAGE_SENT,
-        Metric::TASK_DURATION,
-        Metric::COMMAND_DURATION,
-        Metric::EXCEPTION_COUNT,
-        Metric::USER_DURATION,
-        Metric::QUERY_DURATION,
-        Metric::HTTP_DURATION,
-        Metric::CACHE_HIT,
-        Metric::CACHE_MISS,
-    ];
-
-    private const NO_COMPONENT = 'No component of the stack is read.';
-
-    /** @var array<string, ScreenInterface> by id */
-    private readonly array $screens;
+    /** @var list<DigestSourceInterface> */
+    private readonly array $sources;
 
     /**
-     * @param iterable<ScreenInterface> $screens those of the application that have a row
+     * @param iterable<DigestSourceInterface> $sources the screens of the application, in the order of their digests
      */
     public function __construct(
         private readonly ApplicationChecks $checks,
-        iterable $screens,
+        iterable $sources,
         private readonly PackageVersions $versions,
         private readonly OverviewSettings $settings,
         private readonly ?StackGlanceInterface $stack = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
-        $byId = [];
-        foreach ($screens as $screen) {
-            $byId[$screen->id()] = $screen;
-        }
-        $this->screens = $byId;
+        $this->sources = array_values([...$sources]);
     }
 
     public function id(): string
@@ -86,7 +51,7 @@ final class OverviewScreen implements RecordedScreenInterface
 
     public function heading(): string
     {
-        return 'The components, the application, the versions and the settings';
+        return 'The stack and the application';
     }
 
     public function isAvailable(): bool
@@ -94,75 +59,84 @@ final class OverviewScreen implements RecordedScreenInterface
         return true;
     }
 
-    public function space(): Space
-    {
-        return Space::Overview;
-    }
-
     public function read(ReaderInterface $reader, Period $period, int $now): OverviewRead
     {
-        return new OverviewRead(
-            $this->checks->raised($reader, $period, $now, self::MORE),
-            self::MORE,
-        );
-    }
+        $reader = $reader instanceof DisplayReader ? $reader : new DisplayReader($reader);
+        $raised = $this->checks->raised($reader, $period, $now);
+        $context = new DigestContext($reader, $period, $now, $raised, $this->checks);
+        $digests = [];
 
-    public function stack(): ?StackGlance
-    {
-        return $this->stack?->glance();
-    }
-
-    /**
-     * @param ?OverviewRead $read    null when the application could not be read: its card is left out
-     * @param bool          $fetch   whether the releases may be asked for, beyond those in the cache
-     * @param bool          $storage false when there is no connection to store the metrics in
-     */
-    public function view(?OverviewRead $read, ?StackGlance $stack, Period $period, bool $fetch = false, bool $storage = true): ScreenView
-    {
-        return new ScreenView(
-            raised: $read?->raised,
-            server: $stack?->node,
-            cards: new Cards(
-                array_values(array_filter([
-                    $stack === null ? null : self::components($stack),
-                    $read === null ? null : $this->application($read, $period),
-                ])),
-                [
-                    Card::ofVersions('versions', 'Versions', $this->versions->settings($fetch)),
-                    Card::ofSettings('configuration', 'Configuration', $this->settings->settings($storage), 'config/packages/jmonitor.yaml', true),
-                ],
-            ),
-        );
-    }
-
-    private static function components(StackGlance $stack): Card
-    {
-        $more = $stack->rows === [] && $stack->notice === null ? self::NO_COMPONENT : $stack->more;
-
-        return Card::ofRows('components', 'Components', $stack->rows, 'read now', $stack->notice, $more, $stack->absent);
-    }
-
-    private function application(OverviewRead $read, Period $period): Card
-    {
-        $rows = [];
-
-        foreach (self::ROWS as $id => $types) {
-            $screen = $this->screens[$id] ?? null;
-
-            if ($screen === null || !$screen->isAvailable()) {
+        foreach ($this->sources as $source) {
+            if (!$source->isAvailable()) {
                 continue;
             }
 
-            $rows[] = new CardRow(
-                'screen-' . $id,
-                $screen->label(),
-                $this->checks->tone($read->raised, $id),
-                value: Format::number(array_sum(array_map($read->count(...), $types))),
-                path: $id,
-                query: ['period' => $period->label()],
-            );
+            try {
+                $digest = $source->digest($context);
+            } catch (\Throwable $e) {
+                if ($reader->failed()) {
+                    throw $e;
+                }
+
+                $this->logger?->error(sprintf('JMonitor could not display the "%s" card: %s', $source->id(), $e->getMessage()), ['exception' => $e]);
+
+                continue;
+            }
+
+            if ($digest->groups !== []) {
+                $digests[] = $digest;
+            }
         }
 
-        return Card::ofRows('application', 'Application', $rows, lcfirst(Format::period($period)));
+        return new OverviewRead($raised, $digests);
+    }
+
+    /** @return list<AwaitedDigest> one per available screen of the application, in the order of their digests */
+    public function awaited(): array
+    {
+        return array_values(array_map(
+            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle()),
+            array_filter($this->sources, static fn(DigestSourceInterface $source): bool => $source->isAvailable()),
+        ));
+    }
+
+    /**
+     * @param bool            $refresh the page is asked again: the slow reads of the stack may start
+     * @param ?ReaderInterface $reader  where the curves of the server are read, null when the storage cannot be read
+     * @param bool            $silent  a failure to read the curves is left for a later read to tell
+     */
+    public function stack(bool $refresh = false, ?ReaderInterface $reader = null, Period $period = Period::OneHour, int $now = 0, bool $silent = false): ?StackGlance
+    {
+        $glance = $this->stack?->glance($refresh);
+        $server = $glance?->server;
+
+        if ($glance === null || $server === null || $server->gauges === [] || $reader === null) {
+            return $glance;
+        }
+
+        try {
+            return $glance->withServer($server->withCurves(...ServerCurves::read($reader, $period, $now, $glance->node)));
+        } catch (\Throwable $e) {
+            if (!$silent) {
+                $this->logger?->error('JMonitor could not read the curves of the server: ' . $e->getMessage(), ['exception' => $e]);
+            }
+
+            return $glance;
+        }
+    }
+
+    /**
+     * @param ?OverviewRead $read    null when the application could not be read: its digests are left out
+     * @param bool          $fetch   whether the releases may be asked for, beyond those in the cache
+     * @param bool          $storage false when there is no connection to store the metrics in
+     */
+    public function view(?OverviewRead $read, ?StackGlance $stack, bool $fetch = false, bool $storage = true): ScreenView
+    {
+        return new ScreenView(
+            raised: $read?->raised,
+            digests: $read === null ? [] : $read->digests,
+            stack: $stack,
+            drawer: new Drawer($this->versions->settings($fetch), $this->settings->settings($storage)),
+        );
     }
 }

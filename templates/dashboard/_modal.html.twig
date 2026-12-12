@@ -1,0 +1,155 @@
+{% autoescape 'html' %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown'} %}
+{% set head = modal.head %}
+{% set period_query = page.period ? {period: page.period.label} : (page.query.period is defined ? {period: page.query.period} : {}) %}
+{% set here = period_query|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction})|merge(page.query) %}
+{% set aside = modal.hasAside %}
+<div class="jm-modal__frame{{ modal.wide ? ' jm-modal__frame--wide' }}" data-jm-modal-content="{{ page.screen.id }}" data-jm-opener="{{ head ? 'jm-component-' ~ page.screen.id : 'jm-digest-' ~ page.screen.id ~ '-open' }}" data-jm-fragment-url="{{ urls.fragment(path, here) }}" data-jm-title="JMonitor — {{ page.screen.label }}" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
+    <div class="jm-modal__head"{% if head %} data-jm-component="{{ head.id }}" data-jm-verdict="{{ head.verdict }}"{% if head.readAt is not null %} data-jm-read-at="{{ head.readAt }}"{% endif %}{% if head.reading %} data-jm-reading{% endif %}{% endif %}>
+        <span class="jm-visually-hidden">{{ words[modal.tone] }}</span>
+        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: modal.tone, class: null}, with_context = false) }}
+        <h2 class="jm-modal__title" id="jm-modal-title">{{ head ? head.name : page.screen.label }}</h2>
+{% if head %}
+{% set notes = [head.version, head.address]|filter(note => note is not null)|merge(head.notes)|merge(head.reading ? ['Reading…'] : []) %}
+{% if notes is not empty %}
+        <span class="jm-modal__notes">
+{% for note in notes %}
+            <span class="jm-modal__note">{{ note }}</span>
+{% endfor %}
+        </span>
+{% endif %}
+{% elseif page.period %}
+        <span class="jm-modal__period">{{ page.period|jmonitor_period|lower }}</span>
+{% endif %}
+{% for name, label in actions %}
+        <form class="jm-modal__action" method="post" action="{{ urls.action(path) }}">
+            <input type="hidden" name="action" value="{{ name }}">
+{% for parameter, value in page.query %}
+            <input type="hidden" name="{{ parameter }}" value="{{ value }}">
+{% endfor %}
+{% if token is not null %}
+            <input type="hidden" name="token" value="{{ token }}">
+{% endif %}
+            <button type="submit" class="jm-button" id="jm-modal-action-{{ name }}">{{ label }}</button>
+        </form>
+{% endfor %}
+        <a class="jm-modal__close" id="jm-modal-close" href="{{ urls.page('', period_query) }}" data-jm-modal-close aria-label="Close" autofocus><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></a>
+    </div>
+    <div class="jm-modal__body{{ aside and modal.main is not empty ? ' jm-modal__body--split' }}" data-jm-modal-body>
+{% if modal.instances is not null %}
+        <div class="jm-modal__nav">
+            {{ include('@Jmonitor/dashboard/block/instances.html.twig', {block: {content: modal.instances}, in_modal: true}) }}
+        </div>
+{% endif %}
+{% if head and head.node is not null %}
+        <p class="jm-node" data-jm-node="{{ head.node }}" data-jm-node-changed hidden>Answered by <strong>{{ head.node }}</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>
+{% endif %}
+{% if aside %}
+        <div class="jm-modal__aside">
+{% if modal.findings is not empty %}
+            {{ include('@Jmonitor/dashboard/block/component_checks.html.twig', {block: {content: modal.findings}, in_modal: true}, with_context = false) }}
+{% endif %}
+{% for card in modal.cards %}
+            {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: true}, with_context = false) }}
+{% endfor %}
+{% if modal.checks is not empty %}
+            <section class="jm-card jm-mchecks jm-mchecks--{{ modal.tone }}" aria-labelledby="jm-modal-checks">
+                <div class="jm-card__head">
+                    <h3 class="jm-card__title" id="jm-modal-checks">Checks</h3>
+{% for tone, count in modal.counts %}
+                    <span class="jm-tag jm-tag--{{ tone }} jm-mchecks__count">{{ count }} {{ tone == 'bad' ? 'critical' : (count == 1 ? 'warning' : 'warnings') }}</span>
+{% endfor %}
+                </div>
+                <ul class="jm-mchecks__list">
+{% for check in modal.checks %}
+{% set line = check.line %}
+{% set target = period_query|merge(check.sort is null ? (page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {sort: check.sort, dir: 'desc'})|merge(page.query) %}
+                    <li class="jm-mchecks__line" data-jm-check="{{ line.id }}" data-jm-severity="{{ line.tone }}">
+                        <span class="jm-visually-hidden">{{ line.severity }}</span>
+                        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: line.tone, class: 'jm-mchecks__dot'}, with_context = false) }}
+                        <div class="jm-mchecks__text">
+{% if check.anchor is not null %}
+                            <a class="jm-mchecks__headline jm-mchecks__headline--{{ line.tone }}" id="jm-modal-check-{{ line.id|url_encode }}" href="{{ urls.page(path, target) }}#{{ check.anchor }}" data-jm-modal="{{ urls.fragment(path, target) }}">{{ line.headline }}</a>
+{% else %}
+                            <span class="jm-mchecks__headline jm-mchecks__headline--{{ line.tone }}">{{ line.headline }}</span>
+{% endif %}
+                            <code class="jm-mchecks__id">{{ line.id }}</code>
+                        </div>
+                    </li>
+{% endfor %}
+                </ul>
+            </section>
+{% endif %}
+{% for totals in modal.totals %}
+{% set drawn = totals.tiles|filter(tile => tile.series is not empty and not tile.muted)|first %}
+{% set shared = totals.tiles|filter(tile => tile.share is not null)|first %}
+            <section class="jm-card jm-mtotals" aria-labelledby="jm-modal-totals-{{ totals.id }}">
+                <div class="jm-card__head">
+                    <h3 class="jm-card__title" id="jm-modal-totals-{{ totals.id }}">{{ totals.title }}</h3>
+                </div>
+                <div class="jm-card__body">
+{% if drawn %}
+                    {{ jmonitor_sparkline(drawn.series, drawn.label) }}
+{% elseif shared %}
+                    <svg class="jm-mtotals__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-mtotals__fill" width="{{ (max(0, min(1, shared.share)) * 100)|round }}" height="6"/></svg>
+{% endif %}
+                    <dl class="jm-dlist__figures">
+{% for tile in totals.tiles %}
+                        <div class="jm-dlist__figure{{ tile.muted ? ' jm-dlist__figure--zero' }}" data-jm-figure="{{ tile.label }}" data-jm-value="{{ tile.value }}"{% if tile.definition is not same as('') %} title="{{ tile.definition }}"{% endif %}>
+                            <dt class="jm-dlist__label">{{ tile.label }}</dt>
+                            <dd class="jm-dlist__value{{ tile.tag is not null ? ' jm-mtotals__value--' ~ tile.tag.tone }}">{{ tile.value }}{% if tile.tag is not null %}<span class="jm-visually-hidden"> {{ tile.tag.text }}</span>{% endif %}</dd>
+                        </div>
+{% endfor %}
+                    </dl>
+                </div>
+            </section>
+{% endfor %}
+{% for ending in modal.tallies %}
+{% set tally = ending.content %}
+{% set told = tally.tone is not null and tally.definition is not same as('') %}
+            <section class="jm-card jm-mtally{{ tally.tone is not null ? ' jm-mtally--' ~ tally.tone }}" aria-labelledby="jm-modal-tally-{{ loop.index }}"{% if tally.definition is not same as('') %} title="{{ tally.definition }}"{% endif %}{% if ending.reading %} data-jm-reading{% endif %}>
+                <div class="jm-card__head">
+                    <h3 class="jm-card__title" id="jm-modal-tally-{{ loop.index }}">{{ tally.label }}</h3>
+{% if tally.tag is not null %}
+                    <span class="jm-tag{{ tally.tone is not null ? ' jm-tag--' ~ tally.tone }} jm-mtally__tag">{{ tally.tag }}</span>
+{% endif %}
+                </div>
+                <div class="jm-card__body">
+{% if tally.figures is not empty %}
+                    <dl class="jm-dlist__figures">
+{% for figure in tally.figures %}
+                        <div class="jm-dlist__figure{{ figure.muted ? ' jm-dlist__figure--zero' }}" data-jm-figure="{{ figure.name }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                            <dt class="jm-dlist__label">{{ figure.name }}</dt>
+                            <dd class="jm-dlist__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</dd>
+                        </div>
+{% endfor %}
+                    </dl>
+{% if told %}
+                    <span class="jm-visually-hidden">{{ tally.definition }}</span>
+{% endif %}
+{% elseif tally.status is not null %}
+                    <p class="jm-mtally__status">{{ tally.status }}</p>
+{% elseif told %}
+                    <p class="jm-mtally__reason">{{ tally.definition }}</p>
+{% endif %}
+                </div>
+            </section>
+{% endfor %}
+        </div>
+{% endif %}
+{% if modal.main is not empty %}
+        <div class="jm-modal__main">
+{% for block in modal.main %}
+            {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: false, in_modal: true}) }}
+{% endfor %}
+        </div>
+{% endif %}
+{% if not aside and modal.main is empty and not head %}
+        <p class="jm-modal__text">{{ page.screen.heading }}.</p>
+{% endif %}
+{% if page.reading %}
+        <p class="jm-rest"><a data-jm-rest href="{{ urls.page(path, here|merge({rest: '1'})) }}">Load the rest</a></p>
+{% endif %}
+    </div>
+</div>
+{% endautoescape %}

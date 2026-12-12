@@ -9,19 +9,37 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\ServerReading;
-use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 
 final class ServerDetail implements DetailInterface
 {
     private const WORDS = ['Healthy', 'Warning', 'Critical'];
+    private const HOST_LOAD = 'Load is measured on the host node';
+    private const TITLES = ['CPU usage', 'RAM usage', 'Disk usage'];
 
+    /**
+     * @param list<?float> $cpu    the curve of the CPU over the period of the page
+     * @param list<?float> $memory the curve of the memory
+     */
     public function __construct(
         private readonly StackChecks $checks,
+        private readonly array $cpu = [],
+        private readonly array $memory = [],
     ) {}
+
+    /**
+     * @param list<?float> $cpu
+     * @param list<?float> $memory
+     */
+    public function withCurves(array $cpu, array $memory): self
+    {
+        return new self($this->checks, $cpu, $memory);
+    }
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
     {
@@ -33,45 +51,63 @@ final class ServerDetail implements DetailInterface
 
         return Sections::of($snapshot, 'system', $now, $reading, function () use ($snapshot, $findings): array {
             $server = ServerReading::of($snapshot);
+            [$cpu, $memory, $disk] = self::gauges($server, $findings, $this->checks, self::TITLES, true);
+            $cpu = $cpu->withCurve($this->cpu);
+            $memory = $memory->withCurve($this->memory);
 
             return [new DetailRow([
-                new DetailCard('usage', 'Usage', [
-                    new DetailZone([Sections::gauge(
-                        'RAM usage',
-                        $server->memoryPercent,
-                        $this->checks->judges('system.memory'),
-                        Sections::mark($findings, 'system.memory'),
-                        self::WORDS,
-                        Sections::usedOf($server->memoryUsed, $server->memoryTotal),
-                    )]),
-                    new DetailZone([Sections::gauge(
-                        'CPU usage',
-                        $server->loadPercent,
-                        $this->checks->judges('system.load') && !$server->container,
-                        Sections::mark($findings, 'system.load'),
-                        self::WORDS,
-                        $server->cores === null ? null : ($server->cores === 1 ? '1 core' : $server->cores . ' cores'),
-                        $server->container ? CardBuilder::HOST_LOAD : 'The load over 1 minute, against the CPU cores',
-                    )]),
-                    new DetailZone([Sections::gauge(
-                        'Disk usage',
-                        $server->diskPercent,
-                        $this->checks->judges('system.disk'),
-                        Sections::mark($findings, 'system.disk'),
-                        self::WORDS,
-                        Sections::usedOf($server->diskUsed, $server->diskTotal),
-                    )]),
-                ], weight: 2),
-                new DetailCard('system', 'System information', [new DetailZone([
-                    new FigureList(self::system($server)),
-                    new FigureList([
-                        self::load('1 min', $server->load1),
-                        self::load('5 min', $server->load5),
-                        self::load('15 min', $server->load15),
-                    ], 'Load average', true),
-                ])]),
+                new DetailCard('cpu', self::TITLES[0], [new DetailZone([$cpu])]),
+                new DetailCard('memory', self::TITLES[1], [new DetailZone([$memory])]),
+                new DetailCard('disk', self::TITLES[2], [new DetailZone([$disk])]),
+                new DetailCard('system', 'System information', [new DetailZone([new FigureList(self::system($server))])], aside: true),
+                new DetailCard('load', 'Load average', [new DetailZone([new FigureList([
+                    self::load('1 min', $server->load1),
+                    self::load('5 min', $server->load5),
+                    self::load('15 min', $server->load15),
+                ])])], aside: true),
             ])];
         });
+    }
+
+    /**
+     * @param list<Finding>                 $findings
+     * @param array{string, string, string} $labels
+     * @param bool                          $titled   each gauge is alone in a card that names it
+     *
+     * @return array{Gauge, Gauge, Gauge} the CPU, the memory and the disk
+     */
+    public static function gauges(ServerReading $server, array $findings, StackChecks $checks, array $labels, bool $titled = false): array
+    {
+        return [
+            Sections::gauge(
+                $labels[0],
+                $server->loadPercent,
+                $checks->judges('system.load') && !$server->container,
+                Sections::mark($findings, 'system.load'),
+                self::WORDS,
+                $server->cores === null ? null : ($server->cores === 1 ? '1 core' : $server->cores . ' cores'),
+                $server->container ? self::HOST_LOAD : 'The load over 1 minute, against the CPU cores',
+                $titled,
+            ),
+            Sections::gauge(
+                $labels[1],
+                $server->memoryPercent,
+                $checks->judges('system.memory'),
+                Sections::mark($findings, 'system.memory'),
+                self::WORDS,
+                Sections::usedOf($server->memoryUsed, $server->memoryTotal),
+                titled: $titled,
+            ),
+            Sections::gauge(
+                $labels[2],
+                $server->diskPercent,
+                $checks->judges('system.disk'),
+                Sections::mark($findings, 'system.disk'),
+                self::WORDS,
+                Sections::usedOf($server->diskUsed, $server->diskTotal),
+                titled: $titled,
+            ),
+        ];
     }
 
     /**

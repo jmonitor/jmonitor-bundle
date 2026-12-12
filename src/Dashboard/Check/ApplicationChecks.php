@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class ApplicationChecks
@@ -30,6 +31,24 @@ final class ApplicationChecks
         return isset($this->checks[$id]) ? $this->checks[$id]->severity() : null;
     }
 
+    /** the id of the screen that details it, null when no check has this id */
+    public function screen(string $id): ?string
+    {
+        return isset($this->checks[$id]) ? $this->checks[$id]->screen() : null;
+    }
+
+    /** The line of a check that a count of the screen raises; null at zero, or when no check has this id. */
+    public function line(string $id, int $count): ?CheckLine
+    {
+        if ($count <= 0 || !isset($this->checks[$id])) {
+            return null;
+        }
+
+        $check = $this->checks[$id];
+
+        return new CheckLine($id, $check->severity()->tone(), $check->severity()->label(), $check->headline($count));
+    }
+
     /**
      * @param list<string> $more metric types read in the same statement, whose totals the result gives too
      */
@@ -49,7 +68,7 @@ final class ApplicationChecks
         array_push($metrics, ...$more);
 
         if ($metrics === []) {
-            return new RaisedChecks([], [], $period);
+            return new RaisedChecks([], []);
         }
 
         $read = $reader->totals($period, $now, array_values(array_unique($metrics)), array_values(array_unique($keyed)));
@@ -74,7 +93,7 @@ final class ApplicationChecks
             }
         }
 
-        return new RaisedChecks($raised, $totals, $period);
+        return new RaisedChecks($raised, $totals);
     }
 
     /**

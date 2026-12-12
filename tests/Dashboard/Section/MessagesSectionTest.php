@@ -82,19 +82,6 @@ final class MessagesSectionTest extends TestCase
     /**
      * @return iterable<string, array{bool, bool, bool, bool}>
      */
-    public static function recording(): iterable
-    {
-        foreach (self::presence() as $name => [$messenger, $recorded, $counted]) {
-            yield $name => [$messenger, $recorded, $counted, $messenger && $recorded];
-        }
-    }
-
-    #[DataProvider('recording')]
-    public function testItSaysWhetherTheMessagesAreRecorded(bool $messenger, bool $recorded, bool $counted, bool $recording): void
-    {
-        static::assertSame($recording, (new MessagesSection($messenger, $recorded, $counted ? self::queues() : null, self::checks()))->recordsMessages());
-    }
-
     public function testWithoutRecordingItReadsNoStorageAndBringsNeitherTileNorTable(): void
     {
         $reader = new FixedReader();
@@ -395,14 +382,14 @@ final class MessagesSectionTest extends TestCase
 
     private static function raised(): RaisedChecks
     {
-        return new RaisedChecks([], [], Period::OneHour);
+        return new RaisedChecks([], []);
     }
 
     private static function raisedBy(int $failed): RaisedChecks
     {
         $check = new FailedMessagesCheck();
 
-        return new RaisedChecks([$check->id() => $check], [Metric::MESSAGE_FAILED => new MetricValue($failed, (float) $failed, 1.0)], Period::OneHour);
+        return new RaisedChecks([$check->id() => $check], [Metric::MESSAGE_FAILED => new MetricValue($failed, (float) $failed, 1.0)]);
     }
 
     /**

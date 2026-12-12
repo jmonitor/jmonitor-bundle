@@ -25,6 +25,12 @@ final class FixedReader implements ReaderInterface
     /** @var list<list<string>> */
     public array $keyedRequests = [];
 
+    /** @var list<array{Period, int, list<string>, string}> */
+    public array $averageRequests = [];
+
+    /** @var array<string, list<?float>> metric type => the averages of its buckets */
+    public array $averages = [];
+
     /**
      * @param Report|\Closure(ReportQuery): Report       $report
      * @param array<string, string>                     $labels    key => label
@@ -58,5 +64,12 @@ final class FixedReader implements ReaderInterface
         $this->keyedRequests[] = $keyed;
 
         return new Totals(array_intersect_key($this->totals, array_flip($metricTypes)), array_intersect_key($this->keyTotals, array_flip($keyed)));
+    }
+
+    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    {
+        $this->averageRequests[] = [$period, $now, $metricTypes, $key];
+
+        return array_map(fn(string $type): array => $this->averages[$type] ?? array_fill(0, 60, null), array_combine($metricTypes, $metricTypes));
     }
 }
