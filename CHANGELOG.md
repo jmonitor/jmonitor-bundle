@@ -7,34 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Coming from 2.x or from `jmonitor/easyadmin-bundle`: see [UPGRADE-3.0.md](UPGRADE-3.0.md).
-
-### Added
-- `/jmonitor` page: what the application does, recorded in its own database and shown over the last hour, 6 hours, 24 hours or 7 days.
-- Application screens: Requests, Queries with the repeated queries (N+1), Cache, HTTP, Exceptions, Users, and Background for the messages, the scheduled tasks and the commands. Each opens over the Overview, from its card.
-- Checks on the application: server errors, slow requests and queries, N+1, failed calls, messages, tasks and commands, listed in their screen.
-- Header: two counters, critical checks and warnings of the application and the stack, which list them and open the screen or the component of each.
-- Live stack: the server, PHP, Symfony, the web server, MySQL, MariaDB, PostgreSQL, Redis and Valkey read live at the top of the page, with their checks and a detail per component.
-- Server card: curves of the CPU and of the memory over the period of the page, measured each time the recording writes to the database.
-- Overview: one card per screen of the application, with its key figures and what needs a look. It leads to every other screen.
-- Overview: the page shows at once, and its cards follow as soon as their figures are read.
-- Header: a button that opens the installed versions, the settings and the choice of the avatars of the users, their initial or their picture on Gravatar.
-- Symfony detail: the security advisories that affect the installed packages, and the abandoned packages.
-- Background screen: the messages waiting in each Messenger transport.
-- `easyadmin` option: shows the screens inside an EasyAdmin back office, in place of `jmonitor/easyadmin-bundle`.
-- `JmonitorPage` service: shows the screens inside a page of your own.
-- `jmonitor:setup` command: creates or upgrades the two tables when the application may not.
-- `recording`, `storage`, `dashboard`, `easyadmin` and `stack` options.
-
-### Changed
-- Requires PHP 8.2 and `symfony/twig-bundle`; conflicts with `doctrine/doctrine-bundle` older than 2.6.
-- Recording is on by default, except in the `test` environment, and creates the `jmonitor_aggregates` and `jmonitor_keys` tables in the default Doctrine connection.
-- Nothing is sent to jmonitor.io anymore.
-
-### Removed
-- The `jmonitor:collect` command and its `project_api_key`, `http_client` and `collectors` options: a configuration that still sets one of them is refused.
-- The `/jmonitor/php-metrics` endpoint: the `jmonitor_expose_php_metrics` route of `config/routes/jmonitor.yaml` has to be removed.
-- The Cloudflare collector.
+3.0 starts afresh: see the [README](README.md) for what it does and, coming from 2.x or from `jmonitor/easyadmin-bundle`, [UPGRADE-3.0.md](UPGRADE-3.0.md).
 
 ## [2.3.0] - 2026-10-31
 

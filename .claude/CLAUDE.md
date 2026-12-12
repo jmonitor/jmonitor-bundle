@@ -235,7 +235,9 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 
 ## CHANGELOG
 
-Record changes under `## [Unreleased]`, creating the section if absent: one short line per change, as the user sees it, without class names nor mechanism; the technical explanation goes in the commit message or the pull request.
+3.0 starts afresh: until `v3.0.0` is tagged, nothing is recorded, and `## [Unreleased]` only points to the README and `UPGRADE-3.0.md`.
+
+From then on, record changes under `## [Unreleased]`, creating the section if absent: one short line per change, as the user sees it, without class names nor mechanism; the technical explanation goes in the commit message or the pull request.
 
 Never write a version number or a date in `CHANGELOG.md`, even when the task names a target version. Only the `release` skill assigns one, by renaming `## [Unreleased]` to `## [X.Y.Z] - DATE`.
 
