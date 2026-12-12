@@ -1159,6 +1159,9 @@ final class StylesheetTest extends TestCase
         static::assertSame(['flex' => 'none'], $easyAdmin('.jm--easyadmin .jm-toolbar > *'));
         static::assertSame(['flex' => '0 1 auto', 'min-width' => '0', 'overflow' => 'hidden', 'text-overflow' => 'ellipsis', 'white-space' => 'nowrap'], $easyAdmin('.jm--easyadmin .jm-toolbar > .jm-toolbar__note'), 'the note gives way first, its whole text read on hover');
         static::assertSame(['flex' => '0 1 auto', 'min-width' => '0'], $easyAdmin('.jm--easyadmin .jm-toolbar > .jm-live'));
+        static::assertSame('var(--jm-toolbar-gap, var(--ea-sp-6))', $easyAdmin('.jm--easyadmin .jm-toolbar')['gap']);
+        static::assertSame([['--jm-toolbar-gap', '4px']], self::declarationsOf('.jm', '@media (max-width: 400px)'), 'Live keeps its word down to 360 px');
+        static::assertSame([['padding-inline', '5px']], self::declarationsOf('.jm-segmented__item', '@media (max-width: 400px)'));
         static::assertSame('0', $easyAdmin('.jm.jm--easyadmin[data-jm-theme]')['min-width'], 'the actions give way inside the header of EasyAdmin instead of widening the page');
         static::assertStringContainsString('<span class="jm-toolbar__note" title="Read right now, no period">Read right now, no period</span>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/_toolbar.html.twig'));
         static::assertSame(['border-box', 'var(--ea-control-height)'], [$easyAdmin('.jm--easyadmin .jm-segmented')['box-sizing'], $easyAdmin('.jm--easyadmin .jm-segmented')['height']]);

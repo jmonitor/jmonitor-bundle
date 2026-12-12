@@ -3401,6 +3401,16 @@ body.jm .jm-modal .jm-table-wrap {
     }
 }
 
+@media (max-width: 400px) {
+    .jm {
+        --jm-toolbar-gap: 4px;
+    }
+
+    .jm-segmented__item {
+        padding-inline: 5px;
+    }
+}
+
 @media (max-width: 720px) {
     .jm {
         --jm-gutter: 16px;

@@ -59,7 +59,7 @@
     min-width: 0;
     min-height: var(--ea-control-height);
     margin: 0;
-    gap: var(--ea-sp-6);
+    gap: var(--jm-toolbar-gap, var(--ea-sp-6));
 }
 
 .jm--easyadmin .jm-toolbar > * {
