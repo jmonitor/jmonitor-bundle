@@ -68,7 +68,7 @@ final class JmonitorExtension extends AbstractExtension
      *
      * @param array<?float> $values
      * @param ?string       $span   the period the values cover, such as 1h, written under the curve
-     * @param ?string       $tone   the tone of the check that judges the last value: a raised one colours the curve
+     * @param ?string       $tone   the tone of the check that judges its gauge: a raised one colours the curve
      */
     public function percentCurve(array $values, string $label, ?string $span = null, ?string $tone = null): string
     {
