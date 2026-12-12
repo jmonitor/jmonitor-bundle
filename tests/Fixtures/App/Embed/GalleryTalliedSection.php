@@ -31,25 +31,6 @@ final class GalleryTalliedSection implements SectionInterface, BlockSourceInterf
     /** @param 'transfers'|'backlog'|'exports' $id */
     public function __construct(private readonly string $id) {}
 
-    /**
-     * @return array<string, Block> a tally in each of its states
-     */
-    public static function tallies(): array
-    {
-        $counted = [new TallyFigure('async', '1,234'), new TallyFigure('failed', '0')];
-        $uncounted = [new TallyFigure('async', '3'), new TallyFigure('events', hint: 'this transport cannot count'), new TallyFigure('failed', '0')];
-        $many = array_map(static fn(int $i): TallyFigure => new TallyFigure($i === 7 ? str_pad('a_transport_with_a_very_long_name', 200, '_and_a_very_long_name') : 'transport_' . $i, (string) (($i * 37) % 11)), range(1, self::MANY));
-
-        return [
-            'counted' => Block::tally(new Tally('Queues', $counted, tag: 'now', definition: "Messages waiting in each transport, counted 12\u{00A0}s ago.")),
-            'uncounted' => Block::tally(new Tally('Queues', $uncounted, tag: 'now', definition: 'Messages waiting in each transport, counted just now.')),
-            'counting' => Block::tally(new Tally('Queues', status: 'Counting…', definition: 'The messages waiting in each transport are being counted.'))->withReading(),
-            'failed' => Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'warn', definition: "The command counting the queues failed (exit code: 1). Next try in 48\u{00A0}s. Turn the count off with jmonitor.stack.symfony.messenger: false.")),
-            'stale' => Block::tally(new Tally('Queues', $counted, tag: 'stale', tone: 'warn', definition: "Could not be counted again: did not answer in time. Next try in 9\u{00A0}min.")),
-            'many' => Block::tally(new Tally('Queues', $many, tag: 'now', definition: 'Messages waiting in each transport, counted just now.')),
-        ];
-    }
-
     public function id(): string
     {
         return $this->id;
@@ -72,11 +53,11 @@ final class GalleryTalliedSection implements SectionInterface, BlockSourceInterf
 
     public function blocks(ScreenRequest $request): array
     {
-        return [self::tallies()[match ($this->id) {
-            'transfers' => 'uncounted',
-            'backlog' => 'many',
-            'exports' => 'stale',
-        }]];
+        return [match ($this->id) {
+            'transfers' => Block::tally(new Tally('Queues', [new TallyFigure('async', '3'), new TallyFigure('events', hint: 'this transport cannot count'), new TallyFigure('failed', '0')], tag: 'now', definition: 'Messages waiting in each transport, counted just now.')),
+            'backlog' => Block::tally(new Tally('Queues', array_map(static fn(int $i): TallyFigure => new TallyFigure($i === 7 ? str_pad('a_transport_with_a_very_long_name', 200, '_and_a_very_long_name') : 'transport_' . $i, (string) (($i * 37) % 11)), range(1, self::MANY)), tag: 'now', definition: 'Messages waiting in each transport, counted just now.')),
+            'exports' => Block::tally(new Tally('Queues', [new TallyFigure('async', '1,234'), new TallyFigure('failed', '0')], tag: 'stale', tone: 'warn', definition: "Could not be counted again: did not answer in time. Next try in 9\u{00A0}min.")),
+        }];
     }
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, RaisedChecks $raised): ScreenView

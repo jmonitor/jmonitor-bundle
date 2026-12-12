@@ -240,7 +240,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseStatusCodeSame(403);
 
         $crawler = $client->request('GET', '/back-office/monitoring/probe');
-        static::assertSame('0', $crawler->filter('.jm-tile__value')->text());
+        static::assertSame('0 runs', $crawler->filter('.jm-notice__title strong')->text());
         static::assertCount(0, $crawler->filter('tr[data-jm-probe-runs]'));
     }
 
@@ -278,7 +278,7 @@ final class EmbeddedPageTest extends WebTestCase
         $client->request('POST', '/back-office/stateless-action/probe', ['action' => 'ping'], server: ['HTTP_SEC_FETCH_SITE' => 'cross-site']);
         static::assertResponseStatusCodeSame(403);
         $crawler = $client->request('GET', '/back-office/stateless/probe');
-        static::assertSame('0', $crawler->filter('.jm-tile__value')->text());
+        static::assertSame('0 runs', $crawler->filter('.jm-notice__title strong')->text());
 
         $client->request('POST', '/back-office/stateless-action/probe', ['action' => 'ping'], server: ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
         static::assertResponseStatusCodeSame(303);
@@ -295,8 +295,8 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $screen = $crawler->filter('.jm-screen');
         static::assertSame('mixed', $screen->attr('data-jm-state'));
-        static::assertSame(['jm-tiles jm-tiles--compact', 'jm-state jm-state--info'], $screen->filter('.jm-screen > .jm-heading ~ :not(template)')->each(static fn(Crawler $block): string => (string) $block->attr('class')));
-        static::assertSame('Runs', $screen->filter('.jm-tiles .jm-tile__label')->text());
+        static::assertSame(['jm-notice jm-notice--info', 'jm-state jm-state--info'], $screen->filter('.jm-screen > .jm-heading ~ :not(template)')->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertSame('0 runs', $screen->filter('.jm-notice__title strong')->text());
         static::assertSame('Nothing probed yet', $screen->filter('.jm-state .jm-state__title')->text());
     }
 
@@ -312,7 +312,6 @@ final class EmbeddedPageTest extends WebTestCase
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar'), $id);
             static::assertCount(1, $crawler->filter('.jm .jm-header > .jm-header__inner > .jm-toolbar [data-jm-live-toggle]'), $id);
             static::assertCount(1, $crawler->filter('h1'), $id);
-            static::assertCount(0, $crawler->filter('.jm nav.jm-subnav'), $id);
             static::assertSame('Overview', $crawler->filter('.jm-screen h1.jm-visually-hidden')->text(), $id);
 
             if ($modal === null) {
@@ -336,9 +335,8 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $screen = $crawler->filter('.jm-screen');
-        static::assertCount(1, $crawler->filter('.jm-header nav.jm-subnav[aria-label="Stack"]'), 'the tabs a screen brings are those of the page');
         static::assertCount(0, $crawler->filter('#jm-modal'));
-        foreach (['.jm-node[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
+        foreach (['[data-jm-node]', '[data-jm-notice]', '[data-jm-check][data-jm-severity]', '[data-jm-component][data-jm-verdict]', '[data-jm-component][data-jm-reading]', '.jm-chead', '.jm-cchecks', '.jm-fboxes'] as $selector) {
             static::assertGreaterThan(0, $screen->filter($selector)->count(), $selector);
         }
         foreach (['bad', 'warn', 'ok', 'unknown', 'info'] as $tone) {
@@ -361,7 +359,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(3, $table->filter('.jm-tag'));
     }
 
-    public function testTheGalleryShowsTilesAndATableWithoutItsLineOfTitle(): void
+    public function testTheGalleryShowsATableWithoutItsLineOfTitle(): void
     {
         $client = static::createClient(['gallery' => true]);
 
@@ -369,14 +367,6 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('h1'));
-        $tiles = $crawler->filter('.jm-screen > section.jm-tiles')->first()->children('.jm-tile');
-        static::assertSame(
-            ['jm-tile jm-tile--series', 'jm-tile', 'jm-tile jm-tile--bad', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--warn', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--warn'],
-            $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')),
-        );
-        static::assertSame('Requests', $tiles->eq(0)->filter('span.jm-tile__label')->text());
-        static::assertSame(['div', 'div', 'a', 'a', 'div', 'div', 'a'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame('/back-office/monitoring/gallery?menu=3#jm-gallery-routes-wrap', $tiles->eq(2)->attr('href'));
         $table = $crawler->filter('#jm-gallery-slim-wrap');
         static::assertSame('Routes without their line of title', $table->attr('aria-label'));
         $panel = $table->closest('.jm-panel');
@@ -391,23 +381,6 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Requests that matched no route.', $table->filter('code.jm-route--unmatched')->attr('title'));
     }
 
-    public function testTheGalleryShowsARowOfTilesWithoutACurveThatKeepsTheWidthOfItsContent(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        $rows = $crawler->filter('.jm-screen > section.jm-tiles');
-        static::assertSame(['jm-tiles', 'jm-tiles jm-tiles--compact'], $rows->each(static fn(Crawler $row): string => (string) $row->attr('class')));
-        static::assertSame('jm-tiles jm-tiles--compact', $rows->eq(0)->nextAll()->first()->attr('class'), 'the row follows a row of tiles, which keeps its bottom margin');
-        $tiles = $rows->eq(1)->children('.jm-tile');
-        static::assertSame(['jm-tile', 'jm-tile jm-tile--zero', 'jm-tile jm-tile--bad'], $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('class')));
-        static::assertSame(['Users 18', 'Classes 0', 'Server errors 3 Critical'], $tiles->each(static fn(Crawler $tile): string => $tile->text()));
-        static::assertSame(['div', 'div', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertCount(1, $crawler->filter('h1'));
-    }
-
     public function testTheGalleryShowsLinksToATableAndATableWithoutItsCount(): void
     {
         $client = static::createClient(['gallery' => true]);
@@ -415,7 +388,6 @@ final class EmbeddedPageTest extends WebTestCase
         $crawler = $client->request('GET', '/back-office/monitoring/gallery');
 
         static::assertResponseIsSuccessful();
-        static::assertSame('/back-office/monitoring/gallery?menu=3#jm-gallery-repeated-wrap', $crawler->filter('.jm-screen > section.jm-tiles > .jm-tile')->eq(6)->attr('href'));
         $table = $crawler->filter('#jm-gallery-repeated-wrap');
         static::assertSame('jm-gallery-repeated-title', $table->attr('aria-labelledby'));
         $panel = $table->closest('.jm-panel');
@@ -475,7 +447,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['jm-dlist__figure', 'jm-dlist__figure jm-dlist__figure--zero', 'jm-dlist__figure'], $uploads->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
         static::assertSame(['3 Warning', 'jm-dlist__value jm-mtotals__value--warn'], [$uploads->eq(2)->filter('dd')->text(), $uploads->eq(2)->filter('dd')->attr('class')]);
         static::assertSame(['0', '0', '0'], $modal->filter('section[aria-labelledby="jm-modal-totals-webhooks"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
-        static::assertCount(0, $modal->filter('#jm-webhooks, .jm-tile, .jm-tiles'));
+        static::assertCount(0, $modal->filter('#jm-webhooks, .jm-tile'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
 
         $sorted = $client->request('GET', '/back-office/monitoring/gallery-tiled?period=1h&sort=uploads.problems&dir=desc');
@@ -484,67 +456,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Problems', trim($sorted->filter('#jm-uploads-wrap th[aria-sort] a.jm-sort > span')->first()->text()));
     }
 
-    public function testTheGalleryShowsATallyInEachState(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        $tallies = $crawler->filter('.jm-screen > div.jm-tiles.jm-tiles--compact > .jm-tally');
-        static::assertSame(
-            ['jm-tile jm-tally', 'jm-tile jm-tally', 'jm-tile jm-tally', 'jm-tile jm-tally jm-tile--warn', 'jm-tile jm-tally jm-tile--warn', 'jm-tile jm-tally'],
-            $tallies->each(static fn(Crawler $tally): string => (string) $tally->attr('class')),
-        );
-        static::assertCount(6, $crawler->filter('.jm-tally'));
-        static::assertSame([2, 3, 0, 0, 2, GalleryTalliedSection::MANY], $tallies->each(static fn(Crawler $tally): int => $tally->filter('[data-jm-figure]')->count()));
-        static::assertSame(['now', 'now', null, 'Not counted', 'stale', 'now'], $tallies->each(static fn(Crawler $tally): ?string => $tally->filter('.jm-tag')->count() === 1 ? $tally->filter('.jm-tag')->text() : null));
-        static::assertSame([['async', '3'], ['events', ''], ['failed', '0']], $tallies->eq(1)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
-        static::assertSame('this transport cannot count', $tallies->eq(1)->filter('[data-jm-figure="events"] .jm-visually-hidden')->text());
-        static::assertSame('Counting…', $tallies->eq(2)->filter('.jm-tally__status')->text());
-        static::assertSame([false, false, true, false, false, false], $tallies->each(static fn(Crawler $tally): bool => $tally->attr('data-jm-reading') !== null));
-        static::assertStringEndsWith('Turn the count off with jmonitor.stack.symfony.messenger: false.', $tallies->eq(3)->filter('.jm-tally__status .jm-visually-hidden')->text());
-        static::assertSame(200, \strlen((string) $tallies->eq(5)->filter('[data-jm-figure]')->eq(6)->attr('data-jm-figure')));
-        static::assertCount(1, $crawler->filter('h1'));
-    }
-
-    public function testTheGalleryShowsAComponentTileInEachState(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        $block = $crawler->filter('.jm-screen > div.jm-ctiles');
-        static::assertCount(1, $block);
-        $tiles = $block->filter('section.jm-ctiles__row[aria-label="Components"]')->children('.jm-ctile');
-        static::assertSame(
-            ['system', 'php', 'symfony', 'frankenphp', 'apache', 'mysql.default', 'mysql.reports', 'postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', 'redis.redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379', 'memcached'],
-            $tiles->each(static fn(Crawler $tile): string => (string) $tile->attr('data-jm-component')),
-        );
-        static::assertSame(
-            ['jm-card__dot jm-card__dot--ok jm-ctile__dot', 'jm-card__dot jm-card__dot--warn jm-ctile__dot', 'jm-card__dot jm-card__dot--ok jm-ctile__dot', 'jm-card__dot jm-card__dot--ok jm-ctile__dot', 'jm-card__dot jm-card__dot--unknown jm-ctile__dot', 'jm-card__dot jm-card__dot--bad jm-ctile__dot', 'jm-card__dot jm-card__dot--unknown jm-ctile__dot', 'jm-card__dot jm-card__dot--warn jm-ctile__dot', 'jm-card__dot jm-card__dot--bad jm-ctile__dot', 'jm-card__dot jm-card__dot--ok jm-ctile__dot'],
-            $tiles->each(static fn(Crawler $tile): string => (string) $tile->filter('.jm-ctile__dot')->attr('class')),
-        );
-        static::assertSame(['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'div'], $tiles->each(static fn(Crawler $tile): string => $tile->nodeName()));
-        static::assertSame([3, 2, 3, 3, 0, 0, 0, 3, 3, 1], $tiles->each(static fn(Crawler $tile): int => $tile->filter('[data-jm-figure]')->count()));
-        static::assertSame([[], ['Warning'], [], [], ['Unknown'], ['Critical'], [], ['Warning'], ['Critical', 'Warning'], []], $tiles->each(static fn(Crawler $tile): array => $tile->filter('.jm-ctile__line > .jm-visually-hidden:first-child')->each(static fn(Crawler $tag): string => $tag->text())));
-        static::assertSame([false, false, false, false, false, false, true, false, false, false], $tiles->each(static fn(Crawler $tile): bool => $tile->attr('data-jm-reading') !== null));
-        static::assertSame('Reading…', $tiles->eq(6)->filter('.jm-ctile__reading')->text());
-        static::assertSame([['Threads', '2 / 8'], ['Queue', '0'], ['Requests', '']], $tiles->eq(3)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
-        static::assertSame('at the next refresh', $tiles->eq(3)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
-        static::assertSame(['jm-card__setting jm-ctile__figure', 'jm-card__setting jm-ctile__figure', 'jm-card__setting jm-ctile__figure jm-ctile__figure--zero jm-ctile__figure--reading'], $tiles->eq(2)->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
-        static::assertStringEndsWith('.internal.example:3306', (string) $tiles->eq(5)->filter('.jm-ctile__line')->attr('title'));
-        static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $tiles->eq(5)->attr('href'));
-        static::assertSame('jm-component-postgresql.reporting_read_replica_with_a_name_of_sixty_four_characters_long', $tiles->eq(7)->attr('id'));
-        static::assertSame('jm-component-redis.redis-primary-0.redis-headless.monitoring.svc.cluster.local%3A6379', $tiles->eq(8)->attr('id'));
-        static::assertSame(['2 more connections', 'Not detected', 'Nginx SERVER_SOFTWARE does not name it', 'Valkey redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379 did not answer'], $block->filter('p.jm-ctiles__foot')->children()->each(static fn(Crawler $part): string => $part->text()));
-        $ids = $crawler->filter('.jm-screen [id]')->each(static fn(Crawler $element): string => (string) $element->attr('id'));
-        static::assertSame($ids, array_values(array_unique($ids)));
-        static::assertCount(1, $crawler->filter('h1'));
-    }
-
-    public function testTheGalleryShowsTheHeadTheChecksAndTheBoxesOfAComponentInEachState(): void
+    public function testTheGalleryShowsTheHeadTheChecksAndTheBoxBeingReadOfAComponent(): void
     {
         $client = static::createClient(['gallery' => true]);
 
@@ -575,29 +487,8 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('.jm-panel__age'));
 
         $row = $crawler->filter('.jm-screen > div.jm-fboxes');
-        $boxes = $row->filter('section.jm-fbox');
         static::assertSame('', $row->attr('data-jm-reading'));
-        static::assertSame(
-            [['Traffic', 'OPcache', 'Usage', 'Cache', 'Settings', 'Keyspace', 'Flex', 'More figures'], ['Bundles', 'Outdated recipes']],
-            $row->children('div.jm-fboxes__row')->each(static fn(Crawler $line): array => $line->children('section.jm-fbox')->each(static fn(Crawler $box): string => (string) $box->attr('aria-label'))),
-            'a box with nothing to show is left out, and the lists of names have a row of their own',
-        );
-        static::assertSame(['jm-fboxes__row', 'jm-fboxes__row jm-fboxes__row--names'], $row->children()->each(static fn(Crawler $line): string => (string) $line->attr('class')));
-        static::assertSame(
-            ['jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox jm-tile--bad', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-tile--warn', 'jm-tile jm-fbox', 'jm-tile jm-fbox jm-fbox--names', 'jm-tile jm-fbox jm-fbox--names'],
-            $boxes->each(static fn(Crawler $box): string => (string) $box->attr('class')),
-        );
-        static::assertSame([4, 2, 3, 3, 10, 16, 1, 0, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('[data-jm-figure]')->count()));
-        static::assertSame([0, 2, 2, 0, 0, 0, 0, 0, 0, 0], $boxes->each(static fn(Crawler $box): int => $box->filter('svg.jm-fbox__bar')->count()));
-        static::assertSame(['Warning', 'Critical', 'Info', 'Warning'], $boxes->filter('.jm-fbox__line > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertSame([['Slow queries', '0'], ['Requests', '']], $boxes->eq(0)->filter('.jm-fbox__figure--zero')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
-        static::assertSame('at the next refresh', $boxes->eq(0)->filter('[data-jm-figure="Requests"] .jm-visually-hidden')->text());
-        static::assertCount(10, $boxes->eq(4)->filter('.jm-fbox__label--setting'));
-        static::assertSame(40, \strlen((string) $boxes->eq(4)->filter('[data-jm-figure]')->eq(2)->attr('data-jm-figure')));
-        static::assertCount(30, $boxes->eq(8)->filter('ul.jm-fbox__names > li'));
-        static::assertSame(['read 2 min ago', 'read 12 min ago'], $boxes->filter('.jm-fbox__head > .jm-tag')->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertStringStartsWith('Could not be read again', $boxes->eq(9)->filter('.jm-fbox__head > .jm-visually-hidden')->text());
-        static::assertSame('Reading…', $boxes->eq(7)->text());
+        static::assertSame([['More figures', 'Reading…']], $row->filter('section.jm-fbox')->each(static fn(Crawler $box): array => [$box->attr('aria-label'), $box->text()]));
         static::assertCount(1, $crawler->filter('h1'));
     }
 
@@ -619,31 +510,7 @@ final class EmbeddedPageTest extends WebTestCase
         );
         static::assertCount(GalleryTalliedSection::MANY, $modal->filter('.jm-mtally')->eq(1)->filter('[data-jm-figure]'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
-        static::assertCount(0, $modal->filter('.jm-state, .jm-tile, .jm-tiles, .jm-tally, [data-jm-reading]'));
-    }
-
-    public function testTheGalleryShowsTheWebServerThatAnsweredAndCardsInTwoColumns(): void
-    {
-        $client = static::createClient(['gallery' => true]);
-
-        $crawler = $client->request('GET', '/back-office/monitoring/gallery');
-
-        static::assertResponseIsSuccessful();
-        static::assertSame('Web server that answered 2b5cc2234b69', $crawler->filter('.jm-screen > .jm-server > .jm-server__tag')->text());
-        $columns = $crawler->filter('.jm-screen > .jm-columns > .jm-columns__grid > .jm-columns__col');
-        static::assertSame([['Components', 'Application'], ['Versions', 'Configuration']], $columns->each(static fn(Crawler $column): array => $column->filter('section.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text())));
-        $rows = $columns->eq(0)->filter('.jm-card__row');
-        static::assertSame(['ok', 'warn', 'bad', 'unknown'], array_values(array_unique($rows->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
-        static::assertSame(['a', 'a', 'a', 'a', 'a', 'div', 'a', 'a', 'a', 'a', 'div'], $rows->each(static fn(Crawler $row): string => $row->nodeName()));
-        static::assertSame(['/back-office/monitoring/gallery?menu=3&period=1h', '/back-office/monitoring/gallery?menu=3&period=1h'], [$rows->eq(8)->attr('href'), $rows->eq(9)->attr('href')]);
-        static::assertSame('/back-office/monitoring/gallery?menu=3&connection=default', $rows->eq(2)->attr('href'));
-        static::assertSame('jm-gallery-mysql', $rows->eq(2)->attr('id'));
-        static::assertSame(80, mb_strlen((string) $rows->eq(3)->filter('.jm-card__detail')->attr('title')));
-        static::assertSame(['Reading…'], $rows->filter('.jm-card__reading')->each(static fn(Crawler $reading): string => $reading->text()));
-        static::assertSame(['warn', '2 more connections'], [$columns->eq(0)->filter('.jm-card__body > .jm-notice')->attr('data-jm-notice'), $columns->eq(0)->filter('.jm-card__more')->text()]);
-        static::assertCount(8, $columns->eq(1)->filter('.jm-card--settings .jm-card__setting'));
-        static::assertSame(['span', 'a'], $columns->eq(1)->filter('.jm-card--versions .jm-card__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
-        static::assertCount(1, $crawler->filter('h1'));
+        static::assertCount(0, $modal->filter('.jm-state, .jm-tile, [data-jm-reading]'));
     }
 
     public function testTheGalleryShowsTheCardOfTheServerAndThePillsOfTheStack(): void
@@ -711,7 +578,7 @@ final class EmbeddedPageTest extends WebTestCase
         for ($i = 0; $i < 2; ++$i) {
             $crawler = $client->request('GET', '/back-office/monitoring/gallery');
             static::assertResponseIsSuccessful();
-            $seen[] = (string) $crawler->filter('.jm-node')->attr('data-jm-node');
+            $seen[] = explode('.', (string) $crawler->filter('.jm-stack [data-jm-node]')->attr('data-jm-node'))[0];
         }
 
         sort($seen);

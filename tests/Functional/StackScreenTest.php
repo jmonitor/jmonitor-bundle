@@ -64,7 +64,7 @@ final class StackScreenTest extends WebTestCase
 
         static::assertResponseStatusCodeSame(200);
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
-        static::assertCount(0, $crawler->filter('#jm-modal[open], .jm-nav, .jm-subnav, form[action="/jmonitor/_action/stack"]'));
+        static::assertCount(0, $crawler->filter('#jm-modal[open], .jm-nav, form[action="/jmonitor/_action/stack"]'));
         static::assertSame(['Server', 'Stack'], $crawler->filter('.jm-stack > section > .jm-card__head > h2')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(1, $crawler->filter('.jm-srv[data-jm-component="system"]'));
         static::assertCount(1, $crawler->filter('.jm-pill[data-jm-component="php"]'));
@@ -91,8 +91,8 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['PHP', \PHP_VERSION], [$stack->filter('#jm-component-php .jm-pill__name')->text(), $stack->filter('#jm-component-php .jm-pill__version')->text()]);
         static::assertMatchesRegularExpression('/^read /', $stack->filter('.jm-pills__head .jm-card__mention')->text());
         static::assertSame($pills->count(), $stack->filter('.jm-pill > .jm-visually-hidden:first-child')->count(), 'the word of a dot is only told to a screen reader');
-        static::assertCount(0, $stack->filter('.jm-mark, .jm-tag, [data-jm-check], details, .jm-ctile'));
-        static::assertCount(0, $crawler->filter('.jm-subnav, .jm-ctiles, .jm-screen > p.jm-node'));
+        static::assertCount(0, $stack->filter('.jm-mark, .jm-tag, [data-jm-check], details'));
+        static::assertCount(0, $crawler->filter('.jm-screen > p.jm-node'));
 
         $crawler = $client->request('GET', '/jmonitor/stack/php');
 
@@ -106,7 +106,7 @@ final class StackScreenTest extends WebTestCase
         $notes = $modal->filter('.jm-modal__note')->each(static fn(Crawler $note): string => $note->text());
         static::assertSame([\PHP_VERSION, false], [$modal->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'), \in_array(\PHP_VERSION, $notes, true)], 'the version is in its card, not in the head');
         static::assertMatchesRegularExpression('/^read /', $notes[0] ?? '');
-        static::assertCount(0, $modal->filter('h1, .jm-modal__body h2, .jm-heading, .jm-lead, .jm-guide, .jm-ctiles, .jm-checks, .jm-state, .jm-subnav, .jm-chead, details:not(.jm-cchecks__card)'));
+        static::assertCount(0, $modal->filter('h1, .jm-modal__body h2, .jm-heading, .jm-lead, .jm-guide, .jm-checks, .jm-state, .jm-chead, details:not(.jm-cchecks__card)'));
         $shown = $modal->text();
         foreach ($modal->filter('.jm-dgauge__word')->each(static fn(Crawler $word): string => $word->text()) as $word) {
             $shown = (string) preg_replace('/' . preg_quote($word, '/') . '/', '', $shown, 1);
@@ -339,7 +339,7 @@ final class StackScreenTest extends WebTestCase
             static::assertSame('jm-component-' . $id, $modal->filter('.jm-modal__frame')->attr('data-jm-opener'));
             static::assertCount(1, $crawler->filter('.jm-stack #jm-component-' . $id), 'the pill that opens it is on the page behind');
             static::assertCount(1, $modal->filter('form[action="/jmonitor/_action/stack/' . $id . '"] button'));
-            static::assertCount(0, $crawler->filter('.jm-subnav, .jm-chead'));
+            static::assertCount(0, $crawler->filter('.jm-chead'));
         }
 
         $php = $client->request('GET', '/jmonitor/stack/php')->filter('#jm-modal');
@@ -424,7 +424,7 @@ final class StackScreenTest extends WebTestCase
         static::assertStringNotContainsString('<html', $html);
         $fragment = new Crawler($html);
         static::assertSame('/jmonitor/_fragment/stack/php', $fragment->filter('.jm-modal__frame[data-jm-modal-content="php"]')->attr('data-jm-fragment-url'));
-        static::assertCount(0, $fragment->filter('.jm-screen, .jm-stack, .jm-subnav, h1'));
+        static::assertCount(0, $fragment->filter('.jm-screen, .jm-stack, h1'));
         static::assertCount(1, $fragment->filter('[data-jm-component="php"]'));
         static::assertContains('Config', $fragment->filter('.jm-dcard .jm-card__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['PHP'], $fragment->filter('h2')->each(static fn(Crawler $title): string => $title->text()));

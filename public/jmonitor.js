@@ -10,10 +10,9 @@
     var FAST_TRIES = 5;
     var SECOND = 1000;
     var PAGE_PARAMETERS = ['period', 'sort', 'dir'];
-    var ROWS = '.jm-subnav, .jm-instances__row';
+    var ROWS = '.jm-instances__row';
     var root = document.querySelector('[data-jm-live]');
 
-    revealCurrentTabs(document);
     revealCurrentInstances(document);
     foldChecks(document);
     var missingPhotos = {};
@@ -165,17 +164,6 @@
 
     window.addEventListener('resize', placeOpenAlerts);
     window.addEventListener('scroll', placeOpenAlerts, { capture: true, passive: true });
-
-    function revealCurrentScreen(nav) {
-        reveal(nav, nav ? nav.querySelector('[aria-current="page"]') : null);
-    }
-
-    function revealCurrentTabs(scope) {
-        var navs = scope.querySelectorAll('.jm-subnav');
-        for (var n = 0; n < navs.length; n++) {
-            revealCurrentScreen(navs[n]);
-        }
-    }
 
     function revealCurrentInstances(scope) {
         var rows = scope.querySelectorAll('.jm-instances__row');
@@ -589,8 +577,6 @@
     function fillSlot(slot, html) {
         var active = document.activeElement;
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
-        var row = focused ? active.closest(ROWS) : null;
-        var scrollLeft = row ? row.scrollLeft : 0;
         var popover = slot.querySelector('[popover]');
         var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
 
@@ -611,16 +597,6 @@
 
         if (element) {
             element.focus({ preventScroll: true });
-        }
-
-        var rows = slot.querySelectorAll(ROWS);
-
-        for (var r = 0; r < rows.length; r++) {
-            if (element && rows[r].contains(element)) {
-                rows[r].scrollLeft = scrollLeft;
-            } else {
-                reveal(rows[r], rows[r].querySelector('[aria-current]'));
-            }
         }
     }
 

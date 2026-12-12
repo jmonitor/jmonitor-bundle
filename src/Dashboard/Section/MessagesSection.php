@@ -67,11 +67,6 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         return $this->messenger && ($this->recorded || $this->queues !== null);
     }
 
-    public function recordsMessages(): bool
-    {
-        return $this->messenger && $this->recorded;
-    }
-
     public function sorts(): array
     {
         return [

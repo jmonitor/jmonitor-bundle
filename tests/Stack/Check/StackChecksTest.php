@@ -429,7 +429,7 @@ final class StackChecksTest extends TestCase
         $health = self::checks()->health(new StackState(null, Snapshots::NOW, CacheState::Working, [], [], 'The stack could not be read.'));
 
         self::assertSame([], $health->findings);
-        self::assertSame(Verdict::Unknown, $health->componentVerdict(Component::System));
+        self::assertSame(Verdict::Unknown, $health->verdict(Component::System));
     }
 
     public function testEachInstanceIsJudgedOnItsOwn(): void
@@ -442,7 +442,6 @@ final class StackChecksTest extends TestCase
         self::assertSame('a', self::find($health, 'system.memory')?->instance);
         self::assertSame(Verdict::Critical, $health->verdict(Component::System, 'a'));
         self::assertSame(Verdict::Healthy, $health->verdict(Component::System, 'b'));
-        self::assertSame(Verdict::Critical, $health->componentVerdict(Component::System));
     }
 
     /**
@@ -797,7 +796,6 @@ final class StackChecksTest extends TestCase
         self::assertSame('The application reaches this server through the same connection: when it cannot be reached from here, the application cannot use it either. Fix the cause given, then refresh.', $finding->explanation);
         self::assertNull($finding->age);
         self::assertSame(Verdict::Critical, $health->verdict(Component::Mysql));
-        self::assertSame(Verdict::Critical, $health->componentVerdict(Component::Mysql));
     }
 
     public function testADatabaseThatAnsweredAnErrorIsAWarning(): void

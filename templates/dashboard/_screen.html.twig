@@ -1,12 +1,9 @@
 {% autoescape 'html' %}
-{% set opening = page.body|filter(block => block.type != 'server')|first %}
-{% set explained = not opening or opening.state.value != 'ready' or opening.type == 'notice' or (opening.type == 'component_tiles' and opening.content.tiles is empty) %}
+{% set opening = page.blocks|first %}
+{% set explained = not opening or opening.state.value != 'ready' or opening.type == 'notice' %}
 {% set headed = opening and opening.type == 'component_head' and opening.state.value == 'ready' %}
 {% set digested = opening and opening.type in ['stack', 'digests', 'awaited_digests'] and opening.state.value == 'ready' %}
 <div class="jm-screen{{ digested ? ' jm-screen--wide' }}" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
-{% if page.tabs and page.tabs.node is not null %}
-    <p class="jm-node" data-jm-node="{{ page.tabs.node }}" data-jm-node-changed hidden>Answered by <strong>{{ page.tabs.node }}</strong><span class="jm-node__changed"> — another web server answered this refresh</span></p>
-{% endif %}
 {% if not headed %}
 {% set framed = explained or not (host_header or digested) %}
 {% if framed %}
@@ -26,7 +23,7 @@
     </div>
 {% endif %}
 {% endif %}
-{% for block in page.body %}
+{% for block in page.blocks %}
     {{ include('@Jmonitor/dashboard/block/' ~ (block.state.value == 'ready' ? block.type : 'state') ~ '.html.twig', {block: block, section: null, page_title: headed and block is same as(opening)}) }}
 {% endfor %}
 {% if page.reading and not under_modal %}
@@ -36,6 +33,5 @@
 {% if page.drawer %}
 <template data-jm-slot-content="drawer">{{ include('@Jmonitor/dashboard/_drawer_content.html.twig', {drawer: page.drawer}, with_context = false) }}</template>
 {% endif %}
-<template data-jm-slot-content="subnav">{% if page.tabs %}{{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}, urls: urls}, with_context = false) }}{% endif %}</template>
 </div>
 {% endautoescape %}

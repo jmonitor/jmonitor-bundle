@@ -193,7 +193,6 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame($stack, $view->stack);
         static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], self::digestIds($view));
-        static::assertNull($view->cards);
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], array_map(static fn(CardSetting $version): string => $version->label, self::drawer($view)->versions));
         static::assertEquals(self::settings()->settings(), self::drawer($view)->settings);
         static::assertSame([], $view->tables);

@@ -136,7 +136,7 @@ final class ServerDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance(new ComponentSnapshot(Component::System, [])), [], Snapshots::NOW);
 
         self::assertInstanceOf(FigureBox::class, $sections[0]);
-        self::assertTrue($sections[0]->reading);
+        self::assertSame('More figures', $sections[0]->title);
     }
 
     public function testAnOutdatedMainValueLeavesItsAgeToTheHeadOfThePage(): void

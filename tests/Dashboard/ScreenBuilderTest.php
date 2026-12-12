@@ -32,10 +32,8 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\Card;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cards;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -290,18 +288,6 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([Block::TILES, Block::TABLE], self::types($page->blocks));
         static::assertSame([$tiles, $first], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
         static::assertSame([Block::TABLE], self::types($this->builder()->create($view(new ScreenView([$first])), null, null, null)->blocks), 'A view without tiles is its tables alone.');
-    }
-
-    public function testCardsStandInForTheTiles(): void
-    {
-        $cards = new Cards([Card::ofRows('application', 'Application', [])]);
-        $first = $this->table(rows: 1);
-        $screen = new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([$first], cards: $cards, tiles: [new Tile('Requests', '12')]));
-
-        $page = $this->builder()->create($screen, null, null, null);
-
-        static::assertSame([Block::CARDS, Block::TABLE], self::types($page->blocks));
-        static::assertSame([$cards, $first], array_map(static fn(Block $block): mixed => $block->content, $page->blocks));
     }
 
     public function testAnEmptyScreenWithTilesShowsItsTilesAlone(): void
@@ -964,7 +950,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([], $plain->tallies);
     }
 
-    public function testAScreenOfTiledSectionsKeepsTheTiledFormWithoutTiles(): void
+    public function testASectionWithoutTilesKeepsItsTallies(): void
     {
         $tally = self::tally();
         $screen = self::composed(
@@ -976,8 +962,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages', 'section tasks'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::TILES, Block::TABLE], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[0]->content);
+        static::assertSame([Block::TABLE], self::types($messages->blocks));
         static::assertSame([$tally], $messages->tallies);
         $tasks = self::sectionOf($page, 'tasks');
         static::assertSame([Block::TABLE], self::types($tasks->blocks));
@@ -994,8 +979,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages', 'section commands'], self::shape($page), 'a section with neither tile, table nor block of its own is left out');
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::NOTICE, Block::TILES], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[1]->content);
+        static::assertSame([Block::NOTICE], self::types($messages->blocks));
         static::assertSame([$tally], $messages->tallies);
         $commands = self::sectionOf($page, 'commands');
         static::assertSame([Block::TILES], self::types($commands->blocks));
@@ -1003,7 +987,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame('ready', $page->state());
     }
 
-    public function testACauseOfTheWholePageLeavesASectionOfAScreenOfTiledSectionsItsTallyAloneInTheTiledForm(): void
+    public function testACauseOfTheWholePageLeavesASectionItsTallyAlone(): void
     {
         $file = $this->path();
         touch($file);
@@ -1024,8 +1008,7 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertSame([Block::TILES], self::types($messages->blocks), $case);
-            static::assertSame([], $messages->blocks[0]->content, $case);
+            static::assertSame([], $messages->blocks, $case);
             static::assertSame([$tally], $messages->tallies, $case);
         }
     }
@@ -1111,8 +1094,7 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => [$page, $cause]) {
             static::assertSame(['table ' . $cause, 'section messages'], self::shape($page), $case);
             $messages = self::sectionOf($page, 'messages');
-            static::assertSame([Block::TILES], self::types($messages->blocks), $case);
-            static::assertSame([], $messages->blocks[0]->content, $case);
+            static::assertSame([], $messages->blocks, $case);
             static::assertCount(1, $messages->tallies, $case);
         }
     }
@@ -1127,8 +1109,7 @@ final class ScreenBuilderTest extends TestCase
 
         static::assertSame(['section messages'], self::shape($page));
         $messages = self::sectionOf($page, 'messages');
-        static::assertSame([Block::TILES], self::types($messages->blocks));
-        static::assertSame([], $messages->blocks[0]->content);
+        static::assertSame([], $messages->blocks);
         static::assertCount(1, $messages->tallies);
         static::assertSame([], $this->builder()->create(self::composed($uncounted), null, null, null)->blocks);
     }
@@ -1236,17 +1217,17 @@ final class ScreenBuilderTest extends TestCase
         ));
     }
 
-    public function testTheStackOpensThePageBeforeItsCardsAndItsTables(): void
+    public function testTheStackOpensThePageBeforeItsTilesAndItsTables(): void
     {
-        $cards = new Cards([Card::ofRows('application', 'Application', [])]);
+        $tiles = [new Tile('Requests', '12')];
         $table = $this->table(rows: 1);
         $stack = new StackGlance(pills: [self::pill()], node: 'web-1');
         $view = static fn(ScreenView $view): StubScreen => new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => $view);
 
-        $page = $this->builder()->create($view(new ScreenView([$table], cards: $cards, stack: $stack)), null, null, null);
+        $page = $this->builder()->create($view(new ScreenView([$table], tiles: $tiles, stack: $stack)), null, null, null);
 
-        static::assertSame([Block::STACK, Block::CARDS, Block::TABLE], self::types($page->blocks));
-        static::assertSame([$stack, $cards], [$page->blocks[0]->content, $page->blocks[1]->content]);
+        static::assertSame([Block::STACK, Block::TILES, Block::TABLE], self::types($page->blocks));
+        static::assertSame([$stack, $tiles], [$page->blocks[0]->content, $page->blocks[1]->content]);
         static::assertFalse($page->blocks[0]->reading);
         static::assertSame([Block::TABLE], self::types($this->builder()->create($view(new ScreenView([$table])), null, null, null)->blocks));
 

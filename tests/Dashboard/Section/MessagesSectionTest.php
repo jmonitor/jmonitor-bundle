@@ -82,19 +82,6 @@ final class MessagesSectionTest extends TestCase
     /**
      * @return iterable<string, array{bool, bool, bool, bool}>
      */
-    public static function recording(): iterable
-    {
-        foreach (self::presence() as $name => [$messenger, $recorded, $counted]) {
-            yield $name => [$messenger, $recorded, $counted, $messenger && $recorded];
-        }
-    }
-
-    #[DataProvider('recording')]
-    public function testItSaysWhetherTheMessagesAreRecorded(bool $messenger, bool $recorded, bool $counted, bool $recording): void
-    {
-        static::assertSame($recording, (new MessagesSection($messenger, $recorded, $counted ? self::queues() : null, self::checks()))->recordsMessages());
-    }
-
     public function testWithoutRecordingItReadsNoStorageAndBringsNeitherTileNorTable(): void
     {
         $reader = new FixedReader();

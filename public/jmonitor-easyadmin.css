@@ -50,44 +50,6 @@
     border-bottom: 0;
 }
 
-.jm--easyadmin .jm-header__screens {
-    max-width: none;
-    margin: 0 0 calc(var(--ea-sp-12) + var(--ea-sp-6));
-    padding: 0;
-}
-
-.jm--easyadmin .jm-subnav {
-    flex-wrap: wrap;
-    gap: var(--ea-sp-3);
-    width: auto;
-    margin: 0;
-    padding: 0;
-    overflow-x: visible;
-}
-
-.jm--easyadmin .jm-subnav__item {
-    gap: var(--ea-sp-3);
-    padding: var(--ea-sp-4) var(--ea-sp-7);
-    border: var(--border-width) solid var(--border-color);
-    border-radius: var(--border-radius-lg);
-    color: var(--text-muted);
-    font-size: var(--font-size-base);
-    line-height: 20px;
-}
-
-.jm--easyadmin .jm-subnav__item .jm-icon,
-.jm--easyadmin .jm-subnav__item:hover .jm-icon,
-.jm--easyadmin .jm-subnav__item[aria-current="page"] .jm-icon {
-    color: currentColor;
-}
-
-.jm--easyadmin .jm-subnav__item:hover,
-.jm--easyadmin .jm-subnav__item[aria-current="page"] {
-    background: var(--sidebar-menu-active-item-bg);
-    color: var(--sidebar-menu-active-item-color);
-    box-shadow: none;
-}
-
 .jm--easyadmin .jm-main {
     padding: 0;
 }
@@ -97,7 +59,7 @@
     min-width: 0;
     min-height: var(--ea-control-height);
     margin: 0;
-    gap: var(--ea-sp-6);
+    gap: var(--jm-toolbar-gap, var(--ea-sp-6));
 }
 
 .jm--easyadmin .jm-toolbar > * {
@@ -117,7 +79,6 @@
     white-space: nowrap;
 }
 
-.jm--easyadmin .jm-subnav__item,
 .jm--easyadmin .jm-segmented__item,
 .jm--easyadmin .jm-button {
     font-weight: var(--font-weight-medium);
@@ -135,10 +96,6 @@
     border-radius: var(--button-border-radius-sm);
 }
 
-.jm--easyadmin .jm-subnav__item:focus-visible {
-    border-radius: var(--border-radius-lg);
-}
-
 .jm--easyadmin .jm-button {
     height: var(--ea-control-height);
     padding: 0 var(--ea-control-padding-x);
@@ -152,11 +109,6 @@
 .jm--easyadmin .jm-button:hover {
     background: var(--button-default-light-bg);
     color: var(--button-default-outline-color);
-}
-
-.jm--easyadmin .jm-tile__label {
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
 }
 
 .jm--easyadmin .jm-table thead th {
@@ -212,26 +164,9 @@
     --jm-card-dot-bad: var(--badge-danger-tone);
 }
 
-.jm--easyadmin .jm-server,
-.jm--easyadmin .jm-columns {
-    margin-bottom: var(--ea-sp-10);
-}
-
 .jm--easyadmin .jm-srv .jm-digest__head,
 .jm--easyadmin .jm-digest .jm-digest__head {
     padding: 0 var(--ea-sp-2) 0 var(--ea-sp-8);
-}
-
-.jm--easyadmin .jm-server__tag {
-    border-color: transparent;
-    border-radius: var(--badge-border-radius);
-    background: var(--badge-secondary-bg);
-    color: var(--badge-secondary-color);
-}
-
-.jm--easyadmin .jm-columns__grid,
-.jm--easyadmin .jm-columns__col {
-    gap: var(--ea-sp-10);
 }
 
 .jm--easyadmin .jm-card {

@@ -15,11 +15,11 @@ use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\ServerReading;
-use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
 
 final class ServerDetail implements DetailInterface
 {
     private const WORDS = ['Healthy', 'Warning', 'Critical'];
+    private const HOST_LOAD = 'Load is measured on the host node';
     private const TITLES = ['CPU usage', 'RAM usage', 'Disk usage'];
 
     /**
@@ -86,7 +86,7 @@ final class ServerDetail implements DetailInterface
                 Sections::mark($findings, 'system.load'),
                 self::WORDS,
                 $server->cores === null ? null : ($server->cores === 1 ? '1 core' : $server->cores . ' cores'),
-                $server->container ? CardBuilder::HOST_LOAD : 'The load over 1 minute, against the CPU cores',
+                $server->container ? self::HOST_LOAD : 'The load over 1 minute, against the CPU cores',
                 $titled,
             ),
             Sections::gauge(

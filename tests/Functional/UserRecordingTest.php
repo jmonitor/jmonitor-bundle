@@ -273,7 +273,7 @@ final class UserRecordingTest extends WebTestCase
 
         $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
-        static::assertNotContains('Users', $crawler->filter('.jm-header .jm-subnav__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertNotContains('Users', $crawler->filter('.jm-digest h2')->each(static fn(Crawler $item): string => $item->text()));
 
         $client->request('GET', '/jmonitor/users');
         static::assertResponseStatusCodeSame(404);

@@ -60,12 +60,4 @@ final readonly class StackHealth
             array_values(array_filter($this->verdicts, static fn(array $verdict): bool => $verdict['component'] === $component)),
         );
     }
-
-    public function componentVerdict(Component $component): Verdict
-    {
-        return Verdict::worst(...array_map(
-            static fn(array $verdict): Verdict => $verdict['verdict'],
-            array_values(array_filter($this->verdicts, static fn(array $verdict): bool => $verdict['component'] === $component)),
-        ));
-    }
 }

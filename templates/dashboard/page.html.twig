@@ -2,8 +2,8 @@
 {% set path = path ?? page.screen.id %}
 {% set header = standalone ? 'header' : 'div' %}
 {% set main = standalone ? 'main' : 'div' %}
-<{{ header }} class="jm-header{{ host_header ? ' jm-header--host' }}">
 {% if not host_header %}
+<{{ header }} class="jm-header">
     <div class="jm-header__inner">
         {% if standalone %}
             <a class="jm-brand" href="{{ urls.page('') }}">
@@ -22,9 +22,8 @@
         {% endif %}
         {{ include('@Jmonitor/dashboard/_toolbar.html.twig') }}
     </div>
-{% endif %}
-    <div class="jm-header__screens" data-jm-slot="subnav">{% if page.tabs %}{{ include('@Jmonitor/dashboard/block/subnav.html.twig', {block: {content: page.tabs}, urls: urls}, with_context = false) }}{% endif %}</div>
 </{{ header }}>
+{% endif %}
 <{{ main }} id="jm-main" class="jm-main" data-jm-live data-jm-fragment-url="{{ urls.fragment(path, page.query) }}">
     <div data-jm-content>
         {{ include('@Jmonitor/dashboard/_screen.html.twig', {under_modal: detail is not null}) }}

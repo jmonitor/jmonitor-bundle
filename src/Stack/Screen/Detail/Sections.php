@@ -7,7 +7,6 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -44,10 +43,10 @@ final class Sections
     }
 
     /**
-     * A box being read while the collector was never read, nothing when it failed, and its boxes and tables with
+     * A box being read while the collector was never read, nothing when it failed, and its rows and tables with
      * their age when a collector other than the main one shows an older value of its own.
      *
-     * @param \Closure(): list<FigureBox|Notice|Table|DetailRow> $sections built only when the collector has a value
+     * @param \Closure(): list<Notice|Table|DetailRow> $sections built only when the collector has a value
      *
      * @return list<FigureBox|Notice|Table|DetailRow>
      */
@@ -69,7 +68,7 @@ final class Sections
 
         $age = self::age($result, $now);
 
-        return array_map(static fn(FigureBox|Notice|Table|DetailRow $part): FigureBox|Notice|Table|DetailRow => $part instanceof Notice ? $part : $part->withAge($age), $sections());
+        return array_map(static fn(Notice|Table|DetailRow $part): Notice|Table|DetailRow => $part instanceof Notice ? $part : $part->withAge($age), $sections());
     }
 
     /**
@@ -78,14 +77,6 @@ final class Sections
     public static function read(?int $collectedAt, int $now): string
     {
         return $collectedAt === null ? 'read earlier' : 'read ' . self::unbroken(Format::ago($collectedAt, $now));
-    }
-
-    /**
-     * A figure that is the share of a limit, shown as its percentage.
-     */
-    public static function percentage(string $label, ?float $percent, ?Mark $mark = null, ?string $hint = null): Figure
-    {
-        return new Figure($label, $percent === null ? self::MISSING : Figures::percent($percent), $hint, $mark, $percent);
     }
 
     /**
@@ -155,17 +146,6 @@ final class Sections
             SupportStatus::SecurityOnly => new ValueBadge('Security fixes only', 'warn', $hint),
             SupportStatus::Ended => new ValueBadge('End of life', 'bad', $hint),
         };
-    }
-
-    /**
-     * A figure counted against a limit, shown as "used / limit": its percentage is read on hover, before its hint.
-     */
-    public static function counted(string $label, ?string $fraction, ?float $percent, ?Mark $mark = null, ?string $hint = null): Figure
-    {
-        $share = $fraction === null ? null : $percent;
-        $hints = array_filter([$share === null ? null : Figures::percent($share), $hint], static fn(?string $part): bool => $part !== null);
-
-        return new Figure($label, self::value($fraction), $hints === [] ? null : implode(', ', $hints), $mark, $share);
     }
 
     /**

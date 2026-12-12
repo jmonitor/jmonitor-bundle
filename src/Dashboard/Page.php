@@ -13,7 +13,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
-use Jmonitor\JmonitorBundle\Dashboard\View\SubNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 
 final class Page
@@ -34,19 +33,6 @@ final class Page
         public readonly ?RaisedChecks $raised = null,
         public readonly ?Drawer $drawer = null,
     ) {}
-
-    public function tabs(): ?SubNav
-    {
-        $first = $this->blocks[0] ?? null;
-
-        return $first?->type === Block::SUBNAV && $first->content instanceof SubNav ? $first->content : null;
-    }
-
-    /** @return list<Block> */
-    public function body(): array
-    {
-        return $this->tabs() !== null ? \array_slice($this->blocks, 1) : $this->blocks;
-    }
 
     /** The checks raised on its cards and on the stack, null when none is or while its cards are awaited */
     public function alerts(): ?Alerts
@@ -104,11 +90,6 @@ final class Page
         }
 
         return $states;
-    }
-
-    public function hasState(BlockState $state): bool
-    {
-        return \in_array($state->value, self::states($this->blocks), true);
     }
 
     public function isReading(): bool
