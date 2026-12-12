@@ -35,7 +35,7 @@ final class Gauge
     /**
      * @param list<?float> $curve
      */
-    public function withCurve(array $curve, string $span): self
+    public function withCurve(array $curve, ?string $span): self
     {
         return new self($this->label, $this->value, $this->percent, $this->tone, $this->word, $this->detail, $this->hint, $this->titled, $curve, $span);
     }

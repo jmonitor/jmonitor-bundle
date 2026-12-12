@@ -24,12 +24,12 @@ final class ServerDetail implements DetailInterface
 
     /**
      * @param list<list<?float>> $curves the CPU, the memory and the disk over the period of the page
-     * @param string             $span   that period, such as 1h
+     * @param ?string            $span   that period, such as 1h
      */
     public function __construct(
         private readonly StackChecks $checks,
         private readonly array $curves = [],
-        private readonly string $span = '',
+        private readonly ?string $span = null,
     ) {}
 
     /**
