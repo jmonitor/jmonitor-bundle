@@ -49,6 +49,15 @@ final class JmonitorExtensionTest extends TestCase
         static::assertStringContainsString('<path class="jm-curve__base" d="M0,30 L120,30"', $this->extension->percentCurve([null, null], 'CPU'));
     }
 
+    public function testARaisedToneColoursTheCurve(): void
+    {
+        static::assertStringStartsWith('<div class="jm-curve jm-curve--bad">', $this->extension->percentCurve([1.0], 'Disk', '1h', 'bad'));
+        static::assertStringStartsWith('<div class="jm-curve jm-curve--warn">', $this->extension->percentCurve([1.0], 'Disk', '1h', 'warn'));
+        static::assertStringStartsWith('<div class="jm-curve">', $this->extension->percentCurve([1.0], 'Disk', '1h', 'ok'));
+        static::assertStringStartsWith('<div class="jm-curve">', $this->extension->percentCurve([1.0], 'Disk', '1h', 'info'));
+        static::assertStringStartsWith('<div class="jm-curve">', $this->extension->percentCurve([1.0], 'Disk', '1h', '"><b>'));
+    }
+
     public function testAPercentCurveSaysThePeriodItCoversWhenItIsGiven(): void
     {
         static::assertStringContainsString('<div class="jm-curve__axis" aria-hidden="true"><span>' . "\u{2212}" . '1h</span><span>now</span></div>', $this->extension->percentCurve([1.0], 'CPU', '1h'));

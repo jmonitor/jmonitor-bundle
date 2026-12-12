@@ -1,0 +1,1 @@
+{% autoescape 'html' %}<svg class="jm-ring jm-ring--{{ tone }}" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle class="jm-ring__track" cx="18" cy="18" r="14"/><circle class="jm-ring__fill" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="{{ max(0.5, min(100, percent))|round(1) }} 100" transform="rotate(-90 18 18)"/></svg>{% endautoescape %}

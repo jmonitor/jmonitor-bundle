@@ -877,13 +877,13 @@ final class StylesheetTest extends TestCase
         $styled = array_values(array_unique($styled));
         sort($styled);
 
-        $toned = ['jm-pill--bad', 'jm-pill--warn', 'jm-pill__dot', 'jm-srv__fill--bad', 'jm-srv__fill--info', 'jm-srv__fill--warn'];
+        $toned = ['jm-pill--bad', 'jm-pill--warn', 'jm-pill__dot'];
         $expected = array_values(array_unique([...$used, ...$toned]));
         sort($expected);
 
         static::assertSame($expected, $styled);
         static::assertStringContainsString('jm-pill jm-pill--{{ pill.tone }}', $template);
-        static::assertStringContainsString('jm-srv__fill--{{ gauge.tone }}', $template);
+        static::assertStringContainsString("{tone: gauge.tone, percent: gauge.percent}", $template);
         static::assertStringContainsString("class: 'jm-pill__dot'", $template);
         static::assertStringNotContainsString(' style=', $template);
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-stack']], \array_slice(self::declarationsOf('.jm-stack', null), 0, 2));

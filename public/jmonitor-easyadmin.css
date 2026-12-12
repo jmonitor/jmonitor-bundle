@@ -30,6 +30,8 @@
     --jm-focus: var(--button-focus-outline-color);
     --jm-gauge-info: var(--badge-info-tone);
     --jm-gauge-track: var(--border-color);
+    --jm-curve-area: var(--ea-primary-soft);
+    --jm-curve-base: var(--border-color);
     --jm-segment-active-bg: var(--ea-primary-soft);
     --jm-segment-active-border: var(--ea-primary-muted);
     --jm-radius: var(--border-radius-lg);
