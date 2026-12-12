@@ -41,6 +41,16 @@ final class ServerMeasureTest extends TestCase
         static::assertSame(39.0625, $values[Metric::SYSTEM_MEMORY]);
     }
 
+    public function testTheDiskIsTheShareUsedOfItsFileSystem(): void
+    {
+        $dir = self::FIXTURES . '/bare';
+        $disk = sys_get_temp_dir();
+        $values = (new ServerMeasure(new WebNode('web1'), true, new ProcSystemAdapter($dir . '/proc', $dir . '/cgroup'), 'Linux', $disk))->take();
+        $total = (float) disk_total_space($disk);
+
+        static::assertEqualsWithDelta(($total - (float) disk_free_space($disk)) / $total * 100, $values[Metric::SYSTEM_DISK], 0.5);
+    }
+
     public function testEachMeasureIsReadAgain(): void
     {
         $this->dir = sys_get_temp_dir() . '/jmonitor-server-measure-' . bin2hex(random_bytes(4));
@@ -66,7 +76,7 @@ final class ServerMeasureTest extends TestCase
     public function testWhatCannotBeReadIsLeftOut(): void
     {
         $missing = sys_get_temp_dir() . '/jmonitor-missing-' . bin2hex(random_bytes(4));
-        $values = (new ServerMeasure(new WebNode('web1'), true, new ProcSystemAdapter($missing, $missing), 'Linux'))->take();
+        $values = (new ServerMeasure(new WebNode('web1'), true, new ProcSystemAdapter($missing, $missing), 'Linux', $missing))->take();
 
         static::assertSame([], $values);
     }

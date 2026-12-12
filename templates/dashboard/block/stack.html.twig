@@ -25,16 +25,19 @@
 {% elseif server.reading %}
             <p class="jm-srv__reading">Reading…</p>
 {% else %}
-            <div class="jm-srv__gauges{{ server.gauges|filter(gauge => gauge.curve is not empty) is not empty ? ' jm-srv__gauges--curves' }}">
+            <div class="jm-srv__gauges">
 {% for gauge in server.gauges %}
 {% set raised = gauge.tone == 'warn' or gauge.tone == 'bad' %}
                 <div class="jm-digest__figure jm-srv__gauge" data-jm-figure="{{ gauge.label }}" data-jm-value="{{ gauge.missing ? '' : gauge.value }}"{% if gauge.hint is not null %} title="{{ gauge.hint }}"{% endif %}>
                     <span class="jm-srv__label"><span class="jm-srv__parts"><span class="jm-srv__part">{{ gauge.label }}</span>{% if gauge.detail is not null %}<span class="jm-srv__part"><span class="jm-srv__sep"> · </span>{{ gauge.detail }}</span>{% endif %}</span></span>
-                    <p class="jm-digest__value{{ gauge.missing ? ' jm-digest__value--zero' }}{{ raised ? ' jm-digest__value--' ~ gauge.tone }}">{{ gauge.value }}{% if raised %}<span class="jm-visually-hidden"> {{ gauge.word }}</span>{% endif %}</p>
+                    <div class="jm-srv__value">
+                        <p class="jm-digest__value{{ gauge.missing ? ' jm-digest__value--zero' }}{{ raised ? ' jm-digest__value--' ~ gauge.tone }}">{{ gauge.value }}{% if raised %}<span class="jm-visually-hidden"> {{ gauge.word }}</span>{% endif %}</p>
+{% if gauge.percent is not null %}
+                        {{ include('@Jmonitor/dashboard/_ring.html.twig', {tone: gauge.tone, percent: gauge.percent}, with_context = false) }}
+{% endif %}
+                    </div>
 {% if gauge.curve is not empty %}
-                    {{ jmonitor_percent_curve(gauge.curve, gauge.label) }}
-{% elseif gauge.percent is not null %}
-                    <svg class="jm-digest__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-digest__fill jm-srv__fill--{{ gauge.tone }}" width="{{ max(0, min(100, gauge.percent))|round }}" height="6"/></svg>
+                    {{ jmonitor_percent_curve(gauge.curve, gauge.label, gauge.span, gauge.tone) }}
 {% endif %}
                 </div>
 {% endfor %}

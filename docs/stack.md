@@ -13,11 +13,11 @@ The server, with its processor, its memory and its disk, then one name per compo
 - A component that was looked for and not found is named under `Not detected`, with the reason on hover.
 - A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.
-- The curves of the CPU and of the memory are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
+- The curves of the CPU, the memory and the disk are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
 
 ## When it reads
 
-Nothing is read while nobody looks at it: no listener and no scheduled task reads the stack. Only the CPU and the memory of the server are also measured when the recording writes to the database, for their curves.
+Nothing is read while nobody looks at it: no listener and no scheduled task reads the stack. Only the CPU, the memory and the disk of the server are also measured when the recording writes to the database, for their curves.
 
 - What is read is kept in the cache for a lifetime of its own: 10 seconds for the figures of the server, PHP, Symfony, the web server, the databases and Redis. However many people watch the page, each web server reads them at most once every 10 seconds, and a database or a Redis server is read at most once every 10 seconds for all your web servers.
 - A value that takes longer to read shows `Reading…` and fills in within a few seconds.

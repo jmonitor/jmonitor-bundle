@@ -64,11 +64,13 @@ final class JmonitorExtension extends AbstractExtension
     }
 
     /**
-     * Percentages on a scale from 0 to 100, or to their peak above it; a bucket without value breaks the line, and a value alone between two of them is a dot.
+     * Percentages on a scale from 0 to 100, or to their peak above it, filled down to 0; a bucket without value breaks the line, and a value alone between two of them is a dot.
      *
      * @param array<?float> $values
+     * @param ?string       $span   the period the values cover, such as 1h, written under the curve
+     * @param ?string       $tone   the tone of the check that judges its gauge: a raised one colours the curve
      */
-    public function percentCurve(array $values, string $label): string
+    public function percentCurve(array $values, string $label, ?string $span = null, ?string $tone = null): string
     {
         $values = array_values($values);
         $present = array_filter($values, static fn(?float $value): bool => $value !== null);
@@ -76,26 +78,42 @@ final class JmonitorExtension extends AbstractExtension
         $top = max(100.0, $peak);
         $step = \count($values) > 1 ? self::SPARKLINE_WIDTH / (\count($values) - 1) : 0;
         $range = self::SPARKLINE_HEIGHT - 2 * self::SPARKLINE_PADDING;
-        $path = '';
-        $previous = null;
+        $bottom = self::SPARKLINE_HEIGHT - self::SPARKLINE_PADDING;
+        $line = '';
+        $area = '';
+        $run = [];
 
-        foreach ($values as $index => $value) {
-            if ($value !== null) {
-                $point = round($index * $step, 2) . ',' . round(self::SPARKLINE_HEIGHT - self::SPARKLINE_PADDING - max(0.0, $value) / $top * $range, 2);
-                $alone = $previous === null && ($values[$index + 1] ?? null) === null;
-                $path .= ($previous === null ? ' M' : ' L') . $point . ($alone ? ' L' . $point : '');
+        foreach ([...$values, null] as $index => $value) {
+            if ($value === null) {
+                if (\count($run) > 1) {
+                    $area .= ' M' . explode(',', $run[0])[0] . ',' . $bottom . ' L' . implode(' L', $run) . ' L' . explode(',', $run[\count($run) - 1])[0] . ',' . $bottom . ' Z';
+                }
+                $run = [];
+
+                continue;
             }
-            $previous = $value;
+
+            $point = round($index * $step, 2) . ',' . round($bottom - max(0.0, $value) / $top * $range, 2);
+            $line .= ($run === [] ? ' M' : ' L') . $point . ($run === [] && ($values[$index + 1] ?? null) === null ? ' L' . $point : '');
+            $run[] = $point;
         }
 
         return sprintf(
-            '<svg class="jm-sparkline jm-sparkline--percent" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s over the period, peak %s">'
-            . '<path d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg>',
+            '<div class="jm-curve%s"><svg class="jm-sparkline jm-sparkline--percent" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s over the period, peak %s">'
+            . '<path class="jm-curve__area" d="%s"/>'
+            . '<path class="jm-curve__base" d="M0,%d L%d,%d" fill="none" vector-effect="non-scaling-stroke"/>'
+            . '<path class="jm-curve__line" d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg>%s</div>',
+            $tone === 'warn' || $tone === 'bad' ? ' jm-curve--' . $tone : '',
             self::SPARKLINE_WIDTH,
             self::SPARKLINE_HEIGHT,
             htmlspecialchars($label, \ENT_QUOTES),
             Figures::percent($peak),
-            ltrim($path),
+            ltrim($area),
+            $bottom,
+            self::SPARKLINE_WIDTH,
+            $bottom,
+            ltrim($line),
+            $span === null ? '' : '<div class="jm-curve__axis" aria-hidden="true"><span>' . "\u{2212}" . htmlspecialchars($span, \ENT_QUOTES) . '</span><span>now</span></div>',
         );
     }
 }

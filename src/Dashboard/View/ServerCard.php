@@ -26,16 +26,16 @@ final class ServerCard
     ) {}
 
     /**
-     * @param list<?float> $cpu
-     * @param list<?float> $memory
+     * @param list<list<?float>> $curves in the order of its gauges
+     * @param string             $span   the period they cover, such as 1h
      */
-    public function withCurves(array $cpu, array $memory): self
+    public function withCurves(array $curves, string $span): self
     {
         $gauges = $this->gauges;
 
-        foreach ([$cpu, $memory] as $i => $curve) {
+        foreach ($curves as $i => $curve) {
             if (isset($gauges[$i])) {
-                $gauges[$i] = $gauges[$i]->withCurve($curve);
+                $gauges[$i] = $gauges[$i]->withCurve($curve, $span);
             }
         }
 

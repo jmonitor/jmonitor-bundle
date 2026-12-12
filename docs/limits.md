@@ -30,7 +30,7 @@ A query whose text cannot be read with certainty is counted on the `Other querie
 - Under the worker mode of FrankenPHP, a connection of the `redis` extension that lost its server does not open again: `cache.app`, and the cache of the stack with it, stays out of order until the worker restarts.
 - Behind a proxy that adds no relay header, a visitor can hide their requests to addresses that do not exist, by sending the header of the status page probe: see [A status page that cannot be read](stack-servers.md#a-status-page-that-cannot-be-read).
 - The tables of a PostgreSQL database are counted in one schema, the same for every connection.
-- With several web servers, the curves of the CPU and of the memory are only drawn for the one that answered: see [The curves of the server](recording.md#the-curves-of-the-server).
+- With several web servers, the curves of the CPU, the memory and the disk are only drawn for the one that answered: see [The curves of the server](recording.md#the-curves-of-the-server).
 - Without Composer on the web server, the abandoned packages are not told and the advisories your `composer.json` ignores are listed: see [What it reads outside PHP](stack.md#what-it-reads-outside-php).
 
 ## EasyAdmin

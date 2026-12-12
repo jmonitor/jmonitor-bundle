@@ -645,7 +645,7 @@ function fillServerMeasures(Connection $connection, int $now): void
         $count = intdiv($period->bucketSeconds(), 10);
         for ($bucket = 0; $bucket < 60; ++$bucket) {
             $at = $period->bucketFor($now) - $bucket * $period->bucketSeconds();
-            foreach ([Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0] as $type => $value) {
+            foreach ([Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0, Metric::SYSTEM_DISK => 60.0] as $type => $value) {
                 $aggregates[] = new Aggregate($period, $at, $type, 'bench', $count, $value * $count, $value + 5.0);
             }
         }

@@ -115,7 +115,7 @@ final class OverviewScreen implements RecordedScreenInterface
         }
 
         try {
-            return $glance->withServer($server->withCurves(...ServerCurves::read($reader, $period, $now, $glance->node)));
+            return $glance->withServer($server->withCurves(ServerCurves::read($reader, $period, $now, $glance->node), $period->label()));
         } catch (\Throwable $e) {
             if (!$silent) {
                 $this->logger?->error('JMonitor could not read the curves of the server: ' . $e->getMessage(), ['exception' => $e]);

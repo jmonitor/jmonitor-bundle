@@ -53,20 +53,21 @@ final class ServerDetailTest extends TestCase
         }
     }
 
-    public function testTheCpuAndTheMemoryCarryTheirCurveAndTheDiskNone(): void
+    public function testTheCpuTheMemoryAndTheDiskCarryTheirCurveOverThePeriod(): void
     {
         $snapshot = Snapshots::of(Component::System, ['system' => Snapshots::system()]);
         $cpu = [...array_fill(0, 59, null), 62.0];
         $memory = array_fill(0, 60, 75.0);
+        $disk = [...array_fill(0, 30, null), ...array_fill(0, 30, 40.0)];
 
-        $sections = self::detail()->withCurves($cpu, $memory)->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $sections = self::detail()->withCurves([$cpu, $memory, $disk], '6h')->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         $curves = [];
         foreach (array_slice(self::detailCards($sections), 0, 3) as $card) {
-            $curves[$card->key] = $card->zones[0]->parts[0]->curve;
+            $curves[$card->key] = [$card->zones[0]->parts[0]->curve, $card->zones[0]->parts[0]->span];
         }
 
-        self::assertSame(['cpu' => $cpu, 'memory' => $memory, 'disk' => []], $curves);
+        self::assertSame(['cpu' => [$cpu, '6h'], 'memory' => [$memory, '6h'], 'disk' => [$disk, '6h']], $curves);
         self::assertSame([], self::detailCards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW))[0]->zones[0]->parts[0]->curve);
     }
 

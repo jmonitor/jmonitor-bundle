@@ -51,6 +51,7 @@ final class Metric
     public const TASK_LAST_RUN = 'task.last_run';
     public const SYSTEM_CPU = 'system.cpu';
     public const SYSTEM_MEMORY = 'system.memory';
+    public const SYSTEM_DISK = 'system.disk';
 
     /** @var list<int> */
     public const DURATION_BOUNDS_MS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];

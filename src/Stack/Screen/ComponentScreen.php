@@ -327,7 +327,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         }
 
         try {
-            return $this->detail->withCurves(...ServerCurves::read($request->reader, $request->period, $request->now, $node));
+            return $this->detail->withCurves(ServerCurves::read($request->reader, $request->period, $request->now, $node), $request->period->label());
         } catch (\Throwable) {
             return $this->detail;
         }

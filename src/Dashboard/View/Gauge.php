@@ -17,6 +17,7 @@ final class Gauge
      * @param ?string                  $hint    read on hover
      * @param bool                     $titled  its card names it: its label is only read by a screen reader
      * @param list<?float>             $curve   its average in each bucket of the period, drawn in place of its share
+     * @param ?string                  $span    the period of its curve, such as 1h
      */
     public function __construct(
         public readonly string $label,
@@ -28,14 +29,15 @@ final class Gauge
         public readonly ?string $hint = null,
         public readonly bool $titled = false,
         public readonly array $curve = [],
+        public readonly ?string $span = null,
     ) {}
 
     /**
      * @param list<?float> $curve
      */
-    public function withCurve(array $curve): self
+    public function withCurve(array $curve, ?string $span): self
     {
-        return new self($this->label, $this->value, $this->percent, $this->tone, $this->word, $this->detail, $this->hint, $this->titled, $curve);
+        return new self($this->label, $this->value, $this->percent, $this->tone, $this->word, $this->detail, $this->hint, $this->titled, $curve, $span);
     }
 
     public function isMissing(): bool

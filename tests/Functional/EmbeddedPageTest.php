@@ -523,7 +523,7 @@ final class EmbeddedPageTest extends WebTestCase
         $stack = $crawler->filter('.jm-screen > .jm-stack');
         static::assertSame(['jm-card jm-srv', 'jm-card jm-pills'], $stack->children()->each(static fn(Crawler $card): string => (string) $card->attr('class')));
         static::assertSame([['CPU', '7 %'], ['Memory', '91.4 %'], ['Disk', '11.6 %']], $stack->filter('.jm-srv [data-jm-figure]')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value')]));
-        static::assertSame(['ok', 'warn', 'info'], $stack->filter('.jm-srv rect.jm-digest__fill')->each(static fn(Crawler $fill): string => substr((string) $fill->attr('class'), \strlen('jm-digest__fill jm-srv__fill--'))));
+        static::assertSame(['ok', 'warn', 'info'], $stack->filter('.jm-srv svg.jm-ring')->each(static fn(Crawler $ring): string => substr((string) $ring->attr('class'), \strlen('jm-ring jm-ring--'))));
         $pills = $stack->filter('.jm-pills .jm-pill');
         static::assertSame(['ok', 'bad', 'warn', 'unknown', 'unknown', 'ok'], $pills->each(static fn(Crawler $pill): string => (string) $pill->attr('data-jm-verdict')));
         static::assertSame(['a', 'a', 'a', 'a', 'a', 'span'], $pills->each(static fn(Crawler $pill): string => $pill->nodeName()));

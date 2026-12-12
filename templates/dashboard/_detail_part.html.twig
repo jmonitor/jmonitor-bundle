@@ -10,9 +10,12 @@
 {% endif %}
     </svg>
 {% endif %}
-    <span class="jm-dgauge__value">{% if part.missing and part.hint is not null %}<span aria-hidden="true">{{ part.value }}</span> <span class="jm-visually-hidden">{{ part.hint }}</span>{% else %}{{ part.value }}{% endif %}</span>
+{% set value %}<span class="jm-dgauge__value">{% if part.missing and part.hint is not null %}<span aria-hidden="true">{{ part.value }}</span> <span class="jm-visually-hidden">{{ part.hint }}</span>{% else %}{{ part.value }}{% endif %}</span>{% endset %}
 {% if part.curve is not empty %}
-    {{ jmonitor_percent_curve(part.curve, part.label) }}
+    <span class="jm-dgauge__reading">{{ value }}{% if part.percent is not null %}{{ include('@Jmonitor/dashboard/_ring.html.twig', {tone: part.tone, percent: part.percent}, with_context = false) }}{% endif %}</span>
+    {{ jmonitor_percent_curve(part.curve, part.label, part.span, part.tone) }}
+{% else %}
+    {{ value }}
 {% endif %}
 {% if part.detail is not null %}
     <span class="jm-dgauge__detail">{{ part.detail }}</span>

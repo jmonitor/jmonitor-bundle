@@ -1181,8 +1181,9 @@ final class TemplatesTest extends TestCase
         static::assertSame(['7 %', '91.4 % Warning', Tile::NO_VALUE], $card->filter('.jm-digest__value')->each(static fn(Crawler $value): string => $value->text()), 'a raised gauge says its word to a screen reader');
         static::assertStringContainsString('jm-digest__value--warn', (string) $card->filter('.jm-digest__value')->eq(1)->attr('class'));
         static::assertStringContainsString('jm-digest__value--zero', (string) $card->filter('.jm-digest__value')->eq(2)->attr('class'));
-        static::assertSame([['jm-digest__fill jm-srv__fill--ok', '7'], ['jm-digest__fill jm-srv__fill--warn', '91']], $card->filter('rect.jm-digest__fill')->each(static fn(Crawler $fill): array => [$fill->attr('class'), $fill->attr('width')]), 'a gauge without value draws no bar');
-        static::assertStringContainsString('viewBox="0 0 100 6"', $html);
+        static::assertSame([['jm-ring jm-ring--ok', '7 100'], ['jm-ring jm-ring--warn', '91.4 100']], $card->filter('.jm-srv__value svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('class'), $ring->filter('.jm-ring__fill')->attr('stroke-dasharray')]), 'a gauge without value draws no ring');
+        static::assertSame([['true'], ['true']], $card->filter('svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('aria-hidden')]));
+        static::assertCount(0, $card->filter('.jm-digest__bar, .jm-curve'), 'without a curve, the ring stands alone');
         static::assertCount(0, (new Crawler($html))->filter('.jm-pills'), 'without another component, the server stands alone');
     }
 
@@ -1190,19 +1191,25 @@ final class TemplatesTest extends TestCase
     {
         $curve = [null, 10.0, 20.0];
         $server = new ServerCard('ok', [
-            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve),
+            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve, span: '<b>1h</b>'),
             new Gauge('Memory', '40 %', 40.0, 'ok'),
         ], path: 'stack/system');
         $card = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server)))))->filter('.jm-srv');
 
         static::assertSame(['CPU over the period, peak 20' . "\u{a0}" . '%'], $card->filter('svg.jm-sparkline')->each(static fn(Crawler $svg): string => (string) $svg->attr('aria-label')));
-        static::assertSame([[1, 0], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-digest__bar')->count()]));
+        static::assertSame([[1, 1], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-ring')->count()]));
+        static::assertSame(["\u{2212}<b>1h</b>", 'now'], $card->filter('.jm-curve__axis[aria-hidden="true"] span')->each(static fn(Crawler $span): string => $span->text()), 'the curve says the period it covers');
 
-        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve)])]);
+        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve, span: '24h')])]);
         $gauge = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('figure.jm-dgauge');
 
         static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--curve', $gauge->attr('class'));
         static::assertSame([0, 1, '20 %', '4 cores'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__detail')->text()]);
+        static::assertSame("\u{2212}24h", $gauge->filter('.jm-curve__axis span')->first()->text());
+        static::assertSame(['20 %', 'jm-ring jm-ring--ok'], [$gauge->filter('.jm-dgauge__reading > .jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__reading > svg.jm-ring')->attr('class')], 'the ring stands beside the value');
+
+        $arc = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok')])])])))))->filter('figure.jm-dgauge');
+        static::assertSame([1, 0, 0], [$arc->filter('.jm-dgauge__arc')->count(), $arc->filter('.jm-ring')->count(), $arc->filter('.jm-dgauge__reading')->count()], 'without a curve, the arc holds the value');
     }
 
     public function testAServerNeverReadOrInErrorSaysSoInPlaceOfItsGaugesAndIsOnlyALinkWhileItsScreenIsAvailable(): void
