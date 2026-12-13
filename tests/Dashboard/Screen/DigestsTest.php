@@ -219,6 +219,14 @@ final class DigestsTest extends TestCase
         static::assertSame(3, $top([self::user('a', 3)], self::user('(other)', 7)), 'the other users count among those it leaves out');
     }
 
+    public function testUsersWhoAreAllOtherUsersAreListedInOneLine(): void
+    {
+        $digest = $this->digest($this->users(), [Family::User->value => new Report([], self::user('(other)', 40, errors: 2), 0, [], [Metric::USER_DURATION => self::counted(40)])]);
+
+        static::assertSame([['Other users', '2 × 5xx', 'bad']], self::lines($digest));
+        static::assertSame([null, false], [$digest->top, $digest->empty]);
+    }
+
     public function testTheCacheTellsItsHitRateAsAShareAndItsReadsThenOnlyThePoolsUnderTheThreshold(): void
     {
         $pools = [

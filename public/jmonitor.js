@@ -193,9 +193,17 @@
         tip.style.top = Math.round(top) + 'px';
     }
 
+    var tipHiding = null;
+
+    function keepTip() {
+        window.clearTimeout(tipHiding);
+        tipHiding = null;
+    }
+
     function hideTip() {
         var tip = tipOpener && tipOf(tipOpener);
 
+        keepTip();
         tipOpener = null;
 
         if (tip && isOpen(tip)) {
@@ -214,6 +222,8 @@
             hideTip();
         }
 
+        keepTip();
+
         if (!isOpen(tip)) {
             tip.showPopover();
         }
@@ -222,23 +232,50 @@
         placeTip();
     }
 
+    function reopenTip(id) {
+        var opener = id ? document.getElementById(id) : null;
+
+        tipOpener = null;
+
+        if (opener) {
+            showTip(opener);
+        }
+    }
+
     function tipOpenerOf(target) {
         return target && target.closest ? target.closest('[data-jm-tip]') : null;
     }
 
+    function inTip(node) {
+        var tip = tipOpener && tipOf(tipOpener);
+
+        return !!node && !!tipOpener && (tipOpener.contains(node) || (!!tip && tip.contains(node)));
+    }
+
+    function tipHovered() {
+        var tip = tipOpener && tipOf(tipOpener);
+
+        return !!tipOpener && (tipOpener.matches(':hover') || (!!tip && tip.matches(':hover')));
+    }
+
     document.addEventListener('pointerover', function (event) {
+        if (event.pointerType !== 'mouse') {
+            return;
+        }
+
         var opener = tipOpenerOf(event.target);
 
-        if (opener && event.pointerType === 'mouse') {
+        if (opener) {
             showTip(opener);
+        } else if (inTip(event.target)) {
+            keepTip();
         }
     });
 
     document.addEventListener('pointerout', function (event) {
-        var opener = tipOpenerOf(event.target);
-
-        if (opener && opener === tipOpener && event.pointerType === 'mouse' && !opener.contains(event.relatedTarget) && !opener.matches(':focus-visible')) {
-            hideTip();
+        if (event.pointerType === 'mouse' && inTip(event.target) && !inTip(event.relatedTarget) && !tipOpener.matches(':focus-visible')) {
+            keepTip();
+            tipHiding = window.setTimeout(hideTip, 200);
         }
     });
 
@@ -251,7 +288,7 @@
     });
 
     document.addEventListener('focusout', function (event) {
-        if (tipOpener && event.target === tipOpener && !tipOpener.matches(':hover')) {
+        if (tipOpener && event.target === tipOpener && !tipHovered()) {
             hideTip();
         }
     });
@@ -265,7 +302,7 @@
     });
 
     document.addEventListener('pointerdown', function (event) {
-        if (tipOpener && !tipOpener.contains(event.target)) {
+        if (tipOpener && !inTip(event.target)) {
             hideTip();
         }
     });
@@ -627,6 +664,7 @@
         var shownModal = body ? frame().getAttribute('data-jm-modal-content') : null;
         var scrollTop = body ? body.scrollTop : 0;
         var awaited = content === pageContent && isAwaited();
+        var tipId = tipOpener ? tipOpener.id : null;
 
         content.innerHTML = html;
 
@@ -661,6 +699,7 @@
         }
 
         restoreFocus(focused);
+        reopenTip(tipId);
         revealCurrentRows(row);
         fillSlots();
         tellNodeChange(node);
