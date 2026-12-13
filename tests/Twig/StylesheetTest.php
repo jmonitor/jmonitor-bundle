@@ -231,6 +231,10 @@ final class StylesheetTest extends TestCase
         static::assertSame(['1px solid var(--jm-border)', '999px', 'pointer'], [$toggle['border'], $toggle['border-radius'], $toggle['cursor']]);
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised__toggle:hover', null));
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised[data-jm-open] .jm-raised__toggle', null));
+        static::assertSame([['gap', '6px'], ['padding-inline', '8px']], self::declarationsOf('.jm .jm-raised__toggle', '@media (max-width: 400px)'), 'Live keeps its word down to 360 px under EasyAdmin');
+        static::assertSame([['display', 'none']], self::declarationsOf('.jm-raised__chevron', '@media (max-width: 400px)'));
+        $easyAdmin = array_values(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => \in_array('.jm--easyadmin .jm-raised__toggle:hover', $rule['selectors'], true)));
+        static::assertSame([['background', 'var(--button-default-light-hover-bg)']], $easyAdmin[0]['declarations'] ?? null, 'the hover of a button of EasyAdmin');
         static::assertStringContainsString("toggleAttribute('data-jm-open', event.newState === 'open')", (string) file_get_contents(__DIR__ . '/../../public/jmonitor.js'));
     }
 

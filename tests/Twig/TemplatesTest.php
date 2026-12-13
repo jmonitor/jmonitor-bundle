@@ -365,10 +365,10 @@ final class TemplatesTest extends TestCase
             $alerts = (new Crawler($html))->filter($slot);
 
             static::assertSame('Raised checks: 1 critical 2 warnings', $alerts->filter('button#jm-raised-toggle')->text(), $template);
-            static::assertSame('1 critical · 2 warnings', $alerts->filter('button#jm-raised-toggle')->attr('title'), $template);
+            static::assertNull($alerts->filter('button#jm-raised-toggle')->attr('title'), $template . ': its name already says the counts');
             static::assertSame(
-                [['jm-raised__count jm-raised__count--bad', 'jm-card__dot jm-card__dot--bad jm-raised__mark'], ['jm-raised__count jm-raised__count--warn', 'jm-card__dot jm-card__dot--warn jm-raised__mark']],
-                $alerts->filter('button#jm-raised-toggle .jm-raised__count')->each(static fn(Crawler $count): array => [$count->attr('class'), $count->filter('.jm-card__dot')->attr('class')]),
+                [['jm-raised__count jm-raised__count--bad', '1 critical', 'jm-card__dot jm-card__dot--bad jm-raised__mark'], ['jm-raised__count jm-raised__count--warn', '2 warnings', 'jm-card__dot jm-card__dot--warn jm-raised__mark']],
+                $alerts->filter('button#jm-raised-toggle .jm-raised__count')->each(static fn(Crawler $count): array => [$count->attr('class'), $count->attr('title'), $count->filter('.jm-card__dot')->attr('class')]),
                 $template . ': one button, each count with the shape of its tone',
             );
             static::assertSame('jm-raised-list', $alerts->filter('button')->attr('popovertarget'), $template);

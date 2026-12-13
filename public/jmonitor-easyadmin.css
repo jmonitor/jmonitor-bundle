@@ -135,6 +135,11 @@
     border-color: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
 }
 
+.jm--easyadmin .jm-raised__toggle:hover,
+.jm--easyadmin .jm-raised[data-jm-open] .jm-raised__toggle {
+    background: var(--button-default-light-hover-bg);
+}
+
 .jm--easyadmin .jm-mark.jm-mark--ok {
     border-color: color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent);
 }

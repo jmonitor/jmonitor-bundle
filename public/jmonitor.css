@@ -3529,6 +3529,15 @@ body.jm .jm-modal .jm-table-wrap {
     .jm-segmented__item {
         padding-inline: 5px;
     }
+
+    .jm .jm-raised__toggle {
+        gap: 6px;
+        padding-inline: 8px;
+    }
+
+    .jm-raised__chevron {
+        display: none;
+    }
 }
 
 @media (max-width: 720px) {
