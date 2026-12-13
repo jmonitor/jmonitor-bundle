@@ -561,7 +561,8 @@ final class TemplatesTest extends TestCase
             static::assertSame('live', $live->attr('data-jm-live-state'));
             static::assertSame('Live', $live->filter('[data-jm-live-word]')->text());
             static::assertNull($live->filter('[data-jm-live-word]')->attr('aria-hidden'));
-            static::assertSame('updated just now', $live->filter('[data-jm-live-age][aria-hidden="true"]')->text());
+            static::assertSame('updated just now', $live->filter('.jm-live__age[aria-hidden="true"] > [data-jm-live-age]')->text());
+            static::assertSame('updated 59 min ago', $live->filter('.jm-live__age[aria-hidden="true"] > [data-jm-live-room]')->text());
             static::assertCount(1, $live->filter('[data-jm-live-progress][aria-hidden="true"]'));
             static::assertCount(1, $live->filter('.jm-live__mark[aria-hidden="true"]'));
             $name = '';

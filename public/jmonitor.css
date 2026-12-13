@@ -881,9 +881,21 @@ body.jm .jm-header {
 }
 
 .jm-live__age {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+
+.jm-live__text,
+.jm-live__room {
+    grid-area: 1 / 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.jm-live__room {
+    visibility: hidden;
 }
 
 .jm-live:hover .jm-live__age {
