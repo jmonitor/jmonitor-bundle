@@ -111,7 +111,7 @@ final class ExceptionRecordingTest extends WebTestCase
         static::assertSame(['GET', 'app_boom'], [trim(self::placeRows($crawler)->filter('.jm-method')->text()), self::placeRows($crawler)->filter('.jm-route')->text()]);
         $cards = $client->request('GET', '/jmonitor/_fragment?cards=1');
         static::assertCount(1, $cards->filter('.jm-digest--requests .jm-digest__head .jm-card__dot--bad'), 'the server errors tone the card of Requests, not the one of Exceptions');
-        static::assertCount(1, $cards->filter('.jm-digest--exceptions .jm-digest__head .jm-card__dot--ok'));
+        static::assertCount(1, $cards->filter('.jm-digest--exceptions[data-jm-verdict="ok"]'));
     }
 
     public function testWithoutExceptionTheScreenShowsItsTilesAtZeroAlone(): void

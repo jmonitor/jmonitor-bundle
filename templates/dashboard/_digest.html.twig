@@ -1,10 +1,13 @@
 {% autoescape 'html' %}
-{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical'} %}
-<section class="jm-card jm-digest jm-digest--{{ digest.id }}" aria-labelledby="jm-digest-{{ digest.id }}">
+{% set words = {warn: 'Warning', bad: 'Critical'} %}
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
     <div class="jm-card__head jm-digest__head">
+        <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
+        <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
+{% if digest.tone != 'ok' %}
         <span class="jm-visually-hidden">{{ words[digest.tone] }}</span>
-        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: digest.tone, class: null}, with_context = false) }}
-        <h2 class="jm-card__title{{ digest.top is not null ? ' jm-digest__title--fit' }}" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
+        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: digest.tone, class: 'jm-card__verdict'}, with_context = false) }}
+{% endif %}
 {% if digest.top is not null %}
         <span class="jm-digest__top">Top {{ digest.top }}</span>
 {% endif %}

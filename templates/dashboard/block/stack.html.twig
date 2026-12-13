@@ -9,9 +9,12 @@
 {% set linked = server.path is not null and (server.path|split('/')|first) in screens %}
     <section class="jm-card jm-srv" aria-labelledby="jm-stack-server" data-jm-component="system" data-jm-verdict="{{ server.tone }}"{% if server.readAt is not null %} data-jm-read-at="{{ server.readAt }}"{% endif %}>
         <div class="jm-card__head jm-digest__head">
-            <span class="jm-visually-hidden">{{ words[server.tone] }}</span>
-            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: server.tone, class: null}, with_context = false) }}
+            <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/icon/system.html.twig', {}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-stack-server">Server</h2>
+{% if server.tone != 'ok' %}
+            <span class="jm-visually-hidden">{{ words[server.tone] }}</span>
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: server.tone, class: 'jm-card__verdict'}, with_context = false) }}
+{% endif %}
 {% if stack.node is not null or server.system is not null %}
             <span class="jm-srv__mention">{% if stack.node is not null %}<span data-jm-node="{{ stack.node }}" title="Web server that answered"><span class="jm-visually-hidden">Web server that answered </span>{{ stack.node }}</span>{% endif %}{% if stack.node is not null and server.system is not null %} · {% endif %}{{ server.system }}</span>
 {% endif %}
@@ -49,11 +52,12 @@
 {% if listed %}
     <section class="jm-card jm-pills" aria-labelledby="jm-stack-components">
         <div class="jm-card__head jm-pills__head">
-{% if stack.pills is not empty %}
-            <span class="jm-visually-hidden">{{ words[stack.tone] }}</span>
-            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: stack.tone, class: null}, with_context = false) }}
-{% endif %}
+            <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/icon/stack.html.twig', {}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-stack-components">Stack</h2>
+{% if stack.pills is not empty and stack.tone != 'ok' %}
+            <span class="jm-visually-hidden">{{ words[stack.tone] }}</span>
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: stack.tone, class: 'jm-card__verdict'}, with_context = false) }}
+{% endif %}
 {% if stack.read is not null %}
             <span class="jm-card__mention">{{ stack.read }}</span>
 {% endif %}

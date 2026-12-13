@@ -359,17 +359,18 @@ final class TemplatesTest extends TestCase
         ], [
             new Alert('redis.end_of_life', 'warn', 'Redis 7.2 only receives security fixes', 'Redis', 'stack/redis', ['connection' => 'cache']),
         ]);
-        $pills = '<span class="jm-nav__badges">'
-            . '<span class="jm-nav__badge jm-nav__badge--bad" title="1 critical">1<span class="jm-visually-hidden"> critical</span></span>'
-            . ' <span class="jm-nav__badge jm-nav__badge--warn" title="2 warnings">2<span class="jm-visually-hidden"> warnings</span></span>'
-            . '</span>';
 
         foreach (['page.html.twig' => '.jm-toolbar [data-jm-slot="alerts"]', '_screen.html.twig' => 'template[data-jm-slot-content="alerts"]'] as $template => $slot) {
             $html = $this->render($template, $context);
             $alerts = (new Crawler($html))->filter($slot);
 
-            static::assertStringContainsString($pills, $html, $template);
             static::assertSame('Raised checks: 1 critical 2 warnings', $alerts->filter('button#jm-raised-toggle')->text(), $template);
+            static::assertNull($alerts->filter('button#jm-raised-toggle')->attr('title'), $template . ': its name already says the counts');
+            static::assertSame(
+                [['jm-raised__count jm-raised__count--bad', '1 critical', 'jm-card__dot jm-card__dot--bad jm-raised__mark'], ['jm-raised__count jm-raised__count--warn', '2 warnings', 'jm-card__dot jm-card__dot--warn jm-raised__mark']],
+                $alerts->filter('button#jm-raised-toggle .jm-raised__count')->each(static fn(Crawler $count): array => [$count->attr('class'), $count->attr('title'), $count->filter('.jm-card__dot')->attr('class')]),
+                $template . ': one button, each count with the shape of its tone',
+            );
             static::assertSame('jm-raised-list', $alerts->filter('button')->attr('popovertarget'), $template);
             static::assertSame('1 critical · 2 warnings', $alerts->filter('[popover]#jm-raised-list .jm-raised__head')->text(), $template);
             static::assertSame(
@@ -387,8 +388,8 @@ final class TemplatesTest extends TestCase
                 $template,
             );
 
-            foreach (['a string', new \ArrayObject(['alerts' => [], 'pills' => [], 'tone' => 'bad', 'count' => 9, 'words' => 'x', 'mention' => 'x']), new \stdClass(), true, null] as $global) {
-                static::assertSame($html, $this->render($template, $context, array_fill_keys(['alert', 'alerts', 'badge', 'pill', 'words', 'root', 'target', 'period_query'], $global)), $template);
+            foreach (['a string', new \ArrayObject(['alerts' => [], 'counts' => [], 'tone' => 'bad', 'count' => 9, 'words' => 'x', 'mention' => 'x']), new \stdClass(), true, null] as $global) {
+                static::assertSame($html, $this->render($template, $context, array_fill_keys(['alert', 'alerts', 'count', 'words', 'root', 'target', 'period_query'], $global)), $template);
             }
         }
     }
@@ -576,7 +577,7 @@ final class TemplatesTest extends TestCase
 
     public function testEveryIconIsADecorativeDrawingInTheColourOfItsText(): void
     {
-        $line = ['line', '0 0 24 24', '1.8', false];
+        $line = ['line', '0 0 24 24', '2', false];
         $expected = [
             'requests' => $line,
             'queries' => $line,
@@ -1301,6 +1302,7 @@ final class TemplatesTest extends TestCase
 
         static::assertSame('No component of the stack is read.', $none->filter('.jm-card__more')->text());
         static::assertCount(0, $none->filter('.jm-pills__head .jm-card__dot, .jm-pills__head .jm-card__mention, .jm-pills__list'));
+        static::assertCount(1, $none->filter('.jm-pills__head > .jm-card__icon > svg.jm-icon'));
 
         $failed = $card(new StackGlance(notice: new Notice('bad', 'The stack could not be read', 'Refused.')));
 
@@ -1320,7 +1322,7 @@ final class TemplatesTest extends TestCase
 
         $card = (new Crawler($this->mapScreen(['users'], Block::digests([$top]))))->filter('section.jm-digest');
 
-        static::assertSame(['Users', 'Top 3'], [$card->filter('h2.jm-card__title.jm-digest__title--fit')->text(), $card->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
+        static::assertSame(['Users', 'Top 3'], [$card->filter('h2.jm-card__title')->text(), $card->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
         static::assertCount(0, $card->filter('.jm-digest__figures, .jm-digest__none'));
         static::assertSame(['alice requests 3'], $card->filter('.jm-digest__line')->each(static fn(Crawler $line): string => $line->text()));
 
@@ -1328,7 +1330,6 @@ final class TemplatesTest extends TestCase
 
         static::assertSame('No signed-in user', $card->filter('p.jm-digest__none')->text());
         static::assertCount(0, $card->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__lines'));
-        static::assertCount(0, $card->filter('.jm-digest__title--fit'));
     }
 
     public function testACardOfAScreenTellsItsToneItsFiguresAndItsLinesAndOpensItsScreen(): void
@@ -1353,8 +1354,18 @@ final class TemplatesTest extends TestCase
         $cards = $crawler->filter('.jm-digests > section.jm-card.jm-digest');
 
         static::assertSame(['jm-card jm-digest jm-digest--requests', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
-        static::assertSame(['Critical Requests', 'Healthy Background', 'Warning Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
-        static::assertSame(['jm-card__dot jm-card__dot--bad', 'jm-card__dot jm-card__dot--ok', 'jm-card__dot jm-card__dot--warn'], $cards->each(static fn(Crawler $card): string => (string) $card->filter('.jm-digest__head .jm-card__dot')->attr('class')));
+        static::assertSame(['Requests Critical', 'Background', 'Cache Warning'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
+        static::assertSame(['bad', 'ok', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
+        static::assertSame(
+            [
+                ['jm-card__icon', 'jm-card__title', 'jm-visually-hidden', 'jm-card__dot jm-card__dot--bad jm-card__verdict', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title'],
+                ['jm-card__icon', 'jm-card__title', 'jm-visually-hidden', 'jm-card__dot jm-card__dot--warn jm-card__verdict', 'jm-digest__open'],
+            ],
+            $cards->each(static fn(Crawler $card): array => $card->filter('.jm-digest__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'))),
+            'the icon of its screen before its title, the dot of a raised check after it',
+        );
+        static::assertSame(3, $crawler->filter('.jm-digest__head > .jm-card__icon > svg.jm-icon')->count());
         foreach (['requests', 'background', 'cache'] as $index => $id) {
             static::assertSame('jm-digest-' . $id, $cards->eq($index)->attr('aria-labelledby'));
             static::assertSame('jm-digest-' . $id, $cards->eq($index)->filter('h2.jm-card__title')->attr('id'));

@@ -25,27 +25,27 @@ final class Alerts
     }
 
     /** @return list<array{tone: 'bad'|'warn', count: int, words: string, mention: string}> the critical one first, none at zero */
-    public function pills(): array
+    public function counts(): array
     {
         $critical = \count(array_filter($this->alerts, static fn(Alert $alert): bool => $alert->tone === 'bad'));
         $warning = \count($this->alerts) - $critical;
-        $pills = [];
+        $counts = [];
 
         if ($critical > 0) {
-            $pills[] = self::pill('bad', $critical, 'critical');
+            $counts[] = self::count('bad', $critical, 'critical');
         }
 
         if ($warning > 0) {
-            $pills[] = self::pill('warn', $warning, $warning === 1 ? 'warning' : 'warnings');
+            $counts[] = self::count('warn', $warning, $warning === 1 ? 'warning' : 'warnings');
         }
 
-        return $pills;
+        return $counts;
     }
 
     /** Such as "3 critical · 2 warnings". */
     public function mention(): string
     {
-        return implode(' · ', array_column($this->pills(), 'mention'));
+        return implode(' · ', array_column($this->counts(), 'mention'));
     }
 
     /**
@@ -53,7 +53,7 @@ final class Alerts
      *
      * @return array{tone: 'bad'|'warn', count: int, words: string, mention: string}
      */
-    private static function pill(string $tone, int $count, string $words): array
+    private static function count(string $tone, int $count, string $words): array
     {
         return ['tone' => $tone, 'count' => $count, 'words' => $words, 'mention' => $count . ' ' . $words];
     }

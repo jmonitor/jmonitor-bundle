@@ -120,7 +120,6 @@
 
 .jm--easyadmin .jm-tag,
 .jm--easyadmin .jm-mark,
-.jm--easyadmin .jm-nav__badge,
 .jm--easyadmin .jm-method {
     border-radius: var(--badge-border-radius);
     font-size: var(--font-size-xs);
@@ -136,12 +135,9 @@
     border-color: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
 }
 
-.jm--easyadmin .jm-nav__badge--warn {
-    --jm-warn-border: color-mix(in srgb, var(--badge-warning-tone) var(--badge-warning-tint-border-amount), transparent);
-}
-
-.jm--easyadmin .jm-nav__badge--bad {
-    --jm-bad-border: color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent);
+.jm--easyadmin .jm-raised__toggle:hover,
+.jm--easyadmin .jm-raised[data-jm-open] .jm-raised__toggle {
+    background: var(--button-default-light-hover-bg);
 }
 
 .jm--easyadmin .jm-mark.jm-mark--ok {
