@@ -18,7 +18,7 @@ final class StylesheetTest extends TestCase
     private const COLOUR = '/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i';
     private const STANDALONE_LAYOUT_TAGS = ['html', 'head', 'meta', 'title', 'link', 'script', 'body'];
     private const DRAWING_TAGS = ['svg', 'defs', 'linearGradient', 'stop', 'rect', 'line', 'polyline', 'circle', 'path'];
-    private const BADGE = '/\\.jm-(?:tag|mark|nav__badge|method)(?:--[a-z]+)?(?![a-z0-9_-])/';
+    private const BADGE = '/\\.jm-(?:tag|mark|method)(?:--[a-z]+)?(?![a-z0-9_-])/';
     private const BADGE_SIZING = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
     private const TAGS_WITHOUT_BOX_DEFAULTS = ['template', 'section', 'article', 'nav', 'form', 'label', 'strong'];
 
@@ -224,24 +224,14 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheTwoTonesOfTheNavigationBadgeAreTintedAndForcedColoursFillTheCriticalOne(): void
+    public function testTheCountersAreOneFramedButtonThatAnswersTheHoverAndStaysMarkedWhileItsListIsOpen(): void
     {
-        $declarations = static function (string $selector, ?string $at): array {
-            $found = [];
-            foreach (self::rules() as $rule) {
-                if ($rule['at'] === $at && \in_array($selector, $rule['selectors'], true)) {
-                    array_push($found, ...$rule['declarations']);
-                }
-            }
+        $toggle = array_column(self::declarationsOf('.jm .jm-raised__toggle', null), 1, 0);
 
-            return $found;
-        };
-
-        static::assertSame([['border-color', 'var(--jm-warn-border)'], ['background', 'var(--jm-warn-bg)'], ['color', 'var(--jm-warn)']], $declarations('.jm-nav__badge--warn', null));
-        static::assertSame([['border-color', 'var(--jm-bad-border)'], ['background', 'var(--jm-bad-bg)'], ['color', 'var(--jm-bad)']], $declarations('.jm-nav__badge--bad', null));
-        static::assertContains(['background', 'Highlight'], $declarations('.jm-nav__badge--bad', '@media (forced-colors: active)'));
-        static::assertContains(['border-color', 'CanvasText'], $declarations('.jm-nav__badge', '@media (forced-colors: active)'));
-        static::assertSame([['display', 'inline-flex'], ['gap', '4px']], $declarations('.jm-nav__badges', null));
+        static::assertSame(['1px solid var(--jm-border)', '999px', 'pointer'], [$toggle['border'], $toggle['border-radius'], $toggle['cursor']]);
+        static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised__toggle:hover', null));
+        static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised[data-jm-open] .jm-raised__toggle', null));
+        static::assertStringContainsString("toggleAttribute('data-jm-open', event.newState === 'open')", (string) file_get_contents(__DIR__ . '/../../public/jmonitor.js'));
     }
 
     public function testForcedColorsTellAFailedLiveButtonFromAnActiveOne(): void
@@ -893,9 +883,10 @@ final class StylesheetTest extends TestCase
     public function testTheHeadOfACardOfAScreenIsOneRowWithAButtonAsLargeAsAFinger(): void
     {
         static::assertSame([['flex-wrap', 'nowrap'], ['gap', '8px'], ['min-height', '44px'], ['padding', '0 4px 0 16px']], self::declarationsOf('.jm .jm-digest__head', null), 'written under .jm, or the head of a card wins');
-        static::assertSame([['flex', '1 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null));
+        static::assertSame([['flex', '0 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 'the dot of a raised check follows the title');
         $open = array_column(self::declarationsOf('.jm .jm-digest__open', null), 1, 0);
-        static::assertSame(['44px', '44px', 'none', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['color']]);
+        static::assertSame(['44px', '44px', 'none', 'auto', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['margin-left'], $open['color']]);
+        static::assertSame([['display', 'flex'], ['flex', 'none'], ['color', 'var(--jm-muted)'], ['opacity', '.7']], self::declarationsOf('.jm-card__icon', null));
         static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
     }
 
@@ -1044,13 +1035,12 @@ final class StylesheetTest extends TestCase
     public function testEveryBadgeHasTheShapeOfABadgeOfEasyAdminTwentyPixelsHigh(): void
     {
         $shape = [['display', 'inline-flex'], ['align-items', 'center'], ['justify-content', 'center'], ['padding', '1px 6px'], ['border', '1px solid var(--jm-border)'], ['border-radius', '6px'], ['font-size', '12px'], ['font-weight', '400'], ['letter-spacing', 'normal'], ['line-height', '16px'], ['white-space', 'nowrap']];
-        foreach (['.jm-tag', '.jm-mark', '.jm-nav__badge'] as $badge) {
+        foreach (['.jm-tag', '.jm-mark'] as $badge) {
             static::assertSame($shape, \array_slice(self::declarationsOf($badge, null), 0, \count($shape)), $badge);
         }
         static::assertSame(20.0, self::badgeHeight());
 
         static::assertSame([['flex', 'none'], ['background', 'var(--jm-surface-strong)'], ['color', 'var(--jm-muted)']], \array_slice(self::declarationsOf('.jm-mark', null), \count($shape)));
-        static::assertSame([['position', 'relative'], ['min-width', '20px'], ['font-variant-numeric', 'tabular-nums']], \array_slice(self::declarationsOf('.jm-nav__badge', null), \count($shape)));
         static::assertSame($shape, self::declarationsOf('.jm-tag', null));
 
         $method = array_column(self::declarationsOf('.jm-method', null), 1, 0);
@@ -1071,7 +1061,7 @@ final class StylesheetTest extends TestCase
             }
             foreach ($rule['declarations'] as [$property, $value]) {
                 static::assertStringNotContainsString('999px', $value, implode(', ', $rule['selectors']));
-                if ($rule['selectors'] === ['.jm-tag', '.jm-mark', '.jm-nav__badge'] || $rule['selectors'] === ['.jm-method']) {
+                if ($rule['selectors'] === ['.jm-tag', '.jm-mark'] || $rule['selectors'] === ['.jm-method']) {
                     continue;
                 }
                 static::assertNotContains($property, self::BADGE_SIZING, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
@@ -1082,10 +1072,10 @@ final class StylesheetTest extends TestCase
     public function testUnderEasyAdminEveryBadgeTakesTheRadiusAndTheSizeOfItsBadgesAndKeepsItsRegularWeight(): void
     {
         $easyAdmin = self::rules('jmonitor-easyadmin.css');
-        $shape = array_values(array_filter($easyAdmin, static fn(array $rule): bool => \in_array('.jm--easyadmin .jm-nav__badge', $rule['selectors'], true)));
+        $shape = array_values(array_filter($easyAdmin, static fn(array $rule): bool => \in_array('.jm--easyadmin .jm-tag', $rule['selectors'], true)));
 
         static::assertCount(1, $shape);
-        static::assertSame(['.jm--easyadmin .jm-tag', '.jm--easyadmin .jm-mark', '.jm--easyadmin .jm-nav__badge', '.jm--easyadmin .jm-method'], $shape[0]['selectors']);
+        static::assertSame(['.jm--easyadmin .jm-tag', '.jm--easyadmin .jm-mark', '.jm--easyadmin .jm-method'], $shape[0]['selectors']);
         static::assertSame([['border-radius', 'var(--badge-border-radius)'], ['font-size', 'var(--font-size-xs)']], $shape[0]['declarations']);
 
         foreach ($easyAdmin as $rule) {
@@ -1104,40 +1094,13 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testUnderEasyAdminTheCountersOfTheNavigationTintTheirBorderThroughTheirTokenSoThatForcedColoursStillFillTheCriticalOne(): void
-    {
-        $easyAdmin = static function (string $selector): array {
-            $declarations = [];
-            foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
-                if (\in_array($selector, $rule['selectors'], true)) {
-                    array_push($declarations, ...$rule['declarations']);
-                }
-            }
-
-            return $declarations;
-        };
-
-        static::assertSame([['--jm-warn-border', 'color-mix(in srgb, var(--badge-warning-tone) var(--badge-warning-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-nav__badge--warn'));
-        static::assertSame([['--jm-bad-border', 'color-mix(in srgb, var(--badge-danger-tone) var(--badge-tint-border-amount), transparent)']], $easyAdmin('.jm--easyadmin .jm-nav__badge--bad'));
-        static::assertContains(['border-color', 'var(--jm-bad-border)'], self::declarationsOf('.jm-nav__badge--bad', null));
-        static::assertContains(['border-color', 'var(--jm-warn-border)'], self::declarationsOf('.jm-nav__badge--warn', null));
-        foreach (self::rules('jmonitor-easyadmin.css') as $rule) {
-            foreach ($rule['selectors'] as $selector) {
-                if (str_contains($selector, '.jm-nav__badge')) {
-                    static::assertNotContains('border-color', array_column($rule['declarations'], 0), $selector);
-                }
-            }
-        }
-    }
-
-    public function testTheTintOfTheCounterOfTheWarningsKeepsItsTextReadable(): void
+    public function testTheMarkOfTheWarningsOfTheCountersStandsOutOfTheHeader(): void
     {
         foreach ([self::DARK, self::LIGHT] as $selectors) {
             $theme = self::theme($selectors);
             $header = self::over(self::colour($theme['--jm-header-bg'] ?? ''), self::colour($theme['--jm-bg'] ?? ''));
-            $tint = self::over(self::colour($theme['--jm-warn-bg'] ?? ''), $header);
 
-            static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme['--jm-warn'] ?? ''), $tint), implode(', ', $selectors));
+            static::assertGreaterThanOrEqual(3.0, self::contrast(self::colour($theme['--jm-warn'] ?? ''), $header), implode(', ', $selectors));
         }
     }
 
@@ -1172,7 +1135,7 @@ final class StylesheetTest extends TestCase
 
     private static function badgeHeight(): float
     {
-        $shape = array_column(self::declarationsOf('.jm-nav__badge', null), 1, 0);
+        $shape = array_column(self::declarationsOf('.jm-tag', null), 1, 0);
         $padding = (float) explode(' ', $shape['padding'])[0];
         $border = (float) explode(' ', $shape['border'])[0];
 

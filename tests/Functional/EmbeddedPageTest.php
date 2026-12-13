@@ -542,7 +542,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $cards = $crawler->filter('.jm-screen > .jm-digests > section.jm-card.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'Users', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
-        static::assertSame(['bad', 'warn', 'ok', 'bad', 'bad', 'warn'], $cards->each(static fn(Crawler $card): string => substr((string) $card->filter('.jm-card__dot')->attr('class'), \strlen('jm-card__dot jm-card__dot--'))));
+        static::assertSame(['bad', 'warn', 'ok', 'bad', 'bad', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
         static::assertSame(['a', 'a', '', '', 'a', 'a'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__head > a')->each(static fn(Crawler $open): string => $open->nodeName()))), 'the card of a screen that is not available opens nothing');
         static::assertSame(['/back-office/monitoring/gallery?menu=3', 'Requests details'], [$cards->eq(0)->filter('a.jm-digest__open')->attr('href'), $cards->eq(0)->filter('a.jm-digest__open')->attr('aria-label')]);
         static::assertSame([3, 2, 0, 3, 2], \array_slice($cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()), 0, 5), 'never more than three lines');

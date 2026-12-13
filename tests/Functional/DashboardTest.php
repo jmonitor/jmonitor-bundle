@@ -357,7 +357,8 @@ final class DashboardTest extends WebTestCase
             ['/jmonitor/requests?period=1h', '/jmonitor/queries?period=1h', '/jmonitor/exceptions?period=1h', '/jmonitor/http?period=1h', '/jmonitor/background?period=1h', '/jmonitor/cache?period=1h'],
             $cards->each(static fn(Crawler $card): string => (string) $card->filter('a.jm-digest__open')->attr('href')),
         );
-        static::assertSame(['ok'], array_values(array_unique($cards->filter('.jm-card__dot')->each(static fn(Crawler $dot): string => substr((string) $dot->attr('class'), \strlen('jm-card__dot jm-card__dot--'))))));
+        static::assertSame(['ok'], array_values(array_unique($cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')))));
+        static::assertCount(0, $cards->filter('.jm-card__dot'), 'a healthy card has no dot');
         static::assertCount(0, $cards->filter('.jm-digest__value:not(.jm-digest__value--zero)'), 'every figure is at zero or without a value');
         static::assertSame(['Display', 'Versions', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertSame(['Server', 'Stack'], $crawler->filter('.jm-stack > section > .jm-card__head > h2')->each(static fn(Crawler $h2): string => $h2->text()));
@@ -455,7 +456,7 @@ final class DashboardTest extends WebTestCase
 
         $requests = $crawler->filter('section.jm-digest--requests');
         static::assertSame('/jmonitor/requests?period=1h', $requests->filter('a#jm-digest-requests-open')->attr('href'));
-        static::assertSame('Healthy Requests', $requests->filter('.jm-digest__head')->text());
+        static::assertSame('Requests', $requests->filter('.jm-digest__head')->text());
         static::assertSame('Requests 3', $requests->filter('.jm-digest__figure')->first()->text());
         static::assertCount(1, $requests->filter('svg.jm-sparkline'));
         static::assertSame(['GETapp_hello'], $requests->filter('.jm-digest__name')->each(static fn(Crawler $name): string => $name->text()));
@@ -509,7 +510,7 @@ final class DashboardTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/overview?rest=1');
         $card = $crawler->filter('section.jm-digest--background');
 
-        static::assertSame('Healthy Background', $card->filter('.jm-digest__head')->text());
+        static::assertSame('Background', $card->filter('.jm-digest__head')->text());
         static::assertSame(
             [['Messages sent 3', 'Handled 3', 'Failed 0'], ['Task runs 1', 'Failed 0'], ['Command runs 1', 'Failed 0']],
             $card->filter('.jm-digest__group')->each(static fn(Crawler $group): array => $group->filter('.jm-digest__figure')->each(static fn(Crawler $figure): string => $figure->text())),
@@ -837,7 +838,7 @@ final class DashboardTest extends WebTestCase
             ['Requests' => 'bad', 'Queries' => 'warn', 'Exceptions' => 'ok', 'HTTP calls' => 'ok', 'Users' => 'ok', 'Background' => 'bad', 'Cache' => 'ok'],
             array_combine(
                 $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()),
-                $cards->each(static fn(Crawler $card): string => substr((string) $card->filter('.jm-card__dot')->attr('class'), \strlen('jm-card__dot jm-card__dot--'))),
+                $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')),
             ),
         );
     }

@@ -157,8 +157,12 @@
     }
 
     document.addEventListener('beforetoggle', function (event) {
-        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-raised]')) {
-            placeAlerts(event.target);
+        if (event.target.matches && event.target.matches('[data-jm-raised]')) {
+            if (event.newState === 'open') {
+                placeAlerts(event.target);
+            }
+
+            event.target.parentNode.toggleAttribute('data-jm-open', event.newState === 'open');
         }
     }, true);
 
@@ -734,6 +738,7 @@
         var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
 
         slot.innerHTML = html;
+        slot.removeAttribute('data-jm-open');
 
         popover = opened ? findIn(slot, '[popover]', 'id', opened.id) : null;
 

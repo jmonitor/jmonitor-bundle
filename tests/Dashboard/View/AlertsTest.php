@@ -31,7 +31,7 @@ final class AlertsTest extends TestCase
         );
     }
 
-    public function testEachPillCountsOneToneWithItsWordNeverTheirSum(): void
+    public function testEachCountIsOneToneWithItsWordNeverTheirSum(): void
     {
         $alerts = Alerts::of([self::alert('a', 'bad'), self::alert('b', 'warn'), self::alert('c', 'warn')]);
 
@@ -39,16 +39,16 @@ final class AlertsTest extends TestCase
         static::assertSame([
             ['tone' => 'bad', 'count' => 1, 'words' => 'critical', 'mention' => '1 critical'],
             ['tone' => 'warn', 'count' => 2, 'words' => 'warnings', 'mention' => '2 warnings'],
-        ], $alerts->pills());
+        ], $alerts->counts());
         static::assertSame('1 critical · 2 warnings', $alerts->mention());
     }
 
-    public function testAToneWithoutAlertHasNoPill(): void
+    public function testAToneWithoutAlertHasNoCount(): void
     {
         $alerts = Alerts::of([self::alert('a', 'warn')]);
 
         static::assertNotNull($alerts);
-        static::assertSame([['tone' => 'warn', 'count' => 1, 'words' => 'warning', 'mention' => '1 warning']], $alerts->pills());
+        static::assertSame([['tone' => 'warn', 'count' => 1, 'words' => 'warning', 'mention' => '1 warning']], $alerts->counts());
         static::assertSame('1 warning', $alerts->mention());
     }
 
