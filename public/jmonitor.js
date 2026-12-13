@@ -466,16 +466,19 @@
         var elapsed = age();
         var fresh = elapsed < SECOND;
         var state = liveRefused || (enabled && failed) ? 'failed' : enabled ? 'live' : 'paused';
+        var widest = duration(59 * 60 * SECOND);
+        var retrying = liveRefused ? '' : ' · retrying';
         var texts = {
-            live: ['Live', fresh ? 'updated just now' : 'updated ' + duration(elapsed) + ' ago'],
-            paused: ['Paused', fresh ? 'data from just now' : 'data from ' + duration(elapsed) + ' ago'],
-            failed: ['Not updated', 'for ' + duration(Math.max(elapsed, SECOND)) + (liveRefused ? '' : ' · retrying')],
+            live: ['Live', fresh ? 'updated just now' : 'updated ' + duration(elapsed) + ' ago', 'updated ' + widest + ' ago'],
+            paused: ['Paused', fresh ? 'data from just now' : 'data from ' + duration(elapsed) + ' ago', 'data from ' + widest + ' ago'],
+            failed: ['Not updated', 'for ' + duration(Math.max(elapsed, SECOND)) + retrying, 'for ' + widest + retrying],
         };
 
         toggle.setAttribute('data-jm-live-state', state);
         toggle.title = state !== 'failed' ? '' : liveRefused ? 'Refresh stopped: turn Live on again or reload the page' : 'Last refresh failed, retrying';
         writeText('[data-jm-live-word]', texts[state][0]);
         writeText('[data-jm-live-age]', texts[state][1]);
+        writeText('[data-jm-live-room]', texts[state][2]);
     }
 
     function writeText(selector, text) {
