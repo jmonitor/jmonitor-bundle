@@ -577,7 +577,7 @@ final class TemplatesTest extends TestCase
 
     public function testEveryIconIsADecorativeDrawingInTheColourOfItsText(): void
     {
-        $line = ['line', '0 0 24 24', '1.8', false];
+        $line = ['line', '0 0 24 24', '2', false];
         $expected = [
             'requests' => $line,
             'queries' => $line,
