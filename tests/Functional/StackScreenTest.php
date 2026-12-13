@@ -217,7 +217,7 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame(['Recording is off'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill')->count());
+        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill[data-jm-component]')->count());
     }
 
     public function testATestThatLeavesTheStackOutReadsNothingOutsideTheWebServer(): void
@@ -779,7 +779,7 @@ final class StackScreenTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/?rest=1', '.jm-stack:not([data-jm-reading]) .jm-pill[data-jm-component="postgresql"]');
 
         static::assertResponseIsSuccessful();
-        $pill = $crawler->filter('.jm-pill');
+        $pill = $crawler->filter('.jm-pill[data-jm-component]');
         static::assertSame(['postgresql'], $pill->each(static fn(Crawler $pill): string => (string) $pill->attr('data-jm-component')));
         static::assertSame(['a', '/jmonitor/stack/postgresql?period=1h&connection=ghost', 'warn', 'PostgreSQL is not available'], [$pill->nodeName(), $pill->attr('href'), $pill->attr('data-jm-verdict'), $pill->attr('title')]);
         static::assertStringNotContainsString('Reading…', $pill->text());

@@ -391,7 +391,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['No storage configured'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['jm-stack', 'jm-state'], self::blocksOf($crawler), 'the stack stays above the cause');
         static::assertSame(['Display', 'Versions', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
-        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill')->count());
+        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill[data-jm-component]')->count());
         static::assertSame('none', $crawler->filter('#jm-drawer [data-jm-setting="Storage"] .jm-drawer__value')->text());
         static::assertCount(0, $crawler->filter('.jm-lead, .jm-guide'));
     }
