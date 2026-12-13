@@ -258,7 +258,7 @@ final class OverviewGlanceTest extends TestCase
     {
         $state = new StackState('web-1', Snapshots::NOW, CacheState::Working, [], ['php' => 'turned off']);
 
-        self::assertEquals(new StackGlance(node: 'web-1', absent: [new AbsentComponent('PHP', 'turned off')]), $this->glance(new FakeStackReader($state))->glance());
+        self::assertEquals(new StackGlance(node: 'web-1', absent: [new AbsentComponent('php', 'PHP', 'turned off')]), $this->glance(new FakeStackReader($state))->glance());
     }
 
     public function testItNamesTheComponentsNotDetected(): void
@@ -271,7 +271,7 @@ final class OverviewGlanceTest extends TestCase
         ]);
 
         self::assertEquals(
-            [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'FrankenPHP, Apache and Nginx were not found serving this page.')],
+            [new AbsentComponent('postgresql', 'PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('web-server', 'Web server', 'FrankenPHP, Apache and Nginx were not found serving this page.')],
             $this->glance(new FakeStackReader($state))->glance()->absent,
         );
     }

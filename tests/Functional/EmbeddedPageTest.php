@@ -524,13 +524,13 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['jm-card jm-srv', 'jm-card jm-pills'], $stack->children()->each(static fn(Crawler $card): string => (string) $card->attr('class')));
         static::assertSame([['CPU', '7 %'], ['Memory', '91.4 %'], ['Disk', '11.6 %']], $stack->filter('.jm-srv [data-jm-figure]')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value')]));
         static::assertSame(['ok', 'warn', 'info'], $stack->filter('.jm-srv svg.jm-ring')->each(static fn(Crawler $ring): string => substr((string) $ring->attr('class'), \strlen('jm-ring jm-ring--'))));
-        $pills = $stack->filter('.jm-pills .jm-pill');
+        $pills = $stack->filter('.jm-pills .jm-pill[data-jm-component]');
         static::assertSame(['ok', 'bad', 'warn', 'unknown', 'unknown', 'ok'], $pills->each(static fn(Crawler $pill): string => (string) $pill->attr('data-jm-verdict')));
         static::assertSame(['a', 'a', 'a', 'a', 'a', 'span'], $pills->each(static fn(Crawler $pill): string => $pill->nodeName()));
         static::assertSame(['/back-office/monitoring/gallery?menu=3&connection=default', '/back-office/monitoring-fragment/gallery?menu=3&connection=default'], [$pills->eq(2)->attr('href'), $pills->eq(2)->attr('data-jm-modal')]);
         static::assertSame('Reading…', $pills->eq(3)->filter('.jm-pill__version')->text());
         static::assertSame(['warn', '2 more connections'], [$stack->filter('.jm-pills .jm-notice')->attr('data-jm-notice'), $stack->filter('.jm-pills .jm-card__more')->text()]);
-        static::assertSame(['Nginx', 'Apache'], $stack->filter('.jm-pills__missing')->each(static fn(Crawler $missing): string => trim((string) $missing->getNode(0)?->firstChild?->textContent)));
+        static::assertSame(['Nginx', 'Apache'], $stack->filter('.jm-pills .jm-pill--off .jm-pill__name')->each(static fn(Crawler $name): string => $name->text()));
     }
 
     public function testTheGalleryShowsTheCardsOfTheScreensWithTheirFiguresAndTheirFirstLines(): void
@@ -546,7 +546,8 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['a', 'a', '', '', 'a', 'a'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__head > a')->each(static fn(Crawler $open): string => $open->nodeName()))), 'the card of a screen that is not available opens nothing');
         static::assertSame(['/back-office/monitoring/gallery?menu=3', 'Requests details'], [$cards->eq(0)->filter('a.jm-digest__open')->attr('href'), $cards->eq(0)->filter('a.jm-digest__open')->attr('aria-label')]);
         static::assertSame([3, 2, 0, 3, 2], \array_slice($cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()), 0, 5), 'never more than three lines');
-        static::assertSame([1, 1, 1, 1, 3, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
+        static::assertSame([1, 1, 1, 0, 3, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
+        static::assertSame(['', '', '', 'Top 3', '', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
         static::assertSame(['0', '—'], $cards->eq(2)->filter('.jm-digest__value--zero')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['3', '1'], $cards->eq(4)->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['MSG', 'CLI'], $cards->eq(4)->filter('.jm-digest__line .jm-method')->each(static fn(Crawler $method): string => $method->text()));

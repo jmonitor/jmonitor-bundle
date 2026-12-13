@@ -10,7 +10,7 @@ The server, with its processor, its memory and its disk, then one name per compo
 
 ![The detail of a Redis server](images/stack-redis.png)
 
-- A component that was looked for and not found is named under `Not detected`, with the reason on hover.
+- A component that was looked for and not found keeps a greyed-out pill, with the reason on hover or on a tap.
 - A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.
 - The curves of the CPU, the memory and the disk are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
@@ -64,7 +64,7 @@ jmonitor:
             connections: {}      # DSN of the servers to read, each under an id, e.g. { cache: '%env(REDIS_URL)%' }
 ```
 
-- `auto` reads the component when it is found, and names it under `Not detected` otherwise. `true` keeps it on the page when it cannot be read, and its detail says why. `false` never reads it. A component also takes the value alone: `nginx: false`.
+- `auto` reads the component when it is found, and shows it as not detected otherwise. `true` keeps it on the page when it cannot be read, and its detail says why. `false` never reads it. A component also takes the value alone: `nginx: false`.
 - `stack` and `stack.enabled` cannot be read from an environment variable: the services of the stack are registered when the container is built.
 
 ## What it reads outside PHP

@@ -20,6 +20,8 @@ final class Digest
      * @param bool                     $empty  whether its screen recorded nothing in the period
      * @param list<string>             $names  the name of each group, by its rank, when its figures need one
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
+     * @param ?int                     $top    the number of lines it keeps of a longer list, said beside its title
+     * @param ?string                  $none   what it says when it has neither figure nor line
      */
     public function __construct(
         public readonly string $id,
@@ -30,6 +32,8 @@ final class Digest
         public readonly bool $empty = false,
         public readonly array $names = [],
         public readonly array $alerts = [],
+        public readonly ?int $top = null,
+        public readonly ?string $none = null,
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
     }

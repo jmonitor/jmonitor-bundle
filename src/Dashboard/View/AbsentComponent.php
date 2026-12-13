@@ -7,9 +7,11 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class AbsentComponent
 {
     /**
-     * @param string $reason why it was not found, read on hover and by a screen reader
+     * @param string $id     the component, or `web-server` when no web server was found
+     * @param string $reason why it was not found
      */
     public function __construct(
+        public readonly string $id,
         public readonly string $name,
         public readonly string $reason,
     ) {}

@@ -165,6 +165,120 @@
     window.addEventListener('resize', placeOpenAlerts);
     window.addEventListener('scroll', placeOpenAlerts, { capture: true, passive: true });
 
+    var tipOpener = null;
+
+    function tipOf(opener) {
+        var tip = document.getElementById(opener.id + '-tip');
+
+        return tip && tip.showPopover ? tip : null;
+    }
+
+    function placeTip() {
+        var tip = tipOpener && tipOf(tipOpener);
+
+        if (!tip || !isOpen(tip)) {
+            return;
+        }
+
+        var rect = tipOpener.getBoundingClientRect();
+        var width = document.documentElement.clientWidth;
+        var height = document.documentElement.clientHeight;
+        var top = rect.bottom + 6;
+
+        if (top + tip.offsetHeight > height - 8 && rect.top - 6 - tip.offsetHeight >= 8) {
+            top = rect.top - 6 - tip.offsetHeight;
+        }
+
+        tip.style.left = Math.round(Math.max(8, Math.min(rect.left, width - 8 - tip.offsetWidth))) + 'px';
+        tip.style.top = Math.round(top) + 'px';
+    }
+
+    function hideTip() {
+        var tip = tipOpener && tipOf(tipOpener);
+
+        tipOpener = null;
+
+        if (tip && isOpen(tip)) {
+            tip.hidePopover();
+        }
+    }
+
+    function showTip(opener) {
+        var tip = tipOf(opener);
+
+        if (!tip) {
+            return;
+        }
+
+        if (tipOpener !== opener) {
+            hideTip();
+        }
+
+        if (!isOpen(tip)) {
+            tip.showPopover();
+        }
+
+        tipOpener = opener;
+        placeTip();
+    }
+
+    function tipOpenerOf(target) {
+        return target && target.closest ? target.closest('[data-jm-tip]') : null;
+    }
+
+    document.addEventListener('pointerover', function (event) {
+        var opener = tipOpenerOf(event.target);
+
+        if (opener && event.pointerType === 'mouse') {
+            showTip(opener);
+        }
+    });
+
+    document.addEventListener('pointerout', function (event) {
+        var opener = tipOpenerOf(event.target);
+
+        if (opener && opener === tipOpener && event.pointerType === 'mouse' && !opener.contains(event.relatedTarget) && !opener.matches(':focus-visible')) {
+            hideTip();
+        }
+    });
+
+    document.addEventListener('focusin', function (event) {
+        var opener = tipOpenerOf(event.target);
+
+        if (opener && opener.matches(':focus-visible')) {
+            showTip(opener);
+        }
+    });
+
+    document.addEventListener('focusout', function (event) {
+        if (tipOpener && event.target === tipOpener && !tipOpener.matches(':hover')) {
+            hideTip();
+        }
+    });
+
+    document.addEventListener('click', function (event) {
+        var opener = tipOpenerOf(event.target);
+
+        if (opener) {
+            showTip(opener);
+        }
+    });
+
+    document.addEventListener('pointerdown', function (event) {
+        if (tipOpener && !tipOpener.contains(event.target)) {
+            hideTip();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && tipOpener) {
+            hideTip();
+        }
+    });
+
+    window.addEventListener('resize', placeTip);
+    window.addEventListener('scroll', placeTip, { capture: true, passive: true });
+
     function revealCurrentInstances(scope) {
         var rows = scope.querySelectorAll('.jm-instances__row');
         for (var r = 0; r < rows.length; r++) {

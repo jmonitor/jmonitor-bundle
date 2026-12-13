@@ -1,7 +1,7 @@
 {% autoescape 'html' %}
 {% set stack = block.content %}
 {% set server = stack.server %}
-{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown'} %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown', off: 'Not detected'} %}
 {% set period_query = page.period ? {period: page.period.label} : {} %}
 {% set listed = stack.pills is not empty or stack.notice is not null or stack.absent is not empty or stack.more is not null or server is null %}
 <div class="jm-stack"{% if block.reading %} data-jm-reading{% endif %}>
@@ -62,7 +62,10 @@
 {% if stack.notice is not null %}
             {{ include('@Jmonitor/dashboard/block/notice.html.twig', {block: {content: stack.notice}}, with_context = false) }}
 {% endif %}
-{% if stack.pills is not empty %}
+{% if stack.pills is empty and stack.notice is null and server is null %}
+            <p class="jm-card__more">No component of the stack is read.</p>
+{% endif %}
+{% if stack.pills is not empty or stack.absent is not empty %}
             <ul class="jm-pills__list">
 {% for pill in stack.pills %}
 {% set linked = pill.path is not null and (pill.path|split('/')|first) in screens %}
@@ -83,12 +86,18 @@
                     </{{ element }}>
                 </li>
 {% endfor %}
+{% for absent in stack.absent %}
+{% set id = 'jm-absent-' ~ absent.id|url_encode %}
+                <li class="jm-pills__item">
+                    <button type="button" class="jm-pill jm-pill--off" id="{{ id }}" aria-describedby="{{ id }}-reason" data-jm-tip data-jm-absent="{{ absent.id }}">
+                        <span class="jm-visually-hidden">{{ words.off }}</span>
+                        {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'off', class: 'jm-pill__dot'}, with_context = false) }}
+                        <span class="jm-pill__name">{{ absent.name }}</span>
+                    </button>
+                    <span class="jm-tip" id="{{ id }}-tip" popover="manual" role="tooltip"><span class="jm-tip__title">{{ words.off }}</span><span class="jm-tip__text" id="{{ id }}-reason">{{ absent.reason }}</span></span>
+                </li>
+{% endfor %}
             </ul>
-{% elseif stack.notice is null and server is null %}
-            <p class="jm-card__more">No component of the stack is read.</p>
-{% endif %}
-{% if stack.absent is not empty %}
-            <p class="jm-pills__absent"><span class="jm-pills__label">Not detected</span> {% for absent in stack.absent %}<span class="jm-pills__missing" title="{{ absent.reason }}">{{ absent.name }}<span class="jm-visually-hidden"> {{ absent.reason }}</span></span>{{ loop.last ? '' : ', ' }}{% endfor %}</p>
 {% endif %}
 {% if stack.more is not null %}
             <p class="jm-card__more">{{ stack.more }}</p>

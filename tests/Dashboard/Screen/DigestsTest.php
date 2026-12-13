@@ -187,7 +187,7 @@ final class DigestsTest extends TestCase
         static::assertSame([['slow.example', 'max', '1.5 s'], ['fast.example', 'max', '20 ms']], self::lines($digest));
     }
 
-    public function testUsersTellTheirCountAndTheirRequestsThenThoseWithAProblemBeforeTheBusiest(): void
+    public function testUsersListThoseWithAProblemBeforeTheBusiestWithoutAFigure(): void
     {
         $reader = $this->reader([Family::User->value => new Report([
             self::user('admin', 291),
@@ -202,12 +202,21 @@ final class DigestsTest extends TestCase
         $digest = $this->users()->digest($this->context($reader));
 
         static::assertSame(['users', 'Users', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the card takes the tone of the worst problem of its users');
-        static::assertSame([[['Users', '5+', null], ['Their requests', '358', null]]], self::figures($digest));
+        static::assertSame([[], 3, 'No signed-in user'], [$digest->groups, $digest->top, $digest->none]);
         static::assertSame([['unlucky', '3 × 5xx', 'bad'], ['waiting', '7 slow', 'warn'], ['admin', 'requests', '291']], self::lines($digest));
         static::assertSame([], $digest->alerts, 'the checks of Requests are counted on their own card');
 
         $query = $reader->queries[0];
         static::assertSame([Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
+    }
+
+    public function testUsersSayTheyKeepTheirTopThreeOnlyWhenTheyHaveMore(): void
+    {
+        $top = fn(array $rows, ?ReportRow $other): ?int => $this->digest($this->users(), [Family::User->value => new Report($rows, $other, \count($rows), [], [Metric::USER_DURATION => self::counted(10)])])->top;
+
+        static::assertNull($top([self::user('a', 3), self::user('b', 2), self::user('c', 1)], null));
+        static::assertSame(3, $top([self::user('a', 3), self::user('b', 2), self::user('c', 1), self::user('d', 1)], null));
+        static::assertSame(3, $top([self::user('a', 3)], self::user('(other)', 7)), 'the other users count among those it leaves out');
     }
 
     public function testTheCacheTellsItsHitRateAsAShareAndItsReadsThenOnlyThePoolsUnderTheThreshold(): void
@@ -309,7 +318,7 @@ final class DigestsTest extends TestCase
             'queries' => [[['Queries', '0', null], ['SQL time', '—', null]]],
             'exceptions' => [[['Exceptions', '0', null], ['Last one', '—', null]]],
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
-            'users' => [[['Users', '0', null], ['Their requests', '0', null]]],
+            'users' => [],
             'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
             'cache' => [[['Hit rate', '—', null], ['Reads', '0', null]]],
         ];
@@ -319,8 +328,9 @@ final class DigestsTest extends TestCase
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
             static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
-            static::assertSame([true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), array_merge(...$digest->groups)))), $screen->id());
-            static::assertSame([null], array_values(array_unique(array_map(static fn(DigestFigure $figure): ?float => $figure->share, array_merge(...$digest->groups)))), $screen->id());
+            $figures = array_merge(...$digest->groups);
+            static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
+            static::assertSame($figures === [] ? [] : [null], array_values(array_unique(array_map(static fn(DigestFigure $figure): ?float => $figure->share, $figures))), $screen->id());
         }
     }
 
