@@ -486,7 +486,7 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString($avatar, $html);
         static::assertStringContainsString('aria-hidden="true">B</span>bob', $html, 'a name that is not an email address keeps its initial alone');
 
-        $digest = new Digest('users', 'Users', 'ok', [[new DigestFigure('Users', '1')]], [DigestLine::valued($user, '3', 'requests')]);
+        $digest = new Digest('users', 'Users', 'ok', [], [DigestLine::valued($user, '3', 'requests')]);
         $html = $this->render('block/digests.html.twig', ['page' => $this->page(new ScreenView()), 'block' => Block::digests([$digest])]);
 
         static::assertStringContainsString($avatar, $html);
@@ -1239,7 +1239,7 @@ final class TemplatesTest extends TestCase
                 new ComponentPill('redis', 'Redis', 'unknown', reading: true, path: 'stack/redis'),
             ],
             more: '2 more connections',
-            absent: [new AbsentComponent('PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('Web server', 'None was found.')],
+            absent: [new AbsentComponent('postgresql', 'PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('web-server', 'Web server', 'None was found.')],
             read: 'read 12 s ago',
         );
         $html = $this->mapScreen(['overview', 'stack'], Block::stack($stack));
@@ -1253,20 +1253,41 @@ final class TemplatesTest extends TestCase
                 ['a', 'jm-component-mysql', 'jm-pill jm-pill--bad', '/host/page/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', '/host/fragment/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', 'mysql', 'bad', 'MySQL does not <b>answer</b>'],
                 ['a', 'jm-component-redis', 'jm-pill jm-pill--unknown', '/host/page/stack/redis?menu=3&period=1h', '/host/fragment/stack/redis?menu=3&period=1h', 'redis', 'unknown', null],
             ],
-            $card->filter('.jm-pills__list > li.jm-pills__item > .jm-pill')->each(static fn(Crawler $pill): array => [$pill->nodeName(), $pill->attr('id'), $pill->attr('class'), $pill->attr('href'), $pill->attr('data-jm-modal'), $pill->attr('data-jm-component'), $pill->attr('data-jm-verdict'), $pill->attr('title')]),
+            $card->filter('.jm-pills__list > li.jm-pills__item > .jm-pill[data-jm-component]')->each(static fn(Crawler $pill): array => [$pill->nodeName(), $pill->attr('id'), $pill->attr('class'), $pill->attr('href'), $pill->attr('data-jm-modal'), $pill->attr('data-jm-component'), $pill->attr('data-jm-verdict'), $pill->attr('title')]),
         );
         static::assertSame(
             ['Healthy PHP 8.4.3', 'Critical MySQL MySQL does not <b>answer</b>', 'Unknown Redis Reading…'],
-            $card->filter('.jm-pill')->each(static fn(Crawler $pill): string => $pill->text()),
+            $card->filter('.jm-pill[data-jm-component]')->each(static fn(Crawler $pill): string => $pill->text()),
             'the word of its tone first, what its worst check says last, both for a screen reader',
         );
         static::assertCount(0, $card->filter('.jm-pill b'));
-        static::assertCount(3, $card->filter('.jm-pill > .jm-pill__dot'));
-        static::assertSame('Not detected PostgreSQL No PostgreSQL Doctrine connection found., Web server None was found.', $card->filter('.jm-pills__absent')->text());
-        static::assertSame(['No PostgreSQL Doctrine connection found.', 'None was found.'], $card->filter('.jm-pills__missing')->each(static fn(Crawler $missing): ?string => $missing->attr('title')));
+        static::assertCount(5, $card->filter('.jm-pill > .jm-pill__dot'));
+        static::assertSame(
+            [
+                ['button', 'jm-absent-postgresql', 'jm-pill jm-pill--off', 'postgresql', null, null, 'Not detected PostgreSQL', 'jm-card__dot jm-card__dot--off jm-pill__dot'],
+                ['button', 'jm-absent-web-server', 'jm-pill jm-pill--off', 'web-server', null, null, 'Not detected Web server', 'jm-card__dot jm-card__dot--off jm-pill__dot'],
+            ],
+            $card->filter('.jm-pills__list > li.jm-pills__item:nth-child(n+4) > .jm-pill')->each(static fn(Crawler $pill): array => [$pill->nodeName(), $pill->attr('id'), $pill->attr('class'), $pill->attr('data-jm-absent'), $pill->attr('href'), $pill->attr('title'), $pill->text(), $pill->filter('.jm-pill__dot')->attr('class')]),
+            'a component not detected follows the pills, greyed out and without a link',
+        );
+        static::assertSame(
+            [
+                ['jm-absent-postgresql-reason', 'jm-absent-postgresql-tip', 'manual', 'tooltip', 'Not detected', 'No PostgreSQL Doctrine connection found.'],
+                ['jm-absent-web-server-reason', 'jm-absent-web-server-tip', 'manual', 'tooltip', 'Not detected', 'None was found.'],
+            ],
+            $card->filter('.jm-pill--off')->each(static fn(Crawler $pill): array => [
+                $pill->attr('aria-describedby'),
+                $pill->nextAll()->attr('id'),
+                $pill->nextAll()->attr('popover'),
+                $pill->nextAll()->attr('role'),
+                $pill->nextAll()->filter('.jm-tip__title')->text(),
+                $pill->nextAll()->filter('#' . $pill->attr('aria-describedby'))->text(),
+            ]),
+            'its tooltip says why, the description of its button for a screen reader',
+        );
         static::assertSame('2 more connections', $card->filter('.jm-card__more')->text());
 
-        $unlinked = (new Crawler($this->mapScreen(['overview'], Block::stack($stack))))->filter('.jm-pill');
+        $unlinked = (new Crawler($this->mapScreen(['overview'], Block::stack($stack))))->filter('.jm-pill[data-jm-component]');
 
         static::assertSame(['span', 'span', 'span'], $unlinked->each(static fn(Crawler $pill): string => $pill->nodeName()), 'without the screens of the stack, a pill is no link');
         static::assertSame([null, null, null], $unlinked->each(static fn(Crawler $pill): ?string => $pill->attr('href')));
@@ -1286,10 +1307,28 @@ final class TemplatesTest extends TestCase
         static::assertSame('The stack could not be read', $failed->filter('.jm-notice__title strong')->text());
         static::assertCount(0, $failed->filter('.jm-card__more'));
 
-        $absent = $card(new StackGlance(absent: [new AbsentComponent('PHP', 'turned off')]));
+        $absent = $card(new StackGlance(absent: [new AbsentComponent('php', 'PHP', 'turned off')]));
 
         static::assertSame('No component of the stack is read.', $absent->filter('.jm-card__more')->text());
-        static::assertSame('PHP turned off', $absent->filter('.jm-pills__missing')->text());
+        static::assertSame(['Not detected PHP'], $absent->filter('.jm-pills__list .jm-pill--off')->each(static fn(Crawler $pill): string => $pill->text()));
+    }
+
+    public function testACardWithoutFigureSaysItsTopBesideItsTitleOrWhatItHasNot(): void
+    {
+        $top = new Digest('users', 'Users', 'ok', [], [DigestLine::valued(new Cell('alice'), '3', 'requests')], top: 3, none: 'No signed-in user');
+        $none = new Digest('users', 'Users', 'ok', [], none: 'No signed-in user');
+
+        $card = (new Crawler($this->mapScreen(['users'], Block::digests([$top]))))->filter('section.jm-digest');
+
+        static::assertSame(['Users', 'Top 3'], [$card->filter('h2.jm-card__title.jm-digest__title--fit')->text(), $card->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
+        static::assertCount(0, $card->filter('.jm-digest__figures, .jm-digest__none'));
+        static::assertSame(['alice requests 3'], $card->filter('.jm-digest__line')->each(static fn(Crawler $line): string => $line->text()));
+
+        $card = (new Crawler($this->mapScreen(['users'], Block::digests([$none]))))->filter('section.jm-digest');
+
+        static::assertSame('No signed-in user', $card->filter('p.jm-digest__none')->text());
+        static::assertCount(0, $card->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__lines'));
+        static::assertCount(0, $card->filter('.jm-digest__title--fit'));
     }
 
     public function testACardOfAScreenTellsItsToneItsFiguresAndItsLinesAndOpensItsScreen(): void

@@ -225,11 +225,11 @@ final class StackScreenParts
             $component = Component::tryFrom($value);
 
             if ($component?->isWebServer() !== true) {
-                $absent[] = new AbsentComponent($component?->label() ?? $value, $reason);
+                $absent[] = new AbsentComponent($value, $component?->label() ?? $value, $reason);
             } elseif ($noneFound) {
-                $absent['web server'] = new AbsentComponent('Web server', self::NO_WEB_SERVER);
+                $absent['web server'] = new AbsentComponent('web-server', 'Web server', self::NO_WEB_SERVER);
             } elseif (!$served) {
-                $absent[] = new AbsentComponent($component->label(), $reason);
+                $absent[] = new AbsentComponent($value, $component->label(), $reason);
             }
         }
 

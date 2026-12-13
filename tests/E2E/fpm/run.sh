@@ -387,7 +387,7 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [ "$complete" = 1 ] || fail "the page did not show the card of the server and the pills of php and symfony without data-jm-reading within 30 s: $(components_of "$page")"
-flat "$page" | grep -Eq '<span class="jm-pills__label">Not detected</span> *<span class="jm-pills__missing" title="FrankenPHP, Apache and Nginx were not found serving this page\.">Web server<span class="jm-visually-hidden"> FrankenPHP, Apache and Nginx were not found serving this page\.</span>' || fail 'the "Not detected" line of the page does not name "Web server" with its reason on hover and for a screen reader'
+flat "$page" | grep -Eq '<button type="button" class="jm-pill jm-pill--off" id="jm-absent-web-server" aria-describedby="jm-absent-web-server-reason"[^>]*> *<span class="jm-visually-hidden">Not detected</span>.*<span class="jm-pill__name">Web server</span> *</button> *<span class="jm-tip" id="jm-absent-web-server-tip" popover="manual" role="tooltip"><span class="jm-tip__title">Not detected</span><span class="jm-tip__text" id="jm-absent-web-server-reason">FrankenPHP, Apache and Nginx were not found serving this page\.</span>' || fail 'the page has no greyed-out "Web server" pill whose tooltip and description say why it is not detected'
 if printf '%s\n' "$page" | grep -Eq 'Worth a look|Nothing to flag|jm-lead|jm-guide|How to read this screen|Read again now'; then
     fail 'the page shows a "Worth a look" block, a sentence, a guide or a "Read again now" button'
 fi

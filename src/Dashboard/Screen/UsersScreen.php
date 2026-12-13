@@ -16,7 +16,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -116,14 +115,22 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         usort($users, static fn(ReportRow $a, ReportRow $b): int => $rank($b) <=> $rank($a) ?: strcmp($a->key, $b->key));
 
         $tiles = $this->tiles($report, null);
+        $line = static fn(ReportRow $row, Cell $name): DigestLine => DigestLine::of($name, self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests');
+        $lines = array_map(static fn(ReportRow $row): DigestLine => $line($row, Cell::user($row->key)), \array_slice($users, 0, Digest::MAX_LINES));
+
+        if ($lines === [] && $report->other !== null) {
+            $lines = [$line($report->other, new Cell('Other users'))];
+        }
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
-            [[DigestFigure::ofTile($tiles, 'Users'), DigestFigure::ofTile($tiles, 'Requests', 'Their requests')]],
-            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(Cell::user($row->key), self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests'), \array_slice($users, 0, Digest::MAX_LINES)),
+            [],
+            $lines,
             $report->rows === [] && $report->other === null,
+            top: \count($users) > Digest::MAX_LINES || ($users !== [] && $report->other !== null) ? Digest::MAX_LINES : null,
+            none: 'No signed-in user',
         );
     }
 

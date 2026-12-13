@@ -173,7 +173,7 @@ jmonitor:
 
 **What it needs.** The `redis` extension or the `predis/predis` package. The screen opens a connection of its own, never one of your application: 1 second to connect, 2 seconds for the answer, never persistent, closed at the end of the read. The options of the DSN that would keep it open or let it wait longer (`timeout`, `read_timeout`, `retry_interval`, `persistent`, `persistent_id`, `lazy`, `class`) are left out of it; the others, such as `dbindex` or `ssl`, are kept.
 
-**What is not read.** Redis Cluster, Sentinel and the DSN with several hosts: the card, or the `Not detected` line, says so. So is a DSN whose password holds a `/`, `?` or `#` that is not encoded.
+**What is not read.** Redis Cluster, Sentinel and the DSN with several hosts: the card, or the greyed-out pill of a component not detected, says so. So is a DSN whose password holds a `/`, `?` or `#` that is not encoded.
 
 - A user that may not run `INFO`, or may not select the database of the DSN, raises a `Warning` with the reason, not a server that cannot be reached.
 - Valkey is recognised, by its schemes `valkey://` and `valkeys://` and by what its server tells, and its support dates are those of Valkey.

@@ -162,7 +162,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 new Notice('warn', 'The live stack needs a working cache', self::LONG),
                 '2 more connections',
                 ($this->requests() % 2 === 1 ? 'web-1.' : 'web-2.') . self::HOST,
-                [new AbsentComponent('Nginx', 'Nginx is not serving this page.'), new AbsentComponent('Apache', self::LONG)],
+                [new AbsentComponent('nginx', 'Nginx', 'Nginx is not serving this page.'), new AbsentComponent('apache', 'Apache', self::LONG)],
                 read: 'read 12 s ago',
             )),
             Block::digests([
@@ -186,14 +186,11 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     new DigestFigure('Exceptions', '0'),
                     new DigestFigure('Last one', Tile::NO_VALUE),
                 ]], empty: true),
-                new Digest('users', 'Users', 'bad', [[
-                    new DigestFigure('Users', '200+'),
-                    new DigestFigure('Their requests', '550'),
-                ]], [
+                new Digest('users', 'Users', 'bad', [], [
                     DigestLine::tagged(new Cell(self::INSTANCE . '@' . self::HOST), new Tag('35 × 5xx', 'bad')),
                     DigestLine::valued(new Cell('admin'), '291', 'requests'),
                     DigestLine::valued(new Cell('App\\Exception\\' . self::SETTING, kind: 'code'), '35'),
-                ]),
+                ], top: 3),
                 new Digest('background', 'Background', 'bad', [
                     [new DigestFigure('Messages sent', '150'), new DigestFigure('Handled', '0'), new DigestFigure('Failed', '3', tone: 'bad')],
                     [new DigestFigure('Task runs', '0'), new DigestFigure('Failed', '0')],

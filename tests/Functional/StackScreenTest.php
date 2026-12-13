@@ -86,11 +86,11 @@ final class StackScreenTest extends WebTestCase
         static::assertNotSame('', (string) $stack->filter('.jm-srv [data-jm-node]')->attr('data-jm-node'));
         $pills = $stack->filter('.jm-pills__list a.jm-pill');
         static::assertGreaterThanOrEqual(2, $pills->count());
-        static::assertSame($pills->count(), $stack->filter('.jm-pill')->count(), 'every pill opens its component');
+        static::assertSame($pills->count(), $stack->filter('.jm-pill[data-jm-component]')->count(), 'every pill of a component read opens it');
         static::assertSame(['/jmonitor/stack/php?period=1h', '/jmonitor/_fragment/stack/php?period=1h'], [$stack->filter('#jm-component-php')->attr('href'), $stack->filter('#jm-component-php')->attr('data-jm-modal')]);
         static::assertSame(['PHP', \PHP_VERSION], [$stack->filter('#jm-component-php .jm-pill__name')->text(), $stack->filter('#jm-component-php .jm-pill__version')->text()]);
         static::assertMatchesRegularExpression('/^read /', $stack->filter('.jm-pills__head .jm-card__mention')->text());
-        static::assertSame($pills->count(), $stack->filter('.jm-pill > .jm-visually-hidden:first-child')->count(), 'the word of a dot is only told to a screen reader');
+        static::assertSame($pills->count(), $stack->filter('.jm-pill[data-jm-component] > .jm-visually-hidden:first-child')->count(), 'the word of a dot is only told to a screen reader');
         static::assertCount(0, $stack->filter('.jm-mark, .jm-tag, [data-jm-check], details'));
         static::assertCount(0, $crawler->filter('.jm-screen > p.jm-node'));
 
@@ -205,8 +205,7 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('[data-jm-component^="redis"]'));
         static::assertSame('No Redis DSN found: set jmonitor.stack.redis.connections, use Redis for a cache pool or the sessions, or set the REDIS_URL environment variable.', self::notDetected($crawler)['Redis'] ?? null);
-        $hidden = $crawler->filter('.jm-pills__missing[title^="No Redis DSN found"] > .jm-visually-hidden');
-        static::assertSame($hidden->closest('.jm-pills__missing')?->attr('title'), $hidden->text(), 'the reason is also told to a screen reader');
+        static::assertSame('jm-absent-redis-reason', $crawler->filter('#jm-absent-redis')->attr('aria-describedby'), 'the reason is the description of the pill for a screen reader');
     }
 
     public function testRecordingOffWithoutDataArrivesOnThePageWithItsStack(): void
@@ -218,7 +217,7 @@ final class StackScreenTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
         static::assertSame(['Recording is off'], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill')->count());
+        static::assertGreaterThan(0, $crawler->filter('.jm-stack .jm-pill[data-jm-component]')->count());
     }
 
     public function testATestThatLeavesTheStackOutReadsNothingOutsideTheWebServer(): void
@@ -515,14 +514,14 @@ final class StackScreenTest extends WebTestCase
         static::assertSame([$statusPage], self::statusPages($client)->urls, 'the page and its modal read the status page once');
     }
 
-    public function testWithoutAWebServerTheNotDetectedLineSaysSoOnce(): void
+    public function testWithoutAWebServerTheNotDetectedPillSaysSoOnce(): void
     {
         $crawler = $this->client()->request('GET', '/jmonitor/');
 
         static::assertSame('FrankenPHP, Apache and Nginx were not found serving this page.', self::notDetected($crawler)['Web server'] ?? null);
         static::assertStringNotContainsString('is not serving this page', implode(' ', self::notDetected($crawler)));
         static::assertSame([], array_intersect(['FrankenPHP', 'Apache', 'Nginx'], array_keys(self::notDetected($crawler))));
-        static::assertSame('Not detected', $crawler->filter('.jm-pills__absent > .jm-pills__label')->text());
+        static::assertSame('Not detected Web server', $crawler->filter('#jm-absent-web-server')->text());
     }
 
     public function testAWorkerScriptNameIsEscaped(): void
@@ -780,7 +779,7 @@ final class StackScreenTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/?rest=1', '.jm-stack:not([data-jm-reading]) .jm-pill[data-jm-component="postgresql"]');
 
         static::assertResponseIsSuccessful();
-        $pill = $crawler->filter('.jm-pill');
+        $pill = $crawler->filter('.jm-pill[data-jm-component]');
         static::assertSame(['postgresql'], $pill->each(static fn(Crawler $pill): string => (string) $pill->attr('data-jm-component')));
         static::assertSame(['a', '/jmonitor/stack/postgresql?period=1h&connection=ghost', 'warn', 'PostgreSQL is not available'], [$pill->nodeName(), $pill->attr('href'), $pill->attr('data-jm-verdict'), $pill->attr('title')]);
         static::assertStringNotContainsString('Reading…', $pill->text());
@@ -931,14 +930,15 @@ final class StackScreenTest extends WebTestCase
     }
 
     /**
-     * @return array<string, string> the name of each component not detected => its reason, read on hover
+     * @return array<string, string> the name of each component not detected => its reason, read in its tooltip
      */
     private static function notDetected(Crawler $crawler): array
     {
         $absent = [];
 
-        foreach ($crawler->filter('.jm-pills__absent > .jm-pills__missing') as $name) {
-            $absent[trim((string) $name->firstChild?->textContent)] = (string) (new Crawler($name))->attr('title');
+        foreach ($crawler->filter('.jm-pills__list .jm-pill--off') as $pill) {
+            $pill = new Crawler($pill);
+            $absent[$pill->filter('.jm-pill__name')->text()] = $crawler->filter('#' . $pill->attr('aria-describedby'))->text();
         }
 
         return $absent;

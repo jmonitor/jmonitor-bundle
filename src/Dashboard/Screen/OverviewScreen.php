@@ -83,7 +83,7 @@ final class OverviewScreen implements RecordedScreenInterface
                 continue;
             }
 
-            if ($digest->groups !== []) {
+            if ($digest->groups !== [] || $digest->none !== null) {
                 $digests[] = $digest;
             }
         }
