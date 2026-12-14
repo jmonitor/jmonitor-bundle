@@ -250,16 +250,9 @@ final class BlockTest extends TestCase
         ];
 
         $requests = DigestFigure::ofTile($tiles, 'Requests', 'Their requests');
-        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, null, false], [$requests->label, $requests->value, $requests->definition, $requests->series?->values, $requests->share, $requests->tone, $requests->isMuted()]);
+        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, false], [$requests->label, $requests->value, $requests->definition, $requests->series?->values, $requests->tone, $requests->isMuted()]);
         static::assertSame(['Server errors', 'bad'], [DigestFigure::ofTile($tiles, 'Server errors')->label, DigestFigure::ofTile($tiles, 'Server errors')->tone]);
         static::assertSame([true, true, null], [DigestFigure::ofTile($tiles, 'Slow requests')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->tone]);
-        static::assertSame([null, 0, 76, 100, null], [
-            $requests->percent(),
-            DigestFigure::ofTile($tiles, 'Requests', share: -1.0)->percent(),
-            DigestFigure::ofTile($tiles, 'Requests', share: 0.756)->percent(),
-            DigestFigure::ofTile($tiles, 'Requests', share: 3.0)->percent(),
-            DigestFigure::ofTile($tiles, 'Requests', share: \NAN)->percent(),
-        ]);
 
         $this->expectException(\LogicException::class);
         DigestFigure::ofTile($tiles, 'Average');
