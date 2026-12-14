@@ -202,10 +202,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     DigestLine::tagged(Cell::entryPoint('message', 'App\\Message\\SendInvoice'), new Tag('3 failed', 'bad')),
                     DigestLine::tagged(Cell::entryPoint('command', 'app:import'), new Tag('1 failed', 'bad')),
                 ]),
-                new Digest('cache', 'Cache', 'warn', [[
-                    new DigestFigure('Hit rate', '42 %', 'Reads found in the cache.', share: .42),
-                    new DigestFigure('Reads', '432'),
-                ]], top: 3, table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
+                new Digest('cache', 'Cache', 'warn', [], top: 3, table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
                     [new Cell('cache.app', kind: 'code'), new Cell('320'), new Cell('31 %', 'warn', data: ['title' => 'Low hit rate'])],
                     [new Cell('cache.doctrine.orm.default.result', kind: 'code'), new Cell('96'), new Cell('72 %')],
                     [new Cell('cache.system', kind: 'code'), new Cell('16'), new Cell('81 %')],

@@ -909,11 +909,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm .jm-digest__value--zero', null));
         static::assertSame([['color', 'var(--jm-warn)']], self::declarationsOf('.jm .jm-digest__value--warn', null));
         static::assertSame([['color', 'var(--jm-bad)']], self::declarationsOf('.jm .jm-digest__value--bad', null));
-        static::assertSame([['fill', 'var(--jm-ok)']], self::declarationsOf('.jm-digest__fill', null));
-
-        $forced = '@media (forced-colors: active)';
-        static::assertSame([['border', '1px solid CanvasText'], ['forced-color-adjust', 'none']], self::declarationsOf('.jm-digest__bar', $forced));
-        static::assertSame([['fill', 'Highlight']], self::declarationsOf('.jm-digest__fill', $forced));
     }
 
     public function testALineOfACardCutsItsNameAndKeepsItsTagOrItsValueWhole(): void

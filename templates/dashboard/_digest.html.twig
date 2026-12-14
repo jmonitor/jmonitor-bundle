@@ -17,12 +17,9 @@
 {% set name = digest.names[loop.index0] ?? null %}
             <div class="jm-digest__group"{% if name is not null %} role="group" aria-label="{{ name }}"{% endif %}>
 {% for figure in group %}
-                <div class="jm-digest__figure{{ figure.share is not null ? ' jm-digest__figure--share' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
+                <div class="jm-digest__figure" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
                     <span class="jm-digest__label">{{ figure.label }}</span>
                     <p class="jm-digest__value{{ figure.muted ? ' jm-digest__value--zero' }}{{ figure.tone is not null ? ' jm-digest__value--' ~ figure.tone }}">{{ figure.value }}</p>
-{% if figure.share is not null %}
-                    <svg class="jm-digest__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-digest__fill" width="{{ figure.percent }}" height="6"/></svg>
-{% endif %}
                 </div>
 {% if figure.series is not null and not figure.muted %}
                 {{ jmonitor_curve(figure.series, figure.label, 'count', figure.tone) }}
@@ -32,7 +29,7 @@
 {% endfor %}
         </div>
     </div>
-{% elseif digest.lines is empty and digest.none is not null %}
+{% elseif digest.lines is empty and digest.table is null and digest.none is not null %}
     <p class="jm-digest__none">{{ digest.none }}</p>
 {% endif %}
 {% if digest.lines is not empty %}

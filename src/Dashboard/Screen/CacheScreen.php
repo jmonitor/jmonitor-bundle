@@ -16,7 +16,6 @@ use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -90,36 +89,37 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     public function digest(DigestContext $context): Digest
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Cache));
-        $hits = self::total($report, Metric::CACHE_HIT);
-        $reads = $hits + self::total($report, Metric::CACHE_MISS);
-        $tiles = $this->tiles($report);
-        $pools = array_map(self::digestRow(...), \array_slice(self::sorted($report->rows, 'problems', 'desc'), 0, Digest::MAX_LINES));
-        $cut = \count($report->rows) > Digest::MAX_LINES || ($report->other !== null && $report->rows !== []);
+        $pools = array_map(static fn(ReportRow $row): array => self::digestRow($row), \array_slice(self::sorted($report->rows, 'problems', 'desc'), 0, Digest::MAX_LINES));
+        if ($report->other !== null && \count($pools) < Digest::MAX_LINES) {
+            $pools[] = self::digestRow($report->other, true);
+        }
+        $cut = \count($report->rows) > Digest::MAX_LINES || ($report->other !== null && \count($report->rows) >= Digest::MAX_LINES);
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [[DigestFigure::ofTile($tiles, 'Hit rate', share: $reads === 0 ? null : $hits / $reads), DigestFigure::ofTile($tiles, 'Reads')]],
+            [],
             empty: $report->rows === [] && $report->other === null,
-            alerts: $context->alerts($this->id(), $this->label(), $tiles),
+            alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report)),
             top: $cut ? Digest::MAX_LINES : null,
+            none: 'No cache read',
             table: $pools === [] ? null : new DigestTable(['Pool', 'Reads', 'Hit rate'], $pools),
         );
     }
 
     /** @return list<Cell> */
-    private static function digestRow(ReportRow $row): array
+    private static function digestRow(ReportRow $row, bool $other = false): array
     {
         $reads = self::reads($row);
         $rate = $reads === 0 ? null : $row->count(Metric::CACHE_HIT) / $reads;
 
         return [
-            new Cell($row->key, kind: 'code'),
+            $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code'),
             new Cell(Format::number($reads)),
             match (true) {
                 $rate === null => new Cell(self::NO_RATE, 'zero'),
-                self::isLow($row) => new Cell(Format::percent($rate), 'warn', data: ['title' => ucfirst(self::lowTag()->text)]),
+                !$other && self::isLow($row) => new Cell(Format::percent($rate), 'warn', data: ['title' => ucfirst(self::lowTag()->text)]),
                 default => new Cell(Format::percent($rate)),
             },
         ];

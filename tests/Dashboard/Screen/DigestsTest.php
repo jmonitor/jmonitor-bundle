@@ -229,7 +229,7 @@ final class DigestsTest extends TestCase
         static::assertSame([null, false], [$digest->top, $digest->empty]);
     }
 
-    public function testTheCacheTellsItsHitRateAsAShareAndItsReadsThenItsFirstPoolsThoseUnderTheThresholdFirst(): void
+    public function testTheCacheListsItsFirstPoolsThoseUnderTheThresholdFirstWithoutAFigure(): void
     {
         $pools = [
             self::pool('cache.fine', 90, 10),
@@ -246,8 +246,7 @@ final class DigestsTest extends TestCase
         ]);
 
         static::assertSame(['cache', 'Cache', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Hit rate', '48 %', null], ['Reads', '191', null]]], self::figures($digest));
-        static::assertSame([48, null], [$digest->groups[0][0]->percent(), $digest->groups[0][1]->percent()]);
+        static::assertSame([], $digest->groups, 'the totals of every pool would mix pools that have nothing in common');
         static::assertSame([], $digest->lines);
         static::assertSame(['Pool', 'Reads', 'Hit rate'], $digest->table?->columns);
         static::assertSame([
@@ -269,13 +268,19 @@ final class DigestsTest extends TestCase
         static::assertSame(['ok', false, null], [$digest->tone, $digest->empty, $digest->top]);
         static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['cache.idle', null], ['0', null], ['—', 'zero']]], self::table($digest));
 
-        $cut = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], self::pool('(other)', 5, 5), 2, null, [
+        $other = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], self::pool('(other)', 5, 5), 2, null, [
             Metric::CACHE_HIT => self::counted(95),
             Metric::CACHE_MISS => self::counted(15),
         ])]);
 
-        static::assertSame([3, 1], [$cut->top, \count($cut->table->rows ?? [])], 'the other pools are more of them, never a row');
-        static::assertNull($this->digest($this->cache())->table);
+        static::assertNull($other->top, 'nothing is left out');
+        static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['Other pools', null], ['10', null], ['50 %', null]]], self::table($other), 'the other pools fill the room of the table');
+
+        $full = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.a', 9, 1), self::pool('cache.b', 8, 1), self::pool('cache.c', 7, 1)], self::pool('(other)', 5, 5), 3, null, [])]);
+        static::assertSame([3, ['cache.a', 'cache.b', 'cache.c']], [$full->top, array_map(static fn(array $row): string => $row[0]->text, $full->table->rows ?? [])]);
+
+        $none = $this->digest($this->cache());
+        static::assertSame([null, 'No cache read'], [$none->table, $none->none]);
     }
 
     public function testBackgroundHasOneGroupOfFiguresPerSectionAndWhatFailedTheMostFirst(): void
@@ -346,7 +351,7 @@ final class DigestsTest extends TestCase
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
             'users' => [],
             'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
-            'cache' => [[['Hit rate', '—', null], ['Reads', '0', null]]],
+            'cache' => [],
         ];
 
         foreach ([$this->requests(), $this->queries(), $this->exceptions(), $this->http(), $this->users(), $this->background(), $this->cache()] as $screen) {
@@ -356,7 +361,6 @@ final class DigestsTest extends TestCase
             static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
-            static::assertSame($figures === [] ? [] : [null], array_values(array_unique(array_map(static fn(DigestFigure $figure): ?float => $figure->share, $figures))), $screen->id());
         }
     }
 

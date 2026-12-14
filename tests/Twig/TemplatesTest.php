@@ -1187,7 +1187,7 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString('jm-digest__value--zero', (string) $card->filter('.jm-digest__value')->eq(2)->attr('class'));
         static::assertSame([['jm-ring jm-ring--ok', '7 100'], ['jm-ring jm-ring--warn', '91.4 100']], $card->filter('.jm-srv__value svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('class'), $ring->filter('.jm-ring__fill')->attr('stroke-dasharray')]), 'a gauge without value draws no ring');
         static::assertSame([['true'], ['true']], $card->filter('svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('aria-hidden')]));
-        static::assertCount(0, $card->filter('.jm-digest__bar, .jm-curve'), 'without a curve, the ring stands alone');
+        static::assertCount(0, $card->filter('.jm-curve'), 'without a curve, the ring stands alone');
         static::assertCount(0, (new Crawler($html))->filter('.jm-pills'), 'without another component, the server stands alone');
     }
 
@@ -1350,7 +1350,7 @@ final class TemplatesTest extends TestCase
             [new DigestFigure('Messages sent', '276', series: new Series([0, 0], 0, 60)), new DigestFigure('Failed', '0', series: new Series([3, 1], 0, 60))],
             [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
         ], [DigestLine::valued(new Cell('App\Message\Ping'), '3')], true, ['Messages', 'Commands']);
-        $cache = new Digest('cache', 'Cache', 'warn', [[new DigestFigure('Hit rate', '76 %', share: 0.756), new DigestFigure('Reads', '798')]], table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
+        $cache = new Digest('cache', 'Cache', 'warn', [], none: 'No cache read', table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
             [new Cell('cache.cold', kind: 'code'), new Cell('40'), new Cell('5 %', 'warn', data: ['title' => 'Low hit rate'])],
             [new Cell('cache.app', kind: 'code'), new Cell('758'), new Cell('80 %')],
             [new Cell('cache.idle', kind: 'code'), new Cell('0'), new Cell('—', 'zero')],
@@ -1399,11 +1399,7 @@ final class TemplatesTest extends TestCase
         static::assertCount(1, $cards->eq(1)->filter('svg.jm-sparkline'), 'a figure at zero draws no curve');
         static::assertSame('Not recorded', $cards->eq(1)->filter('.jm-digest__figure')->eq(2)->attr('title'));
 
-        $share = $cards->eq(2)->filter('.jm-digest__figure--share');
-        static::assertSame('Hit rate 76 %', $share->text());
-        static::assertSame(['100', '76'], $share->filter('svg.jm-digest__bar rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('width')));
-        static::assertSame('true', $share->filter('svg')->attr('aria-hidden'));
-        static::assertCount(0, $cards->eq(2)->filter('.jm-digest__lines'));
+        static::assertCount(0, $cards->eq(2)->filter('.jm-digest__figures, .jm-digest__lines, .jm-digest__none'), 'its table stands alone');
 
         $table = $cards->eq(2)->filter('table.jm-digest__table');
         static::assertSame([['Pool', 'col'], ['Reads', 'col'], ['Hit rate', 'col']], $table->filter('thead th')->each(static fn(Crawler $th): array => [$th->text(), (string) $th->attr('scope')]));
@@ -1429,7 +1425,7 @@ final class TemplatesTest extends TestCase
     public function testACardOfAScreenIsEscapedAndReadsNoHostGlobal(): void
     {
         $h = self::HOSTILE;
-        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60), 0.5)]], [
+        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60))]], [
             DigestLine::tagged(new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), new Tag($h, 'bad')),
             DigestLine::valued(new Cell($h, kind: 'sql'), $h, $h),
             DigestLine::valued(new Cell($h), $h),
