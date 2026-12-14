@@ -887,7 +887,7 @@ final class StylesheetTest extends TestCase
     public function testTheHeadOfACardOfAScreenIsOneRowWithAButtonAsLargeAsAFinger(): void
     {
         static::assertSame([['flex-wrap', 'nowrap'], ['gap', '8px'], ['min-height', '44px'], ['padding', '0 4px 0 16px']], self::declarationsOf('.jm .jm-digest__head', null), 'written under .jm, or the head of a card wins');
-        static::assertSame([['flex', '0 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 'the dot of a raised check follows the title');
+        static::assertSame([['flex', '0 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 'Top 3 follows the title');
         $open = array_column(self::declarationsOf('.jm .jm-digest__open', null), 1, 0);
         static::assertSame(['44px', '44px', 'none', 'auto', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['margin-left'], $open['color']]);
         static::assertSame([['display', 'flex'], ['flex', 'none'], ['color', 'var(--jm-muted)'], ['opacity', '.7']], self::declarationsOf('.jm-card__icon', null));
@@ -909,11 +909,6 @@ final class StylesheetTest extends TestCase
         static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm .jm-digest__value--zero', null));
         static::assertSame([['color', 'var(--jm-warn)']], self::declarationsOf('.jm .jm-digest__value--warn', null));
         static::assertSame([['color', 'var(--jm-bad)']], self::declarationsOf('.jm .jm-digest__value--bad', null));
-        static::assertSame([['fill', 'var(--jm-ok)']], self::declarationsOf('.jm-digest__fill', null));
-
-        $forced = '@media (forced-colors: active)';
-        static::assertSame([['border', '1px solid CanvasText'], ['forced-color-adjust', 'none']], self::declarationsOf('.jm-digest__bar', $forced));
-        static::assertSame([['fill', 'Highlight']], self::declarationsOf('.jm-digest__fill', $forced));
     }
 
     public function testALineOfACardCutsItsNameAndKeepsItsTagOrItsValueWhole(): void

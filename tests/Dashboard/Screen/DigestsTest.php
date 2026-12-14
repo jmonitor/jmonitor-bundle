@@ -33,6 +33,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
@@ -228,7 +229,7 @@ final class DigestsTest extends TestCase
         static::assertSame([null, false], [$digest->top, $digest->empty]);
     }
 
-    public function testTheCacheTellsItsHitRateAsAShareAndItsReadsThenOnlyThePoolsUnderTheThreshold(): void
+    public function testTheCacheListsItsFirstPoolsThoseUnderTheThresholdFirstWithoutAFigure(): void
     {
         $pools = [
             self::pool('cache.fine', 90, 10),
@@ -245,20 +246,41 @@ final class DigestsTest extends TestCase
         ]);
 
         static::assertSame(['cache', 'Cache', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Hit rate', '48 %', null], ['Reads', '191', null]]], self::figures($digest));
-        static::assertSame([48, null], [$digest->groups[0][0]->percent(), $digest->groups[0][1]->percent()]);
-        static::assertSame([['cache.colder', 'low hit rate', 'warn'], ['cache.cold', 'low hit rate', 'warn']], self::lines($digest));
+        static::assertSame([], $digest->groups, 'the totals of every pool would mix pools that have nothing in common');
+        static::assertSame([], $digest->lines);
+        static::assertSame(['Pool', 'Reads', 'Hit rate'], $digest->table?->columns);
+        static::assertSame([
+            [['cache.colder', null], ['40', null], ['0 %', 'warn']],
+            [['cache.cold', null], ['32', null], ['6.3 %', 'warn']],
+            [['cache.fine', null], ['100', null], ['90 %', null]],
+        ], self::table($digest));
+        static::assertSame(['Low hit rate', 3], [$digest->table?->rows[0][2]->data['title'] ?? null, $digest->top]);
         static::assertSame([['cache.low_hit_rate', 'warn', '2 pools under 50 %', 'Cache', 'cache', ['sort' => 'problems', 'dir' => 'desc'], 'jm-pools-wrap']], self::alerts($digest));
     }
 
-    public function testAHealthyCacheHasNoLine(): void
+    public function testAHealthyCacheListsItsPoolsAndSaysTopOnlyWhenItKeepsThreeOrMore(): void
     {
-        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], null, 1, null, [
+        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10), self::pool('cache.idle', 0, 0)], null, 2, null, [
             Metric::CACHE_HIT => self::counted(90),
             Metric::CACHE_MISS => self::counted(10),
         ])]);
 
-        static::assertSame(['ok', [], false], [$digest->tone, $digest->lines, $digest->empty]);
+        static::assertSame(['ok', false, null], [$digest->tone, $digest->empty, $digest->top]);
+        static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['cache.idle', null], ['0', null], ['—', 'zero']]], self::table($digest));
+
+        $other = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], self::pool('(other)', 5, 5), 2, null, [
+            Metric::CACHE_HIT => self::counted(95),
+            Metric::CACHE_MISS => self::counted(15),
+        ])]);
+
+        static::assertNull($other->top, 'nothing is left out');
+        static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['Other pools', null], ['10', null], ['50 %', null]]], self::table($other), 'the other pools fill the room of the table');
+
+        $full = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.a', 9, 1), self::pool('cache.b', 8, 1), self::pool('cache.c', 7, 1)], self::pool('(other)', 5, 5), 3, null, [])]);
+        static::assertSame([3, ['cache.a', 'cache.b', 'cache.c']], [$full->top, array_map(static fn(array $row): string => $row[0]->text, $full->table->rows ?? [])]);
+
+        $none = $this->digest($this->cache());
+        static::assertSame([null, 'No cache read'], [$none->table, $none->none]);
     }
 
     public function testBackgroundHasOneGroupOfFiguresPerSectionAndWhatFailedTheMostFirst(): void
@@ -329,7 +351,7 @@ final class DigestsTest extends TestCase
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
             'users' => [],
             'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
-            'cache' => [[['Hit rate', '—', null], ['Reads', '0', null]]],
+            'cache' => [],
         ];
 
         foreach ([$this->requests(), $this->queries(), $this->exceptions(), $this->http(), $this->users(), $this->background(), $this->cache()] as $screen) {
@@ -339,7 +361,6 @@ final class DigestsTest extends TestCase
             static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
-            static::assertSame($figures === [] ? [] : [null], array_values(array_unique(array_map(static fn(DigestFigure $figure): ?float => $figure->share, $figures))), $screen->id());
         }
     }
 
@@ -477,6 +498,12 @@ final class DigestsTest extends TestCase
     private static function lines(Digest $digest): array
     {
         return array_map(static fn(DigestLine $line): array => $line->tag === null ? [$line->name->text, $line->label, $line->value] : [$line->name->text, $line->tag->text, $line->tag->tone], $digest->lines);
+    }
+
+    /** @return list<list<array{string, ?string}>> the text and the tone of each cell, row by row */
+    private static function table(Digest $digest): array
+    {
+        return array_map(static fn(array $row): array => array_map(static fn(Cell $cell): array => [$cell->text, $cell->tone], $row), $digest->table->rows ?? []);
     }
 
     /** @return list<array{string, string, string, string, string, array<string, string>, ?string}> */

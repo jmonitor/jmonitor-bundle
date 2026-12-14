@@ -11,7 +11,6 @@ final class DigestFigure
     /**
      * @param string            $definition what the figure means, read on hover
      * @param ?Series           $series     its count in each bucket of the period
-     * @param ?float            $share      from 0 to 1, drawn as a bar under the value
      * @param 'warn'|'bad'|null $tone
      */
     public function __construct(
@@ -19,7 +18,6 @@ final class DigestFigure
         public readonly string $value,
         public readonly string $definition = '',
         public readonly ?Series $series = null,
-        public readonly ?float $share = null,
         public readonly ?string $tone = null,
     ) {}
 
@@ -29,7 +27,7 @@ final class DigestFigure
      * @param list<Tile> $tiles
      * @param ?string    $as    in place of the label of the tile
      */
-    public static function ofTile(array $tiles, string $label, ?string $as = null, ?float $share = null): self
+    public static function ofTile(array $tiles, string $label, ?string $as = null): self
     {
         foreach ($tiles as $tile) {
             if ($tile->label !== $label) {
@@ -43,7 +41,6 @@ final class DigestFigure
                 $tile->value,
                 $tile->definition,
                 $tile->series,
-                $share === null || !is_finite($share) ? null : max(0.0, min(1.0, $share)),
                 $tone === 'warn' || $tone === 'bad' ? $tone : null,
             );
         }
@@ -54,10 +51,5 @@ final class DigestFigure
     public function isMuted(): bool
     {
         return $this->value === '0' || $this->value === Tile::NO_VALUE;
-    }
-
-    public function percent(): ?int
-    {
-        return $this->share === null ? null : (int) round($this->share * 100);
     }
 }

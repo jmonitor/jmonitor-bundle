@@ -15,7 +15,7 @@ final class JmonitorExtension extends AbstractExtension
 {
     private const WIDTH = 120;
     private const HEIGHT = 32;
-    private const PADDING = 2;
+    private const TOP_PADDING = 2;
 
     public function getFilters(): array
     {
@@ -46,8 +46,8 @@ final class JmonitorExtension extends AbstractExtension
         $peak = $present === [] ? 0.0 : (float) max(0, ...$present);
         $top = $percent ? max(100.0, $peak) : ($peak > 0 ? $peak : 1.0);
         $step = \count($values) > 1 ? self::WIDTH / (\count($values) - 1) : 0;
-        $range = self::HEIGHT - 2 * self::PADDING;
-        $bottom = self::HEIGHT - self::PADDING;
+        $range = self::HEIGHT - self::TOP_PADDING;
+        $bottom = self::HEIGHT;
         $line = '';
         $area = '';
         $run = [];
@@ -74,7 +74,6 @@ final class JmonitorExtension extends AbstractExtension
             '<div class="jm-curve%s" data-jm-curve-last="%d" data-jm-curve-step="%d" data-jm-curve-points="%s">'
             . '<svg class="jm-sparkline" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s over the period, peak %s">'
             . '<path class="jm-curve__area" d="%s"/>'
-            . '<path class="jm-curve__base" d="M0,%d L%d,%d" fill="none" vector-effect="non-scaling-stroke"/>'
             . '<path class="jm-curve__line" d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg></div>',
             $tone === 'warn' || $tone === 'bad' ? ' jm-curve--' . $tone : '',
             $series->lastBucket,
@@ -85,9 +84,6 @@ final class JmonitorExtension extends AbstractExtension
             htmlspecialchars($label, \ENT_QUOTES),
             $percent ? Figures::percent($peak) : Format::number($peak) . ' per interval',
             ltrim($area),
-            $bottom,
-            self::WIDTH,
-            $bottom,
             ltrim($line),
         );
     }

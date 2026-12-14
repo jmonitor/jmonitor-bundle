@@ -41,6 +41,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
@@ -1168,7 +1169,7 @@ final class TemplatesTest extends TestCase
         $card = (new Crawler($html))->filter('.jm-stack > section.jm-srv');
 
         static::assertSame(['system', 'warn', '1780000000', 'jm-stack-server'], [$card->attr('data-jm-component'), $card->attr('data-jm-verdict'), $card->attr('data-jm-read-at'), $card->attr('aria-labelledby')]);
-        static::assertSame('Warning', $card->filter('.jm-digest__head > .jm-visually-hidden')->text());
+        static::assertCount(0, $card->filter('.jm-digest__head .jm-card__dot, .jm-digest__head > .jm-visually-hidden'), 'its gauges tell their tone');
         static::assertSame('Server', $card->filter('h2#jm-stack-server')->text());
         static::assertSame('web-1', $card->filter('.jm-srv__mention [data-jm-node]')->attr('data-jm-node'));
         static::assertSame('Web server that answered web-1 · Debian GNU/Linux 13', $card->filter('.jm-srv__mention')->text());
@@ -1186,7 +1187,7 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString('jm-digest__value--zero', (string) $card->filter('.jm-digest__value')->eq(2)->attr('class'));
         static::assertSame([['jm-ring jm-ring--ok', '7 100'], ['jm-ring jm-ring--warn', '91.4 100']], $card->filter('.jm-srv__value svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('class'), $ring->filter('.jm-ring__fill')->attr('stroke-dasharray')]), 'a gauge without value draws no ring');
         static::assertSame([['true'], ['true']], $card->filter('svg.jm-ring')->each(static fn(Crawler $ring): array => [$ring->attr('aria-hidden')]));
-        static::assertCount(0, $card->filter('.jm-digest__bar, .jm-curve'), 'without a curve, the ring stands alone');
+        static::assertCount(0, $card->filter('.jm-curve'), 'without a curve, the ring stands alone');
         static::assertCount(0, (new Crawler($html))->filter('.jm-pills'), 'without another component, the server stands alone');
     }
 
@@ -1222,7 +1223,6 @@ final class TemplatesTest extends TestCase
         static::assertNotNull($reading->attr('data-jm-reading'));
         static::assertSame('Reading…', $reading->filter('.jm-srv__reading')->text());
         static::assertCount(0, $reading->filter('.jm-srv__gauges, a'));
-        static::assertSame('Unknown', $reading->filter('.jm-srv .jm-digest__head > .jm-visually-hidden')->text());
 
         $failed = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance(new ServerCard('bad', reason: '<b>/proc</b> is not readable', path: 'stack/system'))))))->filter('.jm-stack');
 
@@ -1248,7 +1248,7 @@ final class TemplatesTest extends TestCase
         $html = $this->mapScreen(['overview', 'stack'], Block::stack($stack));
         $card = (new Crawler($html))->filter('.jm-stack > section.jm-pills');
 
-        static::assertSame('Critical', $card->filter('.jm-pills__head > .jm-visually-hidden')->text(), 'the worst of its pills');
+        static::assertCount(0, $card->filter('.jm-pills__head .jm-card__dot, .jm-pills__head > .jm-visually-hidden'), 'its pills tell their tone');
         static::assertSame(['Stack', 'read 12 s ago'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
         static::assertSame(
             [
@@ -1350,22 +1350,27 @@ final class TemplatesTest extends TestCase
             [new DigestFigure('Messages sent', '276', series: new Series([0, 0], 0, 60)), new DigestFigure('Failed', '0', series: new Series([3, 1], 0, 60))],
             [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
         ], [DigestLine::valued(new Cell('App\Message\Ping'), '3')], true, ['Messages', 'Commands']);
-        $cache = new Digest('cache', 'Cache', 'warn', [[new DigestFigure('Hit rate', '76 %', share: 0.756), new DigestFigure('Reads', '798')]]);
+        $cache = new Digest('cache', 'Cache', 'warn', [], none: 'No cache read', table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
+            [new Cell('cache.cold', kind: 'code'), new Cell('40'), new Cell('5 %', 'warn', data: ['title' => 'Low hit rate'])],
+            [new Cell('cache.app', kind: 'code'), new Cell('758'), new Cell('80 %')],
+            [new Cell('cache.idle', kind: 'code'), new Cell('0'), new Cell('—', 'zero')],
+            [new Cell('never shown'), new Cell('0'), new Cell('—', 'zero')],
+        ]));
 
         $crawler = new Crawler($this->mapScreen(['requests', 'cache'], Block::digests([$requests, $background, $cache])));
         $cards = $crawler->filter('.jm-digests > section.jm-card.jm-digest');
 
         static::assertSame(['jm-card jm-digest jm-digest--requests', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
-        static::assertSame(['Requests Critical', 'Background', 'Cache Warning'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
+        static::assertSame(['Requests', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
         static::assertSame(['bad', 'ok', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
         static::assertSame(
             [
-                ['jm-card__icon', 'jm-card__title', 'jm-visually-hidden', 'jm-card__dot jm-card__dot--bad jm-card__verdict', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__open'],
                 ['jm-card__icon', 'jm-card__title'],
-                ['jm-card__icon', 'jm-card__title', 'jm-visually-hidden', 'jm-card__dot jm-card__dot--warn jm-card__verdict', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__open'],
             ],
             $cards->each(static fn(Crawler $card): array => $card->filter('.jm-digest__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'))),
-            'the icon of its screen before its title, the dot of a raised check after it',
+            'the icon of its screen before its title, no dot after it: its lines and the top bar tell the checks',
         );
         static::assertSame(3, $crawler->filter('.jm-digest__head > .jm-card__icon > svg.jm-icon')->count());
         foreach (['requests', 'background', 'cache'] as $index => $id) {
@@ -1394,11 +1399,16 @@ final class TemplatesTest extends TestCase
         static::assertCount(1, $cards->eq(1)->filter('svg.jm-sparkline'), 'a figure at zero draws no curve');
         static::assertSame('Not recorded', $cards->eq(1)->filter('.jm-digest__figure')->eq(2)->attr('title'));
 
-        $share = $cards->eq(2)->filter('.jm-digest__figure--share');
-        static::assertSame('Hit rate 76 %', $share->text());
-        static::assertSame(['100', '76'], $share->filter('svg.jm-digest__bar rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('width')));
-        static::assertSame('true', $share->filter('svg')->attr('aria-hidden'));
-        static::assertCount(0, $cards->eq(2)->filter('.jm-digest__lines'));
+        static::assertCount(0, $cards->eq(2)->filter('.jm-digest__figures, .jm-digest__lines, .jm-digest__none'), 'its table stands alone');
+
+        $table = $cards->eq(2)->filter('table.jm-digest__table');
+        static::assertSame([['Pool', 'col'], ['Reads', 'col'], ['Hit rate', 'col']], $table->filter('thead th')->each(static fn(Crawler $th): array => [$th->text(), (string) $th->attr('scope')]));
+        static::assertSame(['cache.cold 40 Low hit rate 5 %', 'cache.app 758 80 %', 'cache.idle 0 —'], $table->filter('tbody tr')->each(static fn(Crawler $row): string => $row->text()), 'the first three');
+        static::assertSame([['cache.cold', 'row', 'cache.cold'], ['cache.app', 'row', 'cache.app'], ['cache.idle', 'row', 'cache.idle']], $table->filter('tbody th')->each(static fn(Crawler $th): array => [$th->filter('code.jm-digest__code')->text(), (string) $th->attr('scope'), (string) $th->attr('title')]));
+        $low = $table->filter('tbody tr')->eq(0)->filter('td')->eq(1);
+        static::assertSame(['jm-digest__cell--warn', 'Low hit rate', 'Low hit rate', 1], [$low->attr('class'), $low->attr('title'), $low->filter('.jm-visually-hidden')->text(), $low->filter('.jm-card__dot--warn')->count()], 'a low rate is told by its word, not by its colour alone');
+        static::assertSame([null, 'jm-digest__cell--zero'], [$table->filter('tbody tr')->eq(1)->filter('td')->eq(1)->attr('class'), $table->filter('tbody tr')->eq(2)->filter('td')->eq(1)->attr('class')]);
+        static::assertCount(0, $cards->eq(0)->filter('table'));
 
         $lines = $cards->eq(0)->filter('ul.jm-digest__lines > li.jm-digest__line');
         static::assertSame(['GETapp_boom 50 × 5xx', 'POSTapp_save p95 975 ms', 'SELECT 1 12'], $lines->each(static fn(Crawler $line): string => $line->text()), 'the first three');
@@ -1415,21 +1425,21 @@ final class TemplatesTest extends TestCase
     public function testACardOfAScreenIsEscapedAndReadsNoHostGlobal(): void
     {
         $h = self::HOSTILE;
-        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60), 0.5)]], [
+        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60))]], [
             DigestLine::tagged(new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), new Tag($h, 'bad')),
             DigestLine::valued(new Cell($h, kind: 'sql'), $h, $h),
             DigestLine::valued(new Cell($h), $h),
-        ], names: [$h]);
+        ], names: [$h], table: new DigestTable([$h], [[new Cell($h, kind: 'code'), new Cell($h, 'warn', data: ['title' => $h]), new Cell($h, 'bad')]]));
         $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
         $html = $this->render('_screen.html.twig', $context);
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(20, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(27, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => [], 'lines' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word'], $global)));
         }
     }
 
