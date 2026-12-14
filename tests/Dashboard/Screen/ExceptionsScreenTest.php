@@ -32,6 +32,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\TestCase;
 
@@ -288,7 +289,7 @@ final class ExceptionsScreenTest extends TestCase
         $view = self::build([self::exception('h1', \RuntimeException::class, 2)], other: self::exception('ho', Aggregator::OTHER, 1200), series: [0, 2, 1200]);
 
         static::assertSame('1,202', $view->tiles[0]->value);
-        static::assertSame([0, 2, 1200], $view->tiles[0]->series);
+        static::assertSame([0, 2, 1200], $view->tiles[0]->series?->values);
         static::assertSame('1,200', self::build([], other: self::exception('ho', Aggregator::OTHER, 1200))->tiles[0]->value);
     }
 
@@ -344,7 +345,7 @@ final class ExceptionsScreenTest extends TestCase
     /** @return list<array{string, string, ?string, list<int>}> label, value, tone of its tag, series */
     private static function tiles(ScreenView $view): array
     {
-        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series], $view->tiles);
+        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series?->values ?? []], $view->tiles);
     }
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void
@@ -390,7 +391,7 @@ final class ExceptionsScreenTest extends TestCase
             0.0,
             (float) max([0, ...array_map(static fn(ReportRow $row): float => $row->max(Metric::EXCEPTION_COUNT), $all)]),
         );
-        $exceptions = new Report($rows, $other, \count($rows), $series, $all === [] ? [] : [Metric::EXCEPTION_COUNT => $total]);
+        $exceptions = new Report($rows, $other, \count($rows), $series === [] ? null : new Series($series, self::NOW, 60), $all === [] ? [] : [Metric::EXCEPTION_COUNT => $total]);
         $places = new Report($where, $whereOther, $whereKeyCount ?? \count($where));
 
         return new FixedReader(static fn(ReportQuery $query): Report => match ($query->family) {

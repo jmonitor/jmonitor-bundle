@@ -29,6 +29,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -302,12 +303,12 @@ final class MessagesSectionTest extends TestCase
             array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag, $tile->sort, $tile->table], $view->tiles),
         );
         static::assertSame([false, false, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
-        static::assertSame([[], [], []], array_map(static fn(Tile $tile): array => $tile->series, $view->tiles));
+        static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Series => $tile->series, $view->tiles));
     }
 
     public function testTheTilesReadTheTotalsRatherThanTheRowsListed(): void
     {
-        $report = new Report([self::message('h1', 'App\A', 3, sent: 2, failed: 1)], null, 1, [], [
+        $report = new Report([self::message('h1', 'App\A', 3, sent: 2, failed: 1)], null, 1, null, [
             Metric::MESSAGE_SENT => new MetricValue(70, 0.0, 0.0),
             Metric::MESSAGE_DURATION => new MetricValue(60, 600.0, 10.0),
             Metric::MESSAGE_FAILED => new MetricValue(5, 5.0, 1.0),
@@ -413,7 +414,7 @@ final class MessagesSectionTest extends TestCase
             }
         }
 
-        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), [], $totals));
+        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), null, $totals));
     }
 
     /**

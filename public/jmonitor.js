@@ -320,6 +320,230 @@
     window.addEventListener('resize', placeTip);
     window.addEventListener('scroll', placeTip, { capture: true, passive: true });
 
+    var CURVE = '.jm-curve[data-jm-curve-points]';
+    var CURVE_SNAP = 12;
+    var curve = null;
+    var curveTip = null;
+    var curveDot = null;
+    var curveGuide = null;
+    var curveTitled = null;
+    var curvePointer = null;
+
+    function curveOf(target) {
+        return target && target.closest ? target.closest(CURVE) : null;
+    }
+
+    function curvePoints(element) {
+        try {
+            var points = JSON.parse(element.getAttribute('data-jm-curve-points'));
+
+            return Array.isArray(points) ? points : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function nearestPoint(points, position, reach) {
+        var index = Math.max(0, Math.min(points.length - 1, Math.round(position)));
+
+        for (var distance = 0; distance <= reach; distance++) {
+            if (points[index - distance]) {
+                return index - distance;
+            }
+
+            if (points[index + distance]) {
+                return index + distance;
+            }
+        }
+
+        return -1;
+    }
+
+    function curveTime(seconds) {
+        var date = new Date(seconds * SECOND);
+        var time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        return date.toDateString() === new Date().toDateString() ? time : date.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+    }
+
+    function curvePart(tag, className) {
+        var element = document.createElement(tag);
+        element.className = className;
+        element.setAttribute('aria-hidden', 'true');
+
+        return element;
+    }
+
+    function holdTitle(element) {
+        var titled = element.closest('[title]');
+
+        if (titled) {
+            titled.setAttribute('data-jm-title', titled.getAttribute('title'));
+            titled.removeAttribute('title');
+            curveTitled = titled;
+        }
+    }
+
+    function giveTitleBack() {
+        if (curveTitled) {
+            curveTitled.setAttribute('title', curveTitled.getAttribute('data-jm-title'));
+            curveTitled.removeAttribute('data-jm-title');
+            curveTitled = null;
+        }
+    }
+
+    function hideCurvePoint() {
+        if (curveTip && isOpen(curveTip)) {
+            curveTip.hidePopover();
+        }
+
+        if (curveTip) {
+            curveTip.hidden = true;
+        }
+
+        if (curveDot) {
+            curveDot.remove();
+            curveGuide.remove();
+        }
+    }
+
+    function leaveCurve() {
+        hideCurvePoint();
+        giveTitleBack();
+        curve = null;
+    }
+
+    function showCurvePoint(element, clientX) {
+        var svg = element.querySelector('svg');
+        var points = curvePoints(element);
+
+        if (element !== curve) {
+            leaveCurve();
+            curve = element;
+            holdTitle(element);
+        }
+
+        if (!svg || points.length === 0) {
+            hideCurvePoint();
+
+            return;
+        }
+
+        var box = svg.getBoundingClientRect();
+        var spacing = points.length > 1 ? box.width / (points.length - 1) : box.width;
+        var index = nearestPoint(points, points.length > 1 ? (clientX - box.left) / spacing : 0, Math.ceil(CURVE_SNAP / Math.max(1, spacing)));
+
+        if (index < 0) {
+            hideCurvePoint();
+
+            return;
+        }
+
+        var style = window.getComputedStyle(svg);
+        var top = parseFloat(style.paddingTop) || 0;
+        var inner = box.height - top - (parseFloat(style.paddingBottom) || 0);
+        var x = box.left + (points.length > 1 ? index * spacing : 0);
+        var y = box.top + top + points[index][0] / svg.viewBox.baseVal.height * inner;
+        var frame = element.getBoundingClientRect();
+
+        if (!curveDot) {
+            curveDot = curvePart('span', 'jm-curve__dot');
+            curveGuide = curvePart('span', 'jm-curve__guide');
+        }
+
+        curveGuide.style.left = (x - frame.left) + 'px';
+        curveDot.style.left = (x - frame.left) + 'px';
+        curveDot.style.top = (y - frame.top) + 'px';
+        element.appendChild(curveGuide);
+        element.appendChild(curveDot);
+
+        if (!curveTip) {
+            curveTip = curvePart('div', 'jm-tip jm-curve-tip');
+            curveTip.setAttribute('popover', 'manual');
+            curveTip.appendChild(curvePart('span', 'jm-curve-tip__time'));
+            curveTip.appendChild(curvePart('span', 'jm-curve-tip__value'));
+        }
+
+        var host = element.closest('.jm') || document.body;
+        if (curveTip.parentNode !== host) {
+            host.appendChild(curveTip);
+        }
+
+        var last = parseInt(element.getAttribute('data-jm-curve-last'), 10);
+        var step = parseInt(element.getAttribute('data-jm-curve-step'), 10);
+        curveTip.firstChild.textContent = curveTime(last - (points.length - 1 - index) * step);
+        curveTip.lastChild.textContent = points[index][1];
+        curveTip.hidden = false;
+
+        if (curveTip.showPopover && !isOpen(curveTip)) {
+            curveTip.showPopover();
+        }
+
+        var width = document.documentElement.clientWidth;
+        var below = box.bottom + 6;
+
+        curveTip.style.left = Math.round(Math.max(8, Math.min(x - curveTip.offsetWidth / 2, width - 8 - curveTip.offsetWidth))) + 'px';
+        curveTip.style.top = Math.round(below + curveTip.offsetHeight <= document.documentElement.clientHeight - 8 ? below : box.top - 6 - curveTip.offsetHeight) + 'px';
+    }
+
+    function followCurve() {
+        if (!curve || curve.isConnected) {
+            return;
+        }
+
+        var target = curvePointer ? document.elementFromPoint(curvePointer.x, curvePointer.y) : null;
+        var element = curveOf(target);
+
+        curveTitled = null;
+        curve = null;
+
+        if (element) {
+            showCurvePoint(element, curvePointer.x);
+        } else {
+            leaveCurve();
+        }
+    }
+
+    document.addEventListener('pointermove', function (event) {
+        var element = curveOf(event.target);
+
+        if (element) {
+            curvePointer = { x: event.clientX, y: event.clientY };
+            showCurvePoint(element, event.clientX);
+        } else if (curve) {
+            leaveCurve();
+        }
+    }, { passive: true });
+
+    document.addEventListener('pointerdown', function (event) {
+        var element = curveOf(event.target);
+
+        if (element) {
+            curvePointer = { x: event.clientX, y: event.clientY };
+            showCurvePoint(element, event.clientX);
+        } else if (curve) {
+            leaveCurve();
+        }
+    });
+
+    document.addEventListener('pointerout', function (event) {
+        if (event.pointerType === 'mouse' && curve && !curve.contains(event.relatedTarget)) {
+            leaveCurve();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && curve) {
+            leaveCurve();
+        }
+    });
+
+    window.addEventListener('scroll', function () {
+        if (curve) {
+            leaveCurve();
+        }
+    }, { capture: true, passive: true });
+
     function revealCurrentInstances(scope) {
         var rows = scope.querySelectorAll('.jm-instances__row');
         for (var r = 0; r < rows.length; r++) {
@@ -707,6 +931,7 @@
 
         restoreFocus(focused);
         reopenTip(tipId);
+        followCurve();
         revealCurrentRows(row);
         fillSlots();
         tellNodeChange(node);
@@ -1014,6 +1239,7 @@
                 } else {
                     content = dialog;
                     dialog.innerHTML = html;
+                    followCurve();
                     foldChecks(dialog);
                     showAvatars(dialog);
                     dialog.showModal();
@@ -1042,6 +1268,7 @@
         }
 
         dialog.innerHTML = '';
+        followCurve();
         document.title = dialog.getAttribute('data-jm-page-title') || document.title;
 
         if (address) {

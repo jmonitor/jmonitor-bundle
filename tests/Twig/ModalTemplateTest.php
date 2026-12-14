@@ -28,6 +28,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubBlockScreen;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubScreen;
@@ -95,8 +96,8 @@ final class ModalTemplateTest extends TestCase
     public function testTheTotalsListEveryFigureUnderTheCurveOfTheFirstThatHasOne(): void
     {
         $tiles = [
-            new Tile('Requests', '1,204', 'Requests answered.', series: [1, 4, 2]),
-            new Tile('Average', '12 ms', series: [3, 3, 3]),
+            new Tile('Requests', '1,204', 'Requests answered.', series: new Series([1, 4, 2], 0, 60)),
+            new Tile('Average', '12 ms', series: new Series([3, 3, 3], 0, 60)),
             new Tile('Server errors', '2', 'Answers with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems'),
             new Tile('Slow requests', '0'),
         ];

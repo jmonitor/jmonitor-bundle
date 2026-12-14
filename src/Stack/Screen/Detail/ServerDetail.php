@@ -15,6 +15,7 @@ use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Reading\ServerReading;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 
 final class ServerDetail implements DetailInterface
 {
@@ -23,21 +24,19 @@ final class ServerDetail implements DetailInterface
     private const TITLES = ['CPU usage', 'RAM usage', 'Disk usage'];
 
     /**
-     * @param list<list<?float>> $curves the CPU, the memory and the disk over the period of the page
-     * @param ?string            $span   that period, such as 1h
+     * @param list<?Series> $curves the CPU, the memory and the disk over the period of the page
      */
     public function __construct(
         private readonly StackChecks $checks,
         private readonly array $curves = [],
-        private readonly ?string $span = null,
     ) {}
 
     /**
-     * @param list<list<?float>> $curves
+     * @param list<?Series> $curves
      */
-    public function withCurves(array $curves, string $span): self
+    public function withCurves(array $curves): self
     {
-        return new self($this->checks, $curves, $span);
+        return new self($this->checks, $curves);
     }
 
     public function sections(InstanceState $instance, array $findings, int $now, bool $reading = true): array
@@ -51,7 +50,7 @@ final class ServerDetail implements DetailInterface
         return Sections::of($snapshot, 'system', $now, $reading, function () use ($snapshot, $findings): array {
             $server = ServerReading::of($snapshot);
             [$cpu, $memory, $disk] = array_map(
-                fn(Gauge $gauge, int $i): Gauge => $gauge->withCurve($this->curves[$i] ?? [], $this->span),
+                fn(Gauge $gauge, int $i): Gauge => $gauge->withCurve($this->curves[$i] ?? null),
                 self::gauges($server, $findings, $this->checks, self::TITLES, true),
                 [0, 1, 2],
             );

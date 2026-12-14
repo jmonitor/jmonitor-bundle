@@ -81,7 +81,7 @@
             </section>
 {% endif %}
 {% for totals in modal.totals %}
-{% set drawn = totals.tiles|filter(tile => tile.series is not empty and not tile.muted)|first %}
+{% set drawn = totals.tiles|filter(tile => tile.series is not null and not tile.muted)|first %}
 {% set shared = totals.tiles|filter(tile => tile.share is not null)|first %}
             <section class="jm-card jm-mtotals" aria-labelledby="jm-modal-totals-{{ totals.id }}">
                 <div class="jm-card__head">
@@ -89,7 +89,7 @@
                 </div>
                 <div class="jm-card__body">
 {% if drawn %}
-                    {{ jmonitor_sparkline(drawn.series, drawn.label) }}
+                    {{ jmonitor_curve(drawn.series, drawn.label, 'count', drawn.tag.tone ?? null) }}
 {% elseif shared %}
                     <svg class="jm-mtotals__bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="6"/><rect class="jm-mtotals__fill" width="{{ (max(0, min(1, shared.share)) * 100)|round }}" height="6"/></svg>
 {% endif %}

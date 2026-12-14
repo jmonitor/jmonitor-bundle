@@ -24,6 +24,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -38,12 +39,12 @@ final class BlockTest extends TestCase
 
     public function testTilesAreReadyWithTheirContent(): void
     {
-        $tiles = [new Tile('Requests', '1,284', series: [1, 3, 2]), new Tile('Server errors', '3', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems')];
+        $tiles = [new Tile('Requests', '1,284', series: new Series([1, 3, 2], 0, 60)), new Tile('Server errors', '3', 'Responses with a 5xx status.', new Tag('Critical', 'bad'), sort: 'problems')];
         $block = Block::tiles($tiles);
 
         static::assertSame([Block::TILES, BlockState::Ready, $tiles, false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertSame('tiles', Block::TILES);
-        static::assertSame(['', null, [], null, null], [(new Tile('Average', '7 ms'))->definition, (new Tile('Average', '7 ms'))->tag, (new Tile('Average', '7 ms'))->series, (new Tile('Average', '7 ms'))->sort, (new Tile('Average', '7 ms'))->table]);
+        static::assertSame(['', null, null, null, null], [(new Tile('Average', '7 ms'))->definition, (new Tile('Average', '7 ms'))->tag, (new Tile('Average', '7 ms'))->series, (new Tile('Average', '7 ms'))->sort, (new Tile('Average', '7 ms'))->table]);
     }
 
     public function testATagLeadsToNoScreenUnlessItNamesOne(): void
@@ -242,14 +243,14 @@ final class BlockTest extends TestCase
     public function testAFigureOfADigestIsMutedAtZeroOrWithoutValueAndTakesTheToneOfTheTagOfItsTile(): void
     {
         $tiles = [
-            new Tile('Requests', '12', 'Requests answered', series: [1, 2]),
+            new Tile('Requests', '12', 'Requests answered', series: new Series([1, 2], 0, 60)),
             new Tile('Server errors', '3', tag: new Tag('Critical', 'bad')),
             new Tile('Slow requests', '0'),
             new Tile('Last one', Tile::NO_VALUE, tag: new Tag('Info', 'info')),
         ];
 
         $requests = DigestFigure::ofTile($tiles, 'Requests', 'Their requests');
-        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, null, false], [$requests->label, $requests->value, $requests->definition, $requests->series, $requests->share, $requests->tone, $requests->isMuted()]);
+        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, null, false], [$requests->label, $requests->value, $requests->definition, $requests->series?->values, $requests->share, $requests->tone, $requests->isMuted()]);
         static::assertSame(['Server errors', 'bad'], [DigestFigure::ofTile($tiles, 'Server errors')->label, DigestFigure::ofTile($tiles, 'Server errors')->tone]);
         static::assertSame([true, true, null], [DigestFigure::ofTile($tiles, 'Slow requests')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->tone]);
         static::assertSame([null, 0, 76, 100, null], [

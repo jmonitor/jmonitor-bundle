@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -56,19 +57,19 @@ final class ServerDetailTest extends TestCase
     public function testTheCpuTheMemoryAndTheDiskCarryTheirCurveOverThePeriod(): void
     {
         $snapshot = Snapshots::of(Component::System, ['system' => Snapshots::system()]);
-        $cpu = [...array_fill(0, 59, null), 62.0];
-        $memory = array_fill(0, 60, 75.0);
-        $disk = [...array_fill(0, 30, null), ...array_fill(0, 30, 40.0)];
+        $cpu = new Series([...array_fill(0, 59, null), 62.0], 1_765_000_000, 360);
+        $memory = new Series(array_fill(0, 60, 75.0), 1_765_000_000, 360);
+        $disk = new Series([...array_fill(0, 30, null), ...array_fill(0, 30, 40.0)], 1_765_000_000, 360);
 
-        $sections = self::detail()->withCurves([$cpu, $memory, $disk], '6h')->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
+        $sections = self::detail()->withCurves([$cpu, $memory, $disk])->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
         $curves = [];
         foreach (array_slice(self::detailCards($sections), 0, 3) as $card) {
-            $curves[$card->key] = [$card->zones[0]->parts[0]->curve, $card->zones[0]->parts[0]->span];
+            $curves[$card->key] = $card->zones[0]->parts[0]->curve;
         }
 
-        self::assertSame(['cpu' => [$cpu, '6h'], 'memory' => [$memory, '6h'], 'disk' => [$disk, '6h']], $curves);
-        self::assertSame([], self::detailCards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW))[0]->zones[0]->parts[0]->curve);
+        self::assertSame(['cpu' => $cpu, 'memory' => $memory, 'disk' => $disk], $curves);
+        self::assertNull(self::detailCards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW))[0]->zones[0]->parts[0]->curve);
     }
 
     public function testInAContainerTheCgroupLimitsAreShownAndTheLoadIsNotJudged(): void

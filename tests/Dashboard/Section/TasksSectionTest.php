@@ -318,7 +318,7 @@ final class TasksSectionTest extends TestCase
 
     public function testTheTilesReadTheTotalsRatherThanTheRowsListed(): void
     {
-        $report = new Report([self::task('h1', new TaskKey('default', 'a', 'app:import', 'every 1 day'), runs: 3, last: self::NOW - 60, failed: 1, lastFailed: self::NOW - 60)], null, 1, [], [
+        $report = new Report([self::task('h1', new TaskKey('default', 'a', 'app:import', 'every 1 day'), runs: 3, last: self::NOW - 60, failed: 1, lastFailed: self::NOW - 60)], null, 1, null, [
             Metric::TASK_DURATION => new MetricValue(60, 600.0, 10.0),
             Metric::TASK_FAILED => new MetricValue(5, 0.0, (float) self::NOW),
         ]);
@@ -436,7 +436,7 @@ final class TasksSectionTest extends TestCase
             }
         }
 
-        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), [], $totals));
+        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), null, $totals));
     }
 
     private function table(ScreenView $view): Table

@@ -29,6 +29,7 @@ use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
@@ -215,12 +216,11 @@ final class RequestsScreen implements StorageScreenInterface, DigestSourceInterf
     }
 
     /**
-     * @param Totals    $totals
-     * @param list<int> $series
+     * @param Totals $totals
      *
      * @return list<Tile>
      */
-    private function tiles(array $totals, array $series): array
+    private function tiles(array $totals, ?Series $series): array
     {
         return [
             new Tile('Requests', Format::number($totals['requests']), series: $series),

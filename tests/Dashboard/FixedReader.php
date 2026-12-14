@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -70,6 +71,6 @@ final class FixedReader implements ReaderInterface
     {
         $this->averageRequests[] = [$period, $now, $metricTypes, $key];
 
-        return array_map(fn(string $type): array => $this->averages[$type] ?? array_fill(0, 60, null), array_combine($metricTypes, $metricTypes));
+        return array_map(fn(string $type): Series => new Series($this->averages[$type] ?? array_fill(0, 60, null), $period->bucketFor($now), $period->bucketSeconds()), array_combine($metricTypes, $metricTypes));
     }
 }

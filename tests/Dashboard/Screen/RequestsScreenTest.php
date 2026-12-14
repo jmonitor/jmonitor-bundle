@@ -28,6 +28,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -51,7 +52,7 @@ final class RequestsScreenTest extends TestCase
         static::assertSame(Period::SixHours, $query->period);
         static::assertSame(self::NOW, $query->now);
         static::assertSame(Metric::REQUEST_DURATION, $query->seriesMetric);
-        static::assertSame(array_fill(0, 60, 1), $view->tiles[0]->series);
+        static::assertSame(array_fill(0, 60, 1), $view->tiles[0]->series?->values);
     }
 
     public function testTheScreenDeclaresItsSortsWithTotalTimeFirst(): void
@@ -417,9 +418,9 @@ final class RequestsScreenTest extends TestCase
                 ['Server errors', '1', 'Responses with a 5xx status.', 'Critical', 'bad', 'problems', false],
                 ['Slow requests', '1', '250 ms or more.', 'Warning', 'warn', 'problems', false],
             ],
-            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag?->text, $tile->tag?->tone, $tile->sort, $tile->series !== []], $view->tiles),
+            array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag?->text, $tile->tag?->tone, $tile->sort, $tile->series !== null], $view->tiles),
         );
-        static::assertSame(range(1, 60), $view->tiles[0]->series);
+        static::assertSame(range(1, 60), $view->tiles[0]->series?->values);
         static::assertNull($view->tiles[3]->tag?->path);
     }
 
@@ -569,7 +570,7 @@ final class RequestsScreenTest extends TestCase
      */
     private function reader(array $rows, ?ReportRow $other = null, array $nPlusOne = [], array $series = [], ?array $totals = null, int $unreadRepeats = 0, ?ReportRow $otherRepeats = null): FixedReader
     {
-        $requests = new Report($rows, $other, \count($rows), $series === [] ? array_fill(0, 60, 0) : $series);
+        $requests = new Report($rows, $other, \count($rows), new Series($series === [] ? array_fill(0, 60, 0) : $series, self::NOW, 60));
         $repeats = new Report($nPlusOne, $otherRepeats, \count($nPlusOne) + $unreadRepeats);
 
         if ($totals === null) {
