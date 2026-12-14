@@ -2693,9 +2693,9 @@ body.jm .jm-table-wrap {
     text-align: left;
 }
 
-.jm-digest__mark {
+.jm .jm-digest__mark {
     display: inline-flex;
-    margin-right: 4px;
+    margin: 0 4px 0 0;
     vertical-align: -2px;
 }
 

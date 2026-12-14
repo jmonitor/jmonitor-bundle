@@ -1433,17 +1433,17 @@ final class TemplatesTest extends TestCase
             DigestLine::tagged(new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), new Tag($h, 'bad')),
             DigestLine::valued(new Cell($h, kind: 'sql'), $h, $h),
             DigestLine::valued(new Cell($h), $h),
-        ], names: [$h], table: new DigestTable([$h], [[new Cell($h, kind: 'code'), new Cell($h, 'warn', data: ['title' => $h])]]));
+        ], names: [$h], table: new DigestTable([$h], [[new Cell($h, kind: 'code'), new Cell($h, 'warn', data: ['title' => $h]), new Cell($h, 'bad')]]));
         $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
         $html = $this->render('_screen.html.twig', $context);
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(26, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(27, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => [], 'lines' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word'], $global)));
         }
     }
 

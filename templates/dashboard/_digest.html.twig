@@ -77,7 +77,8 @@
 {% if loop.first %}
                 <th scope="row" class="jm-digest__name" title="{{ cell.text }}">{% if cell.kind == 'code' %}<code class="jm-digest__code">{{ cell.text }}</code>{% else %}{{ cell.text }}{% endif %}</th>
 {% elseif cell.tone == 'warn' or cell.tone == 'bad' %}
-                <td class="jm-digest__cell--{{ cell.tone }}" title="{{ cell.data.title }}"><span class="jm-visually-hidden">{{ cell.data.title }} </span>{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: cell.tone, class: 'jm-digest__mark'}, with_context = false) }}{{ cell.text }}</td>
+{% set word = cell.data.title ?? null %}
+                <td class="jm-digest__cell--{{ cell.tone }}"{% if word is not null %} title="{{ word }}"{% endif %}>{% if word is not null %}<span class="jm-visually-hidden">{{ word }} </span>{% endif %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: cell.tone, class: 'jm-digest__mark'}, with_context = false) }}{{ cell.text }}</td>
 {% else %}
                 <td{% if cell.tone == 'zero' %} class="jm-digest__cell--zero"{% endif %}>{{ cell.text }}</td>
 {% endif %}
