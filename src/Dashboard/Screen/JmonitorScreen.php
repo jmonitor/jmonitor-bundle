@@ -138,12 +138,17 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
             return null;
         }
 
-        $kept = 'The metrics recorded so far are lost.';
-        if (!$this->tables->freesSpace()) {
-            return new Confirmation('Delete all data?', $kept . ' The database keeps the room they take on disk.', 'Delete');
+        $lost = 'The metrics recorded so far are lost.';
+        $usage = $this->usage();
+        if ($usage === null) {
+            return new Confirmation('Delete all data?', $lost, 'Delete');
         }
 
-        $aggregates = array_values(array_filter($this->usage() ?? [], static fn(TableUsage $table): bool => $table->name === AggregatesTable::NAME))[0] ?? null;
+        if (!$this->tables->freesSpace()) {
+            return new Confirmation('Delete all data?', $lost . ' The database keeps the room they take on disk.', 'Delete');
+        }
+
+        $aggregates = array_values(array_filter($usage, static fn(TableUsage $table): bool => $table->name === AggregatesTable::NAME))[0] ?? null;
 
         return new Confirmation(
             'Delete all data?',
@@ -160,8 +165,8 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
             return;
         }
 
-        $this->buffer?->discardPending();
         $this->tables->clear();
+        $this->buffer?->discardPending();
         $this->usage = null;
     }
 

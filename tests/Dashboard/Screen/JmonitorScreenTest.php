@@ -121,6 +121,16 @@ final class JmonitorScreenTest extends TestCase
         static::assertNull(self::screen(new FakeTables($usage))->confirmation('refresh'));
     }
 
+    public function testATableThatCannotBeReadAsksTheDatabaseNothingMoreForTheConfirmation(): void
+    {
+        $tables = new FakeTables(new \RuntimeException('Connection refused'));
+        $screen = self::screen($tables);
+        $screen->blocks(new ScreenRequest(self::NOW));
+
+        static::assertSame('The metrics recorded so far are lost.', $screen->confirmation('delete')?->text);
+        static::assertSame(0, $tables->asked);
+    }
+
     public function testDeletingClearsTheTablesAndReadsTheirSizeAgain(): void
     {
         $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, 8192)]);
@@ -167,6 +177,7 @@ final class JmonitorScreenTest extends TestCase
 final class FakeTables implements StorageTablesInterface
 {
     public int $cleared = 0;
+    public int $asked = 0;
 
     /** @param list<TableUsage>|\Throwable $usage */
     public function __construct(
@@ -185,6 +196,8 @@ final class FakeTables implements StorageTablesInterface
 
     public function freesSpace(): bool
     {
+        ++$this->asked;
+
         return $this->frees;
     }
 

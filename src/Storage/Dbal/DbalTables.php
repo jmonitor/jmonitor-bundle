@@ -110,7 +110,7 @@ final class DbalTables implements StorageTablesInterface
     }
 
     /**
-     * A table PostgreSQL never analysed, as just after it was emptied, has no estimate: it is counted.
+     * A table PostgreSQL never analysed has no estimate, -1 from PostgreSQL 14 on and 0 before: it is counted.
      *
      * @return list<TableUsage>
      */
@@ -129,7 +129,7 @@ final class DbalTables implements StorageTablesInterface
             }
 
             $estimate = (float) $row['row_count'];
-            $usage[] = $estimate < 0
+            $usage[] = $estimate <= 0
                 ? new TableUsage($name, $this->count($name), false, (int) $row['bytes'])
                 : new TableUsage($name, (int) round($estimate), true, (int) $row['bytes']);
         }
