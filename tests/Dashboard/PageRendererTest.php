@@ -29,6 +29,7 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Confirmation;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -213,8 +214,8 @@ final class PageRendererTest extends TestCase
         static::assertSame(['Overview', 'jm-visually-hidden'], [$fragment->filter('.jm-screen > h1')->text(), $fragment->filter('.jm-screen > h1')->attr('class')]);
         static::assertCount(0, $fragment->filter('.jm-heading'), 'the page opens on its cards');
         static::assertSame(['Requests'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
-        static::assertSame(['Versions', 'Configuration'], $fragment->filter('template[data-jm-slot-content="drawer"] h3')->each(static fn(Crawler $h3): string => $h3->text()), 'a refresh brings the content of the drawer');
-        static::assertSame(['Display', 'Versions', 'Configuration'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertSame(['Configuration'], $fragment->filter('template[data-jm-slot-content="drawer"] h3')->each(static fn(Crawler $h3): string => $h3->text()), 'a refresh brings the content of the drawer');
+        static::assertSame(['Display', 'Configuration'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
     }
 
     public function testAFailedReadOfTheOverviewIsToldOnceAndNotReadAgain(): void
@@ -383,6 +384,18 @@ final class PageRendererTest extends TestCase
         static::assertSame(303, $response->getStatusCode());
         static::assertSame('/host/page/stub?menu=3', $response->headers->get('Location'));
         static::assertSame(['error JMonitor could not run the "ping" action of the "stub" screen: Ping failed'], $logger->messages);
+    }
+
+    public function testAnActionWhoseConfirmationCannotBeWordedIsLeftOutAndLogged(): void
+    {
+        $screen = new StubConfirmedScreen(['ping' => null, 'purge' => new Confirmation('Purge?', 'Everything is lost.', 'Purge'), 'drop' => new \RuntimeException('No size')]);
+        $logger = $this->logger();
+
+        $modal = new Crawler((string) $this->renderer([new StubBlockScreen(), $screen], logger: $logger)->fragment(Request::create('/'), 'confirmed', new FakeHostUrls())->getContent());
+
+        static::assertSame(['jm-modal-action-ping', 'jm-modal-action-purge'], $modal->filter('.jm-modal__head > form button, .jm-modal__head > button')->each(static fn(Crawler $button): string => (string) $button->attr('id')));
+        static::assertSame('Everything is lost.', $modal->filter('#jm-modal-confirm-purge .jm-confirm__text')->text());
+        static::assertSame(['error JMonitor could not word the confirmation of the "drop" action of the "confirmed" screen: No size'], $logger->messages);
     }
 
     public function testTheToolbarShowsOneFormPerAction(): void

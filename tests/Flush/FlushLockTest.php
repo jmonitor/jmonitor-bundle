@@ -131,6 +131,22 @@ final class FlushLockTest extends TestCase
         static::assertSame([], glob($private . '/*'));
     }
 
+    public function testTheLastFlushAndPurgeAreKnownOnceDone(): void
+    {
+        $clock = new MockClock('@1000');
+        $lock = $this->lock($clock);
+        static::assertNull($lock->lastFlush());
+        static::assertNull($lock->lastPurge());
+
+        static::assertTrue($lock->acquire());
+        $lock->release();
+        $clock->sleep(5);
+        $lock->markPurged();
+
+        static::assertSame(1000, $lock->lastFlush());
+        static::assertSame(1005, $lock->lastPurge());
+    }
+
     private function lock(MockClock $clock): FlushLock
     {
         return new FlushLock(new BufferDirectory($this->dir, 'app'), 10, $clock);

@@ -14,8 +14,10 @@ use Jmonitor\JmonitorBundle\Recording\RequestRecorder;
 use Jmonitor\JmonitorBundle\Recording\Sql\Dbal\Middleware;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
+use Jmonitor\JmonitorBundle\Storage\Dbal\DbalTables;
 use Jmonitor\JmonitorBundle\Storage\Dbal\SchemaAssetFilter;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
 use Jmonitor\JmonitorBundle\Storage\StorageInterface;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -32,11 +34,11 @@ final class StorageConnectionPass implements CompilerPassInterface
             return;
         }
 
-        foreach ([RequestRecorder::class, CommandRecorder::class, MessengerRecorder::class, Flusher::class, DbalStorage::class, DbalReader::class, SchemaAssetFilter::class, SetupCommand::class, Middleware::class, LabelSync::class] as $id) {
+        foreach ([RequestRecorder::class, CommandRecorder::class, MessengerRecorder::class, Flusher::class, DbalStorage::class, DbalReader::class, DbalTables::class, SchemaAssetFilter::class, SetupCommand::class, Middleware::class, LabelSync::class] as $id) {
             $container->removeDefinition($id);
         }
 
-        foreach ([StorageInterface::class, ReaderInterface::class] as $alias) {
+        foreach ([StorageInterface::class, ReaderInterface::class, StorageTablesInterface::class] as $alias) {
             $container->removeAlias($alias);
         }
 

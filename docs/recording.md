@@ -123,6 +123,16 @@ Recording needs a Doctrine DBAL connection, `default` unless `storage.connection
 
 **Retention.** The figures are kept `storage.retention` seconds, 7 days by default and at most. A period longer than the retention is neither recorded nor offered on the page: a retention of 3 days keeps what `24h` shows, not more.
 
+**Size.** The JMonitor card of the page shows the room the two tables take and the rows they hold. MySQL, MariaDB and PostgreSQL estimate the rows of a table, shown with `~`; SQLite counts them.
+
+### Deleting all data
+
+`Delete all data`, on the JMonitor screen, empties both tables but the row of their version, and throws away what waits in the buffer of the server and the user that answer the page. A buffer of another server or another user is written later, as usual. The action asks first, and says whether the database gives the room back:
+
+- PostgreSQL gives it back.
+- MySQL and MariaDB give it back with `innodb_file_per_table`, on by default. The tables are emptied with `TRUNCATE`, which needs the `DROP` privilege: without it they are emptied row by row, and the room is kept for the next rows.
+- SQLite keeps it: its file does not shrink.
+
 ## Logs
 
 A flush that fails is logged as an error, then once an hour while it keeps failing, with the number of flushes that failed and since when. The page shows `Storage unavailable` meanwhile.

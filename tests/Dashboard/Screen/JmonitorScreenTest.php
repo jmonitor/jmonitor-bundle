@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
+
+use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
+use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\JmonitorScreen;
+use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
+use Jmonitor\JmonitorBundle\Storage\TableUsage;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+
+final class JmonitorScreenTest extends TestCase
+{
+    private const NOW = 1800000000;
+
+    public function testTheScreenNeedsTheTablesOfTheStorage(): void
+    {
+        $screen = self::screen(new FakeTables([]));
+
+        static::assertSame(['jmonitor', 'JMonitor', true, ['delete' => 'Delete all data']], [$screen->id(), $screen->label(), $screen->isAvailable(), $screen->actions()]);
+
+        $without = new JmonitorScreen(null, self::versions());
+
+        static::assertFalse($without->isAvailable());
+        static::assertSame([], $without->actions());
+        static::assertNull($without->confirmation('delete'));
+    }
+
+    public function testTheCardShowsTheRoomTheRowsAndTheVersionsAndSaysNothingOfThePeriod(): void
+    {
+        $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 31402, true, 4_194_304), new TableUsage('jmonitor_keys', 468, false, 81_920)]);
+
+        $digest = self::screen($tables)->digest(self::context());
+
+        static::assertSame(['jmonitor', 'JMonitor', 'ok', true], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame([['On disk', "4.1\u{a0}MB"], ['Rows', '~31,870']], array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value], $digest->groups[0]));
+        static::assertSame([['jmonitor/jmonitor-bundle', 'v3.0.0'], ['jmonitor/collector', 'v2.6.0']], array_map(static fn(DigestLine $line): array => [$line->name->text, $line->value], $digest->lines));
+    }
+
+    public function testExactRowsHaveNoTildeAndAnUnknownRoomHasNoValue(): void
+    {
+        $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, null), new TableUsage('jmonitor_keys', 31, false, 8192)]);
+        $screen = self::screen($tables);
+
+        static::assertSame([['On disk', Tile::NO_VALUE], ['Rows', '61']], array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value], $screen->digest(self::context())->groups[0]));
+        static::assertSame(
+            [['jmonitor_aggregates', '30', Tile::NO_VALUE], ['jmonitor_keys', '31', "8\u{a0}KB"]],
+            array_map(static fn(Row $row): array => array_map(static fn(Cell $cell): string => $cell->text, array_values($row->cells)), self::table($screen)->rows),
+        );
+    }
+
+    public function testATableThatCannotBeReadIsLoggedOnceAndTheFiguresHaveNoValue(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $errors = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->errors[] = (string) $message;
+            }
+        };
+        $screen = new JmonitorScreen(new FakeTables(new \RuntimeException('Access denied')), self::versions(), logger: $logger);
+
+        static::assertSame([Tile::NO_VALUE, Tile::NO_VALUE], array_map(static fn(DigestFigure $figure): string => $figure->value, $screen->digest(self::context())->groups[0]));
+        $blocks = $screen->blocks(new ScreenRequest(self::NOW));
+
+        static::assertSame([Block::TABLE, BlockState::Error], [$blocks[1]->type, $blocks[1]->state]);
+        static::assertSame(['JMonitor could not read the size of its tables: Access denied'], $logger->errors);
+    }
+
+    public function testTheModalHoldsTheTablesTheBufferAndTheVersions(): void
+    {
+        $blocks = self::screen(new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, 8192)]))->blocks(new ScreenRequest(self::NOW));
+
+        static::assertSame([Block::TILES, Block::TABLE, Block::DETAIL_ROW, Block::DETAIL_ROW], array_map(static fn(Block $block): string => $block->type, $blocks));
+        $cards = array_map(static function (Block $block): array {
+            \assert($block->content instanceof DetailRow && $block->content->items[0] instanceof DetailCard);
+
+            return [$block->content->items[0]->key, $block->content->items[0]->aside];
+        }, \array_slice($blocks, 2));
+        static::assertSame([['buffer', false], ['versions', false]], $cards);
+    }
+
+    public function testTheConfirmationSaysWhetherTheRoomIsFreed(): void
+    {
+        $usage = [new TableUsage('jmonitor_aggregates', 30, true, 4_194_304), new TableUsage('jmonitor_keys', 31, true, 81_920)];
+
+        static::assertSame(
+            "The metrics recorded so far are lost, and the 4\u{a0}MB they take on disk are freed.",
+            self::screen(new FakeTables($usage))->confirmation('delete')?->text,
+        );
+        static::assertSame(
+            'The metrics recorded so far are lost, and the room they take on disk is freed.',
+            self::screen(new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, null)]))->confirmation('delete')?->text,
+        );
+        static::assertSame(
+            'The metrics recorded so far are lost. The database keeps the room they take on disk.',
+            self::screen(new FakeTables($usage, frees: false))->confirmation('delete')?->text,
+        );
+        static::assertNull(self::screen(new FakeTables($usage))->confirmation('refresh'));
+    }
+
+    public function testDeletingClearsTheTablesAndReadsTheirSizeAgain(): void
+    {
+        $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, 8192)]);
+        $screen = self::screen($tables);
+        $screen->digest(self::context());
+
+        $screen->run('refresh');
+
+        static::assertSame(0, $tables->cleared);
+
+        $screen->run('delete');
+
+        static::assertSame(1, $tables->cleared);
+        static::assertSame('0', $screen->digest(self::context())->groups[0][1]->value);
+    }
+
+    private static function screen(StorageTablesInterface $tables): JmonitorScreen
+    {
+        return new JmonitorScreen($tables, self::versions());
+    }
+
+    private static function versions(): PackageVersions
+    {
+        return new PackageVersions(new Releases(new ArrayAdapter(), new FakeReleaseSource()), installed: ['jmonitor/jmonitor-bundle' => 'v3.0.0', 'jmonitor/collector' => 'v2.6.0']);
+    }
+
+    private static function context(): DigestContext
+    {
+        $checks = new ApplicationChecks([]);
+        $reader = new FixedReader();
+
+        return new DigestContext($reader, Period::OneHour, self::NOW, $checks->raised($reader, Period::OneHour, self::NOW), $checks);
+    }
+
+    private static function table(JmonitorScreen $screen): Table
+    {
+        $table = $screen->blocks(new ScreenRequest(self::NOW))[1]->content;
+        \assert($table instanceof Table);
+
+        return $table;
+    }
+}
+
+final class FakeTables implements StorageTablesInterface
+{
+    public int $cleared = 0;
+
+    /** @param list<TableUsage>|\Throwable $usage */
+    public function __construct(
+        private array|\Throwable $usage,
+        private readonly bool $frees = true,
+    ) {}
+
+    public function usage(): array
+    {
+        if ($this->usage instanceof \Throwable) {
+            throw $this->usage;
+        }
+
+        return $this->usage;
+    }
+
+    public function freesSpace(): bool
+    {
+        return $this->frees;
+    }
+
+    public function clear(): void
+    {
+        ++$this->cleared;
+        $this->usage = $this->usage instanceof \Throwable ? $this->usage : array_map(static fn(TableUsage $table): TableUsage => new TableUsage($table->name, 0, $table->estimated, $table->bytes), $this->usage);
+    }
+}

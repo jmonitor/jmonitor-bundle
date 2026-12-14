@@ -90,6 +90,35 @@ final class FlushLock
         BufferDirectory::quietly(fn() => $this->stamp($directory . '/' . self::PURGE_MARKER));
     }
 
+    /** @return ?int when the last flush started, null when none is known */
+    public function lastFlush(): ?int
+    {
+        return $this->stamped(self::FLUSH_MARKER);
+    }
+
+    /** @return ?int when the last purge ended, null when none is known */
+    public function lastPurge(): ?int
+    {
+        return $this->stamped(self::PURGE_MARKER);
+    }
+
+    private function stamped(string $name): ?int
+    {
+        $directory = $this->directory->path();
+        if ($directory === null) {
+            return null;
+        }
+
+        $marker = $directory . '/' . $name;
+        $modified = BufferDirectory::quietly(static function () use ($marker): int|false {
+            clearstatcache(true, $marker);
+
+            return filemtime($marker);
+        });
+
+        return $modified === false ? null : $modified;
+    }
+
     private function stamp(string $marker): void
     {
         touch($marker, $this->clock->now()->getTimestamp()) || touch($marker);
@@ -100,19 +129,12 @@ final class FlushLock
      */
     private function isOlderThan(string $name, int $seconds): bool
     {
-        $directory = $this->directory->path();
-        if ($directory === null) {
+        if ($this->directory->path() === null) {
             return false;
         }
 
-        $marker = $directory . '/' . $name;
-        $modified = BufferDirectory::quietly(static function () use ($marker): int|false {
-            clearstatcache(true, $marker);
-
-            return filemtime($marker);
-        });
-
-        if ($modified === false) {
+        $modified = $this->stamped($name);
+        if ($modified === null) {
             return true;
         }
 

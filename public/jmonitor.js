@@ -1055,6 +1055,12 @@
         }
     }
 
+    function isConfirming() {
+        var confirm = content.querySelector('[data-jm-confirm]');
+
+        return confirm !== null && isOpen(confirm);
+    }
+
     function refresh() {
         if (!root.isConnected) {
             stop();
@@ -1062,7 +1068,7 @@
             return;
         }
 
-        if (!enabled || liveRefused || inFlight || document.hidden || hasSelectionInside(content)) {
+        if (!enabled || liveRefused || inFlight || document.hidden || hasSelectionInside(content) || isConfirming()) {
             return;
         }
 
@@ -1123,7 +1129,7 @@
                 return response.ok ? response.text() : null;
             })
             .then(function (html) {
-                if (html !== null && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content)) {
+                if (html !== null && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content) && !isConfirming()) {
                     replaceContent(html);
                 }
             })

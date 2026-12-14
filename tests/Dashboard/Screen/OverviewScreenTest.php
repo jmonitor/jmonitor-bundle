@@ -187,7 +187,7 @@ final class OverviewScreenTest extends TestCase
         static::assertSame([], $reader->labelRequests);
     }
 
-    public function testThePageIsTheStackThenTheDigestsAndTheDrawerHoldsTheVersionsAndTheSettings(): void
+    public function testThePageIsTheStackThenTheDigestsAndTheDrawerHoldsTheSettings(): void
     {
         $stack = new StackGlance(pills: [self::pill('php')], node: 'web-1');
 
@@ -195,7 +195,6 @@ final class OverviewScreenTest extends TestCase
 
         static::assertSame($stack, $view->stack);
         static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache'], self::digestIds($view));
-        static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], array_map(static fn(CardSetting $version): string => $version->label, self::drawer($view)->versions));
         static::assertEquals(self::settings()->settings(), self::drawer($view)->settings);
         static::assertSame([], $view->tables);
         static::assertSame([], $view->tiles);
@@ -315,24 +314,27 @@ final class OverviewScreenTest extends TestCase
         static::assertCount(7, $read->digests);
     }
 
-    public function testAPageShowsTheVersionsOfTheCacheAndARefreshReadsTheReleases(): void
+    public function testOnlyARefreshAsksForTheReleasesThatThePagesThenReadInTheCache(): void
     {
         $source = new FakeReleaseSource(['jmonitor/jmonitor-bundle' => '3.0.0', 'jmonitor/collector' => '2.7.0']);
-        $screen = $this->screen(source: $source);
+        $versions = self::versions($source);
+        $screen = $this->screen(versions: $versions);
 
-        $page = self::versionsOf($screen->view(null, null));
+        $screen->view(null, null);
 
         static::assertSame([], $source->asked);
-        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $page);
+        static::assertEquals([new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0'), new CardSetting('jmonitor/collector', 'v2.6.0')], $versions->settings(false));
 
-        $refresh = self::versionsOf($screen->view(null, null, true));
+        $screen->view(null, null, true);
 
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], $source->asked);
         static::assertEquals([
             new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
             new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
-        ], $refresh);
-        static::assertEquals($refresh, self::versionsOf($screen->view(null, null)), 'a page then shows what the refresh put in the cache');
+        ], $versions->settings(false));
+
+        $screen->view(null, null);
+
         static::assertCount(2, $source->asked);
     }
 
@@ -427,7 +429,7 @@ final class OverviewScreenTest extends TestCase
     /**
      * @param list<string> $off the ids of the sections and screens that are not available
      */
-    private function screen(array $off = [], ?StackGlanceInterface $stack = null, bool $withStack = true, ?FakeReleaseSource $source = null): OverviewScreen
+    private function screen(array $off = [], ?StackGlanceInterface $stack = null, bool $withStack = true, ?FakeReleaseSource $source = null, ?PackageVersions $versions = null): OverviewScreen
     {
         $checks = self::checks();
         $on = static fn(string $id): bool => !\in_array($id, $off, true);
@@ -447,7 +449,7 @@ final class OverviewScreenTest extends TestCase
                 ]),
                 new CacheScreen($on('cache'), $checks),
             ],
-            self::versions($source),
+            $versions ?? self::versions($source),
             self::settings(),
             $withStack ? ($stack ?? new FixedGlance(new StackGlance())) : null,
         );
@@ -528,12 +530,6 @@ final class OverviewScreenTest extends TestCase
     private static function digestIds(ScreenView $view): array
     {
         return array_map(static fn(Digest $digest): string => $digest->id, $view->digests);
-    }
-
-    /** @return list<CardSetting> */
-    private static function versionsOf(ScreenView $view): array
-    {
-        return self::drawer($view)->versions;
     }
 
     private static function counted(int $count): MetricValue

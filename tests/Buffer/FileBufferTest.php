@@ -35,6 +35,33 @@ final class FileBufferTest extends TestCase
         (new Filesystem())->remove($this->dir);
     }
 
+    public function testPendingBytesCountEverySlotNotStoredYet(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->buffer($clock);
+        static::assertSame(0, $buffer->pendingBytes());
+
+        $buffer->append($this->entry('a'));
+        $clock->sleep(20);
+        $buffer->append($this->entry('b'));
+
+        static::assertSame(2 * \strlen($this->entry('a')->toLine() . "\n"), $buffer->pendingBytes());
+    }
+
+    public function testDiscardingThrowsAwayTheSlotBeingWrittenToo(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->buffer($clock);
+        $buffer->append($this->entry('a'));
+        $clock->sleep(20);
+        $buffer->append($this->entry('b'));
+
+        $buffer->discardPending();
+
+        static::assertSame(0, $buffer->pendingBytes());
+        static::assertSame(0, $buffer->drain(static function (): void {}, true));
+    }
+
     public function testNothingIsDrainedBeforeTheSlotIsOver(): void
     {
         $clock = new MockClock('@1000');

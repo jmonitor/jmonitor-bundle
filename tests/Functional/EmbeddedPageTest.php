@@ -60,7 +60,7 @@ final class EmbeddedPageTest extends WebTestCase
             foreach ($urls as $url) {
                 static::assertStringStartsWith('/back-office/', $url, $id);
                 static::assertStringContainsString('menu=3', $url, $id);
-                static::assertStringNotContainsString('/jmonitor', $url, $id);
+                static::assertStringNotContainsString('/jmonitor/', $url, $id);
             }
         }
     }
@@ -625,7 +625,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Overview', $crawler->filter('h1')->text());
         static::assertCount(0, $crawler->filter('.jm-nav'));
         static::assertSame($state === null ? [] : [$state], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['Display', 'Versions', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertSame(['Display', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertSame($state === null ? 1 : 0, $crawler->filter('.jm-screen--wide > .jm-digests')->count());
         static::assertCount(0, $crawler->filter('[data-jm-setting="Permission"]'), 'another back office checks its own permission');
         $href = (string) $crawler->filter('.jm-segmented__item')->first()->attr('href');

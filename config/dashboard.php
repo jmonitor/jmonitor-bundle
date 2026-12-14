@@ -30,6 +30,10 @@ use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Release\ReleaseSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Flush\FlushLock;
+use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
+use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\JmonitorScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewSettings;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
@@ -169,6 +173,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
                 service(UsersScreen::class)->ignoreOnInvalid(),
                 service('jmonitor.screen.background'),
                 service(CacheScreen::class),
+                service(JmonitorScreen::class),
             ],
             service(PackageVersions::class),
             service(OverviewSettings::class),
@@ -234,6 +239,22 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             param('jmonitor.recording.sql.n_plus_one_threshold'),
         ])
         ->tag('jmonitor.screen', ['priority' => 90]);
+
+    $jmonitor = $services->set(JmonitorScreen::class)
+        ->args([
+            service(StorageTablesInterface::class)->nullOnInvalid(),
+            service(PackageVersions::class),
+            service(FileBuffer::class)->nullOnInvalid(),
+            service(FlushLock::class)->nullOnInvalid(),
+            service(BufferDirectory::class)->nullOnInvalid(),
+            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+        ])
+        ->tag('kernel.reset', ['method' => 'reset'])
+        ->tag('jmonitor.screen', ['priority' => 10]);
+
+    if ($customLogger === null) {
+        $jmonitor->tag('monolog.logger', ['channel' => 'jmonitor']);
+    }
 
     $services->set(CacheScreen::class)
         ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class)])

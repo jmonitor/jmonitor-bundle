@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\View\Confirmation;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -53,7 +54,7 @@ final class PageRenderer
             $shown = $path;
         }
 
-        [$actions, $token] = $this->guarded($request, $screen, $path);
+        [$actions, $token, $confirmations] = $this->guarded($request, $screen, $path);
 
         $toolbar = [
             'page' => $page,
@@ -77,6 +78,7 @@ final class PageRenderer
                 'detail_path' => $detail === null ? null : $path,
                 'detail_actions' => $detail === null ? [] : $actions,
                 'detail_token' => $detail === null ? null : $token,
+                'detail_confirmations' => $detail === null ? [] : $confirmations,
             ]),
             'JMonitor — ' . ($detail ?? $page)->screen->label(),
             $this->assets->stylesheets($request),
@@ -93,7 +95,7 @@ final class PageRenderer
         $cards = self::query($request, 'cards') === '1' && $screen instanceof OverviewScreen;
         $page = $this->build($request, $screen, !$cards, $this->flushFor($screen));
         $detail = $this->isDetail($screen);
-        [$actions, $token] = $detail ? $this->guarded($request, $screen, $path) : [[], null];
+        [$actions, $token, $confirmations] = $detail ? $this->guarded($request, $screen, $path) : [[], null, []];
 
         return new Response($twig->render($detail ? '@Jmonitor/dashboard/_modal.html.twig' : '@Jmonitor/dashboard/_screen.html.twig', [
             'page' => $page,
@@ -104,7 +106,7 @@ final class PageRenderer
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
             'under_modal' => false,
-        ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token] : [])), Response::HTTP_OK, self::HEADERS);
+        ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token, 'confirmations' => $confirmations] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
     public function action(Request $request, string $path, HostUrlsInterface $urls): Response
@@ -186,22 +188,47 @@ final class PageRenderer
         return [$child ?? throw new NotFoundHttpException(), $path];
     }
 
-    /** @return array{array<string, string>, ?string} the actions of the screen and the token that protects them, none when they cannot be protected */
+    /**
+     * @return array{array<string, string>, ?string, array<string, Confirmation>} the actions of the screen, the token that
+     *                                                                            protects them, none when they cannot be
+     *                                                                            protected, and what each one asks first
+     */
     private function guarded(Request $request, ScreenInterface $screen, string $path): array
     {
         $actions = $this->actions($screen, $path) ?? [];
 
         if ($actions === []) {
-            return [[], null];
+            return [[], null, []];
         }
 
         try {
-            return [$actions, $this->guard->token($request)];
+            $token = $this->guard->token($request);
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf('JMonitor could not protect the actions of the "%s" screen: %s', $path, $e->getMessage()), ['exception' => $e]);
 
-            return [[], null];
+            return [[], null, []];
         }
+
+        $confirmations = [];
+
+        if ($screen instanceof ConfirmedActionScreenInterface) {
+            foreach (array_keys($actions) as $action) {
+                try {
+                    $confirmation = $screen->confirmation($action);
+                } catch (\Throwable $e) {
+                    $this->logger?->error(sprintf('JMonitor could not word the confirmation of the "%s" action of the "%s" screen: %s', $action, $path, $e->getMessage()), ['exception' => $e]);
+                    unset($actions[$action]);
+
+                    continue;
+                }
+
+                if ($confirmation !== null) {
+                    $confirmations[$action] = $confirmation;
+                }
+            }
+        }
+
+        return [$actions, $token, $confirmations];
     }
 
     /** @return array<string, string>|null null when the screen could not list them */

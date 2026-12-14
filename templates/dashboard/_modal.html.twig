@@ -22,6 +22,8 @@
         <span class="jm-modal__period">{{ page.period|jmonitor_period|lower }}</span>
 {% endif %}
 {% for name, label in actions %}
+{% set confirmation = confirmations[name] ?? null %}
+{% set form %}
         <form class="jm-modal__action" method="post" action="{{ urls.action(path) }}">
             <input type="hidden" name="action" value="{{ name }}">
 {% for parameter, value in page.query %}
@@ -30,8 +32,26 @@
 {% if token is not null %}
             <input type="hidden" name="token" value="{{ token }}">
 {% endif %}
+{% if confirmation is null %}
             <button type="submit" class="jm-button" id="jm-modal-action-{{ name }}">{{ label }}</button>
+{% else %}
+            <button type="submit" class="jm-button jm-button--danger" id="jm-modal-confirm-{{ name }}-run">{{ confirmation.button }}</button>
+{% endif %}
         </form>
+{% endset %}
+{% if confirmation is null %}
+{{ form }}
+{% else %}
+        <button type="button" class="jm-button jm-button--danger jm-modal__action" id="jm-modal-action-{{ name }}" popovertarget="jm-modal-confirm-{{ name }}">{{ label }}</button>
+        <div class="jm-confirm" id="jm-modal-confirm-{{ name }}" popover role="alertdialog" aria-labelledby="jm-modal-confirm-{{ name }}-title" aria-describedby="jm-modal-confirm-{{ name }}-text" data-jm-confirm>
+            <h3 class="jm-confirm__title" id="jm-modal-confirm-{{ name }}-title">{{ confirmation.title }}</h3>
+            <div class="jm-confirm__text" id="jm-modal-confirm-{{ name }}-text">{{ confirmation.text }}</div>
+            <div class="jm-confirm__buttons">
+                <button type="button" class="jm-button" popovertarget="jm-modal-confirm-{{ name }}" popovertargetaction="hide" autofocus>Cancel</button>
+{{ form }}
+            </div>
+        </div>
+{% endif %}
 {% endfor %}
         <a class="jm-modal__close" id="jm-modal-close" href="{{ urls.page('', period_query) }}" data-jm-modal-close aria-label="Close" autofocus><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></a>
     </div>
