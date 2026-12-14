@@ -527,7 +527,13 @@
     });
 
     document.addEventListener('pointerout', function (event) {
-        if (curve && !curve.contains(event.relatedTarget)) {
+        if (event.pointerType === 'mouse' && curve && !curve.contains(event.relatedTarget)) {
+            leaveCurve();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && curve) {
             leaveCurve();
         }
     });
@@ -1233,6 +1239,7 @@
                 } else {
                     content = dialog;
                     dialog.innerHTML = html;
+                    followCurve();
                     foldChecks(dialog);
                     showAvatars(dialog);
                     dialog.showModal();
@@ -1261,6 +1268,7 @@
         }
 
         dialog.innerHTML = '';
+        followCurve();
         document.title = dialog.getAttribute('data-jm-page-title') || document.title;
 
         if (address) {
