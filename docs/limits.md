@@ -7,6 +7,10 @@ What JMonitor does not do, or does not see. Each line is a choice or a limit tha
 - JMonitor is developed and tested on Linux. The Server card of the page only exists there. Nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 - The databases the test suite runs on are MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. A compatible server that Doctrine DBAL takes for MySQL or PostgreSQL, such as TiDB or CockroachDB, is read with the rules of MySQL or PostgreSQL; none was tried.
 
+## The database
+
+- `Delete all data` gives the room back to the disk on PostgreSQL, and on MySQL or MariaDB with `innodb_file_per_table` and the `DROP` privilege; never on SQLite. See [Deleting all data](recording.md#deleting-all-data).
+
 ## What is not recorded
 
 - Behind the `HttpCache` of Symfony (`framework.http_cache`), a response served from the cache is not recorded, as behind any reverse proxy. A response your application computes is.

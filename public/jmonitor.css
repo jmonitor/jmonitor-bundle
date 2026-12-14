@@ -627,12 +627,6 @@ body.jm .jm-header {
     line-height: 20px;
 }
 
-.jm-drawer__row--version {
-    flex-wrap: wrap;
-    align-items: center;
-    row-gap: 4px;
-}
-
 .jm-drawer__setting {
     display: flex;
     flex: 1 1 0;
@@ -640,7 +634,6 @@ body.jm .jm-header {
     min-width: 0;
 }
 
-.jm-drawer__package,
 .jm-drawer__key {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -659,15 +652,6 @@ body.jm .jm-header {
     text-align: right;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
-}
-
-.jm-drawer__row--version .jm-drawer__value {
-    margin-left: 0;
-}
-
-.jm .jm-drawer__mark {
-    flex: none;
-    margin-left: auto;
 }
 
 .jm .jm-drawer__choice {
@@ -2469,6 +2453,10 @@ body.jm .jm-table-wrap {
     min-width: min(100%, 380px);
 }
 
+.jm-digest--jmonitor {
+    flex-grow: 0;
+}
+
 @container jm-digests (width < 820px) {
     .jm-digests > .jm-digest {
         flex-basis: 100%;
@@ -3335,6 +3323,58 @@ body.jm .jm-table-wrap {
 
 .jm .jm-modal__title {
     flex: 0 1 auto;
+}
+
+.jm .jm-button--danger {
+    border-color: var(--jm-bad-border);
+    color: var(--jm-bad);
+}
+
+.jm .jm-button--danger:hover {
+    background: var(--jm-bad-bg);
+    color: var(--jm-bad);
+}
+
+.jm .jm-confirm {
+    box-sizing: border-box;
+    margin: auto;
+    width: min(380px, calc(100vw - 32px));
+    padding: 16px 20px;
+    border: 1px solid var(--jm-bad-border);
+    border-radius: var(--jm-radius);
+    background: var(--jm-modal-bg);
+    color: var(--jm-text);
+    text-align: left;
+}
+
+.jm-confirm::backdrop {
+    background: var(--jm-veil);
+}
+
+.jm .jm-confirm__title {
+    margin: 0;
+    color: var(--jm-text-strong);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 24px;
+}
+
+.jm-confirm__text {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.jm-confirm__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.jm .jm-confirm .jm-modal__action {
+    margin: 0;
 }
 
 .jm .jm-modal__nav,

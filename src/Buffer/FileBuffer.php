@@ -48,6 +48,32 @@ final class FileBuffer implements BufferInterface
         }) >= intdiv($this->maxSlotBytes, 4);
     }
 
+    /** @return ?int the size of the entries not stored yet, null when nothing can be appended */
+    public function pendingBytes(): ?int
+    {
+        $directory = $this->directory->path();
+        if ($directory === null) {
+            return null;
+        }
+
+        $bytes = 0;
+        foreach ($this->slotFiles($directory) as ['path' => $path]) {
+            $bytes += BufferDirectory::quietly(static function () use ($path): int {
+                clearstatcache(true, $path);
+
+                return filesize($path) ?: 0;
+            });
+        }
+
+        return $bytes;
+    }
+
+    /** Throws away the entries not stored yet. */
+    public function discardPending(): void
+    {
+        $this->drain(static function (): void {}, true);
+    }
+
     public function drain(callable $consumer, bool $includeCurrent = false): int
     {
         $directory = $this->directory->path();

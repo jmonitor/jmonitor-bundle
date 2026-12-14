@@ -67,6 +67,12 @@ final class PackageVersions
         return $settings;
     }
 
+    /** Asks for the latest releases the cache does not hold, for the next reads of the cache. */
+    public function fetchReleases(): void
+    {
+        $this->settings(true);
+    }
+
     private function installed(string $package): ?string
     {
         if ($this->installed !== null) {

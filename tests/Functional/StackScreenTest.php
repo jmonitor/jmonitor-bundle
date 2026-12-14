@@ -313,7 +313,7 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
         static::assertCount(0, $crawler->filter('.jm-stack, a[href^="/jmonitor/stack"]'));
-        static::assertCount(1, $crawler->filter('.jm-toolbar #jm-drawer-versions'));
+        static::assertCount(1, $crawler->filter('.jm-toolbar #jm-drawer-configuration'));
 
         foreach (['/jmonitor/stack', '/jmonitor/stack/php', '/jmonitor/_fragment/stack/php'] as $url) {
             $client->request('GET', $url);

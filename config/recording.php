@@ -26,9 +26,11 @@ use Jmonitor\JmonitorBundle\Recording\UserRecorder;
 use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
+use Jmonitor\JmonitorBundle\Storage\Dbal\DbalTables;
 use Jmonitor\JmonitorBundle\Storage\Dbal\SchemaAssetFilter;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\StorageInterface;
+use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -84,6 +86,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(DbalReader::class)
         ->args([$connection]);
     $services->alias(ReaderInterface::class, DbalReader::class);
+
+    $services->set(DbalTables::class)
+        ->args([$connection]);
+    $services->alias(StorageTablesInterface::class, DbalTables::class);
 
     $services->set(SchemaAssetFilter::class)
         ->tag('doctrine.dbal.schema_filter', ['connection' => $connectionName]);

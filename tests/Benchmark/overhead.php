@@ -70,11 +70,13 @@ use Jmonitor\JmonitorBundle\Stack\WebNode;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
+use Jmonitor\JmonitorBundle\Storage\Dbal\DbalTables;
 use Jmonitor\JmonitorBundle\Storage\Dbal\KeysTable;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
+use Jmonitor\JmonitorBundle\Storage\TableUsage;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -527,6 +529,26 @@ function purgeMillis(Connection $connection, int $now): array
 }
 
 /**
+ * @return array{float, int} median milliseconds of the read of the room and the rows of the tables, rows told
+ */
+function tablesMillis(Connection $connection): array
+{
+    $tables = new DbalTables($connection);
+    $times = [];
+    $rows = 0;
+
+    for ($i = 0; $i < 5; ++$i) {
+        $start = hrtime(true);
+        $usage = $tables->usage();
+        $times[] = (hrtime(true) - $start) / 1_000_000;
+        $rows = array_sum(array_map(static fn(TableUsage $table): int => $table->rows, $usage));
+    }
+    sort($times);
+
+    return [$times[2], $rows];
+}
+
+/**
  * @return array{float, int} median milliseconds of the builds of the screen on its default sort, rows shown
  */
 function displayMillis(Connection $connection, int $now, StorageScreenInterface|SectionInterface $screen, Period $period = Period::OneHour): array
@@ -892,6 +914,8 @@ foreach ($bases as $name => $connection) {
         [$milliseconds, $rows] = composedDisplayMillis($connection, $now, $screen, $checks, Period::SevenDays);
         report(sprintf('display, %s screen, last 7 days, loaded database (%s)', $screen->id(), $name), $milliseconds, 'ms', 100 * \count($screen->sections()), sprintf('(%d rows shown, %d rows stored)', $rows, $stored));
     }
+    [$milliseconds, $rows] = tablesMillis($connection);
+    report(sprintf('size of the tables, loaded database (%s)', $name), $milliseconds, 'ms', 100, sprintf('(%d rows told, %d rows stored)', $rows, $stored));
     [$milliseconds, $deleted] = purgeMillis($connection, $now);
     report(sprintf('purge, five one-minute buckets, loaded database (%s)', $name), $milliseconds, 'ms', null, sprintf('(%d of %d rows deleted)', $deleted, $stored));
     $overview = new OverviewScreen(

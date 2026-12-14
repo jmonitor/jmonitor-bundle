@@ -132,11 +132,15 @@ final class OverviewScreen implements RecordedScreenInterface
      */
     public function view(?OverviewRead $read, ?StackGlance $stack, bool $fetch = false, bool $storage = true): ScreenView
     {
+        if ($fetch) {
+            $this->versions->fetchReleases();
+        }
+
         return new ScreenView(
             raised: $read?->raised,
             digests: $read === null ? [] : $read->digests,
             stack: $stack,
-            drawer: new Drawer($this->versions->settings($fetch), $this->settings->settings($storage)),
+            drawer: new Drawer($this->settings->settings($storage)),
         );
     }
 }

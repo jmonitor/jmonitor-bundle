@@ -9,6 +9,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Modal;
 use Jmonitor\JmonitorBundle\Dashboard\Page;
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\Confirmation;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
@@ -244,6 +245,22 @@ final class ModalTemplateTest extends TestCase
         static::assertCount(0, $this->component([Block::componentHead($head)])->filter('form'), 'without an action, no form');
     }
 
+    public function testAnActionThatAsksFirstOpensItsConfirmationWhichHoldsTheForm(): void
+    {
+        $html = $this->renderComponent([], ['delete' => 'Delete all data'], 'tok<en', ['delete' => new Confirmation('Delete <b>all</b>?', 'Lost <i>for good</i>.', 'Delete')]);
+        $bar = (new Crawler($html))->filter('.jm-modal__head');
+        $toggle = $bar->filter('button#jm-modal-action-delete');
+        $confirm = $bar->filter('#jm-modal-confirm-delete');
+
+        static::assertSame(['button', 'jm-modal-confirm-delete', 'Delete all data'], [$toggle->attr('type'), $toggle->attr('popovertarget'), $toggle->text()]);
+        static::assertSame(['', 'alertdialog', ''], [$confirm->attr('popover'), $confirm->attr('role'), $confirm->attr('data-jm-confirm')]);
+        static::assertSame(['Delete <b>all</b>?', 'Lost <i>for good</i>.'], [$confirm->filter('h3')->text(), $confirm->filter('.jm-confirm__text')->text()]);
+        static::assertSame(['Cancel', 'hide'], [$confirm->filter('button[popovertargetaction]')->text(), $confirm->filter('button[popovertargetaction]')->attr('popovertargetaction')]);
+        static::assertSame(['delete', 'Delete'], [$confirm->filter('form input[name="action"]')->attr('value'), $confirm->filter('form button[type="submit"]')->text()]);
+        static::assertCount(1, $bar->filter('form'), 'the only form is the one of the confirmation');
+        static::assertStringNotContainsString('<b>', $html);
+    }
+
     public function testAComponentNeverReadSaysReadingInTheHeadOfItsModal(): void
     {
         $modal = $this->component([Block::componentHead(new ComponentHead('symfony', 'Symfony', 'unknown', reading: true))->withReading()]);
@@ -318,9 +335,10 @@ final class ModalTemplateTest extends TestCase
 
     /**
      * @param list<Block>           $blocks
-     * @param array<string, string> $actions
+     * @param array<string, string>       $actions
+     * @param array<string, Confirmation> $confirmations
      */
-    private function renderComponent(array $blocks, array $actions = [], ?string $token = null): string
+    private function renderComponent(array $blocks, array $actions = [], ?string $token = null, array $confirmations = []): string
     {
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
@@ -339,6 +357,7 @@ final class ModalTemplateTest extends TestCase
             'in_modal' => true,
             'actions' => $actions,
             'token' => $token,
+            'confirmations' => $confirmations,
         ]);
     }
 
@@ -368,6 +387,7 @@ final class ModalTemplateTest extends TestCase
             'in_modal' => true,
             'actions' => [],
             'token' => null,
+            'confirmations' => [],
         ]);
     }
 

@@ -13,6 +13,7 @@ final class Figure
      * @param ?string $badge   the value is written in a badge of this tone: "ok", "warn", "bad", or "neutral" for a value
      *                         that is neither good nor bad
      * @param bool    $cut     its value holds on one line, cut to its width and whole on hover
+     * @param ?string $link    the address its mark leads to, out of the page
      */
     public function __construct(
         public readonly string $label,
@@ -22,6 +23,7 @@ final class Figure
         public readonly bool $setting = false,
         public readonly ?string $badge = null,
         public readonly bool $cut = false,
+        public readonly ?string $link = null,
     ) {}
 
     public function isMissing(): bool

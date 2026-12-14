@@ -427,15 +427,9 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString('&"x', $html);
     }
 
-    public function testTheDrawerHoldsTheChoiceOfTheAvatarsTheVersionsAndTheConfiguration(): void
+    public function testTheDrawerHoldsTheChoiceOfTheAvatarsAndTheConfiguration(): void
     {
-        $drawer = new Drawer(
-            [
-                new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
-                new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
-            ],
-            [new CardSetting('Storage', 'default', 'jmonitor.storage.connection')],
-        );
+        $drawer = new Drawer([new CardSetting('Storage', 'default', 'jmonitor.storage.connection')]);
         $context = ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', [], drawer: $drawer), 'path' => '', 'periods' => Period::cases(), 'standalone' => true];
         $html = $this->render('page.html.twig', $context);
         $toolbar = (new Crawler($html))->filter('.jm-toolbar');
@@ -443,19 +437,17 @@ final class TemplatesTest extends TestCase
 
         static::assertSame('jm-drawer', $toolbar->filter('button#jm-drawer-toggle')->attr('popovertarget'));
         static::assertGreaterThan(strpos($html, 'data-jm-live-toggle'), strpos($html, 'id="jm-drawer-toggle"'), 'the button closes the toolbar');
-        static::assertSame('Versions and configuration', $toolbar->filter('#jm-drawer-toggle')->attr('aria-label'));
-        static::assertSame(['Display', 'Versions', 'Configuration'], $panel->filter('h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertSame(['Settings', 'Settings'], [$toolbar->filter('#jm-drawer-toggle')->attr('aria-label'), $panel->filter('#jm-drawer-title')->text()]);
+        static::assertSame(['Display', 'Configuration'], $panel->filter('h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertNotNull($panel->filter('[data-jm-display]')->attr('hidden'), 'the choice is only offered by the script');
         static::assertSame([['initials', true], ['gravatar', false]], $panel->filter('input[data-jm-avatars]')->each(static fn(Crawler $input): array => [$input->attr('value'), $input->attr('checked') !== null]));
-        static::assertSame(['span', 'a'], $panel->filter('.jm-drawer__mark')->each(static fn(Crawler $mark): string => $mark->nodeName()));
-        static::assertSame(['https://github.com/jmonitor/collector/releases/tag/v2.7.0', 'noreferrer'], [$panel->filter('a.jm-drawer__mark')->attr('href'), $panel->filter('a.jm-drawer__mark')->attr('rel')]);
         static::assertSame('Storage jmonitor.storage.connection default', $panel->filter('[data-jm-setting="Storage"]')->text());
 
         $refreshed = (new Crawler($this->render('_screen.html.twig', $context)))->filter('template[data-jm-slot-content="drawer"]');
 
         static::assertSame(trim($panel->filter('[data-jm-slot="drawer"]')->html()), trim($refreshed->html()), 'a refresh that changes nothing leaves the drawer as it is');
 
-        foreach (['a string', new \ArrayObject(['versions' => [], 'settings' => []]), new \stdClass(), true, null] as $global) {
+        foreach (['a string', new \ArrayObject(['settings' => []]), new \stdClass(), true, null] as $global) {
             static::assertSame($html, $this->render('page.html.twig', $context, array_fill_keys(['drawer', 'version', 'setting', 'mark'], $global)));
         }
     }
@@ -471,7 +463,7 @@ final class TemplatesTest extends TestCase
     public function testTheTextsOfTheDrawerAreEscaped(): void
     {
         $h = self::HOSTILE;
-        $drawer = new Drawer([new CardSetting($h, $h, $h, new Mark('warn', $h), $h)], [new CardSetting($h, $h, $h)]);
+        $drawer = new Drawer([new CardSetting($h, $h, $h)]);
         $html = $this->render('page.html.twig', ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', [], drawer: $drawer), 'path' => '', 'periods' => Period::cases()]);
 
         static::assertStringNotContainsString('<b>', $html);
@@ -589,6 +581,7 @@ final class TemplatesTest extends TestCase
             'exceptions' => $line,
             'users' => $line,
             'background' => $line,
+            'jmonitor' => $line,
             'stack' => $line,
             'system' => $line,
             'php' => ['logo', '0 0 128 128', null, false],
@@ -655,7 +648,7 @@ final class TemplatesTest extends TestCase
         $parts = [
             new Gauge($h, $h, 42.0, 'warn', $h, $h, $h),
             new Gauge($h, Tile::NO_VALUE, null, 'info', hint: $h),
-            new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h)], $h, true),
+            new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h), new Figure($h, $h, mark: $mark, link: $h)], $h, true),
             new BigValue($h, $h, $h),
             new BigValue($h, $h, labelled: true, mark: $mark, hint: $h),
             new BigValue($h, Tile::NO_VALUE, labelled: true, hint: $h),

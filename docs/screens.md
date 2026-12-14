@@ -61,8 +61,8 @@ The two counters of the header add up the critical checks and the warnings raise
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
 - **One card per screen of the application**: its key figures over the period (Users and Cache have none) and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed; Cache lists its pools with their reads and hit rate, those under the threshold first, then `Other pools` while there is room. The button of a card opens its screen.
+- **JMonitor**: the room its two tables take in your database and the rows they hold, then the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector` with the latest release of each. Its screen also tells what waits in the buffer, when it was last written and purged, and deletes all data: see [Deleting all data](recording.md#deleting-all-data).
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
-- **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.
 
 Five things to know:

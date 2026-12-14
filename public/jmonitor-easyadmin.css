@@ -112,6 +112,16 @@
     color: var(--button-default-outline-color);
 }
 
+.jm--easyadmin .jm-button--danger {
+    border-color: var(--jm-bad-border);
+    color: var(--jm-bad);
+}
+
+.jm--easyadmin .jm-button--danger:hover {
+    background: var(--jm-bad-bg);
+    color: var(--jm-bad);
+}
+
 .jm--easyadmin .jm-table thead th {
     color: var(--table-thead-color);
     font-size: var(--font-size-sm);
