@@ -102,6 +102,21 @@ final class FlushFailuresTest extends TestCase
         );
     }
 
+    public function testTheStartOfTheFailuresIsKnownUntilTheFlushWorksAgain(): void
+    {
+        static::assertNull($this->failures()->failingSince());
+
+        $this->failures()->failed(new \RuntimeException('database down'));
+        $this->clock->sleep(60);
+        $this->failures()->failed(new \RuntimeException('database down'));
+
+        static::assertSame(1000, $this->failures()->failingSince());
+
+        $this->failures()->recovered();
+
+        static::assertNull($this->failures()->failingSince());
+    }
+
     public function testAFlushThatNeverFailedHasNothingToTellAndWritesNothing(): void
     {
         static::assertNull($this->failures()->recovered());

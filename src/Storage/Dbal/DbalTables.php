@@ -44,16 +44,21 @@ final class DbalTables implements StorageTablesInterface
         };
     }
 
-    public function clear(): void
+    public function clear(): bool
     {
+        $truncated = true;
+
         try {
             $this->connection->executeStatement($this->connection->getDatabasePlatform()->getTruncateTableSQL(AggregatesTable::NAME));
         } catch (\Throwable) {
             $this->connection->executeStatement('DELETE FROM ' . AggregatesTable::NAME);
+            $truncated = false;
         }
 
         $this->connection->executeStatement('DELETE FROM ' . KeysTable::NAME . ' WHERE key_hash <> ?', [KeysTable::VERSION_ROW]);
         $this->analyse();
+
+        return $truncated;
     }
 
     /** The estimates of the rows would otherwise keep the deleted ones until the database renews them. */

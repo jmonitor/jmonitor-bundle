@@ -77,6 +77,23 @@ final class FlushFailures
         );
     }
 
+    /** @return ?int since when the flush fails, null while it works or when the buffer directory cannot tell */
+    public function failingSince(): ?int
+    {
+        $marker = $this->marker();
+        if ($marker === null) {
+            return null;
+        }
+
+        $content = BufferDirectory::quietly(static function () use ($marker): string|false {
+            clearstatcache(true, $marker);
+
+            return is_file($marker) ? file_get_contents($marker) : false;
+        });
+
+        return $content === false ? null : self::decode($content)['since'] ?? null;
+    }
+
     /**
      * @return string|false|null false when the failure could not be saved
      */
@@ -185,7 +202,13 @@ final class FlushFailures
      */
     private static function read($handle): ?array
     {
-        $streak = json_decode((string) stream_get_contents($handle, null, 0), true);
+        return self::decode((string) stream_get_contents($handle, null, 0));
+    }
+
+    /** @return array{since: int, count: int, logged: int, cause: string}|null */
+    private static function decode(string $content): ?array
+    {
+        $streak = json_decode($content, true);
 
         if (!\is_array($streak)
             || !\is_int($streak['since'] ?? null)

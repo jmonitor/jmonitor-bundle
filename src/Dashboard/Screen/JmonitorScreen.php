@@ -28,10 +28,12 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
@@ -60,6 +62,7 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
         private readonly ?FileBuffer $buffer = null,
         private readonly ?FlushLock $lock = null,
         private readonly ?BufferDirectory $directory = null,
+        private readonly ?FlushFailures $failures = null,
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
@@ -165,7 +168,9 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
             return;
         }
 
-        $this->tables->clear();
+        if (!$this->tables->clear() && $this->tables->freesSpace()) {
+            $this->logger?->warning('JMonitor emptied its tables row by row, as the database refused TRUNCATE, which needs the DROP privilege on MySQL and MariaDB: the database keeps their room.');
+        }
         $this->buffer?->discardPending();
         $this->usage = null;
     }
@@ -239,11 +244,13 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
         $pending = $this->buffer?->pendingBytes();
         $flushed = $this->lock?->lastFlush();
         $purged = $this->lock?->lastPurge();
+        $failing = $this->failures?->failingSince();
         $path = $this->directory?->path();
 
         return [
             new Figure('Waiting to be stored', $pending === null ? Tile::NO_VALUE : Figures::bytes($pending)),
             new Figure('Last flush', $flushed === null ? Tile::NO_VALUE : Format::ago($flushed, $now)),
+            ...($failing === null ? [] : [new Figure('Failing since', Format::ago($failing, $now), 'The flushes fail since then: the log of the application tells why.', new Mark('bad', 'Failing'))]),
             new Figure('Last purge', $purged === null ? Tile::NO_VALUE : Format::ago($purged, $now)),
             new Figure('Directory', $path ?? Tile::NO_VALUE, cut: true),
         ];

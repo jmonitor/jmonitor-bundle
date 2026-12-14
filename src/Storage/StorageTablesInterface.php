@@ -15,6 +15,10 @@ interface StorageTablesInterface
     /** Whether emptying the tables gives their room back to the disk. */
     public function freesSpace(): bool;
 
-    /** Deletes every metric and every label, and keeps the version of the schema. */
-    public function clear(): void;
+    /**
+     * Deletes every metric and every label, and keeps the version of the schema.
+     *
+     * @return bool false when the metrics were deleted row by row, which gives no room back
+     */
+    public function clear(): bool;
 }

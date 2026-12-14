@@ -50,7 +50,8 @@ final class DbalTablesTest extends TestCase
         }
 
         static::assertSame(['jmonitor_aggregates', 'jmonitor_keys'], array_map(static fn(TableUsage $table): string => $table->name, $usage));
-        $estimated = !str_contains($connection->getDatabasePlatform()::class, 'SQLite');
+        $platform = $connection->getDatabasePlatform();
+        $estimated = $platform instanceof AbstractMySQLPlatform || $platform instanceof PostgreSQLPlatform;
         static::assertSame([$estimated, $estimated], array_map(static fn(TableUsage $table): bool => $table->estimated, $usage));
         static::assertSame([30, 31], array_map(static fn(TableUsage $table): int => $table->rows, $usage));
         foreach ($usage as $table) {
@@ -64,7 +65,7 @@ final class DbalTablesTest extends TestCase
         ConnectionProvider::dropTables($connection);
         $this->store($connection, 30);
 
-        (new DbalTables($connection))->clear();
+        static::assertTrue((new DbalTables($connection))->clear(), 'a user that may create the tables may truncate them');
 
         static::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM jmonitor_aggregates'));
         static::assertSame(['schema'], array_map('trim', $connection->fetchFirstColumn('SELECT key_hash FROM jmonitor_keys')));

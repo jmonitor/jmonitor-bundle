@@ -26,6 +26,12 @@ use Jmonitor\JmonitorBundle\Storage\TableUsage;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Clock\MockClock;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
+use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
@@ -71,15 +77,7 @@ final class JmonitorScreenTest extends TestCase
 
     public function testATableThatCannotBeReadIsLoggedOnceAndTheFiguresHaveNoValue(): void
     {
-        $logger = new class extends AbstractLogger {
-            /** @var list<string> */
-            public array $errors = [];
-
-            public function log($level, \Stringable|string $message, array $context = []): void
-            {
-                $this->errors[] = (string) $message;
-            }
-        };
+        $logger = self::logger();
         $screen = new JmonitorScreen(new FakeTables(new \RuntimeException('Access denied')), self::versions(), logger: $logger);
 
         static::assertSame([Tile::NO_VALUE, Tile::NO_VALUE], array_map(static fn(DigestFigure $figure): string => $figure->value, $screen->digest(self::context())->groups[0]));
@@ -147,9 +145,65 @@ final class JmonitorScreenTest extends TestCase
         static::assertSame('0', $screen->digest(self::context())->groups[0][1]->value);
     }
 
+    public function testADeletionRowByRowWhereTheRoomWasPromisedIsLogged(): void
+    {
+        $logger = self::logger();
+        $usage = [new TableUsage('jmonitor_aggregates', 30, true, 8192)];
+
+        (new JmonitorScreen(new FakeTables($usage, truncates: false), self::versions(), logger: $logger))->run('delete');
+        (new JmonitorScreen(new FakeTables($usage, frees: false, truncates: false), self::versions(), logger: $logger))->run('delete');
+
+        static::assertSame(['JMonitor emptied its tables row by row, as the database refused TRUNCATE, which needs the DROP privilege on MySQL and MariaDB: the database keeps their room.'], $logger->errors);
+    }
+
+    public function testTheBufferSaysSinceWhenTheFlushFails(): void
+    {
+        $dir = sys_get_temp_dir() . '/jmonitor-screen-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $directory = new BufferDirectory($dir, 'app');
+        $failures = new FlushFailures($directory, new MockClock('@' . (self::NOW - 600)));
+        $screen = new JmonitorScreen(new FakeTables([]), self::versions(), directory: $directory, failures: $failures);
+        $figures = static fn(): array => array_map(static fn(Figure $figure): string => $figure->label, self::buffer($screen)->figures);
+
+        try {
+            static::assertSame(['Waiting to be stored', 'Last flush', 'Last purge', 'Directory'], $figures());
+
+            $failures->failed(new \RuntimeException('database down'));
+
+            static::assertSame(['Waiting to be stored', 'Last flush', 'Failing since', 'Last purge', 'Directory'], $figures());
+            static::assertSame(['10 min ago', 'bad'], [self::buffer($screen)->figures[2]->value, self::buffer($screen)->figures[2]->mark?->tone]);
+        } finally {
+            (new Filesystem())->remove($dir);
+        }
+    }
+
     private static function screen(StorageTablesInterface $tables): JmonitorScreen
     {
         return new JmonitorScreen($tables, self::versions());
+    }
+
+    /** @return AbstractLogger&object{errors: list<string>} */
+    private static function logger(): AbstractLogger
+    {
+        return new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $errors = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->errors[] = (string) $message;
+            }
+        };
+    }
+
+    private static function buffer(JmonitorScreen $screen): FigureList
+    {
+        $row = $screen->blocks(new ScreenRequest(self::NOW))[2]->content;
+        \assert($row instanceof DetailRow && $row->items[0] instanceof DetailCard);
+        $list = $row->items[0]->zones[0]->parts[0];
+        \assert($list instanceof FigureList);
+
+        return $list;
     }
 
     private static function versions(): PackageVersions
@@ -183,6 +237,7 @@ final class FakeTables implements StorageTablesInterface
     public function __construct(
         private array|\Throwable $usage,
         private readonly bool $frees = true,
+        private readonly bool $truncates = true,
     ) {}
 
     public function usage(): array
@@ -201,9 +256,11 @@ final class FakeTables implements StorageTablesInterface
         return $this->frees;
     }
 
-    public function clear(): void
+    public function clear(): bool
     {
         ++$this->cleared;
         $this->usage = $this->usage instanceof \Throwable ? $this->usage : array_map(static fn(TableUsage $table): TableUsage => new TableUsage($table->name, 0, $table->estimated, $table->bytes), $this->usage);
+
+        return $this->truncates;
     }
 }

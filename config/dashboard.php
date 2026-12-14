@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Release\ReleaseSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
 use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
@@ -247,6 +248,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(FileBuffer::class)->nullOnInvalid(),
             service(FlushLock::class)->nullOnInvalid(),
             service(BufferDirectory::class)->nullOnInvalid(),
+            service(FlushFailures::class)->nullOnInvalid(),
             \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
         ])
         ->tag('kernel.reset', ['method' => 'reset'])

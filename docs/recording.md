@@ -130,7 +130,7 @@ Recording needs a Doctrine DBAL connection, `default` unless `storage.connection
 `Delete all data`, on the JMonitor screen, empties both tables but the row of their version, and throws away what waits in the buffer of the server and the user that answer the page. A buffer of another server or another user is written later, as usual. The action asks first, and says whether the database gives the room back:
 
 - PostgreSQL gives it back.
-- MySQL and MariaDB give it back with `innodb_file_per_table`, on by default. The tables are emptied with `TRUNCATE`, which needs the `DROP` privilege: without it they are emptied row by row, and the room is kept for the next rows.
+- MySQL and MariaDB give it back with `innodb_file_per_table`, on by default. The tables are emptied with `TRUNCATE`, which needs the `DROP` privilege: without it they are emptied row by row, the room is kept for the next rows, and a warning says so in the logs.
 - SQLite keeps it: its file does not shrink.
 
 ## Logs
