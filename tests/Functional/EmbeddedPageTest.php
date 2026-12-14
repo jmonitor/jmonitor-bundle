@@ -547,11 +547,12 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame(['/back-office/monitoring/gallery?menu=3', 'Requests details'], [$cards->eq(0)->filter('a.jm-digest__open')->attr('href'), $cards->eq(0)->filter('a.jm-digest__open')->attr('aria-label')]);
         static::assertSame([3, 2, 0, 3, 2], \array_slice($cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()), 0, 5), 'never more than three lines');
         static::assertSame([1, 1, 1, 0, 3, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
-        static::assertSame(['', '', '', 'Top 3', '', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
+        static::assertSame(['', '', '', 'Top 3', '', 'Top 3'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
         static::assertSame(['0', '—'], $cards->eq(2)->filter('.jm-digest__value--zero')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['3', '1'], $cards->eq(4)->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
         static::assertSame(['MSG', 'CLI'], $cards->eq(4)->filter('.jm-digest__line .jm-method')->each(static fn(Crawler $method): string => $method->text()));
         static::assertSame('42', $cards->eq(5)->filter('.jm-digest__bar .jm-digest__fill')->attr('width'));
+        static::assertSame(['cache.app', 'cache.doctrine.orm.default.result', 'cache.system'], $cards->eq(5)->filter('.jm-digest__table tbody th')->each(static fn(Crawler $pool): string => $pool->text()));
         static::assertCount(2, $cards->filter('svg.jm-sparkline'));
         static::assertCount(0, $cards->filter('.jm-digest__line a'));
     }

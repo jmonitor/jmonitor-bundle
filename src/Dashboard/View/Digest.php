@@ -22,6 +22,7 @@ final class Digest
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
      * @param ?int                     $top    the number of lines it keeps of a longer list, said beside its title
      * @param ?string                  $none   what it says when it has neither figure nor line
+     * @param ?DigestTable             $table  in place of its lines
      */
     public function __construct(
         public readonly string $id,
@@ -34,6 +35,7 @@ final class Digest
         public readonly array $alerts = [],
         public readonly ?int $top = null,
         public readonly ?string $none = null,
+        public readonly ?DigestTable $table = null,
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
     }

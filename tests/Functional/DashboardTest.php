@@ -549,7 +549,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame('descending', $sorted->filter('#jm-routes-wrap th.is-sorted')->attr('aria-sort'));
         static::assertSame('Problems', trim(str_replace(['↕', '↓', '↑'], '', $sorted->filter('#jm-routes-wrap th.is-sorted')->text())));
         static::assertCount(1, $crawler->filter('#jm-main .jm-digest--requests.jm-digest--awaited'), 'the card behind arrives after the page');
-        static::assertCount(1, $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--requests .jm-digest__head .jm-card__dot--bad'), 'the card tells the same');
+        static::assertCount(1, $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--requests[data-jm-verdict="bad"]'), 'the card tells the same');
     }
 
     public function testACheckOfRequestsOnlyShowsInItsOwnModal(): void
@@ -805,8 +805,8 @@ final class DashboardTest extends WebTestCase
         $client->request('GET', '/n-plus-one');
         static::assertResponseIsSuccessful();
         static::assertSame(1, (new ApplicationTester($application))->run(['command' => 'app:work', '--fail' => true]));
-        self::requestUntil($client, '/jmonitor/_fragment?cards=1', '.jm-digest--background .jm-digest__head .jm-card__dot--bad');
-        self::requestUntil($client, '/jmonitor/_fragment?cards=1', '.jm-digest--queries .jm-digest__head .jm-card__dot--warn');
+        self::requestUntil($client, '/jmonitor/_fragment?cards=1', '.jm-digest--background[data-jm-verdict="bad"]');
+        self::requestUntil($client, '/jmonitor/_fragment?cards=1', '.jm-digest--queries[data-jm-verdict="warn"]');
         self::requestUntil($client, '/jmonitor/requests', '#jm-modal [data-jm-check="requests.server_errors"]');
         self::requestUntil($client, '/jmonitor/requests', '#jm-modal [data-jm-check="requests.slow"]');
 

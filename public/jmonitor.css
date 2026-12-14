@@ -61,7 +61,6 @@
     --jm-part-sql: #17e3dc;
     --jm-part-http: #9455ee;
     --jm-curve-area: rgba(110, 148, 255, .2);
-    --jm-curve-base: rgba(165, 182, 255, .22);
     --jm-radius: 12px;
     --jm-radius-sm: 6px;
     --jm-gutter: 24px;
@@ -134,7 +133,6 @@
     --jm-part-sql: #0b9c96;
     --jm-part-http: #5229b4;
     --jm-curve-area: rgba(52, 96, 224, .14);
-    --jm-curve-base: rgba(37, 64, 143, .22);
     color-scheme: light;
 }
 
@@ -1234,8 +1232,8 @@ body.jm .jm-header {
     box-sizing: border-box;
     width: 100%;
     height: 34px;
-    padding: 3px 0;
-    overflow: visible;
+    padding: 3px 0 0;
+    overflow: hidden;
     border-radius: 4px;
     background: var(--jm-border-subtle);
 }
@@ -1250,11 +1248,6 @@ body.jm .jm-header {
 .jm-sparkline .jm-curve__area {
     fill: var(--jm-curve-area);
     stroke: none;
-}
-
-.jm-sparkline .jm-curve__base {
-    stroke: var(--jm-curve-base);
-    stroke-width: 1;
 }
 
 .jm-curve--warn .jm-curve__line {
@@ -2210,10 +2203,6 @@ body.jm .jm-table-wrap {
     opacity: .7;
 }
 
-.jm .jm-card__verdict {
-    margin: 0;
-}
-
 .jm-card__dot--ok {
     color: var(--jm-ok);
 }
@@ -2665,6 +2654,61 @@ body.jm .jm-table-wrap {
 .jm-digest__unit {
     color: var(--jm-muted);
     font-size: 13px;
+}
+
+.jm .jm-digest__table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.jm .jm-digest__table th,
+.jm .jm-digest__table td {
+    padding: 8px 0 8px 16px;
+    border-top: 1px solid var(--jm-border-subtle);
+    color: var(--jm-text-strong);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.jm .jm-digest__table > * > tr > :last-child {
+    padding-right: 16px;
+}
+
+.jm .jm-digest__table thead th {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    color: var(--jm-muted);
+    font-size: 13px;
+}
+
+.jm .jm-digest__table .jm-digest__name,
+.jm .jm-digest__table thead th:first-child {
+    width: 100%;
+    max-width: 0;
+    text-align: left;
+}
+
+.jm-digest__mark {
+    display: inline-flex;
+    margin-right: 4px;
+    vertical-align: -2px;
+}
+
+.jm .jm-digest__table .jm-digest__cell--warn {
+    color: var(--jm-warn);
+}
+
+.jm .jm-digest__table .jm-digest__cell--bad {
+    color: var(--jm-bad);
+}
+
+.jm .jm-digest__table .jm-digest__cell--zero {
+    color: var(--jm-faint);
 }
 
 .jm-awaited {
@@ -3771,8 +3815,9 @@ body.jm .jm-modal .jm-table-wrap {
         fill: none;
     }
 
-    .jm-sparkline .jm-curve__base {
-        stroke: GrayText;
+    .jm-sparkline {
+        outline: 1px solid GrayText;
+        outline-offset: -1px;
     }
 
     .jm-curve__guide,

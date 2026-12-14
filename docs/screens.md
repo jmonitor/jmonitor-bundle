@@ -34,7 +34,7 @@ Each table lists the first 50 rows of its sort and says how many more are not sh
 
 ## The checks of the application
 
-A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier in its screen, shows on its key figure and on the tag of its row, and gives its tone to the card of its screen on the Overview.
+A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier in its screen, and shows on its key figure and on the tag of its row, there and on the card of its screen on the Overview.
 
 The two counters of the header add up the critical checks and the warnings raised: those of the application over the period shown, and those of the stack at its last read, an `Info` check of the stack not counting. A click lists them, the critical ones first; each line opens the screen or the component that raised it.
 
@@ -60,7 +60,7 @@ The two counters of the header add up the critical checks and the warnings raise
 `/jmonitor` opens on the Overview, whatever is recorded. It shows:
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
-- **One card per screen of the application**: its key figures over the period (Users only lists its users), the state of its checks and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed, Cache the pools under the threshold of the hit rate. The button of a card opens its screen.
+- **One card per screen of the application**: its key figures over the period (Users only lists its users) and, at most, its first three rows. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed; Cache lists its pools with their reads and hit rate, those under the threshold first. The button of a card opens its screen.
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
 - **Versions**: the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector`, and the latest release of each.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.

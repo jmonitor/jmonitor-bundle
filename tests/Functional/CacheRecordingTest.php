@@ -82,7 +82,9 @@ final class CacheRecordingTest extends WebTestCase
         static::assertSame('1 warning', $modal->filter('.jm-mchecks__count')->text());
         static::assertSame('/jmonitor/cache?period=1h&sort=problems&dir=desc#jm-pools-wrap', $checks->filter('a')->attr('href'));
         static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--warn'));
-        static::assertCount(1, $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--cache .jm-digest__head .jm-card__dot--warn'), 'the card tells the same');
+        $card = $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--cache');
+        static::assertSame('warn', $card->attr('data-jm-verdict'), 'the card tells the same');
+        static::assertSame(['cache.app', '23', 'Low hit rate 8.7 %'], $card->filter('.jm-digest__table tbody tr')->eq(0)->children()->each(static fn(Crawler $cell): string => $cell->text()));
 
         $row = $modal->filter('tr[data-jm-pool="cache.app"]');
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));

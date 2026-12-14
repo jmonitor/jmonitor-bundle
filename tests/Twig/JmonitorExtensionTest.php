@@ -21,9 +21,9 @@ final class JmonitorExtensionTest extends TestCase
     {
         $curve = $this->curve([0, 2, 5, 1], 'Requests', 'count');
 
-        static::assertStringContainsString('<path class="jm-curve__line" d="M0,30 L40,18.8 L80,2 L120,24.4"', $curve);
+        static::assertStringContainsString('<path class="jm-curve__line" d="M0,32 L40,20 L80,2 L120,26"', $curve);
         static::assertStringContainsString('aria-label="Requests over the period, peak 5 per interval"', $curve);
-        static::assertStringContainsString('<path class="jm-curve__line" d="M0,30 L60,30 L120,30"', $this->curve([0, 0, 0], 'Requests', 'count'), 'a curve at zero lies on its baseline');
+        static::assertStringContainsString('<path class="jm-curve__line" d="M0,32 L60,32 L120,32"', $this->curve([0, 0, 0], 'Requests', 'count'), 'a curve at zero lies on the bottom edge');
         static::assertStringContainsString('aria-label="Queries &lt;b&gt; over the period', $this->curve([1], 'Queries <b>', 'count'));
     }
 
@@ -31,21 +31,21 @@ final class JmonitorExtensionTest extends TestCase
     {
         $curve = $this->curve([null, 50.0, 0.0, null, 100.0]);
 
-        static::assertStringContainsString('<path class="jm-curve__line" d="M30,16 L60,30 M120,2 L120,2"', $curve);
+        static::assertStringContainsString('<path class="jm-curve__line" d="M30,17 L60,32 M120,2 L120,2"', $curve);
         static::assertStringContainsString('aria-label="CPU over the period, peak 100' . "\u{a0}" . '%"', $curve);
-        static::assertStringContainsString('<path class="jm-curve__line" d="M0,30 L120,2"', $this->curve([0.0, 250.0]), 'a load above the cores raises the scale to its peak');
+        static::assertStringContainsString('<path class="jm-curve__line" d="M0,32 L120,2"', $this->curve([0.0, 250.0]), 'a load above the cores raises the scale to its peak');
         static::assertStringContainsString('<path class="jm-curve__line" d=""', $this->curve([null, null]));
-        static::assertStringContainsString('<path class="jm-curve__line" d="M0,30 L0,30 M120,16 L120,16"', $this->curve([0.0, null, 50.0]), 'a value alone is a dot');
+        static::assertStringContainsString('<path class="jm-curve__line" d="M0,32 L0,32 M120,17 L120,17"', $this->curve([0.0, null, 50.0]), 'a value alone is a dot');
         static::assertStringContainsString('aria-label="Memory &lt;b&gt; over the period', $this->curve([1.0], 'Memory <b>'));
     }
 
-    public function testACurveIsFilledDownToZeroOverItsBaseline(): void
+    public function testACurveIsFilledDownToZeroAtTheBottomEdge(): void
     {
-        static::assertStringContainsString('<path class="jm-curve__area" d="M30,30 L30,16 L60,30 L60,30 Z"', $this->curve([null, 50.0, 0.0, null, 100.0]), 'a value alone has no area');
-        static::assertStringContainsString('<path class="jm-curve__area" d="M0,30 L0,16 L30,16 L30,30 Z M90,30 L90,2 L120,2 L120,30 Z"', $this->curve([50.0, 50.0, null, 100.0, 100.0]));
+        static::assertStringContainsString('<path class="jm-curve__area" d="M30,32 L30,17 L60,32 L60,32 Z"', $this->curve([null, 50.0, 0.0, null, 100.0]), 'a value alone has no area');
+        static::assertStringContainsString('<path class="jm-curve__area" d="M0,32 L0,17 L30,17 L30,32 Z M90,32 L90,2 L120,2 L120,32 Z"', $this->curve([50.0, 50.0, null, 100.0, 100.0]));
         static::assertStringContainsString('<path class="jm-curve__area" d=""', $this->curve([null, null]));
-        static::assertStringContainsString('<path class="jm-curve__base" d="M0,30 L120,30"', $this->curve([null, null]));
-        static::assertStringContainsString('<path class="jm-curve__area" d="M0,30 L0,30 L40,18.8 L80,2 L120,24.4 L120,30 Z"', $this->curve([0, 2, 5, 1], 'Requests', 'count'));
+        static::assertStringNotContainsString('jm-curve__base', $this->curve([null, null]));
+        static::assertStringContainsString('<path class="jm-curve__area" d="M0,32 L0,32 L40,20 L80,2 L120,26 L120,32 Z"', $this->curve([0, 2, 5, 1], 'Requests', 'count'));
     }
 
     public function testARaisedToneColoursTheCurve(): void
@@ -59,8 +59,8 @@ final class JmonitorExtensionTest extends TestCase
 
     public function testACurveGivesEachValueItsHeightAndItsTextAndTheTimeOfItsBuckets(): void
     {
-        static::assertStringStartsWith('<div class="jm-curve" data-jm-curve-last="1765000000" data-jm-curve-step="60" data-jm-curve-points="[[26.54,&quot;12.3' . "\u{a0}" . '%&quot;],null,[16,&quot;50' . "\u{a0}" . '%&quot;]]">', $this->curve([12.34, null, 50.0]));
-        static::assertStringContainsString('data-jm-curve-points="[[30,&quot;0&quot;],[2,&quot;1,204&quot;]]"', $this->curve([0, 1204], 'Requests', 'count'));
+        static::assertStringStartsWith('<div class="jm-curve" data-jm-curve-last="1765000000" data-jm-curve-step="60" data-jm-curve-points="[[28.3,&quot;12.3' . "\u{a0}" . '%&quot;],null,[17,&quot;50' . "\u{a0}" . '%&quot;]]">', $this->curve([12.34, null, 50.0]));
+        static::assertStringContainsString('data-jm-curve-points="[[32,&quot;0&quot;],[2,&quot;1,204&quot;]]"', $this->curve([0, 1204], 'Requests', 'count'));
     }
 
     /**

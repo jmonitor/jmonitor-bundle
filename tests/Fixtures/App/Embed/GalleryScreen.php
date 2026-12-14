@@ -18,6 +18,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
@@ -204,9 +205,11 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 new Digest('cache', 'Cache', 'warn', [[
                     new DigestFigure('Hit rate', '42 %', 'Reads found in the cache.', share: .42),
                     new DigestFigure('Reads', '432'),
-                ]], [
-                    DigestLine::tagged(new Cell('cache.app', kind: 'code'), new Tag('low hit rate', 'warn')),
-                ]),
+                ]], top: 3, table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
+                    [new Cell('cache.app', kind: 'code'), new Cell('320'), new Cell('31 %', 'warn', data: ['title' => 'Low hit rate'])],
+                    [new Cell('cache.doctrine.orm.default.result', kind: 'code'), new Cell('96'), new Cell('72 %')],
+                    [new Cell('cache.system', kind: 'code'), new Cell('16'), new Cell('81 %')],
+                ])),
             ]),
         ];
     }

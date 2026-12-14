@@ -17,7 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -92,18 +92,37 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Cache));
         $hits = self::total($report, Metric::CACHE_HIT);
         $reads = $hits + self::total($report, Metric::CACHE_MISS);
-        $low = array_values(array_filter(self::sorted($report->rows, 'problems', 'desc'), self::isLow(...)));
         $tiles = $this->tiles($report);
+        $pools = array_map(self::digestRow(...), \array_slice(self::sorted($report->rows, 'problems', 'desc'), 0, Digest::MAX_LINES));
+        $cut = \count($report->rows) > Digest::MAX_LINES || ($report->other !== null && $report->rows !== []);
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Hit rate', share: $reads === 0 ? null : $hits / $reads), DigestFigure::ofTile($tiles, 'Reads')]],
-            array_map(static fn(ReportRow $row): DigestLine => DigestLine::tagged(new Cell($row->key, kind: 'code'), self::lowTag()), \array_slice($low, 0, Digest::MAX_LINES)),
-            $report->rows === [] && $report->other === null,
+            empty: $report->rows === [] && $report->other === null,
             alerts: $context->alerts($this->id(), $this->label(), $tiles),
+            top: $cut ? Digest::MAX_LINES : null,
+            table: $pools === [] ? null : new DigestTable(['Pool', 'Reads', 'Hit rate'], $pools),
         );
+    }
+
+    /** @return list<Cell> */
+    private static function digestRow(ReportRow $row): array
+    {
+        $reads = self::reads($row);
+        $rate = $reads === 0 ? null : $row->count(Metric::CACHE_HIT) / $reads;
+
+        return [
+            new Cell($row->key, kind: 'code'),
+            new Cell(Format::number($reads)),
+            match (true) {
+                $rate === null => new Cell(self::NO_RATE, 'zero'),
+                self::isLow($row) => new Cell(Format::percent($rate), 'warn', data: ['title' => ucfirst(self::lowTag()->text)]),
+                default => new Cell(Format::percent($rate)),
+            },
+        ];
     }
 
     private static function lowTag(): Tag
