@@ -360,7 +360,7 @@ final class HttpScreenTest extends TestCase
             array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::HTTP_FAILED), $all)),
         );
 
-        return new Report($rows, $other, $keyCount ?? \count($rows), [], $all === [] ? [] : $totals);
+        return new Report($rows, $other, $keyCount ?? \count($rows), null, $all === [] ? [] : $totals);
     }
 
     /** @return array<string, MetricValue> */

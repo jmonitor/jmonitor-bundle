@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\Check\OtherSeverityCheck;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -246,7 +247,7 @@ final class UsersScreenTest extends TestCase
         );
         static::assertSame([null, null, 'problems', 'slow'], array_map(static fn(Tile $tile): ?string => $tile->sort, $view->tiles));
         static::assertSame([null, null, null, null], array_map(static fn(Tile $tile): ?string => $tile->table, $view->tiles));
-        static::assertSame([[], [], [], []], array_map(static fn(Tile $tile): array => $tile->series, $view->tiles));
+        static::assertSame([null, null, null, null], array_map(static fn(Tile $tile): ?Series => $tile->series, $view->tiles));
         self::assertOnlyTilesAndTable($view);
     }
 
@@ -403,7 +404,7 @@ final class UsersScreenTest extends TestCase
             array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_SLOW), $shown)),
             array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_ERROR), $shown)),
         );
-        $users = new Report($rows, $other, $keyCount ?? \count($rows), [], $shown === [] ? [] : $totals);
+        $users = new Report($rows, $other, $keyCount ?? \count($rows), null, $shown === [] ? [] : $totals);
 
         return new FixedReader($users, totals: $raised + ($all === null ? [] : [Metric::REQUEST_DURATION => new MetricValue($all, 0.0, 0.0)]));
     }

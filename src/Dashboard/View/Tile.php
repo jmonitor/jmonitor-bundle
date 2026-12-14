@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
+
 final class Tile
 {
     public const NO_VALUE = '—';
 
     /**
      * @param string     $definition what the figure means, read on hover
-     * @param list<int>  $series
+     * @param ?Series    $series     its count in each bucket of the period
      * @param ?string    $sort       the sort of the table of the screen it leads to, in descending order, while it carries a tag
      * @param ?string    $table      the id of the table of the page it leads to, in place of the first one, while it carries a tag; in a section, it leads to the top of the section
      * @param ?CheckLine $check      the check its value raises
@@ -21,7 +23,7 @@ final class Tile
         public readonly string $value,
         public readonly string $definition = '',
         public readonly ?Tag $tag = null,
-        public readonly array $series = [],
+        public readonly ?Series $series = null,
         public readonly ?string $sort = null,
         public readonly ?string $table = null,
         public readonly ?CheckLine $check = null,

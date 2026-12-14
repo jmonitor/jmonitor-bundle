@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 
 final class DbalReader implements ReaderInterface
@@ -46,7 +47,7 @@ final class DbalReader implements ReaderInterface
                 $totals = self::sumKeys($metrics);
             }
 
-            $series = $query->seriesMetric === null ? [] : $this->series($query->period, $query->now, $query->seriesMetric);
+            $series = $query->seriesMetric === null ? null : $this->series($query->period, $query->now, $query->seriesMetric);
         } catch (TableNotFoundException) {
             return new Report();
         }
@@ -250,8 +251,7 @@ final class DbalReader implements ReaderInterface
         return $total === null ? $value : new MetricValue($total->count + $value->count, $total->sum + $value->sum, max($total->max, $value->max));
     }
 
-    /** @return list<int> 60 values, oldest first */
-    private function series(Period $period, int $now, string $metricType): array
+    private function series(Period $period, int $now, string $metricType): Series
     {
         $size = $period->bucketSeconds();
         $current = $period->bucketFor($now);
@@ -270,7 +270,7 @@ final class DbalReader implements ReaderInterface
             }
         }
 
-        return $series;
+        return new Series($series, $current, $size);
     }
 
     public function averages(Period $period, int $now, array $metricTypes, string $key): array
@@ -287,7 +287,7 @@ final class DbalReader implements ReaderInterface
                 [$size, ...$metricTypes, $current - $period->value, AggregatesTable::keyHash($key)],
             );
         } catch (TableNotFoundException) {
-            return $averages;
+            $rows = [];
         }
 
         foreach ($rows as $row) {
@@ -298,7 +298,7 @@ final class DbalReader implements ReaderInterface
             }
         }
 
-        return $averages;
+        return array_map(static fn(array $values): Series => new Series($values, $current, $size), $averages);
     }
 
     /** @return array{int, int} the resolution of the period and the last bucket before its window */

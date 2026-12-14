@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Storage;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 
 interface ReaderInterface
@@ -35,7 +36,7 @@ interface ReaderInterface
      *
      * @param non-empty-list<string> $metricTypes
      *
-     * @return array<string, list<?float>> metric type => one value per bucket, the oldest first
+     * @return array<string, Series> metric type => its averages
      */
     public function averages(Period $period, int $now, array $metricTypes, string $key): array;
 }

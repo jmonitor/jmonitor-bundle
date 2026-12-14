@@ -1221,28 +1221,30 @@ body.jm .jm-header {
     font-size: 14px;
 }
 
-.jm-sparkline {
-    display: block;
+.jm-curve {
+    position: relative;
     flex: 1 1 auto;
     min-width: 60px;
     max-width: 240px;
-    height: 34px;
     margin-left: auto;
-    overflow: visible;
 }
 
-.jm-sparkline polyline,
+.jm-sparkline {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 34px;
+    padding: 3px 0;
+    overflow: visible;
+    border-radius: 4px;
+    background: var(--jm-border-subtle);
+}
+
 .jm-sparkline path {
     stroke: var(--jm-primary-light);
     stroke-width: 1.75;
     stroke-linejoin: round;
     stroke-linecap: round;
-}
-
-.jm-sparkline--percent {
-    padding: 3px 0;
-    border-radius: 4px;
-    background: var(--jm-border-subtle);
 }
 
 .jm-sparkline .jm-curve__area {
@@ -1304,15 +1306,53 @@ body.jm .jm-header {
     stroke: var(--jm-gauge-info, var(--jm-primary-light));
 }
 
-.jm-curve__axis {
+.jm-curve__guide,
+.jm-curve__dot {
+    position: absolute;
+    pointer-events: none;
+}
+
+.jm-curve__guide {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    margin-left: -.5px;
+    background: var(--jm-faint);
+    opacity: .5;
+}
+
+.jm-curve__dot {
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    border-radius: 50%;
+    background: var(--jm-primary-light);
+    box-shadow: 0 0 0 2px var(--jm-surface);
+}
+
+.jm-curve--warn .jm-curve__dot {
+    background: var(--jm-card-dot-warn);
+}
+
+.jm-curve--bad .jm-curve__dot {
+    background: var(--jm-card-dot-bad);
+}
+
+.jm .jm-curve-tip {
     display: flex;
-    justify-content: space-between;
     gap: 8px;
-    margin-top: 3px;
-    color: var(--jm-faint);
-    font-size: 12px;
-    line-height: 18px;
+    padding: 3px 8px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.jm .jm-curve-tip[hidden] {
+    display: none;
+}
+
+.jm-curve-tip__time {
+    color: var(--jm-muted);
 }
 
 .jm .jm-panel__age,
@@ -2279,10 +2319,9 @@ body.jm .jm-table-wrap {
     text-align: center;
 }
 
-.jm-srv__gauge .jm-sparkline {
+.jm-srv__gauge .jm-curve {
     width: 100%;
     max-width: none;
-    height: 34px;
     margin: 4px 0 0;
 }
 
@@ -2555,11 +2594,14 @@ body.jm .jm-table-wrap {
     color: var(--jm-bad);
 }
 
-.jm-digest__group .jm-sparkline {
+.jm-digest__group .jm-curve {
     flex: 1 1 40px;
     min-width: 40px;
-    height: 44px;
     margin: 0;
+}
+
+.jm-digest__group .jm-sparkline {
+    height: 44px;
 }
 
 .jm-digest__bar {
@@ -2957,12 +2999,15 @@ body.jm .jm-table-wrap {
     line-height: 1.5;
 }
 
-.jm-dgauge--curve .jm-sparkline {
+.jm-dgauge--curve .jm-curve {
     flex: none;
     width: 100%;
     max-width: none;
-    height: 62px;
     margin: 4px 0 0;
+}
+
+.jm-dgauge--curve .jm-sparkline {
+    height: 62px;
 }
 
 .jm-dgauge__reading {
@@ -3472,12 +3517,15 @@ body.jm .jm-modal .jm-table-wrap {
     gap: 4px;
 }
 
-.jm-mtotals .jm-sparkline {
+.jm-mtotals .jm-curve {
     flex: none;
     width: 100%;
     max-width: none;
-    height: 44px;
     margin: 0 0 4px;
+}
+
+.jm-mtotals .jm-sparkline {
+    height: 44px;
 }
 
 .jm-mtotals__bar {
@@ -3725,6 +3773,13 @@ body.jm .jm-modal .jm-table-wrap {
 
     .jm-sparkline .jm-curve__base {
         stroke: GrayText;
+    }
+
+    .jm-curve__guide,
+    .jm-curve__dot {
+        forced-color-adjust: none;
+        background: CanvasText;
+        box-shadow: none;
     }
 
     .jm-ring {

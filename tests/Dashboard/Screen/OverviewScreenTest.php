@@ -122,8 +122,8 @@ final class OverviewScreenTest extends TestCase
         $server = $screen->stack(false, $reader, Period::SixHours, self::NOW)?->server;
 
         static::assertSame([[Period::SixHours, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY, Metric::SYSTEM_DISK], 'web1']], $reader->averageRequests);
-        static::assertSame([$cpu, [], $disk], array_map(static fn(Gauge $gauge): array => $gauge->curve, $server?->gauges ?? []), 'a period without a measure draws no curve');
-        static::assertSame(['6h', '6h', '6h'], array_map(static fn(Gauge $gauge): ?string => $gauge->span, $server?->gauges ?? []));
+        static::assertSame([$cpu, null, $disk], array_map(static fn(Gauge $gauge): ?array => $gauge->curve?->values, $server?->gauges ?? []), 'a period without a measure draws no curve');
+        static::assertSame([Period::SixHours->bucketFor(self::NOW), 360], [$server?->gauges[0]->curve?->lastBucket, $server?->gauges[0]->curve?->bucketSeconds]);
         static::assertSame('7 %', $server?->gauges[0]->value);
     }
 
@@ -132,7 +132,7 @@ final class OverviewScreenTest extends TestCase
         $reader = new FixedReader();
         $gauges = [new Gauge('CPU', '7 %', 7.0, 'ok')];
 
-        static::assertSame([], $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges))))->stack()?->server?->gauges[0]->curve);
+        static::assertNull($this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', $gauges))))->stack()?->server?->gauges[0]->curve);
         $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('unknown', reading: true))))->stack(false, $reader, Period::OneHour, self::NOW);
         $this->screen(stack: new FixedGlance(new StackGlance()))->stack(false, $reader, Period::OneHour, self::NOW);
 

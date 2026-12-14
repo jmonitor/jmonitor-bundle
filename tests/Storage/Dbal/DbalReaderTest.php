@@ -27,6 +27,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -93,9 +94,11 @@ final class DbalReaderTest extends TestCase
 
         $series = $this->read($connection)->series;
 
-        static::assertCount(60, $series);
-        static::assertSame(4, array_sum($series));
-        static::assertSame(4, $series[59]);
+        static::assertNotNull($series);
+        static::assertCount(60, $series->values);
+        static::assertSame(4, array_sum($series->values));
+        static::assertSame(4, $series->values[59]);
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60], [$series->lastBucket, $series->bucketSeconds], 'the series tells the time of its buckets');
     }
 
     #[DataProvider('connections')]
@@ -394,12 +397,13 @@ final class DbalReaderTest extends TestCase
         $averages = (new DbalReader($connection))->averages(Period::OneHour, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], 'web1');
 
         static::assertSame([Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], array_keys($averages));
-        static::assertCount(60, $averages[Metric::SYSTEM_CPU]);
-        static::assertEqualsWithDelta(25.0, $averages[Metric::SYSTEM_CPU][59], 0.0001);
-        static::assertEqualsWithDelta(50.0, $averages[Metric::SYSTEM_CPU][57], 0.0001);
-        static::assertSame(2, \count(array_filter($averages[Metric::SYSTEM_CPU], static fn(?float $value): bool => $value !== null)));
-        static::assertEqualsWithDelta(40.0, $averages[Metric::SYSTEM_MEMORY][59], 0.0001);
-        static::assertNull($averages[Metric::SYSTEM_MEMORY][58]);
+        static::assertCount(60, $averages[Metric::SYSTEM_CPU]->values);
+        static::assertEqualsWithDelta(25.0, $averages[Metric::SYSTEM_CPU]->values[59], 0.0001);
+        static::assertEqualsWithDelta(50.0, $averages[Metric::SYSTEM_CPU]->values[57], 0.0001);
+        static::assertSame(2, \count(array_filter($averages[Metric::SYSTEM_CPU]->values, static fn(int|float|null $value): bool => $value !== null)));
+        static::assertEqualsWithDelta(40.0, $averages[Metric::SYSTEM_MEMORY]->values[59], 0.0001);
+        static::assertNull($averages[Metric::SYSTEM_MEMORY]->values[58]);
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60], [$averages[Metric::SYSTEM_CPU]->lastBucket, $averages[Metric::SYSTEM_CPU]->bucketSeconds]);
     }
 
     #[DataProvider('connections')]
@@ -407,7 +411,7 @@ final class DbalReaderTest extends TestCase
     {
         ConnectionProvider::dropTables($connection);
 
-        static::assertSame([Metric::SYSTEM_CPU => array_fill(0, 60, null)], (new DbalReader($connection))->averages(Period::SixHours, self::NOW, [Metric::SYSTEM_CPU], 'web1'));
+        static::assertEquals([Metric::SYSTEM_CPU => new Series(array_fill(0, 60, null), Period::SixHours->bucketFor(self::NOW), 360)], (new DbalReader($connection))->averages(Period::SixHours, self::NOW, [Metric::SYSTEM_CPU], 'web1'));
     }
 
     public function testTotalsOfNoTypeAreRefused(): void

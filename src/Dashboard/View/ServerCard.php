@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
+
 final class ServerCard
 {
     /**
@@ -26,16 +28,15 @@ final class ServerCard
     ) {}
 
     /**
-     * @param list<list<?float>> $curves in the order of its gauges
-     * @param string             $span   the period they cover, such as 1h
+     * @param list<?Series> $curves in the order of its gauges
      */
-    public function withCurves(array $curves, string $span): self
+    public function withCurves(array $curves): self
     {
         $gauges = $this->gauges;
 
         foreach ($curves as $i => $curve) {
             if (isset($gauges[$i])) {
-                $gauges[$i] = $gauges[$i]->withCurve($curve, $span);
+                $gauges[$i] = $gauges[$i]->withCurve($curve);
             }
         }
 

@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
@@ -19,7 +20,7 @@ final class DisplayReader implements ReaderInterface
     /** @var array<string, Totals> */
     private array $totals = [];
 
-    /** @var array<string, array<string, list<?float>>> */
+    /** @var array<string, array<string, Series>> */
     private array $averages = [];
 
     private bool $failed = false;

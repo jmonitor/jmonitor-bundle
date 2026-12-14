@@ -237,7 +237,7 @@ final class CommandsSectionTest extends TestCase
 
     public function testTheTilesReadTheTotalsRatherThanTheRowsListed(): void
     {
-        $report = new Report([self::command('h1', 'app:a', 3, failed: 1)], null, 1, [], [
+        $report = new Report([self::command('h1', 'app:a', 3, failed: 1)], null, 1, null, [
             Metric::COMMAND_DURATION => new MetricValue(60, 600.0, 10.0),
             Metric::COMMAND_FAILED => new MetricValue(5, 5.0, 1.0),
         ]);
@@ -329,7 +329,7 @@ final class CommandsSectionTest extends TestCase
             }
         }
 
-        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), [], $totals));
+        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), null, $totals));
     }
 
     private function table(ScreenView $view): Table

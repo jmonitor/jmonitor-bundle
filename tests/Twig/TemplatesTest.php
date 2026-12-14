@@ -62,6 +62,7 @@ use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedSchedules;
@@ -1191,23 +1192,23 @@ final class TemplatesTest extends TestCase
 
     public function testAGaugeOfTheServerWithACurveDrawsItInPlaceOfItsShare(): void
     {
-        $curve = [null, 10.0, 20.0];
+        $curve = new Series([null, 10.0, 20.0], 1_765_000_000, 60);
         $server = new ServerCard('ok', [
-            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve, span: '<b>1h</b>'),
+            new Gauge('CPU', '20 %', 20.0, 'ok', curve: $curve),
             new Gauge('Memory', '40 %', 40.0, 'ok'),
         ], path: 'stack/system');
         $card = (new Crawler($this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server)))))->filter('.jm-srv');
 
         static::assertSame(['CPU over the period, peak 20' . "\u{a0}" . '%'], $card->filter('svg.jm-sparkline')->each(static fn(Crawler $svg): string => (string) $svg->attr('aria-label')));
         static::assertSame([[1, 1], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-ring')->count()]));
-        static::assertSame(["\u{2212}<b>1h</b>", 'now'], $card->filter('.jm-curve__axis[aria-hidden="true"] span')->each(static fn(Crawler $span): string => $span->text()), 'the curve says the period it covers');
+        static::assertSame([['1765000000', '60']], $card->filter('.jm-curve')->each(static fn(Crawler $curve): array => [(string) $curve->attr('data-jm-curve-last'), (string) $curve->attr('data-jm-curve-step')]), 'the curve tells the time of its buckets');
 
-        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: $curve, span: '24h')])]);
+        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: new Series([null, 10.0, 20.0], 1_765_000_000, 1440))])]);
         $gauge = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('figure.jm-dgauge');
 
         static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--curve', $gauge->attr('class'));
         static::assertSame([0, 1, '20 %', '4 cores'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__detail')->text()]);
-        static::assertSame("\u{2212}24h", $gauge->filter('.jm-curve__axis span')->first()->text());
+        static::assertSame('1440', $gauge->filter('.jm-curve')->attr('data-jm-curve-step'));
         static::assertSame(['20 %', 'jm-ring jm-ring--ok'], [$gauge->filter('.jm-dgauge__reading > .jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__reading > svg.jm-ring')->attr('class')], 'the ring stands beside the value');
 
         $arc = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok')])])])))))->filter('figure.jm-dgauge');
@@ -1336,7 +1337,7 @@ final class TemplatesTest extends TestCase
     public function testACardOfAScreenTellsItsToneItsFiguresAndItsLinesAndOpensItsScreen(): void
     {
         $requests = new Digest('requests', 'Requests', 'bad', [[
-            new DigestFigure('Requests', '3,814', 'Requests answered', [1, 4, 2]),
+            new DigestFigure('Requests', '3,814', 'Requests answered', new Series([1, 4, 2], 0, 60)),
             new DigestFigure('p95', '23 ms'),
             new DigestFigure('Server errors', '50', tone: 'bad'),
         ]], [
@@ -1346,7 +1347,7 @@ final class TemplatesTest extends TestCase
             DigestLine::valued(new Cell('never shown'), '1'),
         ]);
         $background = new Digest('background', 'Background', 'ok', [
-            [new DigestFigure('Messages sent', '276', series: [0, 0]), new DigestFigure('Failed', '0', series: [3, 1])],
+            [new DigestFigure('Messages sent', '276', series: new Series([0, 0], 0, 60)), new DigestFigure('Failed', '0', series: new Series([3, 1], 0, 60))],
             [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
         ], [DigestLine::valued(new Cell('App\Message\Ping'), '3')], true, ['Messages', 'Commands']);
         $cache = new Digest('cache', 'Cache', 'warn', [[new DigestFigure('Hit rate', '76 %', share: 0.756), new DigestFigure('Reads', '798')]]);
@@ -1385,7 +1386,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-digest__value', 'jm-digest__value', 'jm-digest__value jm-digest__value--bad'], $figures->each(static fn(Crawler $figure): string => (string) $figure->filter('p')->attr('class')));
         static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group'));
         static::assertSame([null, null], [$cards->eq(0)->filter('.jm-digest__group')->attr('role'), $cards->eq(0)->filter('.jm-digest__group')->attr('aria-label')], 'a lone group needs no name');
-        static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group > svg.jm-sparkline'));
+        static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group > .jm-curve > svg.jm-sparkline'));
 
         static::assertSame([2, 1], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): int => $group->filter('.jm-digest__figure')->count()));
         static::assertSame([['group', 'Messages'], ['group', 'Commands']], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): array => [$group->attr('role'), $group->attr('aria-label')]));
@@ -1414,7 +1415,7 @@ final class TemplatesTest extends TestCase
     public function testACardOfAScreenIsEscapedAndReadsNoHostGlobal(): void
     {
         $h = self::HOSTILE;
-        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, [1, 2], 0.5)]], [
+        $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60), 0.5)]], [
             DigestLine::tagged(new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), new Tag($h, 'bad')),
             DigestLine::valued(new Cell($h, kind: 'sql'), $h, $h),
             DigestLine::valued(new Cell($h), $h),

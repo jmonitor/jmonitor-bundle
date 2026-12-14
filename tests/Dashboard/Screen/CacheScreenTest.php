@@ -324,7 +324,7 @@ final class CacheScreenTest extends TestCase
             }
         }
 
-        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), [], $totals));
+        return new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, $other, \count($rows), null, $totals));
     }
 
     private static function pool(string $hash, string $name, int $hits, int $misses, int $writes = 0, int $deletes = 0): ReportRow

@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -664,7 +665,7 @@ final class QueriesScreenTest extends TestCase
         ?array $totals = null,
     ): FixedReader {
         $totals ??= self::rowTotals([...$rows, ...($other === null ? [] : [$other])]);
-        $queries = new Report($rows, $other, $keyCount ?? \count($rows), $series, $totals);
+        $queries = new Report($rows, $other, $keyCount ?? \count($rows), $series === [] ? null : new Series($series, self::NOW, 60), $totals);
         $repeated = new Report($nPlusOne, $nPlusOneOther, $nPlusOneKeyCount ?? \count($nPlusOne));
 
         if ($nPlusOne !== [] || $nPlusOneOther !== null) {
@@ -744,7 +745,7 @@ final class QueriesScreenTest extends TestCase
     /** @return array{string, string, string, ?array{string, string}, ?string, ?string, list<int>} */
     private static function tile(Tile $tile): array
     {
-        return [$tile->label, $tile->value, $tile->definition, $tile->tag === null ? null : [$tile->tag->text, $tile->tag->tone], $tile->sort, $tile->table, $tile->series];
+        return [$tile->label, $tile->value, $tile->definition, $tile->tag === null ? null : [$tile->tag->text, $tile->tag->tone], $tile->sort, $tile->table, $tile->series?->values ?? []];
     }
 
     private function table(ScreenView $view): Table

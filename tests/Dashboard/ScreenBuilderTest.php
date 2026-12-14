@@ -46,6 +46,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -343,7 +344,7 @@ final class ScreenBuilderTest extends TestCase
 
     public function testAScreenWithTilesAndRowsShowsItsTilesThenItsTable(): void
     {
-        $tiles = [new Tile('Exceptions', '2', series: [0, 2])];
+        $tiles = [new Tile('Exceptions', '2', series: new Series([0, 2], 0, 60))];
         $table = $this->table(rows: 1);
 
         $page = $this->builder()->create(new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => new ScreenView([$table], tiles: $tiles)), null, null, null);
@@ -1147,7 +1148,7 @@ final class ScreenBuilderTest extends TestCase
                 $values[$metric] = new MetricValue($i === 2 ? $failed : 5, 50.0, 10.0);
             }
 
-            return new Report([new ReportRow('h1', 'app:one', 'app:one', array_filter($values, static fn(MetricValue $value): bool => $value->count > 0))], null, 1, [], $values);
+            return new Report([new ReportRow('h1', 'app:one', 'app:one', array_filter($values, static fn(MetricValue $value): bool => $value->count > 0))], null, 1, null, $values);
         });
     }
 

@@ -39,8 +39,8 @@
                         {{ include('@Jmonitor/dashboard/_ring.html.twig', {tone: gauge.tone, percent: gauge.percent}, with_context = false) }}
 {% endif %}
                     </div>
-{% if gauge.curve is not empty %}
-                    {{ jmonitor_percent_curve(gauge.curve, gauge.label, gauge.span, gauge.tone) }}
+{% if gauge.curve is not null %}
+                    {{ jmonitor_curve(gauge.curve, gauge.label, 'percent', gauge.tone) }}
 {% endif %}
                 </div>
 {% endfor %}

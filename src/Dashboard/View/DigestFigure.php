@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
+
 final class DigestFigure
 {
     /**
      * @param string            $definition what the figure means, read on hover
-     * @param list<int>         $series
+     * @param ?Series           $series     its count in each bucket of the period
      * @param ?float            $share      from 0 to 1, drawn as a bar under the value
      * @param 'warn'|'bad'|null $tone
      */
@@ -16,7 +18,7 @@ final class DigestFigure
         public readonly string $label,
         public readonly string $value,
         public readonly string $definition = '',
-        public readonly array $series = [],
+        public readonly ?Series $series = null,
         public readonly ?float $share = null,
         public readonly ?string $tone = null,
     ) {}

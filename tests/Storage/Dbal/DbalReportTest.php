@@ -280,7 +280,7 @@ final class DbalReportTest extends TestCase
 
         static::assertSame(['edge'], array_keys($this->indexByKey($open->rows)));
         static::assertSame(1, $open->keyCount);
-        static::assertSame(1, array_sum($open->series));
+        static::assertSame(1, array_sum($open->series->values ?? []));
         static::assertSame(['GET edge'], array_keys($this->indexByKey($closed->rows)));
         static::assertEquals([Metric::QUERY_DURATION => new MetricValue(1, 1.0, 1.0)], $open->totals);
         static::assertEquals([Metric::REQUEST_DURATION => new MetricValue(1, 1.0, 1.0)], $closed->totals);
@@ -300,11 +300,12 @@ final class DbalReportTest extends TestCase
 
         $series = $reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Query, Metric::QUERY_DURATION, seriesMetric: Metric::QUERY_DURATION))->series;
 
-        static::assertCount(60, $series);
-        static::assertSame(3, $series[59]);
-        static::assertSame(9, $series[49]);
-        static::assertSame(12, array_sum($series));
-        static::assertSame([], $reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Query, Metric::QUERY_DURATION))->series);
+        static::assertNotNull($series);
+        static::assertCount(60, $series->values);
+        static::assertSame(3, $series->values[59]);
+        static::assertSame(9, $series->values[49]);
+        static::assertSame(12, array_sum($series->values));
+        static::assertNull($reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Query, Metric::QUERY_DURATION))->series);
     }
 
     #[DataProvider('connections')]

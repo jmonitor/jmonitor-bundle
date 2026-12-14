@@ -30,6 +30,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -40,6 +41,7 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 final class GalleryScreen implements BlockScreenInterface, ResetInterface
 {
+    private const LAST_BUCKET = 1_765_000_000;
     private const HOST = 'redis-primary-0.redis-headless.monitoring.svc.cluster.local:6379';
     private const INSTANCE = 'reporting_read_replica_with_a_name_of_sixty_four_characters_long';
     private const VERSION = 'PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64-pc-linux';
@@ -167,7 +169,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
             )),
             Block::digests([
                 new Digest('gallery', 'Requests', 'bad', [[
-                    new DigestFigure('Requests', '2,244', series: [0, 0, 4, 9, 3, 12, 8, 15, 6, 11]),
+                    new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60)),
                     new DigestFigure('p95', '24 ms', '95 % of the requests are faster.'),
                 ]], [
                     DigestLine::tagged(Cell::route('GET app_boom'), new Tag('35 × 5xx', 'bad')),
@@ -176,7 +178,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     DigestLine::valued(Cell::route('GET app_fourth'), '12 ms', 'p95'),
                 ]),
                 new Digest('queries', 'Queries', 'warn', [[
-                    new DigestFigure('Queries', '1,612', series: [3, 5, 2, 8, 6, 9, 4, 7]),
+                    new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7], self::LAST_BUCKET, 60)),
                     new DigestFigure('SQL time', '52 ms'),
                 ]], [
                     DigestLine::tagged(new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), new Tag('1,204 slow', 'warn')),
