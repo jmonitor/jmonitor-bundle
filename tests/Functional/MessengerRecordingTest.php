@@ -160,13 +160,15 @@ final class MessengerRecordingTest extends WebTestCase
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--background .jm-digest__line .jm-tag--bad:contains("1 failed")');
+        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--background .jm-digest__table .jm-tag--bad:contains("1 failed")');
 
         $card = $crawler->filter('section.jm-digest--background');
         static::assertCount(1, $card);
         static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
         static::assertSame(['Background', 'bad'], [$card->filter('.jm-digest__head')->text(), $card->attr('data-jm-verdict')]);
-        static::assertSame(['MSG' . Ping::class . ' 1 failed'], $card->filter('.jm-digest__line')->each(static fn(Crawler $line): string => $line->text()));
+        static::assertSame(['MSG', Ping::class], [$card->filter('tbody th .jm-method')->text(), $card->filter('tbody th code')->text()]);
+        static::assertSame('1 failed', $card->filter('tbody .jm-tag--bad')->text());
+        static::assertSame('Problems↓', $card->filter('[aria-sort]')->text());
         static::assertSame(['1'], $card->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
     }
 

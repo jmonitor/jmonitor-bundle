@@ -147,29 +147,43 @@ final class DbalReader implements ReaderInterface
 
     /**
      * @return list<string> the hashes of the first keys of the weight metric, in the requested order on the sort
-     *                      metric, a key without it sorting as zero
+     *                      metrics, a key without one sorting as zero
      */
     private function topKeys(ReportQuery $query): array
     {
         [$resolution, $since] = self::window($query->period, $query->now);
-        $sortExpression = self::SORT_EXPRESSIONS[$query->sortField];
         $weightMetric = $query->family->weightMetric();
-        $params = [
-            $resolution,
-            $since,
-            $weightMetric,
-            $query->sortMetric,
-            AggregatesTable::keyHash(Aggregator::OTHER),
-            $weightMetric,
-            ...array_fill(0, substr_count($sortExpression, '?'), $query->sortMetric),
-            $query->limit,
-        ];
+        $direction = $query->descending ? ' DESC' : ' ASC';
+        $metrics = [$weightMetric];
+        $order = [];
+        $orderParams = [];
+
+        foreach ([[$query->sortMetric, $query->sortField], ...$query->then] as [$metric, $field]) {
+            $order[] = self::SORT_EXPRESSIONS[$field] . $direction;
+            array_push($orderParams, ...array_fill(0, substr_count(self::SORT_EXPRESSIONS[$field], '?'), $metric));
+            $metrics[] = $metric;
+        }
+
+        if ($query->marked !== []) {
+            $order[] = 'CASE WHEN key_hash IN (' . implode(', ', array_fill(0, \count($query->marked), '?')) . ') THEN 1 ELSE 0 END' . $direction;
+            array_push($orderParams, ...array_map(AggregatesTable::keyHash(...), $query->marked));
+        }
+
+        if ($query->tie !== null) {
+            [$metric, $field] = $query->tie;
+            $order[] = self::SORT_EXPRESSIONS[$field] . ' DESC';
+            array_push($orderParams, ...array_fill(0, substr_count(self::SORT_EXPRESSIONS[$field], '?'), $metric));
+            $metrics[] = $metric;
+        }
+
+        $metrics = array_values(array_unique($metrics));
+        $params = [$resolution, $since, ...$metrics, AggregatesTable::keyHash(Aggregator::OTHER), $weightMetric, ...$orderParams, $query->limit];
 
         return array_map('strval', $this->connection->fetchFirstColumn(
             'SELECT key_hash FROM ' . AggregatesTable::NAME
-            . ' WHERE resolution = ? AND bucket > ? AND metric_type IN (?, ?) AND key_hash <> ? GROUP BY key_hash'
+            . ' WHERE resolution = ? AND bucket > ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metrics), '?')) . ') AND key_hash <> ? GROUP BY key_hash'
             . ' HAVING SUM(CASE WHEN metric_type = ? THEN 1 ELSE 0 END) > 0'
-            . ' ORDER BY ' . $sortExpression . ($query->descending ? ' DESC' : ' ASC') . ', key_hash LIMIT ?',
+            . ' ORDER BY ' . implode(', ', $order) . ', key_hash LIMIT ?',
             $params,
             [\count($params) - 1 => ParameterType::INTEGER],
         ));

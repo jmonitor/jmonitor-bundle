@@ -41,7 +41,7 @@ final class HttpScreenTest extends TestCase
         static::assertSame('HTTP', $screen->label());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
-            ['total' => 'desc', 'calls' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'],
+            ['problems' => 'desc', 'calls' => 'desc', 'total' => 'desc', 'avg' => 'desc', 'max' => 'desc'],
             $screen->sorts(),
         );
     }
@@ -54,11 +54,11 @@ final class HttpScreenTest extends TestCase
     public function testEverySortIsComputedByTheDatabaseWithoutACurve(): void
     {
         $sorts = [
-            'total' => [Metric::HTTP_DURATION, 'sum'],
+            'problems' => [Metric::HTTP_FAILED, 'count'],
             'calls' => [Metric::HTTP_DURATION, 'count'],
+            'total' => [Metric::HTTP_DURATION, 'sum'],
             'avg' => [Metric::HTTP_DURATION, 'avg'],
             'max' => [Metric::HTTP_DURATION, 'max'],
-            'problems' => [Metric::HTTP_FAILED, 'count'],
         ];
 
         static::assertSame(array_keys(self::screen()->sorts()), array_keys($sorts));
@@ -77,6 +77,8 @@ final class HttpScreenTest extends TestCase
                 static::assertSame($field, $query->sortField, $sort);
                 static::assertSame($descending, $query->descending, $sort . ' ' . $direction);
                 static::assertSame(50, $query->limit);
+                static::assertSame($sort === 'problems' ? [[Metric::HTTP_STATUS_PREFIX . '5xx', 'count'], [Metric::HTTP_STATUS_PREFIX . '4xx', 'count']] : [], $query->then, $sort);
+                static::assertSame([Metric::HTTP_DURATION, 'avg'], $query->tie, $sort);
                 static::assertNull($query->seriesMetric);
                 static::assertSame([], $reader->labelRequests);
                 static::assertSame([], $reader->totalRequests);
@@ -90,7 +92,7 @@ final class HttpScreenTest extends TestCase
             $reader = new FixedReader();
             self::screen()->build($reader, Period::OneHour, self::NOW, $sort, 'desc');
 
-            static::assertSame([Metric::HTTP_DURATION, 'sum', true], [$reader->queries[0]->sortMetric, $reader->queries[0]->sortField, $reader->queries[0]->descending], $sort);
+            static::assertSame([Metric::HTTP_FAILED, 'count', true], [$reader->queries[0]->sortMetric, $reader->queries[0]->sortField, $reader->queries[0]->descending], $sort);
         }
     }
 
@@ -182,39 +184,13 @@ final class HttpScreenTest extends TestCase
         }
     }
 
-    public function testSortingByProblemsReordersTheHostsRead(): void
+    public function testTheHeaderShowsTheAverageWhileNoHostHasAProblem(): void
     {
-        $rows = [
-            self::host('h1', 'a.example', clientErrors: 9),
-            self::host('h2', 'b.example', serverErrors: 1),
-            self::host('h3', 'c.example', failures: 1),
-            self::host('h4', 'd.example', failures: 1, clientErrors: 1),
-            self::host('h5', 'e.example'),
-            self::host('h6', 'f.example', serverErrors: 1, clientErrors: 3),
-            self::host('h0', 'g.example', failures: 1),
-        ];
         $other = self::host('ho', Aggregator::OTHER, failures: 50);
 
-        $descending = $this->build($rows, other: $other, sort: 'problems', direction: 'desc')->tables[0]->rows;
-        $ascending = $this->build($rows, other: $other, sort: 'problems', direction: 'asc')->tables[0]->rows;
-
-        $hosts = static fn(array $rows): array => array_map(static fn(Row $row): string => $row->cells['host']->text, $rows);
-        static::assertSame(['d.example', 'c.example', 'g.example', 'f.example', 'b.example', 'a.example', 'e.example', 'Other hosts'], $hosts($descending));
-        static::assertSame(['e.example', 'a.example', 'b.example', 'f.example', 'c.example', 'g.example', 'd.example', 'Other hosts'], $hosts($ascending));
-    }
-
-    public function testHostsEqualByProblemsAreSortedByName(): void
-    {
-        $rows = [
-            self::host('h1', 'c.example', failures: 1),
-            self::host('h2', 'b.example', serverErrors: 2),
-            self::host('h3', 'a.example', failures: 1),
-            self::host('h4', 'd.example', serverErrors: 2),
-        ];
-
-        $hosts = fn(string $direction): array => array_map(static fn(Row $row): string => $row->cells['host']->text, $this->build($rows, sort: 'problems', direction: $direction)->tables[0]->rows);
-        static::assertSame(['a.example', 'c.example', 'b.example', 'd.example'], $hosts('desc'));
-        static::assertSame(['b.example', 'd.example', 'a.example', 'c.example'], $hosts('asc'));
+        static::assertSame('avg', $this->build([self::host('h1', 'a.example')], other: $other, sort: 'problems')->sort, 'the other hosts are not told one by one');
+        static::assertNull($this->build([self::host('h1', 'a.example', clientErrors: 1)], sort: 'problems')->sort);
+        static::assertNull($this->build([self::host('h1', 'a.example')], sort: 'calls')->sort);
     }
 
     public function testTheOtherSortsKeepTheOrderOfTheDatabase(): void

@@ -12,7 +12,10 @@ final class ReportQuery
     public const FIELDS = ['count', 'sum', 'max', 'avg'];
 
     /**
-     * @param list<string> $metrics the metric types read for each key, every one of the family when empty
+     * @param list<string>                                                $metrics the metric types read for each key, every one of the family when empty
+     * @param list<array{string, 'count'|'sum'|'max'|'avg'}>               $then    the metrics and fields that order the keys equal on the sort metric, in its direction
+     * @param list<string>                                                $marked  the keys that come before the others equal so far, in the same direction
+     * @param array{string, 'count'|'sum'|'max'|'avg'}|null                $tie     what orders the keys still equal, the largest first whatever the direction
      */
     public function __construct(
         public readonly Period $period,
@@ -24,13 +27,18 @@ final class ReportQuery
         public readonly int $limit = 100,
         public readonly ?string $seriesMetric = null,
         public readonly array $metrics = [],
+        public readonly array $then = [],
+        public readonly array $marked = [],
+        public readonly ?array $tie = null,
     ) {
         if ($family->isOpen() && $sortMetric === null) {
             throw new \InvalidArgumentException(sprintf('The open family "%s" needs a sort metric.', $family->value));
         }
 
-        if (!\in_array($sortField, self::FIELDS, true)) {
-            throw new \InvalidArgumentException(sprintf('Unknown sort field "%s".', $sortField));
+        foreach ([$sortField, ...array_column($then, 1), ...($tie === null ? [] : [$tie[1]])] as $field) {
+            if (!\in_array($field, self::FIELDS, true)) {
+                throw new \InvalidArgumentException(sprintf('Unknown sort field "%s".', $field));
+            }
         }
 
         if ($limit < 1) {

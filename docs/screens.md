@@ -32,6 +32,19 @@ While a screen is open over the Overview, only that screen is refreshed, and the
 
 Each table lists the first 50 rows of its sort and says how many more are not shown; the key figures of its screen count them all. What is not tracked one by one is added up on an `Other …` row: see [What is kept individually](recording.md#what-is-kept-individually).
 
+A card of the Overview and the screen it opens start on the same sort: by `Problems` as soon as a row has one, the worst first, or else by the column below. Cache always starts by its reads, a hit rate under the threshold in amber. The tables of the Background screen keep their own sorts.
+
+| Card | Sorted by, without a problem |
+|---|---|
+| Requests | the highest p95 |
+| Queries | the highest total time |
+| Exceptions | the most frequent |
+| HTTP calls | the highest average time |
+| Users | the most requests |
+| Background | the most runs |
+
+A click on a header sorts a card by that column, a second one turns the order around. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort. Without JavaScript, the cards keep the sort they start on.
+
 ## The checks of the application
 
 A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier in its screen, and shows there on its key figure and on the tag of its row. On the Overview it shows on the card of its screen.
@@ -61,7 +74,7 @@ The two counters of the header add up the critical checks and the warnings raise
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
 - **Activity**: the requests, the queries and the exceptions over the period, each with its curve. Queries and exceptions are left out when they are not recorded. Pointing at one curve tells the value of all three at the same moment.
-- **One card per screen of the application**: at most its first three rows, under its key figures over the period for HTTP calls and Background. The rows that raise a check come first, the worst first, then the heaviest ones: the highest p95 for the routes, the highest total time for the queries, the most frequent exceptions, the slowest hosts, the users with the most requests. Background only lists what failed; Cache lists its pools with their reads and hit rate, those under the threshold first, then `Other pools` while there is room. The button of a card opens its screen.
+- **One card per screen of the application**: a table of at most five rows, under its key figures over the period for HTTP calls and Background. Background mixes the messages, the commands and the scheduled tasks that ran. What is not tracked one by one comes last, on its `Other …` row, while there is room. The button of a card opens its screen.
 - **JMonitor**: the room its two tables take in your database and the rows they hold, then the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector` with the latest release of each. Its screen also tells what waits in the buffer, when it was last written and purged, and deletes all data: see [Deleting all data](recording.md#deleting-all-data).
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.

@@ -14,7 +14,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -32,6 +31,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 final class CommandsSection implements SectionInterface, DigestPartInterface
 {
     private const LIMIT = 50;
+    private const OTHER_COMMANDS = 'Other commands';
     private const CHECK = 'commands.failed';
 
     public function __construct(
@@ -94,27 +94,33 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
         $tiles = $this->tiles($report);
-        $failures = [];
-
-        foreach ($report->rows as $row) {
-            $failed = $row->count(Metric::COMMAND_FAILED);
-
-            if ($failed > 0) {
-                $failures[] = [$failed, DigestLine::tagged(Cell::entryPoint(Entry::TYPE_COMMAND, $row->key), self::failedTag($failed))];
-            }
-        }
-
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Runs', 'Command runs'), DigestFigure::ofTile($tiles, 'Failed')],
-            $failures,
+            array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
+            $report->other === null ? null : self::run($report->other, true),
             $report->rows === [] && $report->other === null,
             $tiles,
         );
     }
 
-    private static function failedTag(int $failed): Tag
+    private static function run(ReportRow $row, bool $other = false): DigestRun
     {
-        return new Tag(Format::number($failed) . ' failed', 'bad', 'exceptions');
+        $command = self::command($row);
+
+        return new DigestRun(
+            $row->hash,
+            $other ? new Cell(self::OTHER_COMMANDS) : Cell::entryPoint(Entry::TYPE_COMMAND, $row->key),
+            $command['runs'],
+            $command['avg'],
+            self::tags($command['failed']),
+            $command['failed'],
+        );
+    }
+
+    /** @return list<Tag> */
+    private static function tags(int $failed): array
+    {
+        return $failed > 0 ? [new Tag(Format::number($failed) . ' failed', 'bad', 'exceptions')] : [];
     }
 
     /** @return list<Tile> */
@@ -159,13 +165,13 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $runs = $command['runs'];
 
         return new Row($row->hash, [
-            'command' => $other ? new Cell('Other commands') : new Cell($row->key, kind: 'code'),
+            'command' => $other ? new Cell(self::OTHER_COMMANDS) : new Cell($row->key, kind: 'code'),
             'runs' => new Cell(Format::number($runs)),
             'avg' => new Cell(Format::duration($command['avg'])),
             'max' => new Cell(Format::duration($command['max'])),
             'last' => new Cell(Format::ago($command['last'], $now)),
             'split' => $runs === 0 ? new Cell('') : Cell::averageSplit($command['avg'], $row->sum(Metric::COMMAND_SQL_TIME) / $runs, $row->sum(Metric::COMMAND_HTTP_TIME) / $runs),
-            'problems' => Cell::tags($command['failed'] > 0 ? [self::failedTag($command['failed'])] : []),
+            'problems' => Cell::tags(self::tags($command['failed'])),
         ], [
             'data-jm-command' => $row->key,
             'data-jm-runs' => (string) $runs,

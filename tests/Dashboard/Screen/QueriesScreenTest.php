@@ -50,7 +50,7 @@ final class QueriesScreenTest extends TestCase
         static::assertSame('Queries', $screen->label());
         static::assertSame('SQL queries run through Doctrine DBAL', $screen->heading());
         static::assertTrue($screen->isAvailable());
-        static::assertSame(['total' => 'desc', 'count' => 'desc', 'avg' => 'desc', 'max' => 'desc', 'problems' => 'desc'], $screen->sorts());
+        static::assertSame(['problems' => 'desc', 'total' => 'desc', 'count' => 'desc', 'avg' => 'desc', 'max' => 'desc'], $screen->sorts());
     }
 
     public function testTheScreenIsUnavailableWithoutSqlRecording(): void
@@ -61,11 +61,11 @@ final class QueriesScreenTest extends TestCase
     public function testEverySortReadsTheQueryFamilyInTheDatabase(): void
     {
         $sorts = [
+            'problems' => [Metric::QUERY_SLOW, 'count'],
             'total' => [Metric::QUERY_DURATION, 'sum'],
             'count' => [Metric::QUERY_DURATION, 'count'],
             'avg' => [Metric::QUERY_DURATION, 'avg'],
             'max' => [Metric::QUERY_DURATION, 'max'],
-            'problems' => [Metric::QUERY_SLOW, 'count'],
         ];
 
         static::assertSame(array_keys($this->screen()->sorts()), array_keys($sorts));
@@ -84,6 +84,7 @@ final class QueriesScreenTest extends TestCase
                 static::assertSame($field, $query->sortField, $sort);
                 static::assertSame($descending, $query->descending, $sort . ' ' . $direction);
                 static::assertSame(50, $query->limit);
+                static::assertSame([Metric::QUERY_DURATION, 'sum'], $query->tie, $sort);
                 static::assertSame(Metric::QUERY_DURATION, $query->seriesMetric);
                 static::assertCount(1, $reader->totalRequests);
             }
@@ -107,8 +108,9 @@ final class QueriesScreenTest extends TestCase
 
         static::assertSame('total', $page->sort);
         static::assertSame('desc', $page->direction);
-        static::assertSame(Metric::QUERY_DURATION, $reader->queries[0]->sortMetric);
-        static::assertSame('sum', $reader->queries[0]->sortField);
+        static::assertSame([], $page->sortQuery(), 'the links of the page ask for no sort');
+        static::assertSame(Metric::QUERY_SLOW, $reader->queries[0]->sortMetric);
+        static::assertSame('count', $reader->queries[0]->sortField);
         static::assertTrue($reader->queries[0]->descending);
     }
 
@@ -435,10 +437,12 @@ final class QueriesScreenTest extends TestCase
     {
         $reader = $this->reader([$this->query('h1', self::SQL)], nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)], labels: [self::QUERY_ID => self::SQL]);
 
-        $view = $this->screen()->build($reader, Period::SixHours, self::NOW, 'total', 'desc');
+        $view = $this->screen()->build($reader, Period::SixHours, self::NOW, 'problems', 'desc');
 
-        static::assertSame([Family::Query, Family::NPlusOne], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertEquals(RepeatedQueriesCheck::query(Period::SixHours, self::NOW), $reader->queries[1]);
+        static::assertSame([Family::NPlusOne, Family::Query], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertEquals(RepeatedQueriesCheck::query(Period::SixHours, self::NOW), $reader->queries[0]);
+        static::assertSame([self::QUERY_ID], $reader->queries[1]->marked, 'the database ranks them after the slow ones');
+        static::assertNull($view->sort);
         static::assertSame([[self::QUERY_ID]], $reader->labelRequests);
         static::assertCount(1, $reader->totalRequests);
         static::assertCount(2, $view->tables);
@@ -452,19 +456,16 @@ final class QueriesScreenTest extends TestCase
         static::assertFalse($view->raised->any());
     }
 
-    public function testAnEmptyScreenReadsNoCheck(): void
+    public function testAnEmptyScreenHasNeitherTileNorASecondTable(): void
     {
-        $reader = $this->reader([], totals: [Metric::NPLUS1_CALLS => new MetricValue(1, 12.0, 12.0), Metric::QUERY_SLOW => new MetricValue(1, 0.0, 0.0)]);
+        $reader = $this->reader([]);
 
         $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc');
 
         static::assertTrue($view->isEmpty());
-        static::assertCount(1, $reader->queries);
-        static::assertSame([], $reader->totalRequests);
         static::assertSame([], $view->tiles);
         static::assertCount(1, $view->tables);
         static::assertSame('queries', $view->tables[0]->id);
-        static::assertNull($view->raised);
         static::assertSame(['title' => 'No queries recorded yet', 'text' => 'SQL queries run through Doctrine DBAL show up here within a few seconds.'], $view->emptyState);
     }
 

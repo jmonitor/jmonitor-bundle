@@ -49,7 +49,7 @@ final class UsersScreenTest extends TestCase
         static::assertSame('Users', $screen->label());
         static::assertSame('Activity per signed-in user', $screen->heading());
         static::assertTrue($screen->isAvailable());
-        static::assertSame(['requests' => 'desc', 'avg' => 'desc', 'problems' => 'desc', 'slow' => 'desc'], $screen->sorts());
+        static::assertSame(['problems' => 'desc', 'requests' => 'desc', 'avg' => 'desc', 'slow' => 'desc'], $screen->sorts());
     }
 
     public function testTheScreenIsUnavailableWithoutTheCapture(): void
@@ -60,11 +60,12 @@ final class UsersScreenTest extends TestCase
     public function testEverySortIsComputedByTheDatabase(): void
     {
         $sorts = [
+            'problems' => [Metric::USER_ERROR, 'count'],
             'requests' => [Metric::USER_DURATION, 'count'],
             'avg' => [Metric::USER_DURATION, 'avg'],
-            'problems' => [Metric::USER_ERROR, 'count'],
             'slow' => [Metric::USER_SLOW, 'count'],
         ];
+        $then = ['problems' => [[Metric::USER_SLOW, 'count']], 'slow' => [[Metric::USER_ERROR, 'count']]];
 
         static::assertSame(array_keys(self::screen()->sorts()), array_keys($sorts));
 
@@ -82,6 +83,8 @@ final class UsersScreenTest extends TestCase
                 static::assertSame($field, $query->sortField, $sort);
                 static::assertSame($descending, $query->descending, $sort . ' ' . $direction);
                 static::assertSame(50, $query->limit);
+                static::assertSame($then[$sort] ?? [], $query->then, $sort);
+                static::assertSame([Metric::USER_DURATION, 'count'], $query->tie, $sort);
                 static::assertNull($query->seriesMetric);
                 static::assertSame([], $reader->labelRequests);
             }
@@ -104,7 +107,7 @@ final class UsersScreenTest extends TestCase
         $reader = self::reader([self::user('h1', 'alice')]);
         $view = self::screen()->build($reader, Period::OneHour, self::NOW, $sort, 'desc');
 
-        static::assertSame([Metric::USER_DURATION, 'count', true], [$reader->queries[0]->sortMetric, $reader->queries[0]->sortField, $reader->queries[0]->descending]);
+        static::assertSame([Metric::USER_ERROR, 'count', true], [$reader->queries[0]->sortMetric, $reader->queries[0]->sortField, $reader->queries[0]->descending]);
         static::assertSame(['alice'], array_map(static fn(Row $row): string => $row->cells['user']->text, $view->tables[0]->rows));
     }
 
@@ -182,24 +185,13 @@ final class UsersScreenTest extends TestCase
         static::assertSame(128, $table->remaining);
     }
 
-    public function testSortingByProblemsReordersTheUsersRead(): void
+    public function testTheHeaderShowsTheRequestsWhileNoUserHasAProblem(): void
     {
-        $rows = [
-            self::user('h1', 'erin', 1, 20.0, 0, 1),
-            self::user('h2', 'dave', 1, 20.0, 5, 1),
-            self::user('h3', 'carol', 1, 20.0, 9, 0),
-            self::user('h4', 'bob', 1, 20.0, 0, 2),
-            self::user('h5', 'alice', 1, 20.0, 0, 1),
-        ];
         $other = self::user('ho', Aggregator::OTHER, 1, 20.0, 9, 9);
-        $users = static fn(ScreenView $view): array => array_map(static fn(Row $row): string => $row->cells['user']->text, $view->tables[0]->rows);
 
-        static::assertSame(['bob', 'dave', 'alice', 'erin', 'carol', 'Other users'], $users(self::build($rows, other: $other, sort: 'problems')));
-        static::assertSame(['carol', 'alice', 'erin', 'dave', 'bob', 'Other users'], $users(self::build($rows, other: $other, sort: 'problems', direction: 'asc')));
-        static::assertSame(['carol', 'dave', 'bob', 'alice', 'erin', 'Other users'], $users(self::build($rows, other: $other, sort: 'slow')));
-        static::assertSame(['alice', 'erin', 'bob', 'dave', 'carol', 'Other users'], $users(self::build($rows, other: $other, sort: 'slow', direction: 'asc')));
-        static::assertSame(['erin', 'dave', 'carol', 'bob', 'alice', 'Other users'], $users(self::build($rows, other: $other, sort: 'requests')));
-        static::assertSame(['erin', 'dave', 'carol', 'bob', 'alice', 'Other users'], $users(self::build($rows, other: $other, sort: 'avg', direction: 'asc')));
+        static::assertSame('requests', self::build([self::user('h1', 'alice')], other: $other, sort: 'problems')->sort, 'the other users are not told one by one');
+        static::assertNull(self::build([self::user('h1', 'alice', 1, 20.0, 1, 0)], sort: 'problems')->sort);
+        static::assertNull(self::build([self::user('h1', 'alice')], sort: 'avg')->sort);
     }
 
     public function testEachSortOfProblemsListsEveryUserItCountsBeyondTheLimit(): void
@@ -218,8 +210,12 @@ final class UsersScreenTest extends TestCase
         $bySlowness = self::screen()->build(new DbalReader($connection), Period::OneHour, $now, 'slow', 'desc');
         $byErrors = self::screen()->build(new DbalReader($connection), Period::OneHour, $now, 'problems', 'desc');
 
-        static::assertSame(['u030', 'u145', 'u140', 'u141', 'u142', 'u143', 'u144', 'u146', 'u147', 'u148', 'u149'], \array_slice($users($bySlowness), 0, 11));
-        static::assertSame(['u030', 'u145', 'u010', 'u020'], \array_slice($users($byErrors), 0, 4));
+        $slow = ['u140', 'u141', 'u142', 'u143', 'u144', 'u146', 'u147', 'u148', 'u149'];
+        static::assertEqualsCanonicalizing(['u030', 'u145'], \array_slice($users($bySlowness), 0, 2), 'those whose requests also failed come first');
+        static::assertEqualsCanonicalizing($slow, \array_slice($users($bySlowness), 2, 9));
+        static::assertEqualsCanonicalizing(['u030', 'u145'], \array_slice($users($byErrors), 0, 2));
+        static::assertEqualsCanonicalizing(['u010', 'u020'], \array_slice($users($byErrors), 2, 2));
+        static::assertEqualsCanonicalizing($slow, \array_slice($users($byErrors), 4, 9), 'a user who only made slow requests is listed too');
         foreach ([$bySlowness, $byErrors] as $view) {
             static::assertCount(50, $view->tables[0]->rows);
             static::assertSame(100, $view->tables[0]->remaining);

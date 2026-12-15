@@ -60,7 +60,7 @@ final class JmonitorScreenTest extends TestCase
 
         static::assertSame(['jmonitor', 'JMonitor', 'ok', true], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([['On disk', "4.1\u{a0}MB"], ['Rows', '~31,870']], array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value], $digest->groups[0]));
-        static::assertSame([['jmonitor/jmonitor-bundle', 'v3.0.0'], ['jmonitor/collector', 'v2.6.0']], array_map(static fn(DigestLine $line): array => [$line->name->text, $line->value], $digest->lines));
+        static::assertSame([['jmonitor/jmonitor-bundle', 'v3.0.0'], ['jmonitor/collector', 'v2.6.0']], array_map(static fn(DigestLine $line): array => [$line->name, $line->value], $digest->lines));
     }
 
     public function testExactRowsHaveNoTildeAndAnUnknownRoomHasNoValue(): void

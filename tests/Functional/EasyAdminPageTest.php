@@ -314,8 +314,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-tile'));
         $check = $modal->filter('[data-jm-check="queries.repeated"] a');
         static::assertSame(['1 repeated query (N+1)', '1 Warning'], [$check->text(), $modal->filter('[data-jm-figure="Repeated queries"] dd')->text()]);
-        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $check->attr('href'));
-        static::assertSame('/admin/jmonitor/queries?period=1h&sort=total&dir=desc#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
+        static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $check->attr('href'));
+        static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
         static::assertSame('Repeated queries (N+1)', $modal->filter('h3#jm-nplus1-title')->text());
         static::assertCount(0, $crawler->filter('.jm .jm-panel__meta'));
 

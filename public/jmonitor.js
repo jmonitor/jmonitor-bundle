@@ -4,6 +4,9 @@
     var STORAGE_KEY = 'jmonitor.live';
     var CHECKS_KEY = 'jmonitor.checks';
     var AVATARS_KEY = 'jmonitor.avatars';
+    var SORTS_KEY = 'jmonitor.sorts';
+    var SORT = /^[a-z0-9]+\.(asc|desc)$/;
+    var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
     var INTERVAL = 10000;
     var FAST_DELAY = 2000;
@@ -666,6 +669,8 @@
     var fastTries = 0;
     var fastRefused = false;
     var liveRefused = false;
+    var sorts = readSorts();
+    var resorted = false;
 
     if (!url || !content) {
         return;
@@ -692,6 +697,56 @@
             window.localStorage.setItem(STORAGE_KEY, value ? 'on' : 'off');
         } catch (e) {
             // storage blocked: the choice lasts until the page is left
+        }
+    }
+
+    function readSorts() {
+        var kept = {};
+
+        try {
+            var stored = JSON.parse(window.localStorage.getItem(SORTS_KEY)) || {};
+
+            Object.keys(stored).forEach(function (card) {
+                if (typeof stored[card] === 'string' && SORT.test(stored[card])) {
+                    kept[card] = stored[card];
+                }
+            });
+        } catch (e) {
+            // storage blocked or unreadable: every card keeps its default sort
+        }
+
+        return kept;
+    }
+
+    function sortCard(button) {
+        var selection = window.getSelection ? window.getSelection() : null;
+        var table = button.closest('table');
+
+        sorts[button.getAttribute('data-jm-card')] = button.getAttribute('data-jm-card-sort');
+        try {
+            window.localStorage.setItem(SORTS_KEY, JSON.stringify(sorts));
+        } catch (e) {
+            // storage blocked: the choice lasts until the page is left
+        }
+
+        if (selection) {
+            selection.removeAllRanges();
+        }
+
+        table.setAttribute('aria-busy', 'true');
+
+        if (inFlight) {
+            resorted = true;
+        } else {
+            load(true);
+        }
+    }
+
+    function endSorting() {
+        var tables = pageContent.querySelectorAll('.jm-digest__table[aria-busy]');
+
+        for (var i = 0; i < tables.length; i++) {
+            tables[i].removeAttribute('aria-busy');
         }
     }
 
@@ -816,6 +871,10 @@
             }
         }
 
+        Object.keys(sorts).forEach(function (card) {
+            fragment.searchParams.set('sorts[' + card + ']', sorts[card]);
+        });
+
         if (isAwaited()) {
             fragment.searchParams.set('cards', '1');
         }
@@ -904,7 +963,7 @@
     }
 
     function replaceContent(html) {
-        var wraps = content.querySelectorAll('.jm-table-wrap[id]');
+        var wraps = content.querySelectorAll(SCROLLERS);
         var scrollLefts = {};
         for (var w = 0; w < wraps.length; w++) {
             scrollLefts[wraps[w].id] = wraps[w].scrollLeft;
@@ -954,7 +1013,7 @@
             }
         }
 
-        wraps = content.querySelectorAll('.jm-table-wrap[id]');
+        wraps = content.querySelectorAll(SCROLLERS);
         for (w = 0; w < wraps.length; w++) {
             if (Object.prototype.hasOwnProperty.call(scrollLefts, wraps[w].id)) {
                 wraps[w].scrollLeft = scrollLefts[wraps[w].id];
@@ -1170,6 +1229,15 @@
             })
             .then(function () {
                 inFlight = false;
+
+                if (resorted && content === pageContent) {
+                    resorted = false;
+                    load(true);
+
+                    return;
+                }
+
+                endSorting();
 
                 if (asked !== generation) {
                     refresh();
@@ -1406,8 +1474,20 @@
         scheduleFastTry(0);
     });
 
+    pageContent.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-jm-card-sort]') : null;
+
+        if (button) {
+            sortCard(button);
+        }
+    });
+
     start();
     tickAge();
     showRestLink();
     scheduleFastTry(0);
+
+    if (content === pageContent && !isAwaited() && Object.keys(sorts).length > 0 && pageContent.querySelector('[data-jm-card-sort]')) {
+        load(true);
+    }
 })();

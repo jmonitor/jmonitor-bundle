@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
+use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
@@ -51,6 +52,9 @@ use Jmonitor\JmonitorBundle\Stack\Screen\Detail\SymfonyDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\StackScreen;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\Report;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\StorageInterface;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
@@ -275,6 +279,29 @@ final class PageRendererTest extends TestCase
         static::assertSame([false, false, true, true], $stack->refreshes, 'a refresh and the whole page start them');
         static::assertCount(1, $whole->filter('.jm-activity [data-jm-figure="Requests"]'));
         static::assertCount(0, $whole->filter('[data-jm-awaited]'));
+    }
+
+    public function testTheCardsTakeTheSortsTheirFragmentAsksFor(): void
+    {
+        $row = static fn(string $key, int $requests, float $milliseconds): ReportRow => new ReportRow(md5($key), $key, $key, [Metric::REQUEST_DURATION => new MetricValue($requests, $requests * $milliseconds, $milliseconds)]);
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => $query->family === Family::Request ? new Report([$row('GET app_busy', 9, 1.0), $row('GET app_slow', 2, 90.0)], null, 2) : new Report());
+        $renderer = $this->renderer([self::overview(sources: [new RequestsScreen(new ApplicationChecks([]), 1000)]), self::tableScreen('requests')], reader: $reader);
+        $card = static function (mixed $sorts, bool $fragment = true) use ($renderer): array {
+            $request = Request::create('/', parameters: ['rest' => '1', 'sorts' => $sorts]);
+            $html = $fragment ? (string) $renderer->fragment($request, '', new FakeHostUrls())->getContent() : $renderer->page($request, '', new FakeHostUrls())->html;
+            $card = (new Crawler($html))->filter('.jm-digest--requests');
+
+            return [$card->filter('[aria-sort]')->text(), $card->filter('tbody .jm-digest__name')->first()->text(), $card->filter('a.jm-digest__open')->attr('href')];
+        };
+
+        static::assertSame(['Requests↓', 'app_busy', '/host/page/requests?menu=3&period=1h&sort=requests&dir=desc'], $card(['requests' => 'requests.desc', 'unknown' => 'avg.asc']));
+        static::assertSame(['Requests↑', 'app_slow', '/host/page/requests?menu=3&period=1h&sort=requests&dir=asc'], $card(['requests' => 'requests.asc']));
+
+        foreach (['requests.desc', ['requests' => 'requests'], ['requests' => 'requests.up'], ['requests' => ['requests.desc']], ['requests' => "requests.desc\n"], ['requests' => 'nothing.desc']] as $hostile) {
+            static::assertSame(['p95↓', '/host/page/requests?menu=3&period=1h'], array_values(array_intersect_key($card($hostile), [0 => true, 2 => true])));
+        }
+
+        static::assertSame('p95↓', $card(['requests' => 'requests.desc'], false)[0], 'the address of the page holds no sort of a card');
     }
 
     public function testABlockScreenHasNoPeriodSelector(): void
@@ -970,7 +997,7 @@ final class PageRendererTest extends TestCase
     {
         $renderer = $this->renderer([self::overview(), self::tableScreen('requests'), self::composed(self::sectionWithATable('messages'))]);
 
-        foreach (['requests' => ['Requests', '&sort=count&dir=desc'], 'background' => ['Background', '']] as $path => [$title, $sort]) {
+        foreach (['requests' => 'Requests', 'background' => 'Background'] as $path => $title) {
             $response = $renderer->fragment(Request::create('/', parameters: ['period' => '24h']), $path, new FakeHostUrls());
             $html = trim((string) $response->getContent());
             $crawler = new Crawler($html);
@@ -979,7 +1006,7 @@ final class PageRendererTest extends TestCase
             static::assertSame($title, $crawler->filter('h2#jm-modal-title')->text(), $path);
             static::assertCount(1, $crawler->filter('table'), $path);
             static::assertCount(0, $crawler->filter('.jm-screen, .jm-header, dialog, h1'), $path);
-            static::assertSame('/host/fragment/' . $path . '?menu=3&period=24h' . $sort, $crawler->filter('[data-jm-modal-content]')->attr('data-jm-fragment-url'), $path);
+            static::assertSame('/host/fragment/' . $path . '?menu=3&period=24h', $crawler->filter('[data-jm-modal-content]')->attr('data-jm-fragment-url'), $path);
             static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'), $path);
         }
     }

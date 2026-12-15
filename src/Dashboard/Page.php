@@ -21,6 +21,7 @@ final class Page
      * @param list<Block>                 $blocks
      * @param array<string, 'asc'|'desc'> $sorts
      * @param array<string, string>       $query  what a link to this page, its fragment or the rest of it carries
+     * @param bool                        $sorted whether its sort was asked for, and not the default one
      */
     public function __construct(
         public readonly ScreenInterface $screen,
@@ -32,7 +33,14 @@ final class Page
         public readonly array $query = [],
         public readonly ?RaisedChecks $raised = null,
         public readonly ?Drawer $drawer = null,
+        public readonly bool $sorted = true,
     ) {}
+
+    /** @return array<string, string> what a link that keeps its sort carries: a default sort is chosen again at each display */
+    public function sortQuery(): array
+    {
+        return $this->sorted && $this->sort !== '' ? ['sort' => $this->sort, 'dir' => $this->direction] : [];
+    }
 
     /** The checks raised on its cards and on the stack, null when none is or while its cards are awaited */
     public function alerts(): ?Alerts

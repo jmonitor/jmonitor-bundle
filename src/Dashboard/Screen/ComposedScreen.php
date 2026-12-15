@@ -8,8 +8,12 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\DigestPartInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Section\DigestRun;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 
 final class ComposedScreen implements RecordedScreenInterface, DigestSourceInterface
 {
@@ -58,7 +62,8 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
     {
         $groups = [];
         $names = [];
-        $failures = [];
+        $runs = [];
+        $others = [];
         $empty = true;
         $alerts = [];
 
@@ -72,13 +77,33 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
             $groups[] = $part->figures;
             $names[] = $section->title();
             $empty = $empty && $part->empty;
-            array_push($failures, ...$part->failures);
+            array_push($runs, ...$part->runs);
             array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));
+
+            if ($part->other !== null) {
+                $others[] = $part->other->row(true);
+            }
         }
 
-        usort($failures, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
+        $columns = [
+            new Column('name', 'Name', false),
+            new Column('runs', 'Runs', sort: 'runs'),
+            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('problems', 'Problems', false, 'problems'),
+        ];
+        $sort = $context->sort($this->id, $columns, 'problems');
+        $rows = array_map(static fn(DigestRun $run): Row => $run->row(), \array_slice(DigestRun::sorted($runs, $sort->sort, $sort->isDescending()), 0, Digest::MAX_LINES));
 
-        return new Digest($this->id, $this->digestTitle(), $context->tone($this->id), $groups, array_column($failures, 1), $empty, $names, $alerts);
+        return new Digest(
+            $this->id,
+            $this->digestTitle(),
+            $context->tone($this->id),
+            $groups,
+            empty: $empty,
+            names: $names,
+            alerts: $alerts,
+            table: DigestTable::of($columns, $rows, $others, \count($runs), $sort, 'runs', followed: false),
+        );
     }
 
     /** @return list<SectionInterface> the available ones */

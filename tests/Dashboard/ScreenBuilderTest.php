@@ -104,6 +104,18 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame('asc', $page->direction);
     }
 
+    public function testAScreenCanShowAnotherColumnThanItsDefaultSortWhichNoLinkCarries(): void
+    {
+        $screen = new StubScreen('stub', view: static fn(): ScreenView => new ScreenView([new Table('stub', 'Stub', [new Column('name', 'Name')], [new Row('h', ['name' => new Cell('a')])])], sort: 'max'));
+
+        $default = $this->builder()->create($screen, null, null, null);
+        static::assertSame(['max', 'desc', []], [$default->sort, $default->direction, $default->sortQuery()]);
+        static::assertSame('count', $screen->builds[0][2], 'it is read with its default sort');
+
+        $chosen = $this->builder()->create($screen, null, 'name', 'asc');
+        static::assertSame(['name', 'asc', ['sort' => 'name', 'dir' => 'asc']], [$chosen->sort, $chosen->direction, $chosen->sortQuery()]);
+    }
+
     public function testDirectionFor(): void
     {
         $page = $this->builder()->create($this->screen(rows: 1), null, 'count', 'desc');

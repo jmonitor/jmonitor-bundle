@@ -60,11 +60,12 @@ final class OverviewScreen implements RecordedScreenInterface
         return true;
     }
 
-    public function read(ReaderInterface $reader, Period $period, int $now): OverviewRead
+    /** @param array<string, array{string, 'asc'|'desc'}> $sorts the sort chosen for each card, by the id of its screen */
+    public function read(ReaderInterface $reader, Period $period, int $now, array $sorts = []): OverviewRead
     {
         $reader = $reader instanceof DisplayReader ? $reader : new DisplayReader($reader);
         $raised = $this->checks->raised($reader, $period, $now);
-        $context = new DigestContext($reader, $period, $now, $raised, $this->checks);
+        $context = new DigestContext($reader, $period, $now, $raised, $this->checks, $sorts);
         $digests = [];
         $activity = [];
 

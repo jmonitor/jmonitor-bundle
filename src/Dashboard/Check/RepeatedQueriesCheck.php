@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
+use Jmonitor\JmonitorBundle\Aggregation\EntryPointKey;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class RepeatedQueriesCheck implements CheckInterface
 {
@@ -41,6 +43,22 @@ final class RepeatedQueriesCheck implements CheckInterface
     public static function query(Period $period, int $now): ReportQuery
     {
         return new ReportQuery($period, $now, Family::NPlusOne, Metric::NPLUS1_DURATION, 'sum', true, 50);
+    }
+
+    /** @return array<string, string> query id => SQL text, for the repeated queries of a report read by query() whose text is stored */
+    public static function texts(ReaderInterface $reader, Report $report): array
+    {
+        $ids = [];
+
+        foreach ($report->rows as $row) {
+            $key = EntryPointKey::parse($row->key);
+
+            if ($key !== null) {
+                $ids[] = $key->subject;
+            }
+        }
+
+        return $ids === [] ? [] : $reader->labels(array_values(array_unique($ids)));
     }
 
     /** the repeated queries of a report read by query(), those beyond its lines included and the (other) line as one */

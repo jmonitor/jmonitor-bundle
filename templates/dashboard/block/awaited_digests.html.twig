@@ -17,6 +17,7 @@
         </div>
 {% endif %}
         <div class="jm-awaited__lines" aria-hidden="true">
+            <span class="jm-awaited__head"></span>
 {% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
             <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
 {% endfor %}

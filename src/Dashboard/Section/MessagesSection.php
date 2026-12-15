@@ -17,7 +17,6 @@ use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -38,6 +37,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
 {
     private const LIMIT = 50;
     private const NONE = '—';
+    private const OTHER_MESSAGES = 'Other messages';
     private const CHECK = 'messages.failed';
     private const HANDLED = 'Times a worker handled a message, failed and retried attempts included.';
 
@@ -120,19 +120,27 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
 
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Message));
         $tiles = $this->tiles($report);
-        $failures = [];
-
-        foreach (array_map(self::message(...), $report->rows) as $message) {
-            if ($message['failed'] > 0) {
-                $failures[] = [$message['failed'], DigestLine::tagged(Cell::entryPoint(Entry::TYPE_MESSAGE, $message['row']->key), self::tags($message)[0])];
-            }
-        }
-
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Sent', 'Messages sent'), DigestFigure::ofTile($tiles, 'Handled'), DigestFigure::ofTile($tiles, 'Failed')],
-            $failures,
+            array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
+            $report->other === null ? null : self::run($report->other, true),
             $report->rows === [] && $report->other === null,
             $tiles,
+        );
+    }
+
+    private static function run(ReportRow $row, bool $other = false): DigestRun
+    {
+        $message = self::message($row);
+
+        return new DigestRun(
+            $row->hash,
+            $other ? new Cell(self::OTHER_MESSAGES) : Cell::entryPoint(Entry::TYPE_MESSAGE, $row->key),
+            $message['handled'],
+            $message['avg'],
+            self::tags($message),
+            $message['failed'],
+            $message['retried'],
         );
     }
 
@@ -180,7 +188,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $duration = static fn(float $ms): Cell => $handled ? new Cell(Format::duration($ms)) : new Cell(self::NONE, 'zero');
 
         return new Row($message['row']->hash, [
-            'message' => $other ? new Cell('Other messages') : new Cell($message['row']->key, kind: 'code'),
+            'message' => $other ? new Cell(self::OTHER_MESSAGES) : new Cell($message['row']->key, kind: 'code'),
             'sent' => new Cell(Format::number($message['sent'])),
             'handled' => new Cell(Format::number($message['handled'])),
             'avg' => $duration($message['avg']),

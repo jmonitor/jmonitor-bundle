@@ -19,7 +19,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -42,6 +42,8 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
     private const SERVER_ERRORS = 'requests.server_errors';
     private const SLOW = 'requests.slow';
     private const REPEATED = 'queries.repeated';
+    private const PROBLEMS = 'problems';
+    private const RESTING = 'p95';
     private const NONE = 'No request';
     private const OTHER_ROUTES = 'Other routes';
     private const FASTER = '95 % of the requests are faster.';
@@ -79,12 +81,12 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
     public function sorts(): array
     {
         return [
-            'total' => 'desc',
+            self::PROBLEMS => 'desc',
             'route' => 'asc',
             'requests' => 'desc',
+            'total' => 'desc',
             'avg' => 'desc',
             'p95' => 'desc',
-            'problems' => 'desc',
         ];
     }
 
@@ -115,6 +117,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
         $top = \array_slice(self::sorted($routes, $sort, $direction), 0, self::LIMIT);
         $largest = max(array_map(static fn(array $route): float => $route['total'], [...$top, ...($other === null ? [] : [$other])]));
         $rows = array_map(static fn(array $route): Row => self::row($route, $largest, false), $top);
+        $resting = $sort === self::PROBLEMS && !Row::anyTagged($rows);
         if ($other !== null) {
             $rows[] = self::row($other, $largest, true);
         }
@@ -123,6 +126,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             tables: [self::table($rows, max(0, \count($routes) - self::LIMIT))],
             raised: $raised,
             tiles: $this->tiles(self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]), $report->series),
+            sort: $resting ? self::RESTING : null,
         );
     }
 
@@ -145,24 +149,26 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             }
         }
 
-        usort($routes, static fn(array $a, array $b): int
-            => [$b['errors'], $b['slow'], $b['nPlusOne'], $b['p95']] <=> [$a['errors'], $a['slow'], $a['nPlusOne'], $a['p95']] ?: strcmp($a['row']->key, $b['row']->key));
-
-        $line = static fn(Cell $name, array $route): DigestLine => DigestLine::of($name, self::tags($route), Format::duration($route['p95']), 'p95');
-        $lines = array_map(static fn(array $route): DigestLine => $line($route['cell'], $route), \array_slice($routes, 0, Digest::MAX_LINES));
-
-        if ($lines === [] && $report->other !== null) {
-            $lines = [$line(new Cell(self::OTHER_ROUTES), self::route($report->other, false))];
-        }
+        $columns = self::cardColumns();
+        $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
+        $row = static fn(array $route): Row => self::row($route, 0.0, false);
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             [],
-            $lines,
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($totals, $report->series)),
             none: self::NONE,
+            table: DigestTable::of(
+                $columns,
+                array_map($row, \array_slice(self::sorted($routes, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
+                $report->other === null || $report->other->count(Metric::REQUEST_DURATION) === 0 ? [] : [self::row(self::route($report->other, false), 0.0, true)],
+                \count($routes),
+                $sort,
+                self::RESTING,
+                'routes',
+            ),
         );
     }
 
@@ -179,6 +185,18 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
         return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
     }
 
+    /** @return list<Column> */
+    private static function cardColumns(): array
+    {
+        return [
+            new Column('route', 'Route', false),
+            new Column('requests', 'Requests', sort: 'requests'),
+            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
+        ];
+    }
+
     /** @param list<Row> $rows */
     private static function table(array $rows, int $remaining): Table
     {
@@ -189,7 +207,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
             new Column('split', 'Where the average goes', false, legend: true),
-            new Column('problems', 'Problems', false, 'problems'),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
         ], $rows, $remaining, 'route', wide: true);
     }
 
@@ -261,7 +279,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             Format::number($count),
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-            sort: $severity === null ? null : 'problems',
+            sort: $severity === null ? null : self::PROBLEMS,
             check: $this->checks->line($check, $count),
         );
     }
@@ -336,7 +354,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
         $sign = $direction === 'asc' ? 1 : -1;
 
         usort($routes, static fn(array $a, array $b): int
-            => $sign * self::compare($a, $b, $sort) ?: strcmp($a['row']->key, $b['row']->key));
+            => $sign * self::compare($a, $b, $sort) ?: $b[self::RESTING] <=> $a[self::RESTING] ?: strcmp($a['row']->key, $b['row']->key));
 
         return $routes;
     }
@@ -350,7 +368,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
         return match ($sort) {
             'route' => strcmp($a['cell']->text, $b['cell']->text),
             'requests', 'avg', 'p95' => $a[$sort] <=> $b[$sort],
-            'problems' => [$a['errors'], $a['slow'], $a['nPlusOne']] <=> [$b['errors'], $b['slow'], $b['nPlusOne']],
+            self::PROBLEMS => [$a['errors'], $a['slow'], $a['nPlusOne']] <=> [$b['errors'], $b['slow'], $b['nPlusOne']],
             default => $a['total'] <=> $b['total'],
         };
     }
