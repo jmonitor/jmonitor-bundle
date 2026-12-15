@@ -63,7 +63,7 @@ final class OverviewGlanceTest extends TestCase
         self::assertNull($glance->notice);
     }
 
-    public function testTheCardOfTheServerHasThreeGaugesAndNamesItsSystem(): void
+    public function testTheCardOfTheServerHasThreeGauges(): void
     {
         $system = Snapshots::system();
         $system['disk']['free'] = 10_000_000_000;
@@ -76,7 +76,6 @@ final class OverviewGlanceTest extends TestCase
         self::assertSame(['ok', 'ok', 'warn'], array_map(static fn(Gauge $gauge): string => $gauge->tone, $server->gauges));
         self::assertSame('warn', $server->tone);
         self::assertSame(Snapshots::NOW, $server->readAt);
-        self::assertNotNull($server->system);
 
         foreach ($server->gauges as $gauge) {
             self::assertNotNull($gauge->percent, $gauge->label);

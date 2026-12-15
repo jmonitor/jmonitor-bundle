@@ -11,8 +11,8 @@
         <div class="jm-card__head jm-digest__head">
             <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/icon/system.html.twig', {}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-stack-server">Server</h2>
-{% if stack.node is not null or server.system is not null %}
-            <span class="jm-srv__mention">{% if stack.node is not null %}<span data-jm-node="{{ stack.node }}" title="Web server that answered"><span class="jm-visually-hidden">Web server that answered </span>{{ stack.node }}</span>{% endif %}{% if stack.node is not null and server.system is not null %} · {% endif %}{{ server.system }}</span>
+{% if stack.node is not null %}
+            <span class="jm-srv__mention" data-jm-node="{{ stack.node }}" title="Web server that answered"><span class="jm-visually-hidden">Web server that answered </span>{{ stack.node }}</span>
 {% endif %}
 {% if linked %}
             <a class="jm-digest__open" id="jm-component-system" href="{{ urls.page(server.path, period_query) }}" data-jm-modal="{{ urls.fragment(server.path, period_query) }}" aria-label="Server details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>

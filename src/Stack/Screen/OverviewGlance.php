@@ -122,7 +122,6 @@ final class OverviewGlance implements StackGlanceInterface
         return new ServerCard(
             StackScreenParts::tone(Component::System, $card, $health->of(Component::System, $instance->id))[0],
             $reading === null ? [] : ServerDetail::gauges($reading, $health->of(Component::System, $instance->id), $this->parts->checks(), self::LABELS),
-            $reading?->os,
             $card->reason === null && $card->reading,
             $card->reason,
             $card->path,

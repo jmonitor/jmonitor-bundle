@@ -11,7 +11,6 @@ final class ServerCard
     /**
      * @param 'ok'|'warn'|'bad'|'unknown' $tone    told by its dot
      * @param list<Gauge>                 $gauges
-     * @param ?string                     $system  such as "Debian GNU/Linux 13"
      * @param bool                        $reading it was never read yet
      * @param ?string                     $reason  why it could not be read, shown instead of its gauges
      * @param ?string                     $path    the JMonitor path of its detail
@@ -20,7 +19,6 @@ final class ServerCard
     public function __construct(
         public readonly string $tone,
         public readonly array $gauges = [],
-        public readonly ?string $system = null,
         public readonly bool $reading = false,
         public readonly ?string $reason = null,
         public readonly ?string $path = null,
@@ -40,6 +38,6 @@ final class ServerCard
             }
         }
 
-        return new self($this->tone, $gauges, $this->system, $this->reading, $this->reason, $this->path, $this->readAt);
+        return new self($this->tone, $gauges, $this->reading, $this->reason, $this->path, $this->readAt);
     }
 }

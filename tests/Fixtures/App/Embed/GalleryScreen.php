@@ -153,7 +153,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     new Gauge('CPU', '7 %', 7.0, 'ok', 'Healthy', '4 cores', 'The load over 1 minute, against the CPU cores'),
                     new Gauge('Memory', '91.4 %', 91.4, 'warn', 'Warning', '14.6 GB / 16 GB'),
                     new Gauge('Disk', '11.6 %', 11.6, 'info', detail: '117 GB / 1,007 GB'),
-                ], 'Debian GNU/Linux 13 (trixie)', readAt: 1_800_000_000),
+                ], readAt: 1_800_000_000),
                 [
                     new ComponentPill('pill-php', 'PHP', 'ok', '8.5.13', path: 'gallery'),
                     new ComponentPill('pill-symfony', 'Symfony', 'bad', '8.1.11', '5 packages have known vulnerabilities', path: 'gallery'),
