@@ -21,7 +21,7 @@ final class Digest
      * @param bool                     $empty  whether its screen recorded nothing in the period
      * @param list<string>             $names  the name of each group, by its rank, when its figures need one
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
-     * @param string                   $none   what it says when it has neither figure, line nor table
+     * @param string                   $none   what it says when it has neither line nor table
      * @param ?DigestTable             $table  in place of its lines
      */
     public function __construct(

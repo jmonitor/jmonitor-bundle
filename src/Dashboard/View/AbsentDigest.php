@@ -9,7 +9,7 @@ final class AbsentDigest
 {
     /**
      * @param string $reason  what the application lacks
-     * @param bool   $enabled whether its recording option is on: the page does not mention a card that was turned off
+     * @param bool   $enabled whether its recording option is on
      */
     public function __construct(
         public readonly string $title,
