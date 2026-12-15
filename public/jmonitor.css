@@ -2503,6 +2503,11 @@ body.jm .jm-table-wrap {
     color: var(--jm-text-strong);
 }
 
+.jm .jm-digest__open:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--jm-radius-sm);
+}
+
 .jm-digest__figures {
     padding: 14px 16px;
     overflow: hidden;
