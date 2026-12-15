@@ -16,6 +16,8 @@ final class Block
     public const INSTANCES = 'instances';
     public const SECTION = 'section';
     public const TALLY = 'tally';
+    public const ACTIVITY = 'activity';
+    public const AWAITED_ACTIVITY = 'awaited_activity';
     public const DIGESTS = 'digests';
     public const AWAITED_DIGESTS = 'awaited_digests';
     public const STACK = 'stack';
@@ -75,6 +77,18 @@ final class Block
     public static function tally(Tally $tally): self
     {
         return new self(self::TALLY, BlockState::Ready, $tally);
+    }
+
+    /** @param non-empty-list<DigestFigure> $figures */
+    public static function activity(array $figures): self
+    {
+        return new self(self::ACTIVITY, BlockState::Ready, $figures);
+    }
+
+    /** @param non-empty-list<string> $labels */
+    public static function awaitedActivity(array $labels): self
+    {
+        return new self(self::AWAITED_ACTIVITY, BlockState::Ready, $labels, reading: true);
     }
 
     /** @param non-empty-list<Digest> $digests */

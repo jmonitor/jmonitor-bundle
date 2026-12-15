@@ -240,6 +240,18 @@ final class BlockTest extends TestCase
         static::assertSame([[], false], [(new Digest('cache', 'Cache', 'ok', []))->lines, $digest->empty]);
     }
 
+    public function testTheCurvesOfTheActivityAreReadyOrAwaitedAndNameTheirTemplate(): void
+    {
+        $figure = new DigestFigure('Requests', '12');
+        $ready = Block::activity([$figure]);
+        $awaited = Block::awaitedActivity(['Requests']);
+
+        static::assertSame(['activity', BlockState::Ready, [$figure], false], [$ready->type, $ready->state, $ready->content, $ready->reading]);
+        static::assertSame(['awaited_activity', BlockState::Ready, ['Requests'], true], [$awaited->type, $awaited->state, $awaited->content, $awaited->reading]);
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/activity.html.twig');
+        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/awaited_activity.html.twig');
+    }
+
     public function testAFigureOfADigestIsMutedAtZeroOrWithoutValueAndTakesTheToneOfTheTagOfItsTile(): void
     {
         $tiles = [

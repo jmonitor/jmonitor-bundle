@@ -168,27 +168,23 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 [new AbsentComponent('nginx', 'Nginx', 'Nginx is not serving this page.'), new AbsentComponent('apache', 'Apache', self::LONG)],
                 read: 'read 12 s ago',
             )),
+            Block::activity([
+                new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60)),
+                new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7, 5, 8], self::LAST_BUCKET, 60)),
+                new DigestFigure('Exceptions', '35', 'Errors your code did not recover from.', new Series([0, 0, 0, 12, 0, 0, 20, 3, 0, 0], self::LAST_BUCKET, 60), 'bad'),
+            ]),
             Block::digests([
-                new Digest('gallery', 'Requests', 'bad', [[
-                    new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60)),
-                    new DigestFigure('p95', '24 ms', '95 % of the requests are faster.'),
-                ]], [
+                new Digest('gallery', 'Requests', 'bad', [], [
                     DigestLine::tagged(Cell::route('GET app_boom'), new Tag('35 × 5xx', 'bad')),
                     DigestLine::tagged(Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), new Tag('N+1', 'warn')),
                     DigestLine::valued(Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '50 ms', 'p95'),
                     DigestLine::valued(Cell::route('GET app_fourth'), '12 ms', 'p95'),
                 ]),
-                new Digest('queries', 'Queries', 'warn', [[
-                    new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7], self::LAST_BUCKET, 60)),
-                    new DigestFigure('SQL time', '52 ms'),
-                ]], [
+                new Digest('queries', 'Queries', 'warn', [], [
                     DigestLine::tagged(new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), new Tag('1,204 slow', 'warn')),
                     DigestLine::valued(new Cell('(query text unavailable)', 'zero'), '22 ms', 'total'),
                 ]),
-                new Digest('missing', 'Exceptions', 'ok', [[
-                    new DigestFigure('Exceptions', '0'),
-                    new DigestFigure('Last one', Tile::NO_VALUE),
-                ]], empty: true),
+                new Digest('missing', 'Exceptions', 'ok', [], empty: true, none: 'No exception'),
                 new Digest('users', 'Users', 'bad', [], [
                     DigestLine::tagged(new Cell(self::INSTANCE . '@' . self::HOST), new Tag('35 × 5xx', 'bad')),
                     DigestLine::valued(new Cell('admin'), '291', 'requests'),

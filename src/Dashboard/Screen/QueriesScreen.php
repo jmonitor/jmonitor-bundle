@@ -10,10 +10,10 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
+use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
@@ -32,10 +32,12 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class QueriesScreen implements StorageScreenInterface, DigestSourceInterface
+final class QueriesScreen implements StorageScreenInterface, ActivitySourceInterface
 {
     private const LIMIT = 50;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
+    private const NONE = 'No query';
+    private const OTHER_QUERIES = 'Other queries';
     private const SLOW = 'queries.slow';
     private const REPEATED = 'queries.repeated';
     private const REPEATED_TABLE = 'nplus1';
@@ -123,10 +125,10 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
 
     public function digest(DigestContext $context): Digest
     {
-        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION));
+        $report = self::digestReport($context);
 
         if ($report->rows === [] && $report->other === null) {
-            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [[new DigestFigure('Queries', '0'), new DigestFigure('SQL time', Tile::NO_VALUE)]], empty: true);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true, none: self::NONE);
         }
 
         $repeats = $context->repeats();
@@ -141,16 +143,34 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
         usort($queries, static fn(array $a, array $b): int
             => [$b['slow'], $b['nPlusOne'], $b['total']] <=> [$a['slow'], $a['nPlusOne'], $a['total']] ?: strcmp($a['row']->hash, $b['row']->hash));
 
-        $tiles = $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats));
+        $line = static fn(Cell $name, array $query): DigestLine => DigestLine::of($name, self::tags($query['slow'], $query['nPlusOne']), Format::duration($query['total']), 'total');
+        $lines = array_map(static fn(array $query): DigestLine => $line(self::sqlCell($query['row']->label), $query), \array_slice($queries, 0, Digest::MAX_LINES));
+
+        if ($lines === [] && $report->other !== null) {
+            $lines = [$line(new Cell(self::OTHER_QUERIES), ['slow' => $report->other->count(Metric::QUERY_SLOW), 'nPlusOne' => false, 'total' => $report->other->sum(Metric::QUERY_DURATION)])];
+        }
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [[DigestFigure::ofTile($tiles, 'Queries'), DigestFigure::ofTile($tiles, 'SQL time')]],
-            array_map(static fn(array $query): DigestLine => DigestLine::of(self::sqlCell($query['row']->label), self::tags($query['slow'], $query['nPlusOne']), Format::duration($query['total']), 'total'), \array_slice($queries, 0, Digest::MAX_LINES)),
-            alerts: $context->alerts($this->id(), $this->label(), $tiles),
+            [],
+            $lines,
+            alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats))),
+            none: self::NONE,
         );
+    }
+
+    public function activity(DigestContext $context): DigestFigure
+    {
+        $report = self::digestReport($context);
+
+        return new DigestFigure($this->digestTitle(), Format::number($report->totals[Metric::QUERY_DURATION]->count ?? 0), series: $report->series);
+    }
+
+    private static function digestReport(DigestContext $context): Report
+    {
+        return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION));
     }
 
     /** @return list<Tile> */
@@ -217,7 +237,7 @@ final class QueriesScreen implements StorageScreenInterface, DigestSourceInterfa
         $slow = $row->count(Metric::QUERY_SLOW);
 
         return new Row($row->hash, [
-            'sql' => $other ? new Cell('Other queries') : self::sqlCell($row->label),
+            'sql' => $other ? new Cell(self::OTHER_QUERIES) : self::sqlCell($row->label),
             'executions' => new Cell(Format::number($executions)),
             'total' => Cell::bar(Format::duration($total), $largest > 0 ? $total / $largest : 0.0),
             'avg' => new Cell(Format::duration($executions === 0 ? 0 : $total / $executions)),

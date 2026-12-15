@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
+use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
@@ -55,25 +56,22 @@ final class DigestsTest extends TestCase
     private const QUERY_ID = '0123456789abcdef';
     private const SQL = 'SELECT * FROM demo_items WHERE id = ?';
 
-    public function testRequestsTellTheirCountAndTheirP95ThenTheRoutesWithAProblemBeforeTheSlowest(): void
+    public function testRequestsListTheRoutesWithAProblemBeforeTheSlowest(): void
     {
-        $series = [...array_fill(0, 59, 0), 27];
         $digest = $this->digest($this->requests(), [Family::Request->value => new Report([
             self::route('GET app_fast', 10),
             self::route('GET app_slowest', 5, bound: '1000'),
             self::route('GET app_repeats', 4),
             self::route('GET app_slow', 3, slow: 2),
             self::route('GET app_errors', 5, errors: 1, slow: 4),
-        ], null, 5, new Series($series, self::NOW, 60)), Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1)], [
+        ], null, 5), Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1)], [
             self::SERVER_ERRORS => self::counted(1),
             Metric::REQUEST_SLOW => self::counted(6),
             Metric::NPLUS1_CALLS => self::counted(1),
         ]);
 
         static::assertSame(['requests', 'Requests', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Requests', '27', null], ['p95', '865 ms', null]]], self::figures($digest));
-        static::assertSame($series, $digest->groups[0][0]->series?->values);
-        static::assertSame('95 % of the requests are faster.', $digest->groups[0][1]->definition);
+        static::assertSame([], self::figures($digest), 'its count is in Activity');
         static::assertSame([['app_errors', '1 × 5xx', 'bad'], ['app_slow', '2 slow', 'warn'], ['app_repeats', 'N+1', 'warn']], self::lines($digest));
         static::assertSame(['route', ['method' => 'GET', 'title' => 'app_errors']], [$digest->lines[0]->name->kind, $digest->lines[0]->name->data]);
         static::assertSame([
@@ -93,7 +91,6 @@ final class DigestsTest extends TestCase
         ], self::route('(other)', 2), 5)]);
 
         static::assertSame('ok', $digest->tone);
-        static::assertSame('27', $digest->groups[0][0]->value, 'the other routes count');
         static::assertSame([['app_b', 'p95', '975 ms'], ['app_c', 'p95', '98 ms'], ['app_d', 'p95', '24 ms']], self::lines($digest));
     }
 
@@ -106,7 +103,7 @@ final class DigestsTest extends TestCase
         static::assertSame([Family::Request], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
     }
 
-    public function testQueriesTellTheirCountAndTheirTimeThenTheSlowBeforeTheRepeatedBeforeTheLongest(): void
+    public function testQueriesListTheSlowBeforeTheRepeatedBeforeTheLongest(): void
     {
         $reader = $this->reader([
             Family::Query->value => new Report([
@@ -121,8 +118,7 @@ final class DigestsTest extends TestCase
         $digest = $this->queries()->digest($this->context($reader));
 
         static::assertSame(['queries', 'Queries', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Queries', '127', null], ['SQL time', '1.4 s', null]]], self::figures($digest));
-        static::assertSame([1, 2, 3], $digest->groups[0][0]->series?->values);
+        static::assertSame([], self::figures($digest), 'their count is in Activity');
         static::assertSame([['SELECT b', '3 slow', 'warn'], [self::SQL, 'N+1', 'warn'], ['SELECT a', 'total', '900 ms']], self::lines($digest));
         static::assertSame('sql', $digest->lines[0]->name->kind);
 
@@ -138,7 +134,7 @@ final class DigestsTest extends TestCase
         static::assertSame('zero', $digest->lines[0]->name->tone);
     }
 
-    public function testExceptionsTellTheirCountAndTheLastOneThenTheMostFrequentClasses(): void
+    public function testExceptionsListTheMostFrequentClasses(): void
     {
         $digest = $this->digest($this->exceptions(), [Family::Exception->value => new Report([
             self::exception('App\\Rare', 1, self::NOW - 3000),
@@ -148,10 +144,49 @@ final class DigestsTest extends TestCase
         ], null, 4, new Series([0, 4, 0], self::NOW, 60), [Metric::EXCEPTION_COUNT => self::counted(48)])], [self::SERVER_ERRORS => self::counted(35)]);
 
         static::assertSame(['exceptions', 'Exceptions', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Exceptions', '48', null], ['Last one', '2 min ago', null]]], self::figures($digest));
-        static::assertSame([0, 4, 0], $digest->groups[0][0]->series?->values);
+        static::assertSame([], self::figures($digest), 'their count is in Activity');
         static::assertSame([['App\\Frequent', null, '35'], ['App\\Second', null, '9'], ['App\\Third', null, '3']], self::lines($digest));
         static::assertSame('code', $digest->lines[0]->name->kind);
+    }
+
+    public function testActivityDrawsOneCountPerSourceInTheReportOfItsDigest(): void
+    {
+        $series = static fn(int ...$values): Series => new Series(array_values($values), self::NOW, 60);
+        $reader = $this->reader([
+            Family::Request->value => new Report([self::route('GET app_a', 10)], self::route('(other)', 2), 1, $series(0, 5, 7)),
+            Family::Query->value => new Report([self::query('a', 'SELECT a', 100, 900.0)], null, 1, $series(1, 2, 3), [Metric::QUERY_DURATION => new MetricValue(127, 1374.0, 300.0)]),
+            Family::Exception->value => new Report([self::exception('App\\Frequent', 35, self::NOW - 120)], null, 1, $series(0, 4, 0), [Metric::EXCEPTION_COUNT => self::counted(48)]),
+        ]);
+        $context = $this->context($reader);
+
+        $figures = array_map(static fn(ActivitySourceInterface $screen): DigestFigure => $screen->activity($context), [$this->requests(), $this->queries(), $this->exceptions()]);
+
+        static::assertSame(
+            [['Requests', '12', null, [0, 5, 7]], ['Queries', '127', null, [1, 2, 3]], ['Exceptions', '48', 'bad', [0, 4, 0]]],
+            array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone, $figure->series?->values], $figures),
+        );
+        static::assertSame([Metric::REQUEST_DURATION, Metric::QUERY_DURATION, Metric::EXCEPTION_COUNT], array_map(static fn(ReportQuery $query): ?string => $query->seriesMetric, $reader->queries));
+    }
+
+    public function testActivityWithoutDataCountsZeroInNoTone(): void
+    {
+        foreach ([$this->requests(), $this->queries(), $this->exceptions()] as $screen) {
+            $figure = $screen->activity($this->context($this->reader()));
+
+            static::assertSame(['0', true, null], [$figure->value, $figure->isMuted(), $figure->tone], $screen->id());
+        }
+    }
+
+    public function testACardThatListsNothingOfItsOwnNamesTheRest(): void
+    {
+        $requests = $this->digest($this->requests(), [Family::Request->value => new Report([], self::route('(other)', 2), 0)]);
+        $queries = $this->digest($this->queries(), [Family::Query->value => new Report([], self::query('(other)', '(other)', 5, 400.0, slow: 2), 0, null, [Metric::QUERY_DURATION => new MetricValue(5, 400.0, 100.0)])]);
+        $exceptions = $this->digest($this->exceptions(), [Family::Exception->value => new Report([], self::exception('(other)', 4, self::NOW), 0, null, [Metric::EXCEPTION_COUNT => self::counted(4)])]);
+
+        static::assertSame(['Other routes', 'p95'], \array_slice(self::lines($requests)[0], 0, 2));
+        static::assertSame([['Other queries', '2 slow', 'warn']], self::lines($queries));
+        static::assertSame([['Other exceptions', null, '4']], self::lines($exceptions));
+        static::assertSame([false, false, false], [$requests->empty, $queries->empty, $exceptions->empty]);
     }
 
     public function testHttpCallsTellTheirCountAndTheirTimeThenTheHostsThatFailBeforeTheSlowest(): void
@@ -345,9 +380,9 @@ final class DigestsTest extends TestCase
     public function testWithoutDataEveryDigestKeepsItsFiguresMutedWithoutALineAndSaysItIsEmpty(): void
     {
         $expected = [
-            'requests' => [[['Requests', '0', null], ['p95', '—', null]]],
-            'queries' => [[['Queries', '0', null], ['SQL time', '—', null]]],
-            'exceptions' => [[['Exceptions', '0', null], ['Last one', '—', null]]],
+            'requests' => [],
+            'queries' => [],
+            'exceptions' => [],
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
             'users' => [],
             'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
@@ -359,6 +394,7 @@ final class DigestsTest extends TestCase
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
             static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
+            static::assertSame($expected[$screen->id()] === [], $digest->none !== null, $screen->id() . ' says what it has not when it has no figure');
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
         }

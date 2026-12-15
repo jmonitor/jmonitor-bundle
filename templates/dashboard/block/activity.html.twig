@@ -1,0 +1,22 @@
+{% autoescape 'html' %}
+<section class="jm-card jm-activity" aria-labelledby="jm-activity">
+    <div class="jm-card__head jm-digest__head">
+        <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: 'activity'}, with_context = false) }}</span>
+        <h2 class="jm-card__title" id="jm-activity">Activity</h2>
+{% if page.period %}
+        <span class="jm-digest__top">{{ page.period|jmonitor_period }}</span>
+{% endif %}
+    </div>
+    <div class="jm-activity__curves" data-jm-curves>
+{% for figure in block.content %}
+        <div class="jm-activity__figure" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}">
+            <span class="jm-digest__label"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>{{ figure.label }}</span>
+            <p class="jm-activity__value{{ figure.muted ? ' jm-activity__value--zero' }}">{{ figure.value }}</p>
+{% if figure.series is not null %}
+            {{ jmonitor_curve(figure.series, figure.label, 'count', figure.tone) }}
+{% endif %}
+        </div>
+{% endfor %}
+    </div>
+</section>
+{% endautoescape %}

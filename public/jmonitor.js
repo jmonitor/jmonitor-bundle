@@ -323,9 +323,7 @@
     var CURVE = '.jm-curve[data-jm-curve-points]';
     var CURVE_SNAP = 12;
     var curve = null;
-    var curveTip = null;
-    var curveDot = null;
-    var curveGuide = null;
+    var curveMarks = [];
     var curveTitled = null;
     var curvePointer = null;
 
@@ -392,25 +390,83 @@
         }
     }
 
+    function hideCurveMark(mark) {
+        if (isOpen(mark.tip)) {
+            mark.tip.hidePopover();
+        }
+
+        mark.tip.hidden = true;
+        mark.dot.remove();
+        mark.guide.remove();
+    }
+
     function hideCurvePoint() {
-        if (curveTip && isOpen(curveTip)) {
-            curveTip.hidePopover();
-        }
-
-        if (curveTip) {
-            curveTip.hidden = true;
-        }
-
-        if (curveDot) {
-            curveDot.remove();
-            curveGuide.remove();
-        }
+        curveMarks.forEach(hideCurveMark);
     }
 
     function leaveCurve() {
         hideCurvePoint();
         giveTitleBack();
         curve = null;
+    }
+
+    function curveMark(rank) {
+        if (!curveMarks[rank]) {
+            var tip = curvePart('div', 'jm-tip jm-curve-tip');
+            tip.setAttribute('popover', 'manual');
+            tip.appendChild(curvePart('span', 'jm-curve-tip__time'));
+            tip.appendChild(curvePart('span', 'jm-curve-tip__value'));
+            curveMarks[rank] = { tip: tip, dot: curvePart('span', 'jm-curve__dot'), guide: curvePart('span', 'jm-curve__guide') };
+        }
+
+        return curveMarks[rank];
+    }
+
+    function curveSpacing(svg, points) {
+        var width = svg.getBoundingClientRect().width;
+
+        return points.length > 1 ? width / (points.length - 1) : width;
+    }
+
+    function curveStart(element, index, count) {
+        return parseInt(element.getAttribute('data-jm-curve-last'), 10) - (count - 1 - index) * parseInt(element.getAttribute('data-jm-curve-step'), 10);
+    }
+
+    function markCurvePoint(mark, element, points, index) {
+        var svg = element.querySelector('svg');
+        var box = svg.getBoundingClientRect();
+        var style = window.getComputedStyle(svg);
+        var top = parseFloat(style.paddingTop) || 0;
+        var inner = box.height - top - (parseFloat(style.paddingBottom) || 0);
+        var x = box.left + (points.length > 1 ? index * curveSpacing(svg, points) : 0);
+        var y = box.top + top + points[index][0] / svg.viewBox.baseVal.height * inner;
+        var frame = element.getBoundingClientRect();
+        var tip = mark.tip;
+
+        mark.guide.style.left = (x - frame.left) + 'px';
+        mark.dot.style.left = (x - frame.left) + 'px';
+        mark.dot.style.top = (y - frame.top) + 'px';
+        element.appendChild(mark.guide);
+        element.appendChild(mark.dot);
+
+        var host = element.closest('.jm') || document.body;
+        if (tip.parentNode !== host) {
+            host.appendChild(tip);
+        }
+
+        tip.firstChild.textContent = curveTime(curveStart(element, index, points.length));
+        tip.lastChild.textContent = points[index][1];
+        tip.hidden = false;
+
+        if (tip.showPopover && !isOpen(tip)) {
+            tip.showPopover();
+        }
+
+        var width = document.documentElement.clientWidth;
+        var below = box.bottom + 6;
+
+        tip.style.left = Math.round(Math.max(8, Math.min(x - tip.offsetWidth / 2, width - 8 - tip.offsetWidth))) + 'px';
+        tip.style.top = Math.round(below + tip.offsetHeight <= document.documentElement.clientHeight - 8 ? below : box.top - 6 - tip.offsetHeight) + 'px';
     }
 
     function showCurvePoint(element, clientX) {
@@ -429,9 +485,8 @@
             return;
         }
 
-        var box = svg.getBoundingClientRect();
-        var spacing = points.length > 1 ? box.width / (points.length - 1) : box.width;
-        var index = nearestPoint(points, points.length > 1 ? (clientX - box.left) / spacing : 0, Math.ceil(CURVE_SNAP / Math.max(1, spacing)));
+        var spacing = curveSpacing(svg, points);
+        var index = nearestPoint(points, points.length > 1 ? (clientX - svg.getBoundingClientRect().left) / spacing : 0, Math.ceil(CURVE_SNAP / Math.max(1, spacing)));
 
         if (index < 0) {
             hideCurvePoint();
@@ -439,51 +494,22 @@
             return;
         }
 
-        var style = window.getComputedStyle(svg);
-        var top = parseFloat(style.paddingTop) || 0;
-        var inner = box.height - top - (parseFloat(style.paddingBottom) || 0);
-        var x = box.left + (points.length > 1 ? index * spacing : 0);
-        var y = box.top + top + points[index][0] / svg.viewBox.baseVal.height * inner;
-        var frame = element.getBoundingClientRect();
+        var group = element.closest('[data-jm-curves]');
+        var others = group ? group.querySelectorAll(CURVE) : [];
+        var start = curveStart(element, index, points.length);
+        var marked = 1;
 
-        if (!curveDot) {
-            curveDot = curvePart('span', 'jm-curve__dot');
-            curveGuide = curvePart('span', 'jm-curve__guide');
+        markCurvePoint(curveMark(0), element, points, index);
+
+        for (var i = 0; i < others.length; i++) {
+            var otherPoints = others[i] === element ? [] : curvePoints(others[i]);
+
+            if (otherPoints[index] && curveStart(others[i], index, otherPoints.length) === start) {
+                markCurvePoint(curveMark(marked++), others[i], otherPoints, index);
+            }
         }
 
-        curveGuide.style.left = (x - frame.left) + 'px';
-        curveDot.style.left = (x - frame.left) + 'px';
-        curveDot.style.top = (y - frame.top) + 'px';
-        element.appendChild(curveGuide);
-        element.appendChild(curveDot);
-
-        if (!curveTip) {
-            curveTip = curvePart('div', 'jm-tip jm-curve-tip');
-            curveTip.setAttribute('popover', 'manual');
-            curveTip.appendChild(curvePart('span', 'jm-curve-tip__time'));
-            curveTip.appendChild(curvePart('span', 'jm-curve-tip__value'));
-        }
-
-        var host = element.closest('.jm') || document.body;
-        if (curveTip.parentNode !== host) {
-            host.appendChild(curveTip);
-        }
-
-        var last = parseInt(element.getAttribute('data-jm-curve-last'), 10);
-        var step = parseInt(element.getAttribute('data-jm-curve-step'), 10);
-        curveTip.firstChild.textContent = curveTime(last - (points.length - 1 - index) * step);
-        curveTip.lastChild.textContent = points[index][1];
-        curveTip.hidden = false;
-
-        if (curveTip.showPopover && !isOpen(curveTip)) {
-            curveTip.showPopover();
-        }
-
-        var width = document.documentElement.clientWidth;
-        var below = box.bottom + 6;
-
-        curveTip.style.left = Math.round(Math.max(8, Math.min(x - curveTip.offsetWidth / 2, width - 8 - curveTip.offsetWidth))) + 'px';
-        curveTip.style.top = Math.round(below + curveTip.offsetHeight <= document.documentElement.clientHeight - 8 ? below : box.top - 6 - curveTip.offsetHeight) + 'px';
+        curveMarks.slice(marked).forEach(hideCurveMark);
     }
 
     function followCurve() {

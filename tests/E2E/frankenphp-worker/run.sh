@@ -177,6 +177,10 @@ route_row() {
     flat "$1" | sed 's/<tr[ >]/\n&/g' | grep "data-jm-route=\"$2\"" || true
 }
 
+activity_of() {
+    flat "$1" | sed -n 's|.*\(<section [^>]*aria-labelledby="jm-activity"\)|\1|p' | sed 's|</section>.*||'
+}
+
 digest_of() {
     flat "$1" | sed -n "s|.*\(<section [^>]*aria-labelledby=\"jm-digest-$2\"\)|\1|p" | sed 's|</section>.*||'
 }
@@ -219,7 +223,8 @@ expect_overview() {
     esac
     flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited>' || fail "$2 does not frame the cards it awaits"
     requests="$(digest_of "$3" requests)"
-    [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card that $2 awaits does not count 30 requests: $requests"
+    activity="$(activity_of "$3")"
+    [ "$(figure_value "$activity" Requests)" = 30 ] || fail "the Activity card that $2 awaits does not count 30 requests: $activity"
     printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
     for component in frankenphp php; do
         components_of "$1" | grep -qw "$component" || fail "$2 has no pill for $component: $(components_of "$1")"
@@ -243,13 +248,13 @@ expect_total() {
 counted=0
 for _ in $(seq 1 30); do
     cards="$(curl -sf "$BASE/jmonitor/_fragment?cards=1")" || fail "GET /jmonitor/_fragment?cards=1 did not return 2xx"
-    if [ "$(figure_value "$(digest_of "$cards" requests)" Requests)" = 30 ]; then
+    if [ "$(figure_value "$(activity_of "$cards")" Requests)" = 30 ]; then
         counted=1
         break
     fi
     sleep 1
 done
-[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Requests card within 30 s'
+[ "$counted" = 1 ] || fail 'the Overview did not count 30 requests on its Activity card within 30 s'
 page="$(curl -sf "$BASE/jmonitor/")" || fail "GET /jmonitor/ did not return 2xx"
 expect_overview "$page" /jmonitor/ "$cards"
 if printf '%s\n' "$page" | grep -q 'class="jm-nav"'; then
