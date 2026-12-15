@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<div class="jm-digests" aria-busy="true" data-jm-awaited>
+<div class="jm-digests" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}" aria-busy="true" data-jm-awaited>
 {% for digest in block.content %}
     <section class="jm-card jm-digest jm-digest--{{ digest.id }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
         <div class="jm-card__head jm-digest__head">

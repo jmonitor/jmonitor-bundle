@@ -9,6 +9,10 @@
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
     var INTERVAL = 10000;
+    var TIMEOUT = 60000;
+    var TV_WIDTH = 1920;
+    var TV_HEIGHT = 1080;
+    var TV_IDLE = 2000;
     var FAST_DELAY = 2000;
     var FAST_TRIES = 5;
     var SECOND = 1000;
@@ -671,6 +675,7 @@
     var liveRefused = false;
     var sorts = readSorts();
     var resorted = false;
+    var tv = null;
 
     if (!url || !content) {
         return;
@@ -776,13 +781,16 @@
     }
 
     function render() {
+        var state = liveRefused || (enabled && failed) ? 'failed' : enabled ? 'live' : 'paused';
+
+        root.toggleAttribute('data-jm-stale', state === 'failed');
+
         if (!toggle) {
             return;
         }
 
         var elapsed = age();
         var fresh = elapsed < SECOND;
-        var state = liveRefused || (enabled && failed) ? 'failed' : enabled ? 'live' : 'paused';
         var widest = duration(59 * 60 * SECOND);
         var retrying = liveRefused ? '' : ' · retrying';
         var texts = {
@@ -1194,7 +1202,13 @@
 
         inFlight = true;
 
+        var aborter = new AbortController();
+        var limit = window.setTimeout(function () {
+            aborter.abort();
+        }, TIMEOUT);
+
         fetch(target, {
+            signal: aborter.signal,
             credentials: 'same-origin',
             cache: 'no-store',
             redirect: 'manual',
@@ -1237,6 +1251,7 @@
                 mark(true);
             })
             .then(function () {
+                window.clearTimeout(limit);
                 inFlight = false;
 
                 if (resorted && content === pageContent) {
@@ -1274,6 +1289,144 @@
             window.clearInterval(timer);
             timer = null;
         }
+    }
+
+    function applyLive() {
+        markFailed(false);
+        start();
+        refresh();
+        showRestLink();
+    }
+
+    function offerTv() {
+        var button = document.querySelector('[data-jm-tv-toggle]');
+
+        if (!button || !root.querySelector('[data-jm-tv-head]') || !document.fullscreenEnabled) {
+            return;
+        }
+
+        button.hidden = false;
+
+        button.addEventListener('click', function () {
+            if (!tv) {
+                root.requestFullscreen().catch(function () {
+                    // refused by the browser: the page stays as it is
+                });
+            }
+        });
+
+        document.addEventListener('fullscreenchange', function () {
+            if (document.fullscreenElement === root && !tv) {
+                enterTv();
+            } else if (document.fullscreenElement !== root && tv) {
+                leaveTv();
+                button.focus({ preventScroll: true });
+            }
+        });
+
+        window.addEventListener('resize', fitTv);
+
+        root.addEventListener('mousemove', function () {
+            if (tv) {
+                waitForIdle();
+            }
+        });
+    }
+
+    function enterTv() {
+        var page = document.documentElement.style;
+        var head = root.querySelector('[data-jm-tv-head]');
+        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer]');
+
+        for (var i = 0; i < opened.length; i++) {
+            if (isOpen(opened[i])) {
+                opened[i].hidePopover();
+            }
+        }
+
+        tv = { live: enabled, overflow: page.overflow, gutter: page.scrollbarGutter, moved: [], idle: null, lock: null };
+        moveToTv(document.querySelector('[data-jm-slot="alerts"]'), head, head.querySelector('[data-jm-tv-period]'));
+        moveToTv(toggle, head, null);
+        head.inert = true;
+        pageContent.inert = true;
+        page.overflow = 'hidden';
+        page.scrollbarGutter = 'auto';
+        root.classList.add('jm-tv');
+        fitTv();
+        waitForIdle();
+        keepAwake();
+
+        if (!enabled || liveRefused) {
+            enabled = true;
+            liveRefused = false;
+            applyLive();
+        }
+    }
+
+    function leaveTv() {
+        var left = tv;
+
+        tv = null;
+        window.clearTimeout(left.idle);
+        left.moved.forEach(function (move) {
+            move.place.replaceWith(move.element);
+        });
+        pageContent.inert = false;
+        document.documentElement.style.overflow = left.overflow;
+        document.documentElement.style.scrollbarGutter = left.gutter;
+        root.classList.remove('jm-tv', 'jm-tv--idle');
+        root.style.removeProperty('--jm-tv-zoom');
+
+        if (left.lock) {
+            left.lock.release();
+        }
+
+        if (!left.live) {
+            enabled = false;
+            applyLive();
+        }
+    }
+
+    function moveToTv(element, head, before) {
+        if (element) {
+            var place = document.createComment('');
+
+            element.replaceWith(place);
+            head.insertBefore(element, before);
+            tv.moved.push({ element: element, place: place });
+        }
+    }
+
+    function fitTv() {
+        if (tv) {
+            root.style.setProperty('--jm-tv-zoom', Math.min(window.innerWidth / TV_WIDTH, window.innerHeight / TV_HEIGHT).toFixed(4));
+        }
+    }
+
+    function waitForIdle() {
+        window.clearTimeout(tv.idle);
+        root.classList.remove('jm-tv--idle');
+        tv.idle = window.setTimeout(function () {
+            root.classList.add('jm-tv--idle');
+        }, TV_IDLE);
+    }
+
+    function keepAwake() {
+        var asked = tv;
+
+        if (!asked || document.hidden || !navigator.wakeLock) {
+            return;
+        }
+
+        navigator.wakeLock.request('screen').then(function (lock) {
+            if (tv === asked) {
+                asked.lock = lock;
+            } else {
+                lock.release();
+            }
+        }, function () {
+            // refused by the browser: the screen follows the settings of the machine
+        });
     }
 
     function sameAddress(a, b) {
@@ -1344,7 +1497,7 @@
                 return null;
             })
             .then(function (html) {
-                if (asked !== generation) {
+                if (asked !== generation || tv) {
                     return;
                 }
 
@@ -1475,12 +1628,11 @@
             enabled = liveRefused || !enabled;
             liveRefused = false;
             writePreference(enabled);
-            markFailed(false);
-            start();
-            refresh();
-            showRestLink();
+            applyLive();
         });
     }
+
+    offerTv();
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
@@ -1488,6 +1640,7 @@
         } else {
             start();
             refresh();
+            keepAwake();
         }
 
         tickAge();

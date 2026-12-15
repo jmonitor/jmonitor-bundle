@@ -84,7 +84,7 @@
 {% endfor %}
 {% for absent in stack.absent %}
 {% set id = 'jm-absent-' ~ absent.id|url_encode %}
-                <li class="jm-pills__item">
+                <li class="jm-pills__item jm-pills__item--off">
                     <button type="button" class="jm-pill jm-pill--off" id="{{ id }}" aria-describedby="{{ id }}-reason" data-jm-tip data-jm-absent="{{ absent.id }}">
                         <span class="jm-visually-hidden">{{ words.off }}</span>
                         {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'off', class: 'jm-pill__dot'}, with_context = false) }}

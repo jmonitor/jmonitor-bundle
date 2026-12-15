@@ -65,6 +65,7 @@ final class PageRenderer
             'token' => $detail === null ? $token : null,
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
+            'tv' => $page->screen instanceof OverviewScreen,
         ];
 
         return new PageContent(
