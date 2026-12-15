@@ -5,6 +5,7 @@
     var CHECKS_KEY = 'jmonitor.checks';
     var AVATARS_KEY = 'jmonitor.avatars';
     var SORTS_KEY = 'jmonitor.sorts';
+    var WIDTH_KEY = 'jmonitor.width';
     var SORT = /^[a-z0-9]+\.(asc|desc)$/;
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
@@ -27,6 +28,50 @@
     var photos = readAvatars() === 'gravatar';
     showAvatars(document);
     offerAvatars();
+    offerWidth();
+
+    function offerWidth() {
+        var rail = document.querySelector('[data-jm-wide]');
+        if (!rail) {
+            return;
+        }
+
+        var wide = false;
+        try {
+            wide = window.localStorage.getItem(WIDTH_KEY) === 'wide';
+        } catch (e) {
+            // storage blocked: the page opens at its usual width
+        }
+
+        showWidth(rail, wide);
+        rail.hidden = false;
+        rail.addEventListener('click', function (event) {
+            if (!event.target.closest('[data-jm-wide-toggle]')) {
+                return;
+            }
+
+            wide = !wide;
+            try {
+                window.localStorage.setItem(WIDTH_KEY, wide ? 'wide' : 'usual');
+            } catch (e) {
+                // storage blocked: the width lasts until the page is left
+            }
+            showWidth(rail, wide);
+        });
+    }
+
+    function showWidth(rail, wide) {
+        var button = rail.querySelector('[data-jm-wide-toggle]');
+        var label = wide ? 'Narrow the page' : 'Widen the page';
+
+        if (wide) {
+            document.body.setAttribute('data-jm-width', 'wide');
+        } else {
+            document.body.removeAttribute('data-jm-width');
+        }
+        button.setAttribute('aria-label', label);
+        button.title = label;
+    }
 
     function readAvatars() {
         try {
