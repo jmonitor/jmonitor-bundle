@@ -9,7 +9,8 @@
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
     var INTERVAL = 10000;
-    var TIMEOUT = 60000;
+    var LATE = 60000;
+    var TIMEOUT = 300000;
     var TV_WIDTH = 1920;
     var TV_HEIGHT = 1080;
     var TV_IDLE = 2000;
@@ -1203,6 +1204,10 @@
         inFlight = true;
 
         var aborter = new AbortController();
+        var late = window.setTimeout(function () {
+            mark(true);
+        }, LATE);
+        // PHP does not see the abort and may still hold the request: each try can take one more worker
         var limit = window.setTimeout(function () {
             aborter.abort();
         }, TIMEOUT);
@@ -1251,6 +1256,7 @@
                 mark(true);
             })
             .then(function () {
+                window.clearTimeout(late);
                 window.clearTimeout(limit);
                 inFlight = false;
 
@@ -1305,10 +1311,13 @@
             return;
         }
 
+        var scrolled = 0;
+
         button.hidden = false;
 
         button.addEventListener('click', function () {
             if (!tv) {
+                scrolled = window.scrollY;
                 root.requestFullscreen().catch(function () {
                     // refused by the browser: the page stays as it is
                 });
@@ -1321,6 +1330,7 @@
             } else if (document.fullscreenElement !== root && tv) {
                 leaveTv();
                 button.focus({ preventScroll: true });
+                window.scrollTo(0, scrolled);
             }
         });
 
