@@ -9,9 +9,9 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
+use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
@@ -29,9 +29,10 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInterface
+final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceInterface
 {
     private const LIMIT = 50;
+    private const DEFINITION = 'Errors your code did not recover from. The trace is in your logs.';
     private const OTHER_EXCEPTIONS = 'Other exceptions';
 
     public function __construct(
@@ -103,18 +104,36 @@ final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInte
 
     public function digest(DigestContext $context): Digest
     {
-        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
-        $empty = $report->rows === [] && $report->other === null;
-        $tiles = self::tiles($report, $context->now);
+        $report = self::digestReport($context);
+        $line = static fn(ReportRow $class, Cell $name): DigestLine => DigestLine::valued($name, Format::number($class->count(Metric::EXCEPTION_COUNT)));
+        $lines = array_map(static fn(ReportRow $class): DigestLine => $line($class, new Cell($class->key, kind: 'code')), \array_slice(self::sorted($report->rows, 'count', 'desc'), 0, Digest::MAX_LINES));
+
+        if ($lines === [] && $report->other !== null) {
+            $lines = [$line($report->other, new Cell(self::OTHER_EXCEPTIONS))];
+        }
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [[DigestFigure::ofTile($tiles, 'Exceptions'), DigestFigure::ofTile($tiles, 'Last one')]],
-            array_map(static fn(ReportRow $class): DigestLine => DigestLine::valued(new Cell($class->key, kind: 'code'), Format::number($class->count(Metric::EXCEPTION_COUNT))), \array_slice(self::sorted($report->rows, 'count', 'desc'), 0, Digest::MAX_LINES)),
-            $empty,
+            [],
+            $lines,
+            $lines === [],
+            none: 'No exception',
         );
+    }
+
+    public function activity(DigestContext $context): DigestFigure
+    {
+        $report = self::digestReport($context);
+        $count = $report->totals[Metric::EXCEPTION_COUNT]->count ?? 0;
+
+        return new DigestFigure($this->digestTitle(), Format::number($count), self::DEFINITION, $report->series, $count > 0 ? 'bad' : null);
+    }
+
+    private static function digestReport(DigestContext $context): Report
+    {
+        return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
     }
 
     /** @param list<Row> $rows */
@@ -146,7 +165,7 @@ final class ExceptionsScreen implements StorageScreenInterface, DigestSourceInte
         $classes = $report->keyCount + ($report->other === null ? 0 : 1);
 
         return [
-            new Tile('Exceptions', Format::number($count), 'Errors your code did not recover from. The trace is in your logs.', series: $report->series),
+            new Tile('Exceptions', Format::number($count), self::DEFINITION, series: $report->series),
             new Tile('Classes', Format::number($classes) . ($report->other === null ? '' : '+'), 'Distinct kinds of error.'),
             new Tile('Last one', $count > 0 ? Format::ago((int) $last, $now) : Tile::NO_VALUE, 'When the most recent one was thrown.'),
         ];

@@ -2425,6 +2425,60 @@ body.jm .jm-table-wrap {
     color: var(--jm-muted);
 }
 
+.jm-activity {
+    container-type: inline-size;
+    container-name: jm-activity;
+    margin-bottom: var(--jm-grid-gap);
+}
+
+.jm-activity__curves {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 16px 32px;
+    padding: 14px 16px 16px;
+}
+
+@container jm-activity (width < 720px) {
+    .jm-activity__curves {
+        grid-auto-flow: row;
+    }
+}
+
+.jm-activity__figure {
+    min-width: 0;
+}
+
+.jm .jm-activity__value {
+    margin: 0 0 10px;
+    color: var(--jm-text-strong);
+    font-size: 34px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.jm .jm-activity__value--zero {
+    color: var(--jm-muted);
+}
+
+.jm-activity__figure .jm-curve {
+    max-width: none;
+    margin: 0;
+}
+
+.jm-activity__figure .jm-sparkline {
+    height: 150px;
+    border-radius: var(--jm-radius-sm);
+}
+
+@container jm-activity (width < 720px) {
+    .jm-activity__figure .jm-sparkline,
+    .jm-activity__figure > .jm-awaited--curve {
+        height: 96px;
+    }
+}
+
 .jm-digests {
     container-type: inline-size;
     container-name: jm-digests;
@@ -2705,6 +2759,16 @@ body.jm .jm-table-wrap {
     width: 96px;
     height: 22px;
     margin: 5px 0 2px;
+}
+
+.jm-awaited--figure {
+    width: 96px;
+    height: 1.2em;
+}
+
+.jm-awaited--curve {
+    height: 150px;
+    border-radius: var(--jm-radius-sm);
 }
 
 .jm-awaited__line {

@@ -8,10 +8,12 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class AwaitedDigest
 {
     /**
-     * @param string $id the id of the screen it opens
+     * @param string $id       the id of the screen it opens
+     * @param bool   $activity whether the Activity card draws a curve under its title
      */
     public function __construct(
         public readonly string $id,
         public readonly string $title,
+        public readonly bool $activity = false,
     ) {}
 }

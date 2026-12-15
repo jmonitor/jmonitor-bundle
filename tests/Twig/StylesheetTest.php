@@ -849,6 +849,21 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testTheCurvesOfActivityShareItsRowOrStandInOneColumn(): void
+    {
+        static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-activity'], ['margin-bottom', 'var(--jm-grid-gap)']], self::declarationsOf('.jm-activity', null));
+        static::assertContains(['grid-auto-flow', 'column'], self::declarationsOf('.jm-activity__curves', null));
+        static::assertContains(['grid-auto-columns', 'minmax(0, 1fr)'], self::declarationsOf('.jm-activity__curves', null), 'one, two or three curves of one width');
+        static::assertSame([['grid-auto-flow', 'row']], self::declarationsOf('.jm-activity__curves', '@container jm-activity (width < 720px)'));
+        static::assertContains(['max-width', 'none'], self::declarationsOf('.jm-activity__figure .jm-curve', null));
+
+        foreach ([null, '@container jm-activity (width < 720px)'] as $at) {
+            $curve = array_column(self::declarationsOf('.jm-activity__figure .jm-sparkline', $at), 1, 0)['height'];
+            $awaited = array_column(self::declarationsOf($at === null ? '.jm-awaited--curve' : '.jm-activity__figure > .jm-awaited--curve', $at), 1, 0)['height'];
+            static::assertSame($curve, $awaited, 'the page does not move when the curves arrive');
+        }
+    }
+
     public function testEveryClassOfTheStackHasARuleAndEveryRuleAClassOfItsTemplate(): void
     {
         $pattern = '/jm-(?:stack|srv|pills|pill)(?:__[a-z]+)?(?:--[a-z]+)?/';
@@ -891,7 +906,7 @@ final class StylesheetTest extends TestCase
         $open = array_column(self::declarationsOf('.jm .jm-digest__open', null), 1, 0);
         static::assertSame(['44px', '44px', 'none', 'auto', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['margin-left'], $open['color']]);
         static::assertSame([['display', 'flex'], ['flex', 'none'], ['color', 'var(--jm-muted)'], ['opacity', '.7']], self::declarationsOf('.jm-card__icon', null));
-        static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
+        static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-activity .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
     }
 
     public function testAGroupOfFiguresIsSeparatedByALineThatALeadingGroupOfARowHides(): void

@@ -13,6 +13,7 @@ final class ScreenView
      * @param list<Tile>                              $tiles
      * @param array{title: string, text: string}|null $emptyState
      * @param list<Digest>                            $digests
+     * @param list<DigestFigure>                      $activity
      */
     public function __construct(
         public readonly array $tables = [],
@@ -22,6 +23,7 @@ final class ScreenView
         public readonly array $digests = [],
         public readonly ?StackGlance $stack = null,
         public readonly ?Drawer $drawer = null,
+        public readonly array $activity = [],
     ) {}
 
     public function isEmpty(): bool

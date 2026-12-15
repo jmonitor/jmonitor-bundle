@@ -172,6 +172,7 @@
 }
 
 .jm--easyadmin .jm-srv .jm-digest__head,
+.jm--easyadmin .jm-activity .jm-digest__head,
 .jm--easyadmin .jm-digest .jm-digest__head {
     padding: 0 var(--ea-sp-2) 0 var(--ea-sp-8);
 }

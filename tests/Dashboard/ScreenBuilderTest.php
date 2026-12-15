@@ -1254,7 +1254,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder($reader)->create(self::overview($glance), '6h', 'total', 'asc');
 
         static::assertSame(['read request', 'stack after 1 totals'], $journal);
-        static::assertSame([Block::STACK, Block::DIGESTS], self::types($page->blocks));
+        static::assertSame([Block::STACK, Block::ACTIVITY, Block::DIGESTS], self::types($page->blocks));
         static::assertSame(Period::SixHours, $page->period);
         static::assertSame('', $page->sort);
         static::assertSame([], $page->sorts);
@@ -1309,7 +1309,7 @@ final class ScreenBuilderTest extends TestCase
 
         $page = (new ScreenBuilder(self::requestReader(), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
 
-        static::assertSame([Block::DIGESTS], self::types($page->blocks));
+        static::assertSame([Block::ACTIVITY, Block::DIGESTS], self::types($page->blocks));
         static::assertSame(['requests'], self::digestIds($page));
         static::assertContains('Storage', self::settingNames($page));
         static::assertSame(['error JMonitor could not read the stack: No reader of the live stack.'], $logger->messages);
@@ -1322,7 +1322,7 @@ final class ScreenBuilderTest extends TestCase
 
         $page = (new ScreenBuilder(self::requestReader(), true, new MockClock('@1800000000'), logger: $logger))->create(self::overview($glance), null, null, null);
 
-        static::assertSame([Block::DIGESTS], self::types($page->blocks));
+        static::assertSame([Block::ACTIVITY, Block::DIGESTS], self::types($page->blocks));
         static::assertSame(['error JMonitor could not read the stack: Call to a member function on null'], $logger->messages);
     }
 
@@ -1456,7 +1456,7 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => $builder) {
             $page = $builder->create(self::overview($glance), null, null, null);
 
-            static::assertSame(['stack ready', 'digests ready'], self::shape($page), $case);
+            static::assertSame(['stack ready', 'activity ready', 'digests ready'], self::shape($page), $case);
             static::assertSame(['requests'], self::digestIds($page), $case);
             static::assertContains('Storage', self::settingNames($page), $case);
             static::assertSame('ready', $page->state(), $case);
@@ -1475,8 +1475,8 @@ final class ScreenBuilderTest extends TestCase
         ] as $case => $builder) {
             $page = $builder->create(self::overview(null), null, null, null);
 
-            static::assertSame(['digests ready'], self::shape($page), $case);
-            $digests = $page->blocks[0]->content;
+            static::assertSame(['activity ready', 'digests ready'], self::shape($page), $case);
+            $digests = $page->blocks[1]->content;
             static::assertIsArray($digests);
             static::assertSame(['bad', true], [$digests[0]->tone, $digests[0]->empty], $case);
         }
@@ -1502,13 +1502,13 @@ final class ScreenBuilderTest extends TestCase
 
         $page = $this->builder()->create(self::overview($glance), null, null, null);
 
-        static::assertSame(['stack ready', 'digests ready'], self::shape($page));
+        static::assertSame(['stack ready', 'activity ready', 'digests ready'], self::shape($page));
         static::assertNotNull($page->raised);
-        $digests = $page->blocks[1]->content;
+        $digests = $page->blocks[2]->content;
         static::assertIsArray($digests);
         static::assertSame([true, []], [$digests[0]->empty, $digests[0]->lines]);
         static::assertContains('Storage', self::settingNames($page));
-        static::assertSame(['digests ready'], self::shape($this->builder()->create(self::overview(null), null, null, null)));
+        static::assertSame(['activity ready', 'digests ready'], self::shape($this->builder()->create(self::overview(null), null, null, null)));
     }
 
     private function assertTheOverviewTellsItsCauseOnce(ScreenBuilder $builder, bool $storageFailed, string $state): void

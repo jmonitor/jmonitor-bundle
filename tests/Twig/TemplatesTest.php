@@ -17,6 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
@@ -582,6 +583,7 @@ final class TemplatesTest extends TestCase
             'users' => $line,
             'background' => $line,
             'jmonitor' => $line,
+            'activity' => $line,
             'stack' => $line,
             'system' => $line,
             'php' => ['logo', '0 0 128 128', null, false],
@@ -1413,6 +1415,56 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $lines->eq(2)->filter('.jm-digest__unit'));
         static::assertCount(0, $lines->filter('a'), 'a line is not a link');
         static::assertSame('App\Message\Ping 3', $cards->eq(1)->filter('.jm-digest__line')->text());
+    }
+
+    public function testTheActivityDrawsACurvePerFigureEvenAtZeroAndNamesNoTimeUnderThem(): void
+    {
+        $figures = [
+            new DigestFigure('Requests', '3,814', series: new Series([1, 4, 2], 0, 60)),
+            new DigestFigure('Queries', '0', series: new Series([0, 0, 0], 0, 60)),
+            new DigestFigure('Exceptions', '48', 'Errors', new Series([0, 4, 0], 0, 60), 'bad'),
+        ];
+        $card = (new Crawler($this->mapScreen(['requests'], Block::activity($figures))))->filter('.jm-screen--wide > section.jm-card.jm-activity');
+
+        static::assertSame(['Activity', 'Last hour'], [$card->filter('h2#jm-activity')->text(), $card->filter('.jm-digest__top')->text()]);
+        static::assertSame('jm-activity', $card->attr('aria-labelledby'));
+        static::assertCount(0, $card->filter('a, button'), 'it opens nothing');
+        $shown = $card->filter('[data-jm-curves] > .jm-activity__figure');
+        static::assertSame(['Requests=3,814', 'Queries=0', 'Exceptions=48'], $shown->each(static fn(Crawler $figure): string => $figure->attr('data-jm-figure') . '=' . $figure->attr('data-jm-value')));
+        static::assertSame(['Requests 3,814', 'Queries 0', 'Exceptions 48'], $shown->each(static fn(Crawler $figure): string => $figure->text()), 'the time is told on hover');
+        static::assertSame(['jm-activity__value', 'jm-activity__value jm-activity__value--zero', 'jm-activity__value'], $shown->each(static fn(Crawler $figure): string => (string) $figure->filter('p')->attr('class')));
+        static::assertSame(['jm-curve', 'jm-curve', 'jm-curve jm-curve--bad'], $card->filter('.jm-curve')->each(static fn(Crawler $curve): string => (string) $curve->attr('class')));
+        static::assertSame([null, null, 'Errors'], $card->filter('.jm-digest__label')->each(static fn(Crawler $label): ?string => $label->attr('title')));
+
+        $unread = (new Crawler($this->mapScreen(['requests'], Block::activity([new DigestFigure('Requests', '0')]))))->filter('.jm-activity__figure > .jm-curve');
+        static::assertCount(1, $unread->filter('svg.jm-sparkline[aria-hidden="true"]'), 'without a table to read, the ground of the curve keeps its room');
+        static::assertNull($unread->attr('data-jm-curve-points'));
+
+        $frames = (new Crawler($this->mapScreen(['requests'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests', true), new AwaitedDigest('http', 'HTTP calls')]))))->filter('.jm-digest--awaited');
+        static::assertSame(['Requests Reading…', 'HTTP calls Reading…'], $frames->each(static fn(Crawler $frame): string => $frame->text()));
+        static::assertSame([0, 1], $frames->each(static fn(Crawler $frame): int => $frame->filter('.jm-digest__figures')->count()), 'a card whose count is in Activity awaits no figure');
+
+        $awaited = (new Crawler($this->mapScreen(['requests'], Block::awaitedActivity(['Requests', 'Queries']))))->filter('.jm-screen--wide > section.jm-activity');
+
+        static::assertSame(['Activity', 'true'], [$awaited->filter('h2')->text(), $awaited->attr('aria-busy')]);
+        static::assertSame(['Requests Reading…', 'Queries Reading…'], $awaited->filter('.jm-activity__figure')->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertCount(0, $awaited->filter('[data-jm-figure], .jm-curve'));
+    }
+
+    public function testTheActivityIsEscapedAndReadsNoHostGlobal(): void
+    {
+        $h = self::HOSTILE;
+        foreach ([Block::activity([new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60))]), Block::awaitedActivity([$h])] as $block) {
+            $context = ['page' => new Page(new StubBlockScreen('overview'), [$block], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
+            $html = $this->render('_screen.html.twig', $context);
+
+            static::assertStringNotContainsString('<b>', $html);
+            static::assertStringNotContainsString('&"x', $html);
+
+            foreach (['a string', new \ArrayObject(['label' => 'x', 'value' => 'y']), new \stdClass(), true, false, null] as $global) {
+                static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['figure', 'label', 'digested'], $global)));
+            }
+        }
     }
 
     public function testACardOfAScreenIsEscapedAndReadsNoHostGlobal(): void

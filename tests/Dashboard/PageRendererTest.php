@@ -213,7 +213,7 @@ final class PageRendererTest extends TestCase
 
         static::assertSame(['Overview', 'jm-visually-hidden'], [$fragment->filter('.jm-screen > h1')->text(), $fragment->filter('.jm-screen > h1')->attr('class')]);
         static::assertCount(0, $fragment->filter('.jm-heading'), 'the page opens on its cards');
-        static::assertSame(['Requests'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['Activity', 'Requests'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
         static::assertSame(['Configuration'], $fragment->filter('template[data-jm-slot-content="drawer"] h3')->each(static fn(Crawler $h3): string => $h3->text()), 'a refresh brings the content of the drawer');
         static::assertSame(['Display', 'Configuration'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
     }
@@ -257,6 +257,7 @@ final class PageRendererTest extends TestCase
 
         static::assertSame([0, [], [false]], [$storage->stores, $reader->queries, $stack->refreshes], 'the page neither flushes nor reads its cards, and reads the stack without its slow reads');
         static::assertSame(['Requests'], $page->filter('.jm-digests[data-jm-awaited] > .jm-digest--awaited h2')->each(static fn(Crawler $h2): string => $h2->text()));
+        static::assertSame(['Requests'], $page->filter('.jm-activity[aria-busy="true"] .jm-digest__label')->each(static fn(Crawler $label): string => $label->text()));
         static::assertCount(0, $page->filter('[data-jm-figure], .jm-raised__toggle'));
         static::assertCount(1, $page->filter('.jm-screen[data-jm-reading]'));
         static::assertStringContainsString('rest=1', (string) $page->filter('a[data-jm-rest]')->attr('href'));
@@ -265,14 +266,14 @@ final class PageRendererTest extends TestCase
 
         static::assertSame([1, [false, false]], [$storage->stores, $stack->refreshes], 'the cards are read after a flush, without the slow reads of the stack');
         static::assertNotSame([], $reader->queries);
-        static::assertCount(1, $cards->filter('.jm-digest--requests [data-jm-figure="Requests"]'));
+        static::assertCount(1, $cards->filter('.jm-activity [data-jm-figure="Requests"]'));
         static::assertCount(0, $cards->filter('[data-jm-awaited], [data-jm-reading], a[data-jm-rest]'));
 
         $renderer->fragment(Request::create('/'), '', new FakeHostUrls());
         $whole = new Crawler($renderer->page(Request::create('/', parameters: ['rest' => '1']), '', new FakeHostUrls())->html);
 
         static::assertSame([false, false, true, true], $stack->refreshes, 'a refresh and the whole page start them');
-        static::assertCount(1, $whole->filter('.jm-digest--requests [data-jm-figure="Requests"]'));
+        static::assertCount(1, $whole->filter('.jm-activity [data-jm-figure="Requests"]'));
         static::assertCount(0, $whole->filter('[data-jm-awaited]'));
     }
 
