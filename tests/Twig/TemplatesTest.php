@@ -2173,7 +2173,7 @@ final class TemplatesTest extends TestCase
         );
         static::assertSame(['li', 'li', 'li'], $cards->each(static fn(Crawler $card): string => $card->nodeName()));
         static::assertSame(
-            ['jm-card__item jm-ccheck jm-ccheck--bad', 'jm-card__item jm-ccheck jm-ccheck--warn', 'jm-card__item jm-ccheck jm-ccheck--info'],
+            ['jm-ccheck jm-ccheck--bad', 'jm-ccheck jm-ccheck--warn', 'jm-ccheck jm-ccheck--info'],
             $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')),
         );
         static::assertSame(

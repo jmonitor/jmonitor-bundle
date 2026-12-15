@@ -3,11 +3,9 @@
     --jm-bg-gradient: none;
     --jm-header-bg: rgba(20, 23, 26, .86);
     --jm-surface: rgba(165, 182, 255, .055);
-    --jm-surface-hover: rgba(165, 182, 255, .04);
     --jm-surface-strong: rgba(165, 182, 255, .1);
     --jm-border: rgba(165, 182, 255, .12);
     --jm-border-subtle: rgba(165, 182, 255, .07);
-    --jm-card-bg: rgba(165, 182, 255, .03);
     --jm-card-head-bg: rgba(165, 182, 255, .05);
     --jm-flat-bg: #1c2025;
     --jm-flat-strong-bg: #252b33;
@@ -84,11 +82,9 @@
     --jm-bg: #f5f7fa;
     --jm-header-bg: rgba(245, 247, 250, .86);
     --jm-surface: #fff;
-    --jm-surface-hover: rgba(37, 64, 143, .035);
     --jm-surface-strong: rgba(37, 64, 143, .08);
     --jm-border: rgba(37, 64, 143, .14);
     --jm-border-subtle: rgba(37, 64, 143, .08);
-    --jm-card-bg: #fff;
     --jm-card-head-bg: rgba(37, 64, 143, .035);
     --jm-flat-bg: #fff;
     --jm-flat-strong-bg: #f1f4f9;
@@ -1136,7 +1132,7 @@ body.jm .jm-header {
 }
 
 .jm-cchecks__card:not([open]) > .jm-cchecks__head {
-    border-bottom: 0;
+    padding-bottom: 14px;
 }
 
 .jm-cchecks__card:not([open]) > .jm-cchecks__head::after {
@@ -1146,7 +1142,7 @@ body.jm .jm-header {
 
 .jm .jm-cchecks__head:focus-visible {
     outline-offset: -2px;
-    border-radius: 0;
+    border-radius: var(--jm-radius);
 }
 
 .jm .jm-ccheck {
@@ -1247,6 +1243,8 @@ body.jm .jm-header {
     align-items: stretch;
     gap: 8px;
     min-width: 0;
+    border-color: transparent;
+    background: var(--jm-flat-bg);
 }
 
 .jm .jm-fbox__reading {
@@ -1393,8 +1391,7 @@ body.jm .jm-header {
 }
 
 .jm-panel__footer {
-    padding: 10px 16px;
-    border-top: 1px solid var(--jm-border);
+    padding: 0 var(--jm-card-gutter) 12px;
     color: var(--jm-muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
@@ -1468,27 +1465,25 @@ body.jm .jm-table-wrap {
 }
 
 .jm-part__body > :not(.jm-panel) {
-    margin: 12px 16px;
-}
-
-.jm-part__body > * + .jm-panel {
-    border-top: 1px solid var(--jm-border);
+    margin: 6px var(--jm-card-gutter) 12px;
 }
 
 .jm-table-wrap {
     position: relative;
+    margin: 0 calc(var(--jm-card-gutter) - 8px) 8px;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }
 
 .jm-table-wrap:focus-visible {
     outline-offset: -2px;
-    border-radius: 0 0 var(--jm-radius) var(--jm-radius);
+    border-radius: var(--jm-radius-sm);
 }
 
 .jm-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0 4px;
     font-size: 14px;
 }
 
@@ -1500,19 +1495,23 @@ body.jm .jm-table-wrap {
 }
 
 .jm-table thead th {
-    border-bottom: 1px solid var(--jm-border);
+    padding-block: 4px;
     color: var(--jm-muted);
     font-size: 13px;
     font-weight: 400;
     white-space: nowrap;
 }
 
-.jm-table tbody tr + tr > * {
-    border-top: 1px solid var(--jm-border-subtle);
+.jm-table tbody tr > * {
+    background: var(--jm-flat-strong-bg);
 }
 
-.jm-table tbody tr:hover > * {
-    background: var(--jm-surface-hover);
+.jm-table tbody tr > :first-child {
+    border-radius: var(--jm-radius-sm) 0 0 var(--jm-radius-sm);
+}
+
+.jm-table tbody tr > :last-child {
+    border-radius: 0 var(--jm-radius-sm) var(--jm-radius-sm) 0;
 }
 
 .jm-table tbody th {
@@ -1521,12 +1520,12 @@ body.jm .jm-table-wrap {
 
 .jm-table th:first-child,
 .jm-table td:first-child {
-    padding-left: 16px;
+    padding-left: 8px;
 }
 
 .jm-table th:last-child,
 .jm-table td:last-child {
-    padding-right: 16px;
+    padding-right: 8px;
 }
 
 .jm-table .jm-num {
@@ -1594,7 +1593,8 @@ body.jm .jm-table-wrap {
     opacity: 0;
 }
 
-.jm-num .jm-sort__icon {
+.jm-num .jm-sort__icon,
+.jm-table th:last-child .jm-sort__icon {
     right: 100%;
     left: auto;
     margin-right: 4px;
@@ -1689,7 +1689,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm-table .jm-zero {
-    color: var(--jm-faint);
+    color: var(--jm-muted);
 }
 
 .jm-table .jm-warn {
@@ -1707,7 +1707,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm-table tbody .jm-row--nested > * {
-    background: var(--jm-surface-strong);
+    background: none;
 }
 
 .jm-table tbody .jm-row--nested > :first-child {
@@ -1769,7 +1769,8 @@ body.jm .jm-table-wrap {
 }
 
 .jm-bar__rail {
-    fill: var(--jm-border-subtle);
+    fill: var(--jm-text);
+    fill-opacity: .12;
 }
 
 .jm-bar__fill {
@@ -2103,7 +2104,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm-instances__detail {
-    color: var(--jm-faint);
+    color: var(--jm-muted);
     font-weight: 400;
 }
 
@@ -2171,9 +2172,9 @@ body.jm .jm-table-wrap {
 
 .jm-card {
     min-width: 0;
-    border: 1px solid var(--jm-border);
-    border-radius: var(--jm-radius-sm);
-    background: var(--jm-card-bg);
+    border: 1px solid transparent;
+    border-radius: var(--jm-radius);
+    background: var(--jm-flat-bg);
     overflow: clip;
 }
 
@@ -2182,18 +2183,16 @@ body.jm .jm-table-wrap {
     flex-wrap: wrap;
     align-items: center;
     gap: 0 8px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--jm-border);
-    background: var(--jm-card-head-bg);
+    padding: 14px var(--jm-card-gutter) 6px;
 }
 
 .jm .jm-card__title {
     min-width: 0;
     margin: 0;
-    color: var(--jm-text);
-    font-size: 14px;
-    font-weight: 400;
-    line-height: 20px;
+    color: var(--jm-text-strong);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
     overflow-wrap: anywhere;
 }
 
@@ -2210,7 +2209,7 @@ body.jm .jm-table-wrap {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 16px;
+    padding: 6px var(--jm-card-gutter) 16px;
 }
 
 .jm-card__body > .jm-notice {
@@ -2221,10 +2220,6 @@ body.jm .jm-table-wrap {
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-.jm-card__item + .jm-card__item {
-    border-top: 1px solid var(--jm-border-subtle);
 }
 
 .jm-card__dot {
@@ -2286,9 +2281,6 @@ body.jm .jm-table-wrap {
 .jm-activity,
 .jm-digest {
     padding: 6px 0 14px;
-    border-color: transparent;
-    border-radius: var(--jm-radius);
-    background: var(--jm-flat-bg);
 }
 
 .jm-srv,
@@ -2383,8 +2375,6 @@ body.jm .jm-table-wrap {
     min-height: 48px;
     margin-bottom: 8px;
     padding: 0 var(--jm-card-gutter) 0 var(--jm-card-gutter);
-    border-bottom: 0;
-    background: none;
 }
 
 .jm .jm-pills > .jm-card__body {
@@ -2587,8 +2577,6 @@ body.jm .jm-table-wrap {
     min-height: 48px;
     margin-bottom: 8px;
     padding: 0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter);
-    border-bottom: 0;
-    background: none;
 }
 
 .jm .jm-digest__head .jm-card__title {
@@ -2597,9 +2585,7 @@ body.jm .jm-table-wrap {
 
 .jm .jm-pills__head .jm-card__title,
 .jm .jm-digest__head .jm-card__title {
-    color: var(--jm-text-strong);
     font-size: 19px;
-    font-weight: 500;
     line-height: 28px;
 }
 
@@ -3056,7 +3042,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm-dcard--bare > .jm-card__head {
-    border-bottom: 0;
+    padding-bottom: 14px;
 }
 
 .jm-dcard__badges {
@@ -3091,8 +3077,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm .jm-dcard__head.jm-dcard__head--tabs {
-    padding-top: 9px;
-    padding-bottom: 0;
+    padding: 11px calc(var(--jm-card-gutter) - 9px) 6px;
 }
 
 .jm-dcard__tabs {
@@ -3106,10 +3091,9 @@ body.jm .jm-table-wrap {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: -1px;
     padding: 5px 9px;
     border: 1px solid transparent;
-    border-radius: 6px 6px 0 0;
+    border-radius: var(--jm-radius-sm);
     background: none;
     color: var(--jm-muted);
     font: inherit;
@@ -3124,10 +3108,9 @@ body.jm .jm-table-wrap {
 }
 
 .jm .jm-dcard__tab[aria-selected="true"] {
-    border-color: var(--jm-border);
-    border-bottom-color: var(--jm-card-bg);
-    background: var(--jm-card-bg);
-    color: var(--jm-text);
+    border-color: var(--jm-pill-border);
+    background: var(--jm-flat-strong-bg);
+    color: var(--jm-text-strong);
 }
 
 .jm .jm-dcard__tab:focus-visible {
@@ -3423,7 +3406,7 @@ body.jm .jm-table-wrap {
     gap: 0;
     padding: 6px 4px;
     border-radius: 6px;
-    background: var(--jm-card-head-bg);
+    background: var(--jm-flat-strong-bg);
 }
 
 .jm-dlist--tiles .jm-dlist__label {
@@ -3509,7 +3492,7 @@ body.jm .jm-table-wrap {
     margin: 48px auto auto;
     border: 1px solid var(--jm-border);
     border-radius: var(--jm-radius);
-    background: var(--jm-modal-bg);
+    background: var(--jm-bg);
     color: var(--jm-text);
     overflow: clip;
 }
@@ -3551,7 +3534,6 @@ body.jm .jm-table-wrap {
     min-height: 52px;
     padding: 0 4px 0 20px;
     border-bottom: 1px solid var(--jm-border);
-    background: var(--jm-card-head-bg);
 }
 
 .jm .jm-modal__title {
@@ -3705,14 +3687,14 @@ body.jm .jm-table-wrap {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr));
     align-items: start;
-    gap: 16px;
+    gap: 20px;
     min-width: 0;
 }
 
 .jm-modal__main {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
     min-width: 0;
 }
 
@@ -3812,7 +3794,7 @@ body.jm .jm-modal .jm-table-wrap {
 
 .jm .jm-mchecks__list {
     margin: 0;
-    padding: 0;
+    padding: 0 0 10px;
     list-style: none;
 }
 
@@ -3820,11 +3802,7 @@ body.jm .jm-modal .jm-table-wrap {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 12px 16px;
-}
-
-.jm-mchecks__line + .jm-mchecks__line {
-    border-top: 1px solid var(--jm-border-subtle);
+    padding: 6px var(--jm-card-gutter);
 }
 
 .jm-mchecks__dot {
@@ -4278,6 +4256,7 @@ body.jm .jm-tv {
 }
 
 @media (forced-colors: active) {
+    .jm-table tbody tr > *,
     .jm .jm-digest__table tbody tr > * {
         border-bottom: 1px solid GrayText;
     }
@@ -4330,7 +4309,8 @@ body.jm .jm-tv {
         background: Highlight;
     }
 
-    .jm-instances__item[aria-current="true"] {
+    .jm-instances__item[aria-current="true"],
+    .jm .jm-dcard__tab[aria-selected="true"]:not(:focus-visible) {
         outline: 1px solid CanvasText;
     }
 
@@ -4359,6 +4339,7 @@ body.jm .jm-tv {
 
     .jm-bar__rail {
         fill: Canvas;
+        fill-opacity: 1;
     }
 
     .jm-sparkline .jm-curve__line {

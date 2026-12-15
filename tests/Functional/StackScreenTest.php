@@ -564,7 +564,7 @@ final class StackScreenTest extends WebTestCase
 
         $check = $detail->filter('.jm-cchecks li[data-jm-check="nginx.failed"][data-jm-severity="info"]');
         static::assertCount(1, $check, 'the modal keeps the Info check, with its cause in view');
-        static::assertSame(['jm-card__item jm-ccheck jm-ccheck--info', 'Info'], [$check->attr('class'), trim($check->filter('.jm-ccheck__title > .jm-visually-hidden')->text())]);
+        static::assertSame(['jm-ccheck jm-ccheck--info', 'Info'], [$check->attr('class'), trim($check->filter('.jm-ccheck__title > .jm-visually-hidden')->text())]);
         static::assertSame('Info The Nginx status page could not be read', $check->filter('.jm-ccheck__title')->text());
         static::assertSame('nginx.failed', $check->filter('code.jm-ccheck__id')->text());
         static::assertStringContainsString('http://localhost/nginx_status answered HTTP 404: it is not a status page.', $check->filter('p.jm-ccheck__cause')->text());
@@ -706,7 +706,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame('MySQL · dead', $head->filter('h2#jm-modal-title')->text());
         static::assertSame(['127.0.0.1:1'], $head->filter('.jm-modal__note')->each(static fn(Crawler $note): string => $note->text()));
         $check = $modal->filter('.jm-cchecks li[data-jm-check="mysql.failed"]');
-        static::assertSame(['bad', 'jm-card__item jm-ccheck jm-ccheck--bad', 'Critical'], [$check->attr('data-jm-severity'), $check->attr('class'), trim($check->filter('.jm-ccheck__title > .jm-visually-hidden')->text())]);
+        static::assertSame(['bad', 'jm-ccheck jm-ccheck--bad', 'Critical'], [$check->attr('data-jm-severity'), $check->attr('class'), trim($check->filter('.jm-ccheck__title > .jm-visually-hidden')->text())]);
         static::assertSame('Critical MySQL cannot be reached', $check->filter('.jm-ccheck__title')->text());
         static::assertStringContainsString('Connection refused', $check->filter('p.jm-ccheck__cause')->text(), 'the cause is in view');
         static::assertCount(1, $modal->filter('[data-jm-check]'));
