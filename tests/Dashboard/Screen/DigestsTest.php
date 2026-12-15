@@ -62,7 +62,7 @@ final class DigestsTest extends TestCase
             self::route('GET app_fast', 10),
             self::route('GET app_slowest', 5, bound: '1000'),
             self::route('GET app_repeats', 4),
-            self::route('GET app_slow', 3, slow: 2),
+            self::route('GET app_slow', 3, bound: '25', slow: 2),
             self::route('GET app_errors', 5, errors: 1, slow: 4),
         ], null, 5), Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1)], [
             self::SERVER_ERRORS => self::counted(1),
@@ -74,7 +74,7 @@ final class DigestsTest extends TestCase
         static::assertSame([], self::figures($digest), 'its count is in Activity');
         static::assertSame([
             ['app_errors', '5', '10 ms', '10 ms', '1 × 5xx'],
-            ['app_slow', '3', '10 ms', '9 ms', '2 slow'],
+            ['app_slow', '3', '25 ms', '24 ms', '2 slow'],
             ['app_repeats', '4', '10 ms', '10 ms', 'N+1'],
             ['app_slowest', '5', '1.0 s', '975 ms', ''],
             ['app_fast', '10', '10 ms', '10 ms', ''],
