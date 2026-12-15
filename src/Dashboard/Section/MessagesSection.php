@@ -120,6 +120,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
 
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Message));
         $tiles = $this->tiles($report);
+
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Sent', 'Messages sent'), DigestFigure::ofTile($tiles, 'Handled'), DigestFigure::ofTile($tiles, 'Failed')],
             array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),

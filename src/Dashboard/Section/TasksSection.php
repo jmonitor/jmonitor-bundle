@@ -107,6 +107,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Task));
         $tiles = $this->tiles($report);
+
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Runs', 'Task runs'), DigestFigure::ofTile($tiles, 'Failed')],
             array_map(static fn(array $task): DigestRun => self::run($task), array_values(self::withRows([], $report->rows))),

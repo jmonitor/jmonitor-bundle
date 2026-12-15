@@ -722,6 +722,7 @@
         var selection = window.getSelection ? window.getSelection() : null;
         var table = button.closest('table');
 
+        sorts = Object.assign(sorts, readSorts());
         sorts[button.getAttribute('data-jm-card')] = button.getAttribute('data-jm-card-sort');
         try {
             window.localStorage.setItem(SORTS_KEY, JSON.stringify(sorts));
@@ -738,8 +739,13 @@
         if (inFlight) {
             resorted = true;
         } else {
-            load(true);
+            loadSorted();
         }
+    }
+
+    function loadSorted() {
+        resorted = false;
+        load(true, true);
     }
 
     function endSorting() {
@@ -1166,9 +1172,10 @@
         load(false);
     }
 
-    function load(forced) {
+    function load(forced, sorting) {
         var target;
         var asked = generation;
+        var answered = false;
 
         function mark(failed) {
             if (enabled || !forced) {
@@ -1220,7 +1227,9 @@
                 return response.ok ? response.text() : null;
             })
             .then(function (html) {
-                if (html !== null && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content) && !isConfirming()) {
+                answered = html !== null;
+
+                if (answered && asked === generation && isCurrent(target) && (enabled || forced) && !hasSelectionInside(content) && !isConfirming()) {
                     replaceContent(html);
                 }
             })
@@ -1231,8 +1240,13 @@
                 inFlight = false;
 
                 if (resorted && content === pageContent) {
-                    resorted = false;
-                    load(true);
+                    loadSorted();
+
+                    return;
+                }
+
+                if (sorting && !answered && content === pageContent) {
+                    window.location.reload();
 
                     return;
                 }
@@ -1389,7 +1403,13 @@
         fastTries = 0;
         tickAge();
         start();
-        refresh();
+
+        if (resorted && !inFlight) {
+            loadSorted();
+        } else {
+            refresh();
+        }
+
         settle(isAwaited() ? 0 : FAST_DELAY);
     }
 

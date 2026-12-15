@@ -94,6 +94,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
         $tiles = $this->tiles($report);
+
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Runs', 'Command runs'), DigestFigure::ofTile($tiles, 'Failed')],
             array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
