@@ -438,7 +438,7 @@ final class DashboardTest extends WebTestCase
         );
         static::assertSame('Requests × average.', $table->filter('thead th')->eq(2)->attr('title'));
         static::assertSame(
-            ['/jmonitor/requests?period=1h&sort=total&dir=asc', '/jmonitor/_fragment/requests?period=1h&sort=total&dir=asc', 'jm-routes-sort-total'],
+            ['/jmonitor/requests?period=1h&sort=p95&dir=asc', '/jmonitor/_fragment/requests?period=1h&sort=p95&dir=asc', 'jm-routes-sort-p95'],
             [$table->filter('th.is-sorted a.jm-sort')->attr('href'), $table->filter('th.is-sorted a.jm-sort')->attr('data-jm-modal'), $table->filter('th.is-sorted a.jm-sort')->attr('id')],
         );
     }
@@ -464,8 +464,8 @@ final class DashboardTest extends WebTestCase
         static::assertSame('Requests', $requests->filter('.jm-digest__head')->text());
         static::assertSame('Requests 3', $crawler->filter('.jm-activity__figure')->first()->text());
         static::assertCount(0, $requests->filter('.jm-digest__figure, svg.jm-sparkline'));
-        static::assertSame(['GETapp_hello'], $requests->filter('.jm-digest__name')->each(static fn(Crawler $name): string => $name->text()));
-        static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, table, .jm-guide, .jm-split, .jm-digest__line a'));
+        static::assertSame(['app_hello'], $requests->filter('tbody .jm-digest__name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertCount(0, $crawler->filter('.jm-lead, .jm-checks, .jm-table, .jm-guide, .jm-split, .jm-bar, .jm-digest__table a, .jm-digest__line a'));
         static::assertCount(0, $crawler->filter('.jm-nav'));
     }
 
@@ -547,7 +547,11 @@ final class DashboardTest extends WebTestCase
             $card->filter('.jm-digest__group')->each(static fn(Crawler $group): array => $group->filter('.jm-digest__figure')->each(static fn(Crawler $figure): string => $figure->text())),
         );
         static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $card->filter('.jm-digest__group[role="group"]')->each(static fn(Crawler $group): string => (string) $group->attr('aria-label')));
-        static::assertCount(0, $card->filter('.jm-digest__lines'), 'nothing failed');
+        $methods = $card->filter('tbody .jm-method')->each(static fn(Crawler $method): string => $method->text());
+        static::assertSame('MSG', $methods[0]);
+        static::assertEqualsCanonicalizing(['MSG', 'CLI', 'TASK'], $methods);
+        static::assertSame(['Runs↓', 'descending'], [$card->filter('[aria-sort]')->text(), $card->filter('[aria-sort]')->attr('aria-sort')], 'nothing failed');
+        static::assertSame('3', $card->filter('tbody tr')->first()->filter('td')->first()->text());
         static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
         static::assertSame('Requests 1', $crawler->filter('.jm-activity__figure')->first()->text());
     }
@@ -690,7 +694,7 @@ final class DashboardTest extends WebTestCase
 
         $crawler = $client->request('GET', '/jmonitor/queries?sort=slow');
         static::assertResponseIsSuccessful();
-        static::assertStringStartsWith('Total time', trim($crawler->filter('th.is-sorted')->text()));
+        static::assertStringStartsWith('Problems', trim($crawler->filter('th.is-sorted')->text()), 'a removed sort is the default one, which the repeated query raises');
         static::assertSame('descending', $crawler->filter('th.is-sorted')->attr('aria-sort'));
     }
 
@@ -1052,7 +1056,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['api.example.com:8443'], $http->filter('tr[data-jm-host]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
         static::assertCount(1, $http->filter('tr[data-jm-host="api.example.com:8443"] .jm-bar'));
 
-        foreach (['cache' => 'Reads', 'http' => 'Total time'] as $path => $default) {
+        foreach (['cache' => 'Reads', 'http' => 'Avg'] as $path => $default) {
             foreach (['hits', 'misses', 'deletes', '4xx', '5xx', 'failed', $path . '.problems'] as $removed) {
                 $old = $client->request('GET', '/jmonitor/' . $path, ['sort' => $removed, 'dir' => 'asc']);
 

@@ -9,11 +9,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardSort;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 
-/** What the digests of one display share: the reader, the period, the raised checks and the reads that serve several of them. */
+/** What the digests of one display share: the reader, the period, the raised checks, the sorts chosen and the reads that serve several of them. */
 final class DigestContext
 {
     private const REPEATED = 'queries.repeated';
@@ -21,13 +23,36 @@ final class DigestContext
     private ?Report $repeats = null;
     private bool $repeatsRead = false;
 
+    /** @var ?array<string, string> */
+    private ?array $repeatedQueries = null;
+
+    /** @param array<string, array{string, 'asc'|'desc'}> $sorts the sort chosen for each card, by the id of its screen */
     public function __construct(
         public readonly ReaderInterface $reader,
         public readonly Period $period,
         public readonly int $now,
         public readonly RaisedChecks $raised,
         private readonly ApplicationChecks $checks,
+        private readonly array $sorts = [],
     ) {}
+
+    /**
+     * The sort chosen for the card of a screen while one of its columns has it, or else the default one.
+     *
+     * @param list<Column> $columns
+     */
+    public function sort(string $screen, array $columns, string $default): CardSort
+    {
+        [$sort, $direction] = $this->sorts[$screen] ?? [null, 'desc'];
+
+        foreach ($columns as $column) {
+            if ($sort !== null && $column->sort === $sort) {
+                return new CardSort($sort, $direction, true);
+            }
+        }
+
+        return new CardSort($default);
+    }
 
     /** @return 'ok'|'warn'|'bad' the tone of the worst raised check of a screen */
     public function tone(string $screen): string
@@ -77,5 +102,13 @@ final class DigestContext
         }
 
         return $this->repeats;
+    }
+
+    /** @return array<string, string> query id => SQL text of the repeated queries, read once */
+    public function repeatedQueries(): array
+    {
+        $repeats = $this->repeats();
+
+        return $this->repeatedQueries ??= $repeats === null ? [] : RepeatedQueriesCheck::texts($this->reader, $repeats);
     }
 }

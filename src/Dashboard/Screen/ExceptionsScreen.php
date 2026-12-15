@@ -18,7 +18,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -105,21 +105,19 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
     public function digest(DigestContext $context): Digest
     {
         $report = self::digestReport($context);
-        $line = static fn(ReportRow $class, Cell $name): DigestLine => DigestLine::valued($name, Format::number($class->count(Metric::EXCEPTION_COUNT)));
-        $lines = array_map(static fn(ReportRow $class): DigestLine => $line($class, new Cell($class->key, kind: 'code')), \array_slice(self::sorted($report->rows, 'count', 'desc'), 0, Digest::MAX_LINES));
-
-        if ($lines === [] && $report->other !== null) {
-            $lines = [$line($report->other, new Cell(self::OTHER_EXCEPTIONS))];
-        }
+        $columns = self::cardColumns();
+        $sort = $context->sort($this->id(), $columns, 'count');
+        $row = static fn(ReportRow $class): Row => self::row($class, $context->now, new Cell($class->key, kind: 'code'), []);
+        $others = $report->other === null ? [] : [self::row($report->other, $context->now, new Cell(self::OTHER_EXCEPTIONS), [], muted: true)];
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             [],
-            $lines,
-            $lines === [],
+            empty: $report->rows === [] && $others === [],
             none: 'No exception',
+            table: DigestTable::of($columns, array_map($row, \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)), $others, \count($report->rows), $sort),
         );
     }
 
@@ -134,6 +132,16 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
     private static function digestReport(DigestContext $context): Report
     {
         return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
+    }
+
+    /** @return list<Column> */
+    private static function cardColumns(): array
+    {
+        return [
+            new Column('exception', 'Exception', false),
+            new Column('count', 'Count', sort: 'count'),
+            new Column('last', 'Last seen', sort: 'last'),
+        ];
     }
 
     /** @param list<Row> $rows */
@@ -215,7 +223,7 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
             'class' => strcmp($a->key, $b->key),
             'last' => $a->max($metric) <=> $b->max($metric),
             default => $a->count($metric) <=> $b->count($metric),
-        } ?: strcmp($a->key, $b->key));
+        } ?: $b->count($metric) <=> $a->count($metric) ?: strcmp($a->key, $b->key));
 
         return $rows;
     }

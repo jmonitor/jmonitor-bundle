@@ -103,10 +103,10 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
                 new DigestFigure(self::ON_DISK, self::bytes($usage), self::ON_DISK_DEFINITION),
                 new DigestFigure(self::ROWS, self::rows($usage), self::ROWS_DEFINITION),
             ]],
-            array_map(static fn(CardSetting $version): DigestLine => DigestLine::of(
-                new Cell($version->label, kind: 'code'),
-                $version->mark?->tone === 'warn' ? [new Tag($version->mark->label, 'warn')] : [],
+            array_map(static fn(CardSetting $version): DigestLine => new DigestLine(
+                $version->label,
                 $version->value,
+                $version->mark?->tone === 'warn' ? new Tag($version->mark->label, 'warn') : null,
             ), $this->versions->settings(false)),
             empty: true,
         );

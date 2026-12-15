@@ -91,9 +91,9 @@ final class UserRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('Users', $crawler->filter('#jm-modal[open] #jm-modal-title')->text());
         $rows = self::userRows($crawler);
-        static::assertSame(['admin', 'user'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
-        static::assertSame(['3', '1'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-requests')));
-        static::assertSame(['', '1 × 5xx'], $rows->each(static fn(Crawler $row): string => trim($row->filter('td')->eq(2)->text())));
+        static::assertSame(['user', 'admin'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
+        static::assertSame(['1', '3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-requests')));
+        static::assertSame(['1 × 5xx', ''], $rows->each(static fn(Crawler $row): string => trim($row->filter('td')->eq(2)->text())));
         static::assertSame('1', $crawler->filter('#jm-modal .jm-mtotals [data-jm-figure="Server errors"]')->attr('data-jm-value'));
     }
 
@@ -128,9 +128,9 @@ final class UserRecordingTest extends WebTestCase
 
         $table = $crawler->filter('#jm-users-wrap');
         static::assertSame('Users', $table->filter('.jm-card__head > h3')->text());
-        static::assertSame(['User', 'Requests ↓', 'Avg ↕', 'Problems ↕'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
+        static::assertSame(['User', 'Requests ↕', 'Avg ↕', 'Problems ↓'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
         static::assertSame('The mean response time of their requests.', $table->filter('thead th')->eq(2)->attr('title'));
-        static::assertSame(['3', '1'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['1', '3'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));
         $tag = $table->filter('tr[data-jm-user="user"] .jm-tag--bad');
         static::assertSame(['1 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);
@@ -144,8 +144,8 @@ final class UserRecordingTest extends WebTestCase
             $old = $client->request('GET', '/jmonitor/users', ['sort' => $removed, 'dir' => 'asc']);
 
             static::assertResponseIsSuccessful($removed);
-            static::assertSame(['Requests'], $old->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()), $removed);
-            static::assertSame(['admin', 'user'], self::userRows($old)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')), $removed);
+            static::assertSame(['Problems'], $old->filter('th.is-sorted .jm-sort span:first-child')->each(static fn(Crawler $span): string => $span->text()), $removed);
+            static::assertSame(['user', 'admin'], self::userRows($old)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')), $removed);
         }
     }
 

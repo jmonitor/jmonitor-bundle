@@ -55,7 +55,7 @@ final class RequestsScreenTest extends TestCase
         static::assertSame(array_fill(0, 60, 1), $view->tiles[0]->series?->values);
     }
 
-    public function testTheScreenDeclaresItsSortsWithTotalTimeFirst(): void
+    public function testTheScreenDeclaresItsSortsWithTheProblemsFirst(): void
     {
         $screen = $this->screen();
 
@@ -64,7 +64,7 @@ final class RequestsScreenTest extends TestCase
         static::assertSame('Traffic and response times per route', $screen->heading());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
-            ['total' => 'desc', 'route' => 'asc', 'requests' => 'desc', 'avg' => 'desc', 'p95' => 'desc', 'problems' => 'desc'],
+            ['problems' => 'desc', 'route' => 'asc', 'requests' => 'desc', 'total' => 'desc', 'avg' => 'desc', 'p95' => 'desc'],
             $screen->sorts(),
         );
     }
@@ -109,12 +109,12 @@ final class RequestsScreenTest extends TestCase
             $this->route('DELETE app_c', 1, 900.0, 900.0, ['1000' => 1], 3, 1, 8192),
         ];
         $descending = [
-            'total' => ['c', 'a', 'b', 'd'],
+            'problems' => ['c', 'b', 'd', 'a'],
             'route' => ['d', 'c', 'b', 'a'],
             'requests' => ['d', 'b', 'a', 'c'],
+            'total' => ['c', 'a', 'b', 'd'],
             'avg' => ['c', 'a', 'b', 'd'],
             'p95' => ['c', 'a', 'b', 'd'],
-            'problems' => ['c', 'b', 'd', 'a'],
         ];
 
         static::assertSame(array_keys($this->screen()->sorts()), array_keys($descending));
@@ -163,10 +163,11 @@ final class RequestsScreenTest extends TestCase
     #[DataProvider('removedSorts')]
     public function testARemovedSortFallsBackToTheDefault(string $sort): void
     {
-        $reader = $this->reader([$this->route('GET app_a', 1, 10.0), $this->route('GET app_b', 1, 30.0)]);
+        $reader = $this->reader([$this->route('GET app_a', 1, 10.0, 10.0, ['10' => 1]), $this->route('GET app_b', 1, 30.0, 30.0, ['50' => 1])]);
         $page = (new ScreenBuilder($reader, true, new MockClock('@' . self::NOW)))->create($this->screen(), '1h', $sort, 'asc');
 
-        static::assertSame('total', $page->sort);
+        static::assertSame('p95', $page->sort, 'no route has a problem');
+        static::assertSame([], $page->sortQuery(), 'the links of the page ask for no sort');
         static::assertSame('desc', $page->direction);
         $tables = array_values(array_filter(array_map(static fn($block): mixed => $block->content, $page->blocks), static fn(mixed $content): bool => $content instanceof Table));
         static::assertCount(1, $tables);

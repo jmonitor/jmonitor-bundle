@@ -16,7 +16,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -32,13 +32,17 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
     private const SLOW = 'requests.slow';
+    private const PROBLEMS = 'problems';
+    private const SLOW_SORT = 'slow';
+    private const RESTING = 'requests';
+    private const AVERAGE = 'The mean response time of their requests.';
 
     /** @var array<string, array{string, 'count'|'sum'|'max'|'avg'}> sort id => sort metric and field */
     private const SORTS = [
-        'requests' => [Metric::USER_DURATION, 'count'],
+        self::PROBLEMS => [Metric::USER_ERROR, 'count'],
+        self::RESTING => [Metric::USER_DURATION, 'count'],
         'avg' => [Metric::USER_DURATION, 'avg'],
-        'problems' => [Metric::USER_ERROR, 'count'],
-        'slow' => [Metric::USER_SLOW, 'count'],
+        self::SLOW_SORT => [Metric::USER_SLOW, 'count'],
     ];
 
     public function __construct(
@@ -79,17 +83,8 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
-        $sort = isset(self::SORTS[$sort]) ? $sort : 'requests';
-        $descending = $direction !== 'asc';
-        [$metric, $field] = self::SORTS[$sort];
-        $report = $reader->read(new ReportQuery($period, $now, Family::User, $metric, $field, $descending, self::LIMIT));
-
-        $listed = match ($sort) {
-            'problems' => self::byProblems($report->rows, $descending, false),
-            'slow' => self::byProblems($report->rows, $descending, true),
-            default => $report->rows,
-        };
-        $shown = [...$listed, ...($report->other === null ? [] : [$report->other])];
+        $report = $reader->read(self::query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
+        $shown = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
 
         if ($shown === []) {
             return new ScreenView(tables: [self::table([], 0)], tiles: $this->tiles(new Report(), null));
@@ -103,35 +98,56 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
             tables: [self::table($rows, max(0, $report->keyCount - \count($report->rows)))],
             raised: $raised,
             tiles: $this->tiles($report, $raised->total(Metric::REQUEST_DURATION)?->count),
+            sort: $sort === self::PROBLEMS && !Row::anyTagged(\array_slice($rows, 0, \count($report->rows))) ? self::RESTING : null,
         );
     }
 
     public function digest(DigestContext $context): Digest
     {
-        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()));
-        $users = $report->rows;
-        $rank = static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW), $row->count(Metric::USER_DURATION)];
-
-        usort($users, static fn(ReportRow $a, ReportRow $b): int => $rank($b) <=> $rank($a) ?: strcmp($a->key, $b->key));
-
-        $tiles = $this->tiles($report, null);
-        $line = static fn(ReportRow $row, Cell $name): DigestLine => DigestLine::of($name, self::tags($row), Format::number($row->count(Metric::USER_DURATION)), 'requests');
-        $lines = array_map(static fn(ReportRow $row): DigestLine => $line($row, Cell::user($row->key)), \array_slice($users, 0, Digest::MAX_LINES));
-
-        if ($lines === [] && $report->other !== null) {
-            $lines = [$line($report->other, new Cell('Other users'))];
-        }
+        $columns = self::cardColumns();
+        $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
+        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
-            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
+            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $this->tiles($report, null))),
             [],
-            $lines,
-            $report->rows === [] && $report->other === null,
-            top: \count($users) > Digest::MAX_LINES || ($users !== [] && $report->other !== null) ? Digest::MAX_LINES : null,
+            empty: $report->rows === [] && $report->other === null,
             none: 'No signed-in user',
+            table: DigestTable::of(
+                $columns,
+                array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows),
+                $report->other === null ? [] : [self::row($report->other, 0, true)],
+                $report->keyCount,
+                $sort,
+                self::RESTING,
+            ),
         );
+    }
+
+    private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
+    {
+        $sort = isset(self::SORTS[$sort]) ? $sort : self::PROBLEMS;
+        [$metric, $field] = self::SORTS[$sort];
+        $then = match ($sort) {
+            self::PROBLEMS => [self::SORTS[self::SLOW_SORT]],
+            self::SLOW_SORT => [self::SORTS[self::PROBLEMS]],
+            default => [],
+        };
+
+        return new ReportQuery($period, $now, Family::User, $metric, $field, $descending, $limit, then: $then, tie: self::SORTS[self::RESTING]);
+    }
+
+    /** @return list<Column> */
+    private static function cardColumns(): array
+    {
+        return [
+            new Column('user', 'User', false),
+            new Column('requests', 'Requests', sort: 'requests'),
+            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
+        ];
     }
 
     /** @param list<Row> $rows */
@@ -140,8 +156,8 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         return new Table('users', 'Users', [
             new Column('user', 'User', false),
             new Column('requests', 'Requests', sort: 'requests'),
-            new Column('avg', 'Avg', sort: 'avg', definition: 'The mean response time of their requests.'),
-            new Column('problems', 'Problems', false, 'problems'),
+            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
         ], $rows, $remaining, 'user');
     }
 
@@ -162,8 +178,8 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
                 Format::number($requests),
                 'Requests of signed-in users.' . ($all === null || $all < max(1, $requests) ? '' : ' ' . Format::percent($requests / $all) . ' of all the requests.'),
             ),
-            $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS, 'problems'),
-            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, 'slow'),
+            $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS, self::PROBLEMS),
+            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, self::SLOW_SORT),
         ];
     }
 
@@ -210,22 +226,5 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         }
 
         return $tags;
-    }
-
-    /**
-     * @param list<ReportRow> $rows
-     *
-     * @return list<ReportRow>
-     */
-    private static function byProblems(array $rows, bool $descending, bool $slowFirst): array
-    {
-        $sign = $descending ? -1 : 1;
-        $problems = $slowFirst
-            ? static fn(ReportRow $row): array => [$row->count(Metric::USER_SLOW), $row->count(Metric::USER_ERROR)]
-            : static fn(ReportRow $row): array => [$row->count(Metric::USER_ERROR), $row->count(Metric::USER_SLOW)];
-
-        usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * ($problems($a) <=> $problems($b)) ?: strcmp($a->key, $b->key));
-
-        return $rows;
     }
 }

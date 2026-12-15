@@ -16,7 +16,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -30,6 +30,8 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
 {
     private const LIMIT = 50;
+    private const PROBLEMS = 'problems';
+    private const RESTING = 'avg';
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';
@@ -37,11 +39,11 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
 
     /** @var array<string, array{string, 'count'|'sum'|'max'|'avg'}> sort id => sort metric and field */
     private const SORTS = [
-        'total' => [Metric::HTTP_DURATION, 'sum'],
+        self::PROBLEMS => [Metric::HTTP_FAILED, 'count'],
         'calls' => [Metric::HTTP_DURATION, 'count'],
-        'avg' => [Metric::HTTP_DURATION, 'avg'],
+        'total' => [Metric::HTTP_DURATION, 'sum'],
+        self::RESTING => [Metric::HTTP_DURATION, 'avg'],
         'max' => [Metric::HTTP_DURATION, 'max'],
-        'problems' => [Metric::HTTP_FAILED, 'count'],
     ];
 
     public function __construct(
@@ -81,30 +83,24 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
-        $sort = isset(self::SORTS[$sort]) ? $sort : 'total';
-        $descending = $direction !== 'asc';
-        [$metric, $field] = self::SORTS[$sort];
-        $report = $reader->read(new ReportQuery($period, $now, Family::Http, $metric, $field, $descending, self::LIMIT));
+        $report = $reader->read(self::query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
 
-        $listed = $sort === 'problems' ? self::byProblems($report->rows, $descending) : $report->rows;
-        $shown = [...$listed, ...($report->other === null ? [] : [$report->other])];
+        $shown = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
         $largest = $shown === [] ? 0.0 : max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::HTTP_DURATION), $shown));
         $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
 
         return new ScreenView(
             tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host')],
             tiles: $this->tiles($report),
+            sort: $sort === self::PROBLEMS && !Row::anyTagged(\array_slice($rows, 0, \count($report->rows))) ? self::RESTING : null,
         );
     }
 
     public function digest(DigestContext $context): Digest
     {
-        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Http, Metric::HTTP_DURATION, 'sum', true, Family::Http->cap()));
-        $hosts = $report->rows;
-        $rank = static fn(ReportRow $row): array => [$row->count(Metric::HTTP_FAILED), $row->count(self::SERVER_ERRORS), $row->count(self::CLIENT_ERRORS), $row->max(Metric::HTTP_DURATION)];
-
-        usort($hosts, static fn(ReportRow $a, ReportRow $b): int => $rank($b) <=> $rank($a) ?: strcmp($a->key, $b->key));
-
+        $columns = self::cardColumns();
+        $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
+        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
         $tiles = $this->tiles($report);
 
         return new Digest(
@@ -112,10 +108,47 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             $this->digestTitle(),
             $context->tone($this->id()),
             [[DigestFigure::ofTile($tiles, 'Calls'), DigestFigure::ofTile($tiles, 'Time in calls')]],
-            array_map(static fn(ReportRow $row): DigestLine => DigestLine::of(new Cell($row->key), self::tags($row), Format::duration($row->max(Metric::HTTP_DURATION)), 'max'), \array_slice($hosts, 0, Digest::MAX_LINES)),
-            $report->rows === [] && $report->other === null,
+            empty: $report->rows === [] && $report->other === null,
             alerts: $context->alerts($this->id(), $this->digestTitle(), $tiles),
+            table: DigestTable::of(
+                $columns,
+                array_map(static fn(ReportRow $row): Row => self::row($row, 0.0, false), $report->rows),
+                $report->other === null ? [] : [self::row($report->other, 0.0, true)],
+                $report->keyCount,
+                $sort,
+                self::RESTING,
+                'hosts',
+            ),
         );
+    }
+
+    private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
+    {
+        $sort = isset(self::SORTS[$sort]) ? $sort : self::PROBLEMS;
+        [$metric, $field] = self::SORTS[$sort];
+
+        return new ReportQuery(
+            $period,
+            $now,
+            Family::Http,
+            $metric,
+            $field,
+            $descending,
+            $limit,
+            then: $sort === self::PROBLEMS ? [[self::SERVER_ERRORS, 'count'], [self::CLIENT_ERRORS, 'count']] : [],
+            tie: self::SORTS[self::RESTING],
+        );
+    }
+
+    /** @return list<Column> */
+    private static function cardColumns(): array
+    {
+        return [
+            new Column('host', 'Host', false),
+            new Column('calls', 'Calls', sort: 'calls'),
+            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
+        ];
     }
 
     /** @return list<Column> */
@@ -127,7 +160,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             new Column('total', 'Total time', sort: 'total'),
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('max', 'Max', sort: 'max', definition: 'The slowest call.'),
-            new Column('problems', 'Problems', false, 'problems'),
+            new Column('problems', 'Problems', false, self::PROBLEMS),
         ];
     }
 
@@ -153,7 +186,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             Format::number($count),
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-            sort: $severity === null ? null : 'problems',
+            sort: $severity === null ? null : self::PROBLEMS,
             table: $severity === null ? null : 'hosts',
             check: $this->checks->line($check, $count),
         );
@@ -205,20 +238,5 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
         }
 
         return $tags;
-    }
-
-    /**
-     * @param list<ReportRow> $rows
-     *
-     * @return list<ReportRow>
-     */
-    private static function byProblems(array $rows, bool $descending): array
-    {
-        $sign = $descending ? -1 : 1;
-        $problems = static fn(ReportRow $row): array => [$row->count(Metric::HTTP_FAILED), $row->count(self::SERVER_ERRORS), $row->count(self::CLIENT_ERRORS)];
-
-        usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * ($problems($a) <=> $problems($b)) ?: strcmp($a->key, $b->key));
-
-        return $rows;
     }
 }

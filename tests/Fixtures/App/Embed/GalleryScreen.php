@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardSort;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -174,37 +175,58 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 new DigestFigure('Exceptions', '35', 'Errors your code did not recover from.', new Series([0, 0, 0, 12, 0, 0, 20, 3, 0, 0], self::LAST_BUCKET, 60), 'bad'),
             ]),
             Block::digests([
-                new Digest('gallery', 'Requests', 'bad', [], [
-                    DigestLine::tagged(Cell::route('GET app_boom'), new Tag('35 × 5xx', 'bad')),
-                    DigestLine::tagged(Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), new Tag('N+1', 'warn')),
-                    DigestLine::valued(Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '50 ms', 'p95'),
-                    DigestLine::valued(Cell::route('GET app_fourth'), '12 ms', 'p95'),
-                ]),
-                new Digest('queries', 'Queries', 'warn', [], [
-                    DigestLine::tagged(new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), new Tag('1,204 slow', 'warn')),
-                    DigestLine::valued(new Cell('(query text unavailable)', 'zero'), '22 ms', 'total'),
-                ]),
+                new Digest('gallery', 'Requests', 'bad', [], table: self::cardTable([
+                    [Cell::route('GET app_boom'), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad'), new Tag('2 slow', 'warn')])],
+                    [Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), '1,204', '50 ms', Cell::tags([new Tag('N+1', 'warn')])],
+                    [Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '8', '12 ms', Cell::tags([])],
+                ], 6, 'routes')),
+                new Digest('queries', 'Queries', 'warn', [], table: self::cardTable([
+                    [new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), '1,612', '22 ms', Cell::tags([new Tag('1,204 slow', 'warn')])],
+                    [new Cell('(query text unavailable)', 'zero'), '5', '<1 ms', Cell::tags([])],
+                ], 2)),
                 new Digest('missing', 'Exceptions', 'ok', [], empty: true, none: 'No exception'),
-                new Digest('users', 'Users', 'bad', [], [
-                    DigestLine::tagged(new Cell(self::INSTANCE . '@' . self::HOST), new Tag('35 × 5xx', 'bad')),
-                    DigestLine::valued(new Cell('admin'), '291', 'requests'),
-                    DigestLine::valued(new Cell('App\\Exception\\' . self::SETTING, kind: 'code'), '35'),
-                ], top: 3),
+                new Digest('users', 'Users', 'bad', [], table: self::cardTable([
+                    [Cell::user(self::INSTANCE . '@' . self::HOST), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad')])],
+                    [Cell::user('admin'), '291', '12 ms', Cell::tags([])],
+                ], 8)),
                 new Digest('background', 'Background', 'bad', [
                     [new DigestFigure('Messages sent', '150'), new DigestFigure('Handled', '0'), new DigestFigure('Failed', '3', tone: 'bad')],
                     [new DigestFigure('Task runs', '0'), new DigestFigure('Failed', '0')],
                     [new DigestFigure('Command runs', '12'), new DigestFigure('Failed', '1', tone: 'bad')],
-                ], [
-                    DigestLine::tagged(Cell::entryPoint('message', 'App\\Message\\SendInvoice'), new Tag('3 failed', 'bad')),
-                    DigestLine::tagged(Cell::entryPoint('command', 'app:import'), new Tag('1 failed', 'bad')),
-                ]),
-                new Digest('cache', 'Cache', 'warn', [], top: 3, table: new DigestTable(['Pool', 'Reads', 'Hit rate'], [
-                    [new Cell('cache.app', kind: 'code'), new Cell('320'), new Cell('31 %', 'warn', data: ['title' => 'Low hit rate'])],
-                    [new Cell('cache.doctrine.orm.default.result', kind: 'code'), new Cell('96'), new Cell('72 %')],
-                    [new Cell('cache.system', kind: 'code'), new Cell('16'), new Cell('81 %')],
-                ])),
+                ], table: self::cardTable([
+                    [Cell::entryPoint('message', 'App\\Message\\' . self::SETTING . '\\SendInvoice'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
+                    [Cell::entryPoint('command', 'app:import'), '12', '22 ms', Cell::tags([new Tag('1 failed', 'bad')])],
+                ], 2)),
+                new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of(
+                    [new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate', definition: 'Reads answered by the cache.')],
+                    [
+                        new Row('1', ['pool' => new Cell('cache.app', kind: 'code'), 'reads' => new Cell('320'), 'rate' => Cell::bar('31 %', .31, 'warn', 'Low hit rate')]),
+                        new Row('2', ['pool' => new Cell('cache.doctrine.orm.default.result', kind: 'code'), 'reads' => new Cell('96'), 'rate' => Cell::bar('72 %', .72)]),
+                    ],
+                    [new Row('3', ['pool' => new Cell('Other pools'), 'reads' => new Cell('16'), 'rate' => Cell::bar('81 %', .81)], muted: true)],
+                    2,
+                    new CardSort('reads'),
+                )),
+                new Digest('jmonitor', 'JMonitor', 'ok', [[new DigestFigure('On disk', '1.1 MB')]], [
+                    new DigestLine('jmonitor/jmonitor-bundle', 'v3.0.0'),
+                    new DigestLine('jmonitor/collector', 'v2.6.0', new Tag('v2.7.0 available', 'warn')),
+                ], true),
             ]),
         ];
+    }
+
+    /** @param list<array{Cell, string, string, Cell}> $rows */
+    private static function cardTable(array $rows, int $count, ?string $noun = null): ?DigestTable
+    {
+        return DigestTable::of(
+            [new Column('name', 'Name', false), new Column('runs', 'Runs', sort: 'runs'), new Column('avg', 'Avg', sort: 'avg'), new Column('problems', 'Problems', false, 'problems')],
+            array_map(static fn(array $row): Row => new Row($row[0]->text, ['name' => $row[0], 'runs' => new Cell($row[1]), 'avg' => new Cell($row[2]), 'problems' => $row[3]]), $rows),
+            [],
+            $count,
+            new CardSort('problems'),
+            'runs',
+            $noun,
+        );
     }
 
     public function reset(): void

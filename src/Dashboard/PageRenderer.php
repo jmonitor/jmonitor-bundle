@@ -93,7 +93,7 @@ final class PageRenderer
         $twig = $this->twig();
         [$screen, $path] = $this->resolve($path);
         $cards = self::query($request, 'cards') === '1' && $screen instanceof OverviewScreen;
-        $page = $this->build($request, $screen, !$cards, $this->flushFor($screen));
+        $page = $this->build($request, $screen, !$cards, $this->flushFor($screen), cardSorts: self::cardSorts($request));
         $detail = $this->isDetail($screen);
         [$actions, $token, $confirmations] = $detail ? $this->guarded($request, $screen, $path) : [[], null, []];
 
@@ -276,7 +276,8 @@ final class PageRenderer
         return $this->flusher->lastFailure() !== null;
     }
 
-    private function build(Request $request, ScreenInterface $screen, bool $fragment, bool $storageFailed, ?Display $display = null, bool $deferred = false): Page
+    /** @param array<string, array{string, 'asc'|'desc'}> $cardSorts */
+    private function build(Request $request, ScreenInterface $screen, bool $fragment, bool $storageFailed, ?Display $display = null, bool $deferred = false, array $cardSorts = []): Page
     {
         return $this->builder->create(
             $screen,
@@ -288,7 +289,23 @@ final class PageRenderer
             self::nonEmpty(self::query($request, ScreenRequest::INSTANCE)),
             $display,
             $deferred,
+            $cardSorts,
         );
+    }
+
+    /** @return array<string, array{string, 'asc'|'desc'}> the sorts asked for the cards, `sorts[<screen>]=<sort>.<direction>` */
+    private static function cardSorts(Request $request): array
+    {
+        $asked = $request->query->all()['sorts'] ?? null;
+        $sorts = [];
+
+        foreach (\is_array($asked) ? $asked : [] as $screen => $value) {
+            if (\is_string($value) && preg_match('/\A([a-z0-9]+)\.(asc|desc)\z/', $value, $parts) === 1) {
+                $sorts[(string) $screen] = [$parts[1], $parts[2]];
+            }
+        }
+
+        return $sorts;
     }
 
     private static function query(Request $request, string $name): ?string

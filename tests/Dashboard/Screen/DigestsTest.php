@@ -34,10 +34,10 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
-use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -62,7 +62,7 @@ final class DigestsTest extends TestCase
             self::route('GET app_fast', 10),
             self::route('GET app_slowest', 5, bound: '1000'),
             self::route('GET app_repeats', 4),
-            self::route('GET app_slow', 3, slow: 2),
+            self::route('GET app_slow', 3, bound: '25', slow: 2),
             self::route('GET app_errors', 5, errors: 1, slow: 4),
         ], null, 5), Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1)], [
             self::SERVER_ERRORS => self::counted(1),
@@ -72,15 +72,22 @@ final class DigestsTest extends TestCase
 
         static::assertSame(['requests', 'Requests', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([], self::figures($digest), 'its count is in Activity');
-        static::assertSame([['app_errors', '1 × 5xx', 'bad'], ['app_slow', '2 slow', 'warn'], ['app_repeats', 'N+1', 'warn']], self::lines($digest));
-        static::assertSame(['route', ['method' => 'GET', 'title' => 'app_errors']], [$digest->lines[0]->name->kind, $digest->lines[0]->name->data]);
+        static::assertSame([
+            ['app_errors', '5', '10 ms', '10 ms', '1 × 5xx'],
+            ['app_slow', '3', '25 ms', '24 ms', '2 slow'],
+            ['app_repeats', '4', '10 ms', '10 ms', 'N+1'],
+            ['app_slowest', '5', '1.0 s', '975 ms', ''],
+            ['app_fast', '10', '10 ms', '10 ms', ''],
+        ], self::rows($digest));
+        static::assertSame([['Route', 'Requests', 'Avg', 'p95', 'Problems'], 'problems', 'desc', false, []], self::head($digest));
+        static::assertSame(['route', 'GET'], [$digest->table?->rows[0]->cells['route']->kind, $digest->table?->rows[0]->cells['route']->data['method']]);
         static::assertSame([
             ['requests.server_errors', 'bad', '1 server error', 'Requests', 'requests', ['sort' => 'problems', 'dir' => 'desc'], null],
             ['requests.slow', 'warn', '6 slow requests', 'Requests', 'requests', ['sort' => 'problems', 'dir' => 'desc'], null],
         ], self::alerts($digest), 'the check of Queries stays on its own card');
     }
 
-    public function testRequestsWithoutAProblemListTheHighestP95(): void
+    public function testRequestsWithoutAProblemAreSortedByTheirP95(): void
     {
         $digest = $this->digest($this->requests(), [Family::Request->value => new Report([
             self::route('GET app_a', 10),
@@ -91,7 +98,35 @@ final class DigestsTest extends TestCase
         ], self::route('(other)', 2), 5)]);
 
         static::assertSame('ok', $digest->tone);
-        static::assertSame([['app_b', 'p95', '975 ms'], ['app_c', 'p95', '98 ms'], ['app_d', 'p95', '24 ms']], self::lines($digest));
+        static::assertSame(['app_b', 'app_c', 'app_d', 'app_a', 'Other routes'], self::names($digest), 'the others come last, while there is room');
+        static::assertSame(['p95', 'desc', false, []], \array_slice(self::head($digest), 1), 'the header shows what orders the rows');
+    }
+
+    public function testACardTakesTheSortChosenForItAndItsButtonCarriesIt(): void
+    {
+        $reports = [Family::Request->value => new Report([
+            self::route('GET app_a', 10, bound: '100'),
+            self::route('GET app_b', 5, bound: '1000', errors: 1),
+            self::route('GET app_c', 20),
+        ], null, 3)];
+
+        $ascending = $this->digest($this->requests(), $reports, sorts: ['requests' => ['requests', 'asc'], 'queries' => ['avg', 'desc']]);
+        static::assertSame(['app_b', 'app_a', 'app_c'], self::names($ascending));
+        static::assertSame(['requests', 'asc', false, ['sort' => 'requests', 'dir' => 'asc']], \array_slice(self::head($ascending), 1));
+        static::assertSame(['desc', 'desc'], [$ascending->table?->directionFor('requests'), $ascending->table?->directionFor('avg')]);
+
+        $problems = $this->digest($this->requests(), [Family::Request->value => new Report([self::route('GET app_a', 10)], null, 1)], sorts: ['requests' => ['problems', 'desc']]);
+        static::assertSame(['problems', 'desc', false, ['sort' => 'problems', 'dir' => 'desc']], \array_slice(self::head($problems), 1), 'a chosen sort stays, even without a problem');
+        static::assertSame('asc', $problems->table?->directionFor('problems'));
+    }
+
+    public function testASortThatNoColumnOfTheCardHasChoosesNothing(): void
+    {
+        foreach (['total', 'nothing'] as $sort) {
+            $digest = $this->digest($this->requests(), [Family::Request->value => new Report([self::route('GET app_a', 10)], null, 1)], sorts: ['requests' => [$sort, 'asc']]);
+
+            static::assertSame(['p95', 'desc', false, []], \array_slice(self::head($digest), 1), $sort);
+        }
     }
 
     public function testRequestsOnlyReadTheRepeatedQueriesWhileTheirCheckIsRaised(): void
@@ -103,15 +138,14 @@ final class DigestsTest extends TestCase
         static::assertSame([Family::Request], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
     }
 
-    public function testQueriesListTheSlowBeforeTheRepeatedBeforeTheLongest(): void
+    public function testTheDatabaseSortsTheQueriesTheSlowThenTheRepeatedThenTheLongest(): void
     {
         $reader = $this->reader([
             Family::Query->value => new Report([
-                self::query('a', 'SELECT a', 100, 900.0),
                 self::query('b', 'SELECT b', 10, 50.0, slow: 3),
-                self::query('c', self::SQL, 12, 24.0),
-                self::query('d', null, 5, 400.0),
-            ], null, 4, new Series([1, 2, 3], self::NOW, 60), [Metric::QUERY_DURATION => new MetricValue(127, 1374.0, 300.0), Metric::QUERY_SLOW => self::counted(3)]),
+                self::query(self::QUERY_ID, self::SQL, 12, 24.0),
+                self::query('a', 'SELECT a', 100, 900.0),
+            ], self::query('(other)', '(other)', 5, 400.0), 7, new Series([1, 2, 3], self::NOW, 60), [Metric::QUERY_DURATION => new MetricValue(127, 1374.0, 300.0), Metric::QUERY_SLOW => self::counted(3)]),
             Family::NPlusOne->value => new Report([self::repeat(Entry::TYPE_REQUEST, 'GET app_repeats')], null, 1),
         ], [Metric::QUERY_SLOW => self::counted(3), Metric::NPLUS1_CALLS => self::counted(1)], [self::QUERY_ID => self::SQL]);
 
@@ -119,19 +153,38 @@ final class DigestsTest extends TestCase
 
         static::assertSame(['queries', 'Queries', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([], self::figures($digest), 'their count is in Activity');
-        static::assertSame([['SELECT b', '3 slow', 'warn'], [self::SQL, 'N+1', 'warn'], ['SELECT a', 'total', '900 ms']], self::lines($digest));
-        static::assertSame('sql', $digest->lines[0]->name->kind);
+        static::assertSame([
+            ['SELECT b', '10', '5 ms', '50 ms', '3 slow'],
+            [self::SQL, '12', '2 ms', '24 ms', 'N+1'],
+            ['SELECT a', '100', '9 ms', '900 ms', ''],
+            ['Other queries', '5', '80 ms', '400 ms', ''],
+        ], self::rows($digest));
+        static::assertSame([['Query', 'Runs', 'Avg', 'Total', 'Problems'], 'problems', 'desc', true, []], self::head($digest));
+
+        $query = $reader->queries[1];
+        static::assertSame(
+            [Family::Query, Metric::QUERY_SLOW, 'count', true, Digest::MAX_LINES, Metric::QUERY_DURATION, [self::QUERY_ID], [Metric::QUERY_DURATION, 'sum']],
+            [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->seriesMetric, $query->marked, $query->tie],
+        );
+    }
+
+    public function testAChosenSortOfTheQueriesIsTheOneOfTheDatabase(): void
+    {
+        $reader = $this->reader();
+
+        $this->queries()->digest($this->context($reader, ['queries' => ['avg', 'asc']]));
 
         $query = $reader->queries[0];
-        static::assertSame([Family::Query, Metric::QUERY_DURATION, 'sum', true, Family::Query->cap(), Metric::QUERY_DURATION], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->seriesMetric]);
+        static::assertSame([Metric::QUERY_DURATION, 'avg', false, [], [Metric::QUERY_DURATION, 'sum']], [$query->sortMetric, $query->sortField, $query->descending, $query->marked, $query->tie]);
     }
 
     public function testAQueryWithoutItsTextStillHasItsLine(): void
     {
         $digest = $this->digest($this->queries(), [Family::Query->value => new Report([self::query('d', null, 5, 400.0)], null, 1, null, [Metric::QUERY_DURATION => new MetricValue(5, 400.0, 100.0)])]);
 
-        static::assertSame([['(query text unavailable)', 'total', '400 ms']], self::lines($digest));
-        static::assertSame('zero', $digest->lines[0]->name->tone);
+        static::assertSame([['(query text unavailable)', '5', '80 ms', '400 ms', '']], self::rows($digest));
+        static::assertSame('zero', $digest->table?->rows[0]->cells['sql']->tone);
+        static::assertSame('total', $digest->table?->sort);
     }
 
     public function testExceptionsListTheMostFrequentClasses(): void
@@ -145,8 +198,9 @@ final class DigestsTest extends TestCase
 
         static::assertSame(['exceptions', 'Exceptions', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([], self::figures($digest), 'their count is in Activity');
-        static::assertSame([['App\\Frequent', null, '35'], ['App\\Second', null, '9'], ['App\\Third', null, '3']], self::lines($digest));
-        static::assertSame('code', $digest->lines[0]->name->kind);
+        static::assertSame([['App\\Frequent', '35', '2 min ago'], ['App\\Second', '9', '10 min ago'], ['App\\Third', '3', '15 min ago'], ['App\\Rare', '1', '50 min ago']], self::rows($digest));
+        static::assertSame([['Exception', 'Count', 'Last seen'], 'count', 'desc', false, []], self::head($digest));
+        static::assertSame('code', $digest->table?->rows[0]->cells['exception']->kind);
     }
 
     public function testActivityDrawsOneCountPerSourceInTheReportOfItsDigest(): void
@@ -183,21 +237,21 @@ final class DigestsTest extends TestCase
         $queries = $this->digest($this->queries(), [Family::Query->value => new Report([], self::query('(other)', '(other)', 5, 400.0, slow: 2), 0, null, [Metric::QUERY_DURATION => new MetricValue(5, 400.0, 100.0)])]);
         $exceptions = $this->digest($this->exceptions(), [Family::Exception->value => new Report([], self::exception('(other)', 4, self::NOW), 0, null, [Metric::EXCEPTION_COUNT => self::counted(4)])]);
 
-        static::assertSame(['Other routes', 'p95'], \array_slice(self::lines($requests)[0], 0, 2));
-        static::assertSame([['Other queries', '2 slow', 'warn']], self::lines($queries));
-        static::assertSame([['Other exceptions', null, '4']], self::lines($exceptions));
+        static::assertSame([['Other routes'], ['Other queries'], ['Other exceptions']], [self::names($requests), self::names($queries), self::names($exceptions)]);
+        static::assertTrue($requests->table?->rows[0]->muted);
+        static::assertSame([false, false, false], [$requests->table->cut, $queries->table?->cut, $exceptions->table?->cut]);
         static::assertSame([false, false, false], [$requests->empty, $queries->empty, $exceptions->empty]);
     }
 
-    public function testHttpCallsTellTheirCountAndTheirTimeThenTheHostsThatFailBeforeTheSlowest(): void
+    public function testHttpCallsTellTheirCountAndTheirTimeThenTheHostsTheDatabaseSortsByTheirProblems(): void
     {
         $reader = $this->reader([Family::Http->value => new Report([
-            self::host('fast.example', 50, 500.0, 20.0),
-            self::host('slow.example', 5, 4000.0, 1500.0),
-            self::host('refusing.example', 5, 50.0, 10.0, clientErrors: 4),
-            self::host('broken.example', 5, 50.0, 10.0, clientErrors: 9, serverErrors: 2),
             self::host('down.example', 5, 50.0, 10.0, failures: 1),
-        ], null, 5, null, [Metric::HTTP_DURATION => new MetricValue(70, 4650.0, 1500.0)])], [
+            self::host('broken.example', 5, 50.0, 10.0, clientErrors: 9, serverErrors: 2),
+            self::host('refusing.example', 5, 50.0, 10.0, clientErrors: 4),
+            self::host('slow.example', 5, 4000.0, 1500.0),
+            self::host('fast.example', 50, 500.0, 20.0),
+        ], self::host('(other)', 3, 30.0, 10.0), 9, null, [Metric::HTTP_DURATION => new MetricValue(70, 4650.0, 1500.0)])], [
             Metric::HTTP_FAILED => self::counted(1),
             self::HTTP_4XX => self::counted(13),
             self::HTTP_5XX => self::counted(2),
@@ -207,30 +261,42 @@ final class DigestsTest extends TestCase
 
         static::assertSame(['http', 'HTTP calls', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([[['Calls', '70', null], ['Time in calls', '4.7 s', null]]], self::figures($digest));
-        static::assertSame([['down.example', '1 no answer', 'bad'], ['broken.example', '2 × 5xx', 'warn'], ['refusing.example', '4 × 4xx', 'warn']], self::lines($digest));
+        static::assertSame([
+            ['down.example', '5', '10 ms', '1 no answer'],
+            ['broken.example', '5', '10 ms', '2 × 5xx'],
+            ['refusing.example', '5', '10 ms', '4 × 4xx'],
+            ['slow.example', '5', '800 ms', ''],
+            ['fast.example', '50', '10 ms', ''],
+        ], self::rows($digest));
+        static::assertSame([['Host', 'Calls', 'Avg', 'Problems'], 'problems', 'desc', true, []], self::head($digest));
+        static::assertSame('hosts', $digest->table?->noun);
 
         $query = $reader->queries[0];
-        static::assertSame([Family::Http, Metric::HTTP_DURATION, 'sum', true, Family::Http->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
+        static::assertSame(
+            [Family::Http, Metric::HTTP_FAILED, 'count', true, Digest::MAX_LINES, [[self::HTTP_5XX, 'count'], [self::HTTP_4XX, 'count']], [Metric::HTTP_DURATION, 'avg']],
+            [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->then, $query->tie],
+        );
     }
 
-    public function testHostsWithoutAProblemAreListedByTheirSlowestCall(): void
+    public function testHostsWithoutAProblemAreSortedByTheirAverage(): void
     {
         $digest = $this->digest($this->http(), [Family::Http->value => new Report([
-            self::host('fast.example', 50, 500.0, 20.0),
             self::host('slow.example', 5, 4000.0, 1500.0),
+            self::host('fast.example', 50, 500.0, 20.0),
         ], null, 2, null, [Metric::HTTP_DURATION => new MetricValue(55, 4500.0, 1500.0)])]);
 
         static::assertSame('ok', $digest->tone);
-        static::assertSame([['slow.example', 'max', '1.5 s'], ['fast.example', 'max', '20 ms']], self::lines($digest));
+        static::assertSame(['slow.example', 'fast.example'], self::names($digest));
+        static::assertSame('avg', $digest->table?->sort);
     }
 
     public function testUsersListThoseWithAProblemBeforeTheBusiestWithoutAFigure(): void
     {
         $reader = $this->reader([Family::User->value => new Report([
+            self::user('unlucky', 5, slow: 9, errors: 3),
+            self::user('waiting', 20, slow: 7),
             self::user('admin', 291),
             self::user('quiet', 2),
-            self::user('waiting', 20, slow: 7),
-            self::user('unlucky', 5, slow: 9, errors: 3),
         ], self::user('(other)', 40), 4, null, [Metric::USER_DURATION => self::counted(358), Metric::USER_ERROR => self::counted(3), Metric::USER_SLOW => self::counted(16)])], [
             self::SERVER_ERRORS => self::counted(3),
             Metric::REQUEST_SLOW => self::counted(16),
@@ -239,32 +305,38 @@ final class DigestsTest extends TestCase
         $digest = $this->users()->digest($this->context($reader));
 
         static::assertSame(['users', 'Users', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the card takes the tone of the worst problem of its users');
-        static::assertSame([[], 3, 'No signed-in user'], [$digest->groups, $digest->top, $digest->none]);
-        static::assertSame([['unlucky', '3 × 5xx', 'bad'], ['waiting', '7 slow', 'warn'], ['admin', 'requests', '291']], self::lines($digest));
+        static::assertSame([[], 'No signed-in user'], [$digest->groups, $digest->none]);
+        static::assertSame([['unlucky', '3 × 5xx'], ['waiting', '7 slow'], ['admin', ''], ['quiet', ''], ['Other users', '']], array_map(static fn(array $row): array => [$row[0], $row[3]], self::rows($digest)));
+        static::assertSame([['User', 'Requests', 'Avg', 'Problems'], 'problems', 'desc', false, []], self::head($digest));
         static::assertSame([], $digest->alerts, 'the checks of Requests are counted on their own card');
 
         $query = $reader->queries[0];
-        static::assertSame([Family::User, Metric::USER_DURATION, 'count', true, Family::User->cap()], [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit]);
+        static::assertSame(
+            [Family::User, Metric::USER_ERROR, 'count', true, Digest::MAX_LINES, [[Metric::USER_SLOW, 'count']], [Metric::USER_DURATION, 'count']],
+            [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->then, $query->tie],
+        );
     }
 
-    public function testUsersSayTheyKeepTheirTopThreeOnlyWhenTheyHaveMore(): void
+    public function testACardIsCutOnlyWhenItLeavesRowsOut(): void
     {
-        $top = fn(array $rows, ?ReportRow $other): ?int => $this->digest($this->users(), [Family::User->value => new Report($rows, $other, \count($rows), null, [Metric::USER_DURATION => self::counted(10)])])->top;
+        $users = static fn(int $count): array => array_map(static fn(int $rank): ReportRow => self::user('u' . $rank, 10 - $rank), range(1, $count));
+        $cut = fn(array $rows, ?ReportRow $other, int $count): ?bool => $this->digest($this->users(), [Family::User->value => new Report($rows, $other, $count, null, [Metric::USER_DURATION => self::counted(10)])])->table?->cut;
 
-        static::assertNull($top([self::user('a', 3), self::user('b', 2), self::user('c', 1)], null));
-        static::assertSame(3, $top([self::user('a', 3), self::user('b', 2), self::user('c', 1), self::user('d', 1)], null));
-        static::assertSame(3, $top([self::user('a', 3)], self::user('(other)', 7)), 'the other users count among those it leaves out');
+        static::assertFalse($cut($users(5), null, 5));
+        static::assertFalse($cut($users(4), self::user('(other)', 7), 4), 'the other users have their row');
+        static::assertTrue($cut($users(5), self::user('(other)', 7), 5), 'the other users have no room left');
+        static::assertTrue($cut($users(5), self::user('(other)', 7), 80));
     }
 
-    public function testUsersWhoAreAllOtherUsersAreListedInOneLine(): void
+    public function testUsersWhoAreAllOtherUsersHaveOneRow(): void
     {
         $digest = $this->digest($this->users(), [Family::User->value => new Report([], self::user('(other)', 40, errors: 2), 0, null, [Metric::USER_DURATION => self::counted(40)])]);
 
-        static::assertSame([['Other users', '2 × 5xx', 'bad']], self::lines($digest));
-        static::assertSame([null, false], [$digest->top, $digest->empty]);
+        static::assertSame([['Other users', '40', '<1 ms', '2 × 5xx']], self::rows($digest));
+        static::assertFalse($digest->empty);
     }
 
-    public function testTheCacheListsItsFirstPoolsThoseUnderTheThresholdFirstWithoutAFigure(): void
+    public function testTheCacheListsItsMostReadPoolsThoseUnderTheThresholdInAmberWithoutAFigure(): void
     {
         $pools = [
             self::pool('cache.fine', 90, 10),
@@ -283,42 +355,33 @@ final class DigestsTest extends TestCase
         static::assertSame(['cache', 'Cache', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([], $digest->groups, 'the totals of every pool would mix pools that have nothing in common');
         static::assertSame([], $digest->lines);
-        static::assertSame(['Pool', 'Reads', 'Hit rate'], $digest->table?->columns);
-        static::assertSame([
-            [['cache.colder', null], ['40', null], ['0 %', 'warn']],
-            [['cache.cold', null], ['32', null], ['6.3 %', 'warn']],
-            [['cache.fine', null], ['100', null], ['90 %', null]],
-        ], self::table($digest));
-        static::assertSame(['Low hit rate', 3], [$digest->table?->rows[0][2]->data['title'] ?? null, $digest->top]);
+        static::assertSame([['Pool', 'Reads', 'Hit rate'], 'reads', 'desc', false, []], self::head($digest));
+        static::assertSame([['cache.fine', '100', '90 %'], ['cache.colder', '40', '0 %'], ['cache.cold', '32', '6.3 %'], ['cache.rare', (string) (CacheHitRateCheck::MIN_READS - 1), '0 %']], self::rows($digest));
+        static::assertSame([[null, null], ['warn', 'Low hit rate'], ['warn', 'Low hit rate'], [null, null]], array_map(static fn(Row $row): array => [$row->cells['rate']->tone, $row->cells['rate']->data['title'] ?? null], $digest->table->rows ?? []));
         static::assertSame([['cache.low_hit_rate', 'warn', '2 pools under 50 %', 'Cache', 'cache', ['sort' => 'problems', 'dir' => 'desc'], 'jm-pools-wrap']], self::alerts($digest));
     }
 
-    public function testAHealthyCacheListsItsPoolsAndSaysTopOnlyWhenItKeepsThreeOrMore(): void
+    public function testTheOtherPoolsFillTheRoomOfTheTable(): void
     {
-        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10), self::pool('cache.idle', 0, 0)], null, 2, null, [
-            Metric::CACHE_HIT => self::counted(90),
-            Metric::CACHE_MISS => self::counted(10),
-        ])]);
-
-        static::assertSame(['ok', false, null], [$digest->tone, $digest->empty, $digest->top]);
-        static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['cache.idle', null], ['0', null], ['—', 'zero']]], self::table($digest));
-
-        $other = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10)], self::pool('(other)', 5, 5), 2, null, [
+        $other = self::pool('(other)', 5, 5);
+        $digest = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.fine', 90, 10), self::pool('cache.idle', 0, 0)], $other, 2, null, [
             Metric::CACHE_HIT => self::counted(95),
             Metric::CACHE_MISS => self::counted(15),
         ])]);
 
-        static::assertNull($other->top, 'nothing is left out');
-        static::assertSame([[['cache.fine', null], ['100', null], ['90 %', null]], [['Other pools', null], ['10', null], ['50 %', null]]], self::table($other), 'the other pools fill the room of the table');
+        static::assertSame(['ok', false], [$digest->tone, $digest->empty]);
+        static::assertSame([['cache.fine', '100', '90 %'], ['cache.idle', '0', '—'], ['Other pools', '10', '50 %']], self::rows($digest));
+        static::assertSame([false, 'pools'], [$digest->table?->cut, $digest->table?->noun]);
 
-        $full = $this->digest($this->cache(), [Family::Cache->value => new Report([self::pool('cache.a', 9, 1), self::pool('cache.b', 8, 1), self::pool('cache.c', 7, 1)], self::pool('(other)', 5, 5), 3, null, [])]);
-        static::assertSame([3, ['cache.a', 'cache.b', 'cache.c']], [$full->top, array_map(static fn(array $row): string => $row[0]->text, $full->table->rows ?? [])]);
+        $full = $this->digest($this->cache(), [Family::Cache->value => new Report(array_map(static fn(int $rank): ReportRow => self::pool('cache.' . $rank, 10 - $rank, 0), range(1, 5)), $other, 5, null, [])]);
+        static::assertSame(['cache.1', 'cache.2', 'cache.3', 'cache.4', 'cache.5'], self::names($full));
+        static::assertTrue($full->table?->cut);
 
         $none = $this->digest($this->cache());
         static::assertSame([null, 'No cache read'], [$none->table, $none->none]);
     }
 
-    public function testBackgroundHasOneGroupOfFiguresPerSectionAndWhatFailedTheMostFirst(): void
+    public function testBackgroundHasOneGroupOfFiguresPerSectionAndMixesWhatRanTheFailedFirst(): void
     {
         $nightly = new TaskKey('default', 'nightly', 'App\\Task\\Nightly', 'every day');
         $digest = $this->digest($this->background(), [
@@ -333,7 +396,7 @@ final class DigestsTest extends TestCase
             Family::Command->value => new Report([
                 self::counts('app:import', [Metric::COMMAND_DURATION => 12, Metric::COMMAND_FAILED => 1]),
                 self::counts('app:export', [Metric::COMMAND_DURATION => 2]),
-            ], null, 2, null, [Metric::COMMAND_DURATION => self::counted(14), Metric::COMMAND_FAILED => self::counted(1)]),
+            ], self::counts('(other)', [Metric::COMMAND_DURATION => 1]), 2, null, [Metric::COMMAND_DURATION => self::counted(14), Metric::COMMAND_FAILED => self::counted(1)]),
         ], [Metric::MESSAGE_FAILED => self::counted(3), Metric::TASK_FAILED => self::counted(5), Metric::COMMAND_FAILED => self::counted(1)]);
 
         static::assertSame(['background', 'Background', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
@@ -342,8 +405,15 @@ final class DigestsTest extends TestCase
             [['Task runs', '7', null], ['Failed', '5', 'bad']],
             [['Command runs', '14', null], ['Failed', '1', 'bad']],
         ], self::figures($digest));
-        static::assertSame([['App\\Task\\Nightly', '5 failed', 'bad'], ['App\\Message\\SendInvoice', '3 failed', 'bad'], ['app:import', '1 failed', 'bad']], self::lines($digest));
-        static::assertSame(['TASK', 'MSG', 'CLI'], array_map(static fn(DigestLine $line): string => $line->name->data['method'], $digest->lines));
+        static::assertSame([
+            ['App\\Task\\Nightly', '7', '<1 ms', '5 failed'],
+            ['App\\Message\\SendInvoice', '40', '<1 ms', '3 failed'],
+            ['app:import', '12', '<1 ms', '1 failed'],
+            ['App\\Message\\Retried', '4', '<1 ms', '2 retried'],
+            ['App\\Message\\Fine', '90', '<1 ms', ''],
+        ], self::rows($digest));
+        static::assertSame(['TASK', 'MSG', 'CLI', 'MSG', 'MSG'], array_map(static fn(Row $row): string => $row->cells['name']->data['method'], $digest->table->rows ?? []));
+        static::assertSame([['Name', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', true, []], self::head($digest));
         static::assertSame([
             ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
             ['tasks.failed', 'bad', '5 failed task runs', 'Background', 'background', ['sort' => 'tasks.problems', 'dir' => 'desc'], 'jm-tasks'],
@@ -351,11 +421,31 @@ final class DigestsTest extends TestCase
         ], self::alerts($digest), 'each leads to its section, sorted by what failed');
     }
 
-    public function testBackgroundWithoutAFailureHasNoLine(): void
+    public function testBackgroundWithoutAFailureIsSortedByItsRuns(): void
     {
-        $digest = $this->digest($this->background(), [Family::Command->value => new Report([self::counts('app:export', [Metric::COMMAND_DURATION => 2])], null, 1, null, [Metric::COMMAND_DURATION => self::counted(2)])]);
+        $reports = [
+            Family::Message->value => new Report([self::counts('App\\Message\\Sent', [Metric::MESSAGE_SENT => 9])], self::counts('(other)', [Metric::MESSAGE_DURATION => 3]), 1),
+            Family::Command->value => new Report([self::counts('app:rare', [Metric::COMMAND_DURATION => 2], [Metric::COMMAND_DURATION => new MetricValue(2, 900.0, 800.0)]), self::counts('app:often', [Metric::COMMAND_DURATION => 8])], null, 2),
+        ];
+        $digest = $this->digest($this->background(), $reports);
 
-        static::assertSame(['ok', [], false], [$digest->tone, $digest->lines, $digest->empty]);
+        static::assertSame(['ok', false, 'runs'], [$digest->tone, $digest->empty, $digest->table?->sort]);
+        static::assertSame([['app:often', '8', '<1 ms', ''], ['app:rare', '2', '450 ms', ''], ['App\\Message\\Sent', '0', '—', ''], ['Other messages', '3', '<1 ms', '']], self::rows($digest), 'a message only sent never ran');
+
+        $chosen = $this->digest($this->background(), $reports, sorts: ['background' => ['avg', 'desc']]);
+        static::assertSame(['app:rare', 'app:often', 'App\\Message\\Sent', 'Other messages'], self::names($chosen));
+        static::assertSame(['avg', 'desc', false, []], \array_slice(self::head($chosen), 1), 'its modal has three tables, which keep their own sorts');
+    }
+
+    public function testATaskDeployedWithAnotherScheduleIsOneRow(): void
+    {
+        $key = static fn(string $trigger): string => (new TaskKey('default', 'nightly', 'App\\Task\\Nightly', $trigger))->toString();
+        $digest = $this->digest($this->background(), [Family::Task->value => new Report([
+            self::counts($key('every day'), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 1]),
+            self::counts($key('every hour'), [Metric::TASK_DURATION => 3, Metric::TASK_FAILED => 1]),
+        ], null, 2)]);
+
+        static::assertSame([['App\\Task\\Nightly', '10', '<1 ms', '2 failed']], self::rows($digest));
     }
 
     public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
@@ -368,16 +458,17 @@ final class DigestsTest extends TestCase
         static::assertSame(['Task runs', 'Command runs'], $figures($this->background(recorded: false)), 'messages whose queues alone are read have no figure');
     }
 
-    public function testADigestHasAtMostThreeLines(): void
+    public function testADigestHasAtMostFiveRows(): void
     {
-        $rows = array_map(static fn(int $rank): ReportRow => self::exception('App\\E' . $rank, 10 - $rank, self::NOW), range(1, 5));
+        $rows = array_map(static fn(int $rank): ReportRow => self::exception('App\\E' . $rank, 10 - $rank, self::NOW), range(1, 7));
 
-        $digest = $this->digest($this->exceptions(), [Family::Exception->value => new Report($rows, null, 5, null, [Metric::EXCEPTION_COUNT => self::counted(35)])]);
+        $digest = $this->digest($this->exceptions(), [Family::Exception->value => new Report($rows, null, 7, null, [Metric::EXCEPTION_COUNT => self::counted(35)])]);
 
-        static::assertCount(3, $digest->lines);
+        static::assertCount(5, $digest->table->rows ?? []);
+        static::assertTrue($digest->table?->cut);
     }
 
-    public function testWithoutDataEveryDigestKeepsItsFiguresMutedWithoutALineAndSaysItIsEmpty(): void
+    public function testWithoutDataEveryDigestKeepsItsFiguresMutedWithoutATableAndSaysItIsEmpty(): void
     {
         $expected = [
             'requests' => [],
@@ -393,7 +484,7 @@ final class DigestsTest extends TestCase
             $digest = $this->digest($screen);
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
-            static::assertSame(['ok', [], true], [$digest->tone, $digest->lines, $digest->empty], $screen->id());
+            static::assertSame(['ok', [], null, true], [$digest->tone, $digest->lines, $digest->table, $digest->empty], $screen->id());
             static::assertSame($expected[$screen->id()] === [], $digest->none !== null, $screen->id() . ' says what it has not when it has no figure');
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
@@ -435,8 +526,8 @@ final class DigestsTest extends TestCase
         $requests = $this->requests()->digest($context);
         $queries = $this->queries()->digest($context);
 
-        static::assertSame([['app_repeats', 'N+1', 'warn']], self::lines($requests));
-        static::assertSame([[self::SQL, 'N+1', 'warn']], self::lines($queries));
+        static::assertSame([['app_repeats', '4', '10 ms', '10 ms', 'N+1']], self::rows($requests));
+        static::assertSame([[self::SQL, '12', '2 ms', '24 ms', 'N+1']], self::rows($queries));
         static::assertSame([Family::Request, Family::NPlusOne, Family::Query], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
         static::assertEquals(RepeatedQueriesCheck::query(Period::SixHours, self::NOW), $reader->queries[1]);
     }
@@ -507,21 +598,23 @@ final class DigestsTest extends TestCase
         return new FixedReader(static fn(ReportQuery $query): Report => $reports[$query->family->value] ?? new Report(), $labels, $totals, $keyTotals);
     }
 
-    private function context(FixedReader $reader): DigestContext
+    /** @param array<string, array{string, 'asc'|'desc'}> $sorts */
+    private function context(FixedReader $reader, array $sorts = []): DigestContext
     {
         $checks = self::checks();
 
-        return new DigestContext($reader, Period::SixHours, self::NOW, $checks->raised($reader, Period::SixHours, self::NOW), $checks);
+        return new DigestContext($reader, Period::SixHours, self::NOW, $checks->raised($reader, Period::SixHours, self::NOW), $checks, $sorts);
     }
 
     /**
      * @param array<string, Report>                     $reports
      * @param array<string, MetricValue>                $totals
      * @param array<string, array<string, MetricValue>> $keyTotals
+     * @param array<string, array{string, 'asc'|'desc'}> $sorts
      */
-    private function digest(DigestSourceInterface $screen, array $reports = [], array $totals = [], array $keyTotals = []): Digest
+    private function digest(DigestSourceInterface $screen, array $reports = [], array $totals = [], array $keyTotals = [], array $sorts = []): Digest
     {
-        return $screen->digest($this->context($this->reader($reports, $totals, keyTotals: $keyTotals)));
+        return $screen->digest($this->context($this->reader($reports, $totals, keyTotals: $keyTotals), $sorts));
     }
 
     /** @return list<list<array{string, string, ?string}>> the label, the value and the tone of each figure, group by group */
@@ -530,16 +623,30 @@ final class DigestsTest extends TestCase
         return array_map(static fn(array $group): array => array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone], $group), $digest->groups);
     }
 
-    /** @return list<array{string, ?string, ?string}> the name of each line, then the text and the tone of its tag or the label and the value of its fact */
-    private static function lines(Digest $digest): array
+    /** @return list<list<string>> the text of each cell of a card, its worst tag for its problems */
+    private static function rows(Digest $digest): array
     {
-        return array_map(static fn(DigestLine $line): array => $line->tag === null ? [$line->name->text, $line->label, $line->value] : [$line->name->text, $line->tag->text, $line->tag->tone], $digest->lines);
+        $columns = $digest->table->columns ?? [];
+
+        return array_map(static fn(Row $row): array => array_map(static function (Column $column) use ($row): string {
+            $cell = $row->cells[$column->id];
+
+            return $cell->kind === 'tags' ? $cell->tags[0]->text ?? '' : $cell->text;
+        }, $columns), $digest->table->rows ?? []);
     }
 
-    /** @return list<list<array{string, ?string}>> the text and the tone of each cell, row by row */
-    private static function table(Digest $digest): array
+    /** @return list<string> */
+    private static function names(Digest $digest): array
     {
-        return array_map(static fn(array $row): array => array_map(static fn(Cell $cell): array => [$cell->text, $cell->tone], $row), $digest->table->rows ?? []);
+        return array_column(self::rows($digest), 0);
+    }
+
+    /** @return array{list<string>, ?string, ?string, ?bool, ?array<string, string>} its columns, the sort its header shows, whether it leaves rows out, and what its button asks for */
+    private static function head(Digest $digest): array
+    {
+        $table = $digest->table;
+
+        return [array_map(static fn(Column $column): string => $column->label, $table->columns ?? []), $table?->sort, $table?->direction, $table?->cut, $table?->query];
     }
 
     /** @return list<array{string, string, string, string, string, array<string, string>, ?string}> */

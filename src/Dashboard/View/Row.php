@@ -17,4 +17,18 @@ final class Row
         public readonly bool $muted = false,
         public readonly bool $nested = false,
     ) {}
+
+    /** @param list<self> $rows */
+    public static function anyTagged(array $rows): bool
+    {
+        foreach ($rows as $row) {
+            foreach ($row->cells as $cell) {
+                if ($cell->tags !== []) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }

@@ -18,13 +18,11 @@ use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -39,6 +37,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
 {
     private const LIMIT = 50;
     private const NONE = '—';
+    private const OTHER_TASKS = 'Other tasks';
     private const CHECK = 'tasks.failed';
 
     public function __construct(
@@ -83,14 +82,8 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             $identity = (new TaskKey($task->schedule, $task->id, $task->label, $task->trigger))->identity();
             $tasks[$identity] = self::declaredTask($identity, $task);
         }
-        foreach ($report->rows as $row) {
-            $key = TaskKey::parse($row->key);
-            $identity = $key?->identity() ?? $row->key;
-            $ran = self::ranTask($key === null ? $row->hash : hash('xxh128', $identity), $row, $key);
-            $tasks[$identity] = isset($tasks[$identity]) ? self::withRuns($tasks[$identity], $ran) : $ran;
-        }
 
-        $tasks = self::sorted(array_values($tasks), $sort, $direction);
+        $tasks = self::sorted(array_values(self::withRows($tasks, $report->rows)), $sort, $direction);
         $rows = array_map(static fn(array $task): Row => self::row($task, $now), \array_slice($tasks, 0, self::LIMIT));
         if ($report->other !== null) {
             $rows[] = self::row(self::ranTask($report->other->hash, $report->other, null), $now, true);
@@ -114,27 +107,33 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Task));
         $tiles = $this->tiles($report);
-        $failures = [];
-
-        foreach ($report->rows as $row) {
-            $failed = $row->count(Metric::TASK_FAILED);
-
-            if ($failed > 0) {
-                $failures[] = [$failed, DigestLine::tagged(Cell::entryPoint(Entry::TYPE_TASK, $row->key), self::failedTag($failed))];
-            }
-        }
 
         return new DigestPart(
             [DigestFigure::ofTile($tiles, 'Runs', 'Task runs'), DigestFigure::ofTile($tiles, 'Failed')],
-            $failures,
+            array_map(static fn(array $task): DigestRun => self::run($task), array_values(self::withRows([], $report->rows))),
+            $report->other === null ? null : self::run(self::ranTask($report->other->hash, $report->other, null), true),
             $report->rows === [] && $report->other === null,
             $tiles,
         );
     }
 
-    private static function failedTag(int $failed): Tag
+    /** @param Task $task */
+    private static function run(array $task, bool $other = false): DigestRun
     {
-        return new Tag(Format::number($failed) . ' failed', 'bad', 'exceptions');
+        return new DigestRun(
+            $task['key'],
+            $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'route', data: ['method' => 'TASK']),
+            $task['runs'],
+            $task['avg'],
+            self::tags($task['failed']),
+            $task['failed'],
+        );
+    }
+
+    /** @return list<Tag> */
+    private static function tags(int $failed): array
+    {
+        return $failed > 0 ? [new Tag(Format::number($failed) . ' failed', 'bad', 'exceptions')] : [];
     }
 
     /** @return list<Tile> */
@@ -172,6 +171,24 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'last' => 0,
             'lastFailed' => 0,
         ];
+    }
+
+    /**
+     * @param array<string, Task> $tasks
+     * @param list<ReportRow>     $rows
+     *
+     * @return array<string, Task> by identity, the rows of one task merged
+     */
+    private static function withRows(array $tasks, array $rows): array
+    {
+        foreach ($rows as $row) {
+            $key = TaskKey::parse($row->key);
+            $identity = $key?->identity() ?? $row->key;
+            $ran = self::ranTask($key === null ? $row->hash : hash('xxh128', $identity), $row, $key);
+            $tasks[$identity] = isset($tasks[$identity]) ? self::withRuns($tasks[$identity], $ran) : $ran;
+        }
+
+        return $tasks;
     }
 
     /** @return Task */
@@ -223,7 +240,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $lastFailed = $task['failed'] > 0 && $task['lastFailed'] >= $task['last'];
 
         return new Row($task['key'], [
-            'task' => $other ? new Cell('Other tasks') : new Cell($task['label'], kind: 'code'),
+            'task' => $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'code'),
             'schedule' => $task['trigger'] === null ? $none : new Cell($task['trigger']),
             'next' => $task['next'] === null ? $none : new Cell(Format::in($task['next'], $now)),
             'last' => match (true) {
@@ -233,7 +250,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             },
             'runs' => new Cell(Format::number($task['runs']), $ran ? null : 'zero'),
             'avg' => $ran ? new Cell(Format::duration($task['avg'])) : $none,
-            'problems' => Cell::tags($task['failed'] > 0 ? [self::failedTag($task['failed'])] : []),
+            'problems' => Cell::tags(self::tags($task['failed'])),
         ], [
             'data-jm-task' => $other ? Aggregator::OTHER : $task['label'],
             'data-jm-runs' => (string) $task['runs'],

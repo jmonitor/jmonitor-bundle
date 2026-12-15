@@ -263,6 +263,46 @@ final class DbalReportTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testKeysEqualOnTheSortMetricFollowTheNextOnesThenTheMarkedOnesThenTheTie(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->aggregate(Metric::HTTP_DURATION, 'slow', 2, 900.0, 500.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'fast', 90, 90.0, 5.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'marked', 1, 1.0, 1.0),
+            $this->aggregate(Metric::HTTP_DURATION, '2024', 1, 2.0, 2.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'refused', 5, 50.0, 10.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'broken', 5, 50.0, 10.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'down', 5, 50.0, 10.0),
+            $this->aggregate(Metric::HTTP_DURATION, 'down-broken', 5, 50.0, 10.0),
+            $this->aggregate(Metric::HTTP_FAILED, 'down', 1, 0.0, 0.0),
+            $this->aggregate(Metric::HTTP_FAILED, 'down-broken', 1, 0.0, 0.0),
+            $this->aggregate(Metric::HTTP_STATUS_PREFIX . '5xx', 'down-broken', 1, 0.0, 0.0),
+            $this->aggregate(Metric::HTTP_STATUS_PREFIX . '5xx', 'broken', 2, 0.0, 0.0),
+            $this->aggregate(Metric::HTTP_STATUS_PREFIX . '4xx', 'refused', 9, 0.0, 0.0),
+            $this->aggregate(Metric::HTTP_STATUS_PREFIX . '5xx', 'orphan', 9, 0.0, 0.0),
+        ]);
+        $keys = static fn(bool $descending, int $limit): array => array_map(
+            static fn(ReportRow $row): string => $row->key,
+            (new DbalReader($connection))->read(new ReportQuery(
+                Period::OneHour,
+                self::NOW,
+                Family::Http,
+                Metric::HTTP_FAILED,
+                'count',
+                $descending,
+                $limit,
+                then: [[Metric::HTTP_STATUS_PREFIX . '5xx', 'count'], [Metric::HTTP_STATUS_PREFIX . '4xx', 'count']],
+                marked: ['2024', 'marked'],
+                tie: [Metric::HTTP_DURATION, 'avg'],
+            ))->rows,
+        );
+
+        static::assertSame(['down-broken', 'down', 'broken', 'refused', '2024', 'marked', 'slow', 'fast'], $keys(true, 10));
+        static::assertSame(['down-broken', 'down', 'broken'], $keys(true, 3), 'the database cuts in that order');
+        static::assertSame(['slow', 'fast', '2024', 'marked', 'refused', 'broken', 'down', 'down-broken'], $keys(false, 10), 'the largest still comes first among equal keys');
+    }
+
+    #[DataProvider('connections')]
     public function testRowsOutsideThePeriodAreNotRead(Connection $connection): void
     {
         $current = Period::OneHour->bucketFor(self::NOW);
@@ -499,6 +539,21 @@ final class DbalReportTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         new ReportQuery(Period::OneHour, self::NOW, Family::Query, Metric::QUERY_DURATION, 'value_sum) --');
+    }
+
+    public function testTheFieldsThatOrderEqualKeysAreKnownOnesToo(): void
+    {
+        $refused = 0;
+
+        foreach ([['then' => [[Metric::QUERY_SLOW, 'value_sum) --']]], ['tie' => [Metric::QUERY_SLOW, 'value_sum) --']]] as $order) {
+            try {
+                new ReportQuery(Period::OneHour, self::NOW, Family::Query, Metric::QUERY_DURATION, ...$order);
+            } catch (\InvalidArgumentException) {
+                ++$refused;
+            }
+        }
+
+        static::assertSame(2, $refused);
     }
 
     /**

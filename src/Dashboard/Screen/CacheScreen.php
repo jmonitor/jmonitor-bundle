@@ -89,11 +89,8 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     public function digest(DigestContext $context): Digest
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Cache));
-        $pools = array_map(static fn(ReportRow $row): array => self::digestRow($row), \array_slice(self::sorted($report->rows, 'problems', 'desc'), 0, Digest::MAX_LINES));
-        if ($report->other !== null && \count($pools) < Digest::MAX_LINES) {
-            $pools[] = self::digestRow($report->other, true);
-        }
-        $cut = \count($report->rows) > Digest::MAX_LINES || ($report->other !== null && \count($report->rows) >= Digest::MAX_LINES);
+        $columns = self::cardColumns();
+        $sort = $context->sort($this->id(), $columns, 'reads');
 
         return new Digest(
             $this->id(),
@@ -102,26 +99,25 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             [],
             empty: $report->rows === [] && $report->other === null,
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report)),
-            top: $cut ? Digest::MAX_LINES : null,
             none: 'No cache read',
-            table: $pools === [] ? null : new DigestTable(['Pool', 'Reads', 'Hit rate'], $pools),
+            table: DigestTable::of(
+                $columns,
+                array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
+                $report->other === null ? [] : [self::row($report->other, true)],
+                \count($report->rows),
+                $sort,
+                noun: 'pools',
+            ),
         );
     }
 
-    /** @return list<Cell> */
-    private static function digestRow(ReportRow $row, bool $other = false): array
+    /** @return list<Column> */
+    private static function cardColumns(): array
     {
-        $reads = self::reads($row);
-        $rate = $reads === 0 ? null : $row->count(Metric::CACHE_HIT) / $reads;
-
         return [
-            $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code'),
-            new Cell(Format::number($reads)),
-            match (true) {
-                $rate === null => new Cell(self::NO_RATE, 'zero'),
-                !$other && self::isLow($row) => new Cell(Format::percent($rate), 'warn', data: ['title' => ucfirst(self::lowTag()->text)]),
-                default => new Cell(Format::percent($rate)),
-            },
+            new Column('pool', 'Pool', false),
+            new Column('reads', 'Reads', sort: 'reads'),
+            new Column('rate', 'Hit rate', sort: 'rate', definition: self::HIT_RATE),
         ];
     }
 
@@ -189,7 +185,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         return new Row($row->hash, [
             'pool' => $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code'),
             'reads' => new Cell(Format::number($reads)),
-            'rate' => $reads === 0 ? new Cell(self::NO_RATE, 'zero') : Cell::bar(Format::percent($hits / $reads), $hits / $reads, $low ? 'warn' : null),
+            'rate' => $reads === 0 ? new Cell(self::NO_RATE, 'zero') : Cell::bar(Format::percent($hits / $reads), $hits / $reads, $low ? 'warn' : null, $low ? ucfirst(self::lowTag()->text) : null),
             'writes' => new Cell(Format::number($row->count(Metric::CACHE_WRITE))),
             'problems' => Cell::tags($low ? [self::lowTag()] : []),
         ], [
@@ -214,7 +210,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             'writes' => $a->count(Metric::CACHE_WRITE) <=> $b->count(Metric::CACHE_WRITE),
             'problems' => [self::isLow($a), self::isLow($a) ? -$rate($a) : 0.0, self::reads($a)] <=> [self::isLow($b), self::isLow($b) ? -$rate($b) : 0.0, self::reads($b)],
             default => self::reads($a) <=> self::reads($b),
-        } ?: strcmp($a->key, $b->key));
+        } ?: self::reads($b) <=> self::reads($a) ?: strcmp($a->key, $b->key));
 
         return $rows;
     }

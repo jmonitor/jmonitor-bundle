@@ -229,7 +229,7 @@ final class BlockTest extends TestCase
 
     public function testTheCardsOfTheScreensAreReadyWithTheirDigestsAndNameTheirTemplate(): void
     {
-        $lines = array_map(static fn(int $rank): DigestLine => DigestLine::valued(new Cell('route ' . $rank), (string) $rank), range(1, Digest::MAX_LINES + 2));
+        $lines = array_map(static fn(int $rank): DigestLine => new DigestLine('package ' . $rank, (string) $rank), range(1, Digest::MAX_LINES + 2));
         $digest = new Digest('requests', 'Requests', 'warn', [[new DigestFigure('Requests', '12')]], $lines);
         $block = Block::digests([$digest]);
 
@@ -268,19 +268,6 @@ final class BlockTest extends TestCase
 
         $this->expectException(\LogicException::class);
         DigestFigure::ofTile($tiles, 'Average');
-    }
-
-    public function testALineOfADigestShowsItsWorstTagOrElseItsValue(): void
-    {
-        $name = new Cell('GET app_hello');
-        $worst = new Tag('2 × 5xx', 'bad');
-
-        $tagged = DigestLine::of($name, [$worst, new Tag('1 slow', 'warn')], '12 ms', 'p95');
-        static::assertSame([$name, $worst, null, null], [$tagged->name, $tagged->tag, $tagged->label, $tagged->value]);
-
-        $valued = DigestLine::of($name, [], '12 ms', 'p95');
-        static::assertSame([$name, null, 'p95', '12 ms'], [$valued->name, $valued->tag, $valued->label, $valued->value]);
-        static::assertNull(DigestLine::valued($name, '3')->label);
     }
 
     public function testASettingHasNeitherHintMarkNorLinkUnlessGiven(): void

@@ -2,7 +2,7 @@
 {% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown'} %}
 {% set head = modal.head %}
 {% set period_query = page.period ? {period: page.period.label} : (page.query.period is defined ? {period: page.query.period} : {}) %}
-{% set here = period_query|merge(page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction})|merge(page.query) %}
+{% set here = period_query|merge(page.sortQuery)|merge(page.query) %}
 {% set aside = modal.hasAside %}
 <div class="jm-modal__frame{{ modal.wide ? ' jm-modal__frame--wide' }}" data-jm-modal-content="{{ page.screen.id }}" data-jm-opener="{{ head ? 'jm-component-' ~ page.screen.id : 'jm-digest-' ~ page.screen.id ~ '-open' }}" data-jm-fragment-url="{{ urls.fragment(path, here) }}" data-jm-title="JMonitor — {{ page.screen.label }}" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
     <div class="jm-modal__head"{% if head %} data-jm-component="{{ head.id }}" data-jm-verdict="{{ head.verdict }}"{% if head.readAt is not null %} data-jm-read-at="{{ head.readAt }}"{% endif %}{% if head.reading %} data-jm-reading{% endif %}{% endif %}>
@@ -83,7 +83,7 @@
                 <ul class="jm-mchecks__list">
 {% for check in modal.checks %}
 {% set line = check.line %}
-{% set target = period_query|merge(check.sort is null ? (page.sort is same as('') ? {} : {sort: page.sort, dir: page.direction}) : {sort: check.sort, dir: 'desc'})|merge(page.query) %}
+{% set target = period_query|merge(check.sort is null ? page.sortQuery : {sort: check.sort, dir: 'desc'})|merge(page.query) %}
                     <li class="jm-mchecks__line" data-jm-check="{{ line.id }}" data-jm-severity="{{ line.tone }}">
                         <span class="jm-visually-hidden">{{ line.severity }}</span>
                         {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: line.tone, class: 'jm-mchecks__dot'}, with_context = false) }}
