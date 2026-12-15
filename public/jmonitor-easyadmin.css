@@ -123,11 +123,6 @@
     color: var(--jm-bad);
 }
 
-.jm--easyadmin .jm-table thead th {
-    color: var(--table-thead-color);
-    font-size: var(--font-size-sm);
-}
-
 .jm--easyadmin .jm-tag,
 .jm--easyadmin .jm-mark,
 .jm--easyadmin .jm-method {
@@ -166,35 +161,12 @@
 }
 
 .jm.jm--easyadmin[data-jm-theme] {
-    --jm-card-bg: var(--content-bg);
     --jm-card-head-bg: var(--form-fieldset-frame-bg);
     --jm-flat-bg: color-mix(in oklab, var(--text-color) 4%, var(--content-bg));
     --jm-flat-strong-bg: color-mix(in oklab, var(--text-color) 8%, var(--content-bg));
     --jm-pill-border: color-mix(in oklab, var(--text-color) 24%, var(--content-bg));
     --jm-modal-bg: var(--body-bg);
     --jm-card-dot-bad: var(--badge-danger-tone);
-}
-
-.jm--easyadmin .jm-srv .jm-digest__head,
-.jm--easyadmin .jm-activity .jm-digest__head,
-.jm--easyadmin .jm-digest .jm-digest__head {
-    padding: 0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter);
-}
-
-.jm--easyadmin .jm-card {
-    border-radius: var(--border-radius-lg);
-}
-
-.jm--easyadmin .jm-pills .jm-pills__head {
-    padding: 0 var(--jm-card-gutter);
-}
-
-.jm--easyadmin .jm-card__head {
-    padding: var(--ea-sp-5) var(--ea-sp-8);
-}
-
-.jm--easyadmin .jm-card__body {
-    padding: var(--ea-sp-6) var(--ea-sp-8);
 }
 
 .jm--easyadmin .jm-tag.jm-tag--ok {
