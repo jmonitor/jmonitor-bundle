@@ -20,6 +20,7 @@ final class Block
     public const AWAITED_ACTIVITY = 'awaited_activity';
     public const DIGESTS = 'digests';
     public const AWAITED_DIGESTS = 'awaited_digests';
+    public const ABSENT_DIGESTS = 'absent_digests';
     public const STACK = 'stack';
 
     private function __construct(
@@ -101,6 +102,12 @@ final class Block
     public static function awaitedDigests(array $digests): self
     {
         return new self(self::AWAITED_DIGESTS, BlockState::Ready, $digests, reading: true);
+    }
+
+    /** @param non-empty-list<AbsentDigest> $digests */
+    public static function absentDigests(array $digests): self
+    {
+        return new self(self::ABSENT_DIGESTS, BlockState::Ready, $digests);
     }
 
     public static function stack(StackGlance $stack): self

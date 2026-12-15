@@ -305,7 +305,7 @@ final class DigestsTest extends TestCase
         $digest = $this->users()->digest($this->context($reader));
 
         static::assertSame(['users', 'Users', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty], 'the card takes the tone of the worst problem of its users');
-        static::assertSame([[], 'No signed-in user'], [$digest->groups, $digest->none]);
+        static::assertSame([[], 'Nothing recorded'], [$digest->groups, $digest->none]);
         static::assertSame([['unlucky', '3 × 5xx'], ['waiting', '7 slow'], ['admin', ''], ['quiet', ''], ['Other users', '']], array_map(static fn(array $row): array => [$row[0], $row[3]], self::rows($digest)));
         static::assertSame([['User', 'Requests', 'Avg', 'Problems'], 'problems', 'desc', false, []], self::head($digest));
         static::assertSame([], $digest->alerts, 'the checks of Requests are counted on their own card');
@@ -378,7 +378,7 @@ final class DigestsTest extends TestCase
         static::assertTrue($full->table?->cut);
 
         $none = $this->digest($this->cache());
-        static::assertSame([null, 'No cache read'], [$none->table, $none->none]);
+        static::assertSame([null, 'Nothing recorded'], [$none->table, $none->none]);
     }
 
     public function testBackgroundHasOneGroupOfFiguresPerSectionAndMixesWhatRanTheFailedFirst(): void
@@ -485,7 +485,8 @@ final class DigestsTest extends TestCase
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
             static::assertSame(['ok', [], null, true], [$digest->tone, $digest->lines, $digest->table, $digest->empty], $screen->id());
-            static::assertSame($expected[$screen->id()] === [], $digest->none !== null, $screen->id() . ' says what it has not when it has no figure');
+            static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
+            static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
         }

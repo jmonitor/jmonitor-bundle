@@ -40,6 +40,9 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private const OTHER_TASKS = 'Other tasks';
     private const CHECK = 'tasks.failed';
 
+    /** @var array<string, string> the label of a tile => the one of its figure on the card */
+    private const FIGURES = ['Runs' => 'Task runs', 'Failed' => 'Failed'];
+
     public function __construct(
         private readonly bool $available,
         private readonly DeclaredTasks $declared,
@@ -103,13 +106,18 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         );
     }
 
+    public function digestFigures(): array
+    {
+        return array_values(self::FIGURES);
+    }
+
     public function digestPart(DigestContext $context): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Task));
         $tiles = $this->tiles($report);
 
         return new DigestPart(
-            [DigestFigure::ofTile($tiles, 'Runs', 'Task runs'), DigestFigure::ofTile($tiles, 'Failed')],
+            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
             array_map(static fn(array $task): DigestRun => self::run($task), array_values(self::withRows([], $report->rows))),
             $report->other === null ? null : self::run(self::ranTask($report->other->hash, $report->other, null), true),
             $report->rows === [] && $report->other === null,

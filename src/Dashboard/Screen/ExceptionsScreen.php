@@ -55,6 +55,11 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
         return $this->label();
     }
 
+    public function digestFigures(): array
+    {
+        return [];
+    }
+
     public function heading(): string
     {
         return 'Errors per exception class';

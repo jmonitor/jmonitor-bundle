@@ -240,7 +240,7 @@ final class OverviewScreenTest extends TestCase
         static::assertCount(\count(array_diff(['requests', 'queries', 'exceptions', 'http', 'users', 'messages', 'tasks', 'commands', 'cache'], $off)), $reader->queries, 'a screen that is not available is not read');
     }
 
-    public function testAScreenWithoutAFigureHasNoDigest(): void
+    public function testACardStandsWithoutAnythingToShow(): void
     {
         $checks = self::checks();
         $screen = new OverviewScreen($checks, [
@@ -248,7 +248,7 @@ final class OverviewScreenTest extends TestCase
             new ComposedScreen('background', 'Background', 'Work', [new StubSection()]),
         ], self::versions(), self::settings());
 
-        static::assertSame(['requests'], self::digestIds($screen->view($screen->read(new FixedReader(), Period::OneHour, self::NOW), null)));
+        static::assertSame(['requests', 'background'], self::digestIds($screen->view($screen->read(new FixedReader(), Period::OneHour, self::NOW), null)));
     }
 
     public function testACardThatThrowsIsLeftOutAndLoggedWhileTheOthersStand(): void
@@ -480,6 +480,11 @@ final class OverviewScreenTest extends TestCase
             public function digestTitle(): string
             {
                 return ucfirst($this->id);
+            }
+
+            public function digestFigures(): array
+            {
+                return [['Hits']];
             }
 
             public function heading(): string

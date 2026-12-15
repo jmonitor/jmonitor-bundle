@@ -30,7 +30,8 @@
 {% endfor %}
         </div>
     </div>
-{% elseif digest.lines is empty and digest.table is null and digest.none is not null %}
+{% endif %}
+{% if digest.lines is empty and digest.table is null %}
     <p class="jm-digest__none">{{ digest.none }}</p>
 {% endif %}
 {% if digest.lines is not empty %}

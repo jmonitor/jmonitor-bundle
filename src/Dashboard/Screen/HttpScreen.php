@@ -32,6 +32,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
     private const LIMIT = 50;
     private const PROBLEMS = 'problems';
     private const RESTING = 'avg';
+    private const FIGURES = ['Calls', 'Time in calls'];
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';
@@ -64,6 +65,11 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
     public function digestTitle(): string
     {
         return 'HTTP calls';
+    }
+
+    public function digestFigures(): array
+    {
+        return [self::FIGURES];
     }
 
     public function heading(): string
@@ -107,7 +113,7 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [[DigestFigure::ofTile($tiles, 'Calls'), DigestFigure::ofTile($tiles, 'Time in calls')]],
+            [array_map(static fn(string $label): DigestFigure => DigestFigure::ofTile($tiles, $label), self::FIGURES)],
             empty: $report->rows === [] && $report->other === null,
             alerts: $context->alerts($this->id(), $this->digestTitle(), $tiles),
             table: DigestTable::of(

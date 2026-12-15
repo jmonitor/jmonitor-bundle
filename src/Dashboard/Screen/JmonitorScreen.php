@@ -81,6 +81,11 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
         return $this->label();
     }
 
+    public function digestFigures(): array
+    {
+        return [[self::ON_DISK, self::ROWS]];
+    }
+
     public function heading(): string
     {
         return 'What JMonitor keeps in your database';

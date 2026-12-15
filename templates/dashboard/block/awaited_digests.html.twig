@@ -10,10 +10,20 @@
 {% endif %}
         </div>
         <span class="jm-visually-hidden">Reading…</span>
-{% if not digest.activity %}
-        <div class="jm-digest__figures">
-            <span class="jm-awaited jm-awaited--label" aria-hidden="true"></span>
-            <span class="jm-awaited jm-awaited--value" aria-hidden="true"></span>
+{% if digest.figures is not empty %}
+        <div class="jm-digest__figures" aria-hidden="true">
+            <div class="jm-digest__groups">
+{% for group in digest.figures %}
+                <div class="jm-digest__group">
+{% for label in group %}
+                    <div class="jm-digest__figure">
+                        <span class="jm-digest__label">{{ label }}</span>
+                        <span class="jm-awaited jm-awaited--value"></span>
+                    </div>
+{% endfor %}
+                </div>
+{% endfor %}
+            </div>
         </div>
 {% endif %}
         <div class="jm-awaited__lines" aria-hidden="true">

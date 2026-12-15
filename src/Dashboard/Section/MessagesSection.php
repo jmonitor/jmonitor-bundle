@@ -39,6 +39,10 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     private const NONE = '—';
     private const OTHER_MESSAGES = 'Other messages';
     private const CHECK = 'messages.failed';
+
+    /** @var array<string, string> the label of a tile => the one of its figure on the card */
+    private const FIGURES = ['Sent' => 'Messages sent', 'Handled' => 'Handled', 'Failed' => 'Failed'];
+
     private const HANDLED = 'Times a worker handled a message, failed and retried attempts included.';
 
     /**
@@ -112,6 +116,11 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         );
     }
 
+    public function digestFigures(): array
+    {
+        return $this->recorded ? array_values(self::FIGURES) : [];
+    }
+
     public function digestPart(DigestContext $context): ?DigestPart
     {
         if (!$this->recorded) {
@@ -122,7 +131,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $tiles = $this->tiles($report);
 
         return new DigestPart(
-            [DigestFigure::ofTile($tiles, 'Sent', 'Messages sent'), DigestFigure::ofTile($tiles, 'Handled'), DigestFigure::ofTile($tiles, 'Failed')],
+            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
             array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
             $report->other === null ? null : self::run($report->other, true),
             $report->rows === [] && $report->other === null,

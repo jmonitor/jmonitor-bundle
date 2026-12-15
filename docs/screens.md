@@ -18,7 +18,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 
 What each screen counts, and what it never keeps, is in [Recording](recording.md).
 
-A card or a section only appears when its component is installed and its recording option is on: HTTP needs the `http_client` service of the framework, Users the SecurityBundle, `Messages` needs `symfony/messenger` and `Scheduled tasks` needs `symfony/scheduler`. A screen left without any section disappears, and its address answers 404.
+A card or a section only appears when its component is installed and its recording option is on: HTTP needs the `http_client` service of the framework, Users the SecurityBundle, `Messages` needs `symfony/messenger` and `Scheduled tasks` needs `symfony/scheduler`. A screen left without any section disappears, and its address answers 404. The cards never depend on what was recorded: one without data says `Nothing recorded`. The bottom of the Overview names the card of HTTP calls or of Users that your application cannot have, unless its recording option is off.
 
 ## Period and refresh
 
