@@ -463,6 +463,27 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString('jm-drawer', $this->render('_screen.html.twig', $context));
     }
 
+    public function testTheTvModeIsAHiddenButtonBeforeTheSettingsAndAHeadWithTheBrandAndThePeriod(): void
+    {
+        $page = new Page(new StubBlockScreen(), [], Period::SixHours, '', '', [], drawer: new Drawer([]));
+        $context = ['page' => $page, 'path' => '', 'periods' => Period::cases()];
+        $html = $this->render('page.html.twig', $context + ['tv' => true]);
+        $crawler = new Crawler($html);
+        $button = $crawler->filter('.jm-toolbar > button#jm-tv-toggle[data-jm-tv-toggle]');
+
+        static::assertSame(['TV mode', 'TV mode'], [$button->attr('aria-label'), $button->attr('title')]);
+        static::assertNotNull($button->attr('hidden'), 'the mode is only offered by the script');
+        static::assertGreaterThan(strpos($html, 'data-jm-live-toggle'), strpos($html, 'id="jm-tv-toggle"'));
+        static::assertLessThan(strpos($html, 'id="jm-drawer-toggle"'), strpos($html, 'id="jm-tv-toggle"'));
+
+        $head = $crawler->filter('.jm-main > [data-jm-tv-head]');
+        static::assertSame('JMonitor Last 6 hours', $head->text());
+        static::assertCount(1, $head->filter('svg[aria-hidden="true"]'));
+        static::assertCount(0, $crawler->filter('[data-jm-content] [data-jm-tv-head]'), 'a refresh leaves the head of the mode alone');
+
+        static::assertStringNotContainsString('jm-tv', $this->render('page.html.twig', $context));
+    }
+
     public function testTheTextsOfTheDrawerAreEscaped(): void
     {
         $h = self::HOSTILE;
@@ -1154,6 +1175,17 @@ final class TemplatesTest extends TestCase
         static::assertSame(['h1.jm-visually-hidden Overview'], $crawler->filter('.jm-screen > h1')->each(static fn(Crawler $h1): string => $h1->nodeName() . '.' . $h1->attr('class') . ' ' . $h1->text()));
         static::assertSame(['Server', 'Requests'], $crawler->filter('h2')->each(static fn(Crawler $h2): string => $h2->text()));
         static::assertSame(['jm-stack', 'jm-digests'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $div): string => (string) $div->attr('class')));
+    }
+
+    public function testTheCardsAreCountedWithoutTheOneOfJmonitorReadOrAwaited(): void
+    {
+        $ids = ['requests', 'queries', 'jmonitor'];
+        $read = Block::digests(array_map(static fn(string $id): Digest => new Digest($id, ucfirst($id), 'ok', []), $ids));
+        $awaited = Block::awaitedDigests(array_map(static fn(string $id): AwaitedDigest => new AwaitedDigest($id, ucfirst($id)), $ids));
+
+        foreach ([$read, $awaited] as $block) {
+            static::assertSame('2', (new Crawler($this->mapScreen(['overview'], $block)))->filter('.jm-digests')->attr('data-jm-cards'));
+        }
     }
 
     public function testTheCardOfTheServerNamesWhoAnsweredAndDrawsItsThreeGauges(): void
@@ -2436,7 +2468,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false]);
     }
 
     private function page(ScreenView $view): Page

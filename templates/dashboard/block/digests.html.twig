@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<div class="jm-digests">
+<div class="jm-digests" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}">
 {% for digest in block.content %}
     {{ include('@Jmonitor/dashboard/_digest.html.twig', {digest: digest, urls: urls, screens: screens, modals: modals, period: page.period}, with_context = false) }}
 {% endfor %}

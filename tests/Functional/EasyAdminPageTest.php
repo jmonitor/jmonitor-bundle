@@ -124,6 +124,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('/admin/jmonitor/requests?period=1h', $jmonitor->filter('a#jm-digest-requests-open')->attr('href'));
         static::assertSame('jm-screen jm-screen--wide', $jmonitor->filter('.jm-screen')->attr('class'));
         static::assertCount(1, $jmonitor->filter('.jm-toolbar button#jm-drawer-toggle[popovertarget="jm-drawer"]'));
+        static::assertCount(1, $jmonitor->filter('.jm-toolbar button#jm-tv-toggle[hidden]'));
+        static::assertCount(1, $jmonitor->filter('[data-jm-live] > [data-jm-tv-head]'));
         $permission = $jmonitor->filter('.jm-toolbar #jm-drawer [data-jm-setting="Permission"]');
         static::assertSame('Permission jmonitor.easyadmin.permission access_control only', $permission->text(), 'the permission of the host that shows the page');
         foreach (self::urlsOf($jmonitor) as $url) {

@@ -930,6 +930,21 @@ final class PageRendererTest extends TestCase
         }
     }
 
+    public function testOnlyThePageOfTheOverviewOffersTheTvModeEvenBehindAModal(): void
+    {
+        $renderer = $this->renderer([self::overview(), new StubScreen('requests')]);
+
+        foreach (['', 'requests'] as $path) {
+            $content = $renderer->page(Request::create('/'), $path, new FakeHostUrls(), hostHeader: true);
+            static::assertCount(1, (new Crawler($content->actions))->filter('#jm-tv-toggle[hidden]'), $path);
+            static::assertCount(1, (new Crawler($content->html))->filter('[data-jm-tv-head]'), $path);
+            static::assertStringNotContainsString('jm-tv', (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent(), $path);
+        }
+
+        $other = $this->renderer([new StubBlockScreen('probe')])->page(Request::create('/'), 'probe', new FakeHostUrls(), true);
+        static::assertStringNotContainsString('jm-tv', $other->html);
+    }
+
     public function testUnderAHostHeaderThePageHasNoHeaderOfItsOwn(): void
     {
         $html = $this->renderer([new StubScreen('requests'), new StubBlockScreen('stack')])->page(Request::create('/'), 'requests', new FakeHostUrls(), hostHeader: true)->html;

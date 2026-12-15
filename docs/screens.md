@@ -24,9 +24,18 @@ A card or a section only appears when its component is installed and its recordi
 
 The period offers `1h`, `6h`, `24h` and `7d`, without those longer than `storage.retention`. The stack has no period: it shows what is true now.
 
-The page refreshes itself every 10 seconds while it is in view. The `Live` button tells how old the figures are; a click pauses the refresh, a choice your browser remembers. A refused refresh, once your session has expired for instance, stops it. Without JavaScript, the page does not refresh.
+The page refreshes itself every 10 seconds while it is in view. The `Live` button tells how old the figures are; a click pauses the refresh, a choice your browser remembers. A refused refresh, once your session has expired for instance, stops it. When one has no answer after a minute, the button says so; after five, it is given up and tried again. Without JavaScript, the page does not refresh.
 
 While a screen is open over the Overview, only that screen is refreshed, and the Overview once it closes. Its period is the one of the page: close the screen to choose another. Without JavaScript, each screen is a page of its own: the button of a card and the cross that closes the screen are plain links.
+
+## TV mode
+
+The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data over the same period, without buttons nor scrolling, at a size that follows the one of the screen. `Esc` brings the page back. The card of JMonitor, the components that are not detected and the figures above the tables of the cards are left out.
+
+- The page refreshes itself even if you paused `Live`, which is paused again when you leave the mode. When a refresh fails, the figures fade and `Live` says since when.
+- The browser keeps the screen on only over HTTPS or on `localhost`. Elsewhere, the sleep settings of the machine apply.
+- The browser only enters full screen on a click: a page that reloads, once your session has expired for instance, leaves the mode.
+- The button is hidden on a narrow window, and where the browser does not allow full screen.
 
 ## Tables
 
