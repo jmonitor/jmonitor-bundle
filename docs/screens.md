@@ -28,6 +28,10 @@ The page refreshes itself every 10 seconds while it is in view. The `Live` butto
 
 While a screen is open over the Overview, only that screen is refreshed, and the Overview once it closes. Its period is the one of the page: close the screen to choose another. Without JavaScript, each screen is a page of its own: the button of a card and the cross that closes the screen are plain links.
 
+## Width of the page
+
+The arrow on the right edge of the `/jmonitor` page widens the Overview, then brings it back, a choice your browser remembers. It is hidden on a window too narrow for it. EasyAdmin has its own.
+
 ## TV mode
 
 The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data over the same period, without buttons nor scrolling, at a size that follows the one of the screen. `Esc` brings the page back. The card of JMonitor, the components that are not detected and the figures above the tables of the cards are left out.

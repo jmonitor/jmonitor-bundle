@@ -7,7 +7,7 @@
     --jm-border-subtle: var(--table-cell-border-color);
     --jm-text: var(--text-color);
     --jm-text-strong: var(--text-color);
-    --jm-muted: var(--text-muted);
+    --jm-muted: color-mix(in oklab, var(--text-muted) 85%, var(--text-color));
     --jm-faint: var(--text-muted);
     --jm-primary: var(--badge-primary-tone);
     --jm-primary-light: var(--color-primary);
@@ -36,7 +36,7 @@
     --jm-radius: var(--border-radius-lg);
     --jm-radius-sm: var(--border-radius);
     --jm-gutter: 0px;
-    --jm-grid-gap: var(--ea-sp-12);
+    --jm-grid-gap: var(--ea-sp-16);
     --jm-card-gutter: var(--ea-sp-8);
     --jm-max-width: none;
     --jm-font: var(--font-family-base);
@@ -168,6 +168,9 @@
 .jm.jm--easyadmin[data-jm-theme] {
     --jm-card-bg: var(--content-bg);
     --jm-card-head-bg: var(--form-fieldset-frame-bg);
+    --jm-flat-bg: color-mix(in oklab, var(--text-color) 4%, var(--content-bg));
+    --jm-flat-strong-bg: color-mix(in oklab, var(--text-color) 8%, var(--content-bg));
+    --jm-pill-border: color-mix(in oklab, var(--text-color) 24%, var(--content-bg));
     --jm-modal-bg: var(--body-bg);
     --jm-card-dot-bad: var(--badge-danger-tone);
 }

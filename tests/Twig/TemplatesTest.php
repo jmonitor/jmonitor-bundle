@@ -484,6 +484,18 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString('jm-tv', $this->render('page.html.twig', $context));
     }
 
+    public function testTheStandalonePageOfTheOverviewAloneOffersToWidenIt(): void
+    {
+        $context = ['page' => new Page(new StubBlockScreen(), [], Period::OneHour, '', '', []), 'path' => '', 'periods' => Period::cases()];
+        $crawler = new Crawler($this->render('page.html.twig', $context + ['tv' => true, 'standalone' => true]));
+        $button = $crawler->filter('main > [data-jm-wide][hidden] > button[data-jm-wide-toggle]');
+
+        static::assertSame(['Widen the page', 'Widen the page'], [$button->attr('aria-label'), $button->attr('title')]);
+        static::assertCount(0, $crawler->filter('[data-jm-content] [data-jm-wide]'), 'a refresh leaves the button alone');
+        static::assertStringNotContainsString('jm-wide', $this->render('page.html.twig', $context + ['tv' => true, 'standalone' => false]));
+        static::assertStringNotContainsString('jm-wide', $this->render('page.html.twig', $context + ['standalone' => true]));
+    }
+
     public function testTheTextsOfTheDrawerAreEscaped(): void
     {
         $h = self::HOSTILE;
