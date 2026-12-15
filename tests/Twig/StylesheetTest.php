@@ -854,10 +854,10 @@ final class StylesheetTest extends TestCase
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-activity'], ['margin-bottom', 'var(--jm-grid-gap)']], self::declarationsOf('.jm-activity', null));
         static::assertContains(['grid-auto-flow', 'column'], self::declarationsOf('.jm-activity__curves', null));
         static::assertContains(['grid-auto-columns', 'minmax(0, 1fr)'], self::declarationsOf('.jm-activity__curves', null), 'one, two or three curves of one width');
-        static::assertSame([['grid-auto-flow', 'row']], self::declarationsOf('.jm-activity__curves', '@container jm-activity (width < 640px)'));
+        static::assertSame([['grid-auto-flow', 'row']], self::declarationsOf('.jm-activity__curves', '@container jm-activity (width < 720px)'));
         static::assertContains(['max-width', 'none'], self::declarationsOf('.jm-activity__figure .jm-curve', null));
 
-        foreach ([null, '@container jm-activity (width < 640px)'] as $at) {
+        foreach ([null, '@container jm-activity (width < 720px)'] as $at) {
             $curve = array_column(self::declarationsOf('.jm-activity__figure .jm-sparkline', $at), 1, 0)['height'];
             $awaited = array_column(self::declarationsOf($at === null ? '.jm-awaited--curve' : '.jm-activity__figure > .jm-awaited--curve', $at), 1, 0)['height'];
             static::assertSame($curve, $awaited, 'the page does not move when the curves arrive');

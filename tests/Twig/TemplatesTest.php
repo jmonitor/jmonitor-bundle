@@ -17,6 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
@@ -1434,6 +1435,14 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-activity__value', 'jm-activity__value jm-activity__value--zero', 'jm-activity__value'], $shown->each(static fn(Crawler $figure): string => (string) $figure->filter('p')->attr('class')));
         static::assertSame(['jm-curve', 'jm-curve', 'jm-curve jm-curve--bad'], $card->filter('.jm-curve')->each(static fn(Crawler $curve): string => (string) $curve->attr('class')));
         static::assertSame([null, null, 'Errors'], $card->filter('.jm-digest__label')->each(static fn(Crawler $label): ?string => $label->attr('title')));
+
+        $unread = (new Crawler($this->mapScreen(['requests'], Block::activity([new DigestFigure('Requests', '0')]))))->filter('.jm-activity__figure > .jm-curve');
+        static::assertCount(1, $unread->filter('svg.jm-sparkline[aria-hidden="true"]'), 'without a table to read, the ground of the curve keeps its room');
+        static::assertNull($unread->attr('data-jm-curve-points'));
+
+        $frames = (new Crawler($this->mapScreen(['requests'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests', true), new AwaitedDigest('http', 'HTTP calls')]))))->filter('.jm-digest--awaited');
+        static::assertSame(['Requests Reading…', 'HTTP calls Reading…'], $frames->each(static fn(Crawler $frame): string => $frame->text()));
+        static::assertSame([0, 1], $frames->each(static fn(Crawler $frame): int => $frame->filter('.jm-digest__figures')->count()), 'a card whose count is in Activity awaits no figure');
 
         $awaited = (new Crawler($this->mapScreen(['requests'], Block::awaitedActivity(['Requests', 'Queries']))))->filter('.jm-screen--wide > section.jm-activity');
 

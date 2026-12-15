@@ -432,6 +432,12 @@
         return parseInt(element.getAttribute('data-jm-curve-last'), 10) - (count - 1 - index) * parseInt(element.getAttribute('data-jm-curve-step'), 10);
     }
 
+    function isInWindow(element) {
+        var box = element.getBoundingClientRect();
+
+        return box.bottom > 0 && box.top < document.documentElement.clientHeight;
+    }
+
     function markCurvePoint(mark, element, points, index) {
         var svg = element.querySelector('svg');
         var box = svg.getBoundingClientRect();
@@ -504,7 +510,7 @@
         for (var i = 0; i < others.length; i++) {
             var otherPoints = others[i] === element ? [] : curvePoints(others[i]);
 
-            if (otherPoints[index] && curveStart(others[i], index, otherPoints.length) === start) {
+            if (otherPoints[index] && isInWindow(others[i]) && curveStart(others[i], index, otherPoints.length) === start) {
                 markCurvePoint(curveMark(marked++), others[i], otherPoints, index);
             }
         }

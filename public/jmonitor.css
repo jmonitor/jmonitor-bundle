@@ -2439,7 +2439,7 @@ body.jm .jm-table-wrap {
     padding: 14px 16px 16px;
 }
 
-@container jm-activity (width < 640px) {
+@container jm-activity (width < 720px) {
     .jm-activity__curves {
         grid-auto-flow: row;
     }
@@ -2472,7 +2472,7 @@ body.jm .jm-table-wrap {
     border-radius: var(--jm-radius-sm);
 }
 
-@container jm-activity (width < 640px) {
+@container jm-activity (width < 720px) {
     .jm-activity__figure .jm-sparkline,
     .jm-activity__figure > .jm-awaited--curve {
         height: 96px;

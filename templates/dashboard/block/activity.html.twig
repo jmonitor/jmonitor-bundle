@@ -14,6 +14,8 @@
             <p class="jm-activity__value{{ figure.muted ? ' jm-activity__value--zero' }}">{{ figure.value }}</p>
 {% if figure.series is not null %}
             {{ jmonitor_curve(figure.series, figure.label, 'count', figure.tone) }}
+{% else %}
+            <div class="jm-curve"><svg class="jm-sparkline" aria-hidden="true" focusable="false"></svg></div>
 {% endif %}
         </div>
 {% endfor %}
