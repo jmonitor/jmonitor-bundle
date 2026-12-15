@@ -861,6 +861,8 @@ final class StylesheetTest extends TestCase
             static::assertSame([], array_intersect(['border', 'border-color', 'border-radius', 'background'], array_column($declarations, 0)), $card . ' is flat as every card');
         }
 
+        static::assertSame([['color', 'var(--jm-muted)']], self::declarationsOf('.jm .jm-digest__table .jm-digest__cell--zero', null), 'a zero is read on the ground of its row');
+
         foreach ([self::DARK, self::LIGHT] as $selectors) {
             $theme = self::theme($selectors);
             foreach (['--jm-flat-bg', '--jm-flat-strong-bg'] as $ground) {

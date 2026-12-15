@@ -2925,7 +2925,7 @@ body.jm .jm-table-wrap {
 .jm .jm-digest__table .jm-row--muted .jm-digest__name,
 .jm .jm-digest__table .jm-digest__cell--zero .jm-digest__name,
 .jm .jm-digest__table .jm-digest__cell--zero {
-    color: var(--jm-faint);
+    color: var(--jm-muted);
 }
 
 .jm-awaited {
