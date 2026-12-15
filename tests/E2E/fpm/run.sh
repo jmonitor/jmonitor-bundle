@@ -86,7 +86,7 @@ components_of() {
 }
 
 server_of() {
-    flat "$1" | sed -n 's|.*<span data-jm-node="\([^"]*\)" title="Web server that answered">.*|\1|p'
+    flat "$1" | sed -n 's|.*<span class="jm-srv__mention" data-jm-node="\([^"]*\)" title="Web server that answered">.*|\1|p'
 }
 
 release_calls() {

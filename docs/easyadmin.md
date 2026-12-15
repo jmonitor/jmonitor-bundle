@@ -2,7 +2,7 @@
 
 ![The Overview inside EasyAdmin](images/easyadmin.png)
 
-If your application has EasyAdmin 5.10.4 or later, the screens can be shown inside its back office, with its colours, its font and its light or dark scheme. Nothing else to install, and the `/jmonitor` route import is not needed for these pages.
+If your application has EasyAdmin 5.11.2 or later, the screens can be shown inside its back office, with its colours, its font and its light or dark scheme. Nothing else to install, and the `/jmonitor` route import is not needed for these pages.
 
 Coming from `jmonitor/easyadmin-bundle`? See the [upgrade guide](../UPGRADE-3.0.md#from-jmonitoreasyadmin-bundle-1x).
 

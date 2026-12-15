@@ -1157,15 +1157,15 @@ final class TemplatesTest extends TestCase
             new Gauge('CPU', '7 %', 7.0, 'ok', 'Healthy', '4 cores', 'The load over 1 minute, against the CPU cores'),
             new Gauge('Memory', '91.4 %', 91.4, 'warn', 'Warning', '14 GB / 16 GB'),
             new Gauge('Disk', Tile::NO_VALUE, null, 'info'),
-        ], 'Debian GNU/Linux 13', path: 'stack/system', readAt: 1_780_000_000);
+        ], path: 'stack/system', readAt: 1_780_000_000);
         $html = $this->mapScreen(['overview', 'stack'], Block::stack(new StackGlance($server, node: 'web-1')));
         $card = (new Crawler($html))->filter('.jm-stack > section.jm-srv');
 
         static::assertSame(['system', 'warn', '1780000000', 'jm-stack-server'], [$card->attr('data-jm-component'), $card->attr('data-jm-verdict'), $card->attr('data-jm-read-at'), $card->attr('aria-labelledby')]);
         static::assertCount(0, $card->filter('.jm-digest__head .jm-card__dot, .jm-digest__head > .jm-visually-hidden'), 'its gauges tell their tone');
         static::assertSame('Server', $card->filter('h2#jm-stack-server')->text());
-        static::assertSame('web-1', $card->filter('.jm-srv__mention [data-jm-node]')->attr('data-jm-node'));
-        static::assertSame('Web server that answered web-1 · Debian GNU/Linux 13', $card->filter('.jm-srv__mention')->text());
+        static::assertSame('web-1', $card->filter('.jm-srv__mention')->attr('data-jm-node'));
+        static::assertSame('Web server that answered web-1', $card->filter('.jm-srv__mention')->text());
 
         $open = $card->filter('a.jm-digest__open#jm-component-system');
 

@@ -21,7 +21,7 @@ A monitoring page inside your Symfony application, installed with Composer and n
 - A Doctrine DBAL connection to MySQL, MariaDB, PostgreSQL or SQLite, usually through `doctrine/doctrine-bundle` 2.6 or later. The test suite runs on MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. Without one, only the live stack and the queues of Messenger show.
 - Linux. JMonitor is developed and tested on Linux. The Server card of the page only exists there; nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 
-Optional: the SecurityBundle to protect the page and count the requests of each user, Messenger, the Scheduler, EasyAdmin 5.10.4 or later, and the `redis` extension or `predis/predis` to read Redis.
+Optional: the SecurityBundle to protect the page and count the requests of each user, Messenger, the Scheduler, EasyAdmin 5.11.2 or later, and the `redis` extension or `predis/predis` to read Redis.
 
 ## Installation
 
@@ -144,7 +144,7 @@ jmonitor:
 
 ## Inside EasyAdmin
 
-With EasyAdmin 5.10.4 or later, the same screens show inside your back office:
+With EasyAdmin 5.11.2 or later, the same screens show inside your back office:
 
 ```yaml
 # config/packages/jmonitor.yaml
