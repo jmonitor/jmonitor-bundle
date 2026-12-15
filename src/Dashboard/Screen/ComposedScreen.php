@@ -48,6 +48,16 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
         return $this->label();
     }
 
+    public function digestFigures(): array
+    {
+        $groups = array_map(
+            static fn(SectionInterface $section): array => $section instanceof DigestPartInterface ? $section->digestFigures() : [],
+            $this->sections(),
+        );
+
+        return array_values(array_filter($groups, static fn(array $labels): bool => $labels !== []));
+    }
+
     public function heading(): string
     {
         return $this->heading;

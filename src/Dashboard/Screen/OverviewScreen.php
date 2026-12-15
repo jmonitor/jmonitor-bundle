@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -28,6 +29,7 @@ final class OverviewScreen implements RecordedScreenInterface
 
     /**
      * @param iterable<DigestSourceInterface> $sources the screens of the application, in the order of their digests
+     * @param list<AbsentDigest>              $absent
      */
     public function __construct(
         private readonly ApplicationChecks $checks,
@@ -36,6 +38,7 @@ final class OverviewScreen implements RecordedScreenInterface
         private readonly OverviewSettings $settings,
         private readonly ?StackGlanceInterface $stack = null,
         private readonly ?LoggerInterface $logger = null,
+        private readonly array $absent = [],
     ) {
         $this->sources = array_values([...$sources]);
     }
@@ -87,9 +90,7 @@ final class OverviewScreen implements RecordedScreenInterface
                 continue;
             }
 
-            if ($digest->groups !== [] || $digest->none !== null) {
-                $digests[] = $digest;
-            }
+            $digests[] = $digest;
 
             if ($figure !== null) {
                 $activity[] = $figure;
@@ -103,9 +104,15 @@ final class OverviewScreen implements RecordedScreenInterface
     public function awaited(): array
     {
         return array_values(array_map(
-            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof ActivitySourceInterface),
+            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof ActivitySourceInterface, $source->digestFigures()),
             array_filter($this->sources, static fn(DigestSourceInterface $source): bool => $source->isAvailable()),
         ));
+    }
+
+    /** @return list<AbsentDigest> the cards the page mentions as not detected */
+    public function absent(): array
+    {
+        return array_values(array_filter($this->absent, static fn(AbsentDigest $digest): bool => $digest->enabled));
     }
 
     /**

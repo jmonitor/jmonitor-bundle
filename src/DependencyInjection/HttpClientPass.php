@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\DependencyInjection;
 
 use Jmonitor\JmonitorBundle\Dashboard\Screen\HttpScreen;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\RecordingHttpClient;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 
 final class HttpClientPass implements CompilerPassInterface
@@ -23,6 +26,12 @@ final class HttpClientPass implements CompilerPassInterface
         if ($clients === []) {
             $container->removeDefinition(HttpScreen::class);
             $container->removeDefinition(CallRecorder::class);
+
+            $overview = $container->getDefinition(OverviewScreen::class);
+            $overview->replaceArgument(6, [
+                new Definition(AbsentDigest::class, ['HTTP calls', 'HTTP client not enabled', '%jmonitor.recording.http_client%']),
+                ...$overview->getArgument(6),
+            ]);
 
             return;
         }

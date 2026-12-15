@@ -66,6 +66,11 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         return $this->label();
     }
 
+    public function digestFigures(): array
+    {
+        return [];
+    }
+
     public function heading(): string
     {
         return 'Activity per signed-in user';
@@ -114,7 +119,6 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
             Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $this->tiles($report, null))),
             [],
             empty: $report->rows === [] && $report->other === null,
-            none: 'No signed-in user',
             table: DigestTable::of(
                 $columns,
                 array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows),

@@ -350,9 +350,9 @@ final class DashboardTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertSame('Overview', $crawler->filter('h1')->text());
-        static::assertSame(['jm-stack', 'jm-activity', 'jm-digests'], self::blocksOf($crawler));
+        static::assertSame(['jm-stack', 'jm-activity', 'jm-digests', 'jm-absent'], self::blocksOf($crawler));
         static::assertSame(['Requests 0', 'Queries 0', 'Exceptions 0'], $crawler->filter('.jm-activity__figure')->each(static fn(Crawler $figure): string => $figure->text()));
-        static::assertSame(['No request', 'No query', 'No exception'], $crawler->filter('.jm-digest--requests .jm-digest__none, .jm-digest--queries .jm-digest__none, .jm-digest--exceptions .jm-digest__none')->each(static fn(Crawler $none): string => $none->text()));
+        static::assertSame(['Nothing recorded', 'Nothing recorded', 'No exception', 'Nothing recorded', 'Nothing recorded', 'Nothing recorded'], $crawler->filter('.jm-digest__none')->each(static fn(Crawler $none): string => $none->text()));
         static::assertCount(0, $crawler->filter('.jm-state, table, .jm-guide, .jm-digests .jm-sparkline, .jm-digest:not(.jm-digest--jmonitor) .jm-digest__lines'));
         $all = $crawler->filter('.jm-digests > section.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Background', 'Cache', 'JMonitor'], $all->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
@@ -380,9 +380,44 @@ final class DashboardTest extends WebTestCase
         $client = static::createClient(['jmonitor' => $this->recording() + ['stack' => false]]);
         $crawler = $client->request('GET', '/jmonitor/');
 
-        static::assertSame(['jm-activity', 'jm-digests'], self::blocksOf($crawler));
+        static::assertSame(['jm-activity', 'jm-digests', 'jm-absent'], self::blocksOf($crawler));
         static::assertCount(1, $crawler->filter('.jm-digests[data-jm-awaited]'));
         static::assertSame(['Display', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $recording
+     * @param list<string>         $absent
+     */
+    #[DataProvider('absentCards')]
+    public function testACardTheApplicationCannotHaveIsMentionedUnlessItIsTurnedOff(array $options, array $recording, array $absent, ?string $mention): void
+    {
+        $client = static::createClient($options + ['jmonitor' => ['recording' => $recording + $this->recording()['recording'], 'stack' => false]]);
+
+        foreach (['/jmonitor/', '/jmonitor/?rest=1', '/jmonitor/_fragment'] as $url) {
+            $crawler = $client->request('GET', $url);
+
+            static::assertResponseIsSuccessful();
+            $titles = $crawler->filter('.jm-digests > section h2')->each(static fn(Crawler $title): string => $title->text());
+            static::assertSame(array_values(array_diff(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Users', 'Background', 'Cache', 'JMonitor'], $absent)), $titles, $url);
+            static::assertSame($mention === null ? [] : [$mention], $crawler->filter('.jm-digests ~ p.jm-absent')->each(static fn(Crawler $note): string => $note->text()), $url);
+        }
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>, list<string>, ?string}> */
+    public static function absentCards(): iterable
+    {
+        $http = 'HTTP calls (HTTP client not enabled)';
+        $users = 'Users (SecurityBundle not enabled)';
+
+        yield 'nothing missing' => [['security' => true], [], [], null];
+        yield 'neither' => [['http_client' => false], [], ['HTTP calls', 'Users'], 'Not detected: ' . $http . ', ' . $users];
+        yield 'no HTTP client' => [['security' => true, 'http_client' => false], [], ['HTTP calls'], 'Not detected: ' . $http];
+        yield 'turned off and missing' => [['http_client' => false], ['http_client' => false, 'users' => false], ['HTTP calls', 'Users'], null];
+        yield 'turned off' => [['security' => true], ['http_client' => false, 'users' => false, 'cache' => false, 'exceptions' => false, 'sql' => false], ['Queries', 'Exceptions', 'HTTP calls', 'Users', 'Cache'], null];
+        yield 'no background work, its queues still counted' => [['security' => true, 'messenger' => true], ['messenger' => false, 'scheduler' => false, 'commands' => false], ['Background'], null];
+        yield 'the commands alone' => [['security' => true, 'messenger' => true], ['messenger' => false, 'scheduler' => false], [], null];
     }
 
     public function testWithoutStorageTheOverviewStillShowsTheStack(): void
@@ -454,7 +489,7 @@ final class DashboardTest extends WebTestCase
         $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-activity [data-jm-figure="Requests"][data-jm-value="3"]');
 
         static::assertSame('JMonitor — Overview', $crawler->filter('title')->text());
-        static::assertSame(['jm-activity', 'jm-digests'], self::blocksOf($crawler));
+        static::assertSame(['jm-activity', 'jm-digests', 'jm-absent'], self::blocksOf($crawler));
         static::assertCount(1, $crawler->filter('h1'));
         static::assertCount(0, $crawler->filter('.jm-heading, .jm-heading__text'));
         static::assertSame('Overview', $crawler->filter('.jm-screen--wide > h1.jm-visually-hidden')->text());
@@ -1342,7 +1377,7 @@ final class DashboardTest extends WebTestCase
     }
 
     /**
-     * @param array{environment?: string, debug?: bool, jmonitor?: array<string, mixed>, doctrine?: bool, security?: bool, twig?: bool, messenger?: bool, scheduler?: bool} $options
+     * @param array{environment?: string, debug?: bool, jmonitor?: array<string, mixed>, doctrine?: bool, security?: bool, twig?: bool, http_client?: bool, messenger?: bool, scheduler?: bool} $options
      */
     protected static function createKernel(array $options = []): KernelInterface
     {
@@ -1353,6 +1388,7 @@ final class DashboardTest extends WebTestCase
             $options['doctrine'] ?? true,
             $options['security'] ?? false,
             $options['twig'] ?? true,
+            withHttpClient: $options['http_client'] ?? true,
             withMessenger: $options['messenger'] ?? false,
             withScheduler: $options['scheduler'] ?? false,
         );
@@ -1392,7 +1428,7 @@ final class DashboardTest extends WebTestCase
      */
     private static function blocksOf(Crawler $crawler): array
     {
-        $blocks = ['jm-heading', 'jm-stack', 'jm-lead', 'jm-state', 'jm-checks', 'jm-activity', 'jm-digests'];
+        $blocks = ['jm-heading', 'jm-stack', 'jm-lead', 'jm-state', 'jm-checks', 'jm-activity', 'jm-digests', 'jm-absent'];
 
         return array_values(array_filter($crawler->filter('.jm-screen > *')->each(
             static fn(Crawler $element): string => array_values(array_intersect($blocks, explode(' ', (string) $element->attr('class'))))[0] ?? '',

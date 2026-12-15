@@ -44,7 +44,6 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
     private const REPEATED = 'queries.repeated';
     private const PROBLEMS = 'problems';
     private const RESTING = 'p95';
-    private const NONE = 'No request';
     private const OTHER_ROUTES = 'Other routes';
     private const FASTER = '95 % of the requests are faster.';
 
@@ -66,6 +65,11 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
     public function digestTitle(): string
     {
         return $this->label();
+    }
+
+    public function digestFigures(): array
+    {
+        return [];
     }
 
     public function heading(): string
@@ -136,7 +140,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
         $totals = self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]);
 
         if ($totals['requests'] === 0) {
-            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true, none: self::NONE);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true);
         }
 
         $repeats = $context->repeats();
@@ -159,7 +163,6 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             $context->tone($this->id()),
             [],
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($totals, $report->series)),
-            none: self::NONE,
             table: DigestTable::of(
                 $columns,
                 array_map($row, \array_slice(self::sorted($routes, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),

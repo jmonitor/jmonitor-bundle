@@ -8,6 +8,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class Digest
 {
     public const MAX_LINES = 5;
+    private const NONE = 'Nothing recorded';
 
     /** @var list<DigestLine> */
     public readonly array $lines;
@@ -20,7 +21,7 @@ final class Digest
      * @param bool                     $empty  whether its screen recorded nothing in the period
      * @param list<string>             $names  the name of each group, by its rank, when its figures need one
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
-     * @param ?string                  $none   what it says when it has neither figure, line nor table
+     * @param string                   $none   what it says when it has neither line nor table
      * @param ?DigestTable             $table  in place of its lines
      */
     public function __construct(
@@ -32,7 +33,7 @@ final class Digest
         public readonly bool $empty = false,
         public readonly array $names = [],
         public readonly array $alerts = [],
-        public readonly ?string $none = null,
+        public readonly string $none = self::NONE,
         public readonly ?DigestTable $table = null,
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);

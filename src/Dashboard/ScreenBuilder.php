@@ -217,6 +217,12 @@ final class ScreenBuilder
             array_splice($blocks, $at, 0, [...($curves === [] ? [] : [Block::awaitedActivity($curves)]), Block::awaitedDigests($awaited)]);
         }
 
+        $absent = $screen->absent();
+
+        if ($absent !== [] && \in_array(($blocks[array_key_last($blocks) ?? 0] ?? null)?->type, [Block::DIGESTS, Block::AWAITED_DIGESTS], true)) {
+            $blocks[] = Block::absentDigests($absent);
+        }
+
         return new Page($screen, $blocks, $period, '', '', [], raised: $read?->raised, drawer: $drawer);
     }
 

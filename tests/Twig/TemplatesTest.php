@@ -17,6 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
@@ -1316,16 +1317,27 @@ final class TemplatesTest extends TestCase
 
     public function testACardSaysItsTopBesideItsTitleWhileItLeavesRowsOutOrWhatItHasNot(): void
     {
-        $users = static fn(int $count, ?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], none: 'No signed-in user', table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $count, $noun));
+        $users = static fn(int $count, ?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $count, $noun));
         $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([$digest]))))->filter('section.jm-digest');
 
         static::assertSame(['Users', 'Top 5'], [$card($users(6))->filter('h2.jm-card__title')->text(), $card($users(6))->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
         static::assertSame('Top 5 hosts', $card($users(6, 'hosts'))->filter('.jm-digest__top')->text());
         static::assertCount(0, $card($users(5))->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
 
-        $none = $card(new Digest('users', 'Users', 'ok', [], none: 'No signed-in user'));
-        static::assertSame('No signed-in user', $none->filter('p.jm-digest__none')->text());
+        $none = $card(new Digest('users', 'Users', 'ok', []));
+        static::assertSame('Nothing recorded', $none->filter('p.jm-digest__none')->text());
         static::assertCount(0, $none->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__lines, table'));
+
+        $zero = $card(new Digest('users', 'Users', 'ok', [[new DigestFigure('Calls', '0')]]));
+        static::assertSame(['Calls 0', 'Nothing recorded'], [$zero->filter('.jm-digest__figures')->text(), $zero->filter('.jm-digest__figures + p.jm-digest__none')->text()]);
+    }
+
+    public function testTheCardsTheApplicationCannotHaveAreNamedWithTheirReason(): void
+    {
+        $note = (new Crawler($this->mapScreen(['requests'], Block::absentDigests([new AbsentDigest('HTTP calls', 'HTTP client not enabled', true), new AbsentDigest('<b>Users</b>', 'SecurityBundle not enabled', true)]))))->filter('p.jm-absent');
+
+        static::assertSame('Not detected: HTTP calls (HTTP client not enabled), <b>Users</b> (SecurityBundle not enabled)', $note->text());
+        static::assertCount(0, $note->children());
     }
 
     public function testTheTableOfACardSortsFromItsHeadersAndItsButtonCarriesTheSortThatWasChosen(): void
@@ -1382,7 +1394,7 @@ final class TemplatesTest extends TestCase
             [new DigestFigure('Messages sent', '276', series: new Series([0, 0], 0, 60)), new DigestFigure('Failed', '0', series: new Series([3, 1], 0, 60))],
             [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
         ], empty: true, names: ['Messages', 'Commands']);
-        $cache = new Digest('cache', 'Cache', 'warn', [], none: 'No cache read', table: DigestTable::of([new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate')], [
+        $cache = new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of([new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate')], [
             new Row('1', ['pool' => new Cell('cache.cold', kind: 'code'), 'reads' => new Cell('40'), 'rate' => Cell::bar('5 %', .05, 'warn', 'Low hit rate')]),
             new Row('2', ['pool' => new Cell('cache.app', kind: 'code'), 'reads' => new Cell('758'), 'rate' => Cell::bar('80 %', .8)]),
             new Row('3', ['pool' => new Cell('cache.idle', kind: 'code'), 'reads' => new Cell('0'), 'rate' => new Cell('—', 'zero')]),
@@ -1479,9 +1491,11 @@ final class TemplatesTest extends TestCase
         static::assertCount(1, $unread->filter('svg.jm-sparkline[aria-hidden="true"]'), 'without a table to read, the ground of the curve keeps its room');
         static::assertNull($unread->attr('data-jm-curve-points'));
 
-        $frames = (new Crawler($this->mapScreen(['requests'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests', true), new AwaitedDigest('http', 'HTTP calls')]))))->filter('.jm-digest--awaited');
-        static::assertSame(['Requests Reading…', 'HTTP calls Reading…'], $frames->each(static fn(Crawler $frame): string => $frame->text()));
-        static::assertSame([0, 1], $frames->each(static fn(Crawler $frame): int => $frame->filter('.jm-digest__figures')->count()), 'a card whose count is in Activity awaits no figure');
+        $frames = (new Crawler($this->mapScreen(['requests'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests', true), new AwaitedDigest('http', 'HTTP calls', figures: [['Calls', 'Time in calls']])]))))->filter('.jm-digest--awaited');
+        static::assertSame(['Requests Reading…', 'HTTP calls Reading… Calls Time in calls'], $frames->each(static fn(Crawler $frame): string => $frame->text()));
+        static::assertSame([0, 1], $frames->each(static fn(Crawler $frame): int => $frame->filter('.jm-digest__figures')->count()), 'a card without a figure awaits none');
+        static::assertSame('true', $frames->eq(1)->filter('.jm-digest__figures')->attr('aria-hidden'));
+        static::assertCount(0, $frames->filter('[data-jm-figure]'));
 
         $awaited = (new Crawler($this->mapScreen(['requests'], Block::awaitedActivity(['Requests', 'Queries']))))->filter('.jm-screen--wide > section.jm-activity');
 

@@ -55,6 +55,11 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         return $this->label();
     }
 
+    public function digestFigures(): array
+    {
+        return [];
+    }
+
     public function heading(): string
     {
         return 'Reads, hit rate and writes per cache pool';
@@ -99,7 +104,6 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             [],
             empty: $report->rows === [] && $report->other === null,
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report)),
-            none: 'No cache read',
             table: DigestTable::of(
                 $columns,
                 array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),

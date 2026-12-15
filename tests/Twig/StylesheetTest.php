@@ -508,7 +508,7 @@ final class StylesheetTest extends TestCase
 
     public function testTheParserReadsContainerRules(): void
     {
-        static::assertContains('.jm-digests > .jm-digest', self::selectorsIn(self::rules(), '@container jm-digests (width < 820px)'));
+        static::assertContains('.jm-digest:nth-child(n + 3)', self::selectorsIn(self::rules(), '@container jm-digests (width >= 1464px)'));
     }
 
     public function testTheWordPeriodShowsOnlyFrom1500Pixels(): void
@@ -818,21 +818,29 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheCardsOfTheScreensWrapOnThirdsOfTheGap(): void
+    public function testTheCardsOfTheScreensFillRowsOfTwoThenOfThreeOnceTheirTablesFit(): void
     {
         $gap = 'var(--jm-grid-gap)';
-        $third = 'calc((100% - 2 * var(--jm-grid-gap)) / 3';
+        $half = 'calc(50% - var(--jm-grid-gap) / 2 - 1px)';
+        $third = [['flex-basis', 'calc((100% - 2 * var(--jm-grid-gap)) / 3 - 1px)']];
+        $wide = '@container jm-digests (width >= 1464px)';
 
-        static::assertContains(['--jm-grid-gap', '16px'], self::declarationsOf('.jm', null));
+        static::assertContains(['--jm-grid-gap', '24px'], self::declarationsOf('.jm', null));
+        static::assertContains(['--jm-card-gutter', '24px'], self::declarationsOf('.jm', null));
+        static::assertContains(['--jm-max-width', '2200px'], self::declarationsOf('.jm', null));
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-digests'], ['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'stretch'], ['gap', $gap], ['margin-bottom', $gap]], self::declarationsOf('.jm-digests', null));
-        static::assertSame([['flex-basis', '100%']], self::declarationsOf('.jm-digests > .jm-digest', '@container jm-digests (width < 820px)'), 'one column as soon as three cards do not fit in a row');
-        static::assertContains(['flex', '1 1 ' . $third . ' - 1px)'], self::declarationsOf('.jm-digest', null), 'a third, a pixel short so that a rounded width never sends the third card to the next row');
-        static::assertContains(['flex-basis', 'calc(50% - var(--jm-grid-gap) / 2 - 1px)'], self::declarationsOf('.jm-digest--requests', null));
-        static::assertSame(self::declarationsOf('.jm-digest--requests', null), self::declarationsOf('.jm-digest--queries', null));
-        static::assertContains(['min-width', 'min(100%, 400px)'], self::declarationsOf('.jm-digest', null), 'the room of a table, never more than the row on a narrow screen');
+        static::assertContains(['flex', '1 1 ' . $half], self::declarationsOf('.jm-digest', null), 'a half, a pixel short so that a rounded width never sends the second card to the next row');
+        static::assertContains(['min-width', 'min(100%, 440px)'], self::declarationsOf('.jm-digest', null), 'the room of a table, never more than the row on a narrow screen');
+        static::assertSame($third, self::declarationsOf('.jm-digest:nth-child(n + 3)', $wide), 'two cards, then rows of three');
+        static::assertSame([['flex-basis', $half]], self::declarationsOf('.jm-digest:first-child:nth-last-child(6) ~ .jm-digest', $wide), 'six cards are three rows of two, none left alone');
+        static::assertSame($third, self::declarationsOf('.jm-digest:first-child:nth-last-child(3)', $wide), 'three cards are one row');
+        static::assertSame($third, self::declarationsOf('.jm-digest:first-child:nth-last-child(3) ~ .jm-digest', $wide));
+        foreach (['.jm-digest__scroll', '.jm-digest__none', '.jm-awaited__lines'] as $rows) {
+            static::assertContains(['min-height', '245px'], self::declarationsOf($rows, null), 'a card keeps its height, whatever it lists');
+        }
 
         static::assertSame([['max-width', 'none']], self::declarationsOf('.jm-screen--wide', null), 'the page of the cards takes the width of the page');
-        static::assertContains(['--jm-grid-gap', 'var(--ea-sp-10)'], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm.jm--easyadmin[data-jm-theme]']), 'declarations')));
+        static::assertContains(['--jm-grid-gap', 'var(--ea-sp-12)'], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm.jm--easyadmin[data-jm-theme]']), 'declarations')));
 
         foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
             foreach ($rule['selectors'] as $selector) {
@@ -896,17 +904,17 @@ final class StylesheetTest extends TestCase
 
     public function testTheHeadOfACardOfAScreenIsOneRowWithAButtonAsLargeAsAFinger(): void
     {
-        static::assertSame([['flex-wrap', 'nowrap'], ['gap', '8px'], ['min-height', '44px'], ['padding', '0 4px 0 16px']], self::declarationsOf('.jm .jm-digest__head', null), 'written under .jm, or the head of a card wins');
+        static::assertSame([['flex-wrap', 'nowrap'], ['gap', '8px'], ['min-height', '52px'], ['padding', '0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter)']], self::declarationsOf('.jm .jm-digest__head', null), 'written under .jm, or the head of a card wins');
         static::assertSame([['flex', '0 1 auto']], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 'Top 5 follows the title');
         $open = array_column(self::declarationsOf('.jm .jm-digest__open', null), 1, 0);
         static::assertSame(['44px', '44px', 'none', 'auto', 'var(--jm-muted)'], [$open['width'], $open['height'], $open['flex'], $open['margin-left'], $open['color']]);
         static::assertSame([['display', 'flex'], ['flex', 'none'], ['color', 'var(--jm-muted)'], ['opacity', '.7']], self::declarationsOf('.jm-card__icon', null));
-        static::assertSame([['padding', '0 var(--ea-sp-2) 0 var(--ea-sp-8)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-activity .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
+        static::assertSame([['padding', '0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter)']], array_merge(...array_column(array_filter(self::rules('jmonitor-easyadmin.css'), static fn(array $rule): bool => $rule['selectors'] === ['.jm--easyadmin .jm-srv .jm-digest__head', '.jm--easyadmin .jm-activity .jm-digest__head', '.jm--easyadmin .jm-digest .jm-digest__head']), 'declarations')));
     }
 
     public function testAGroupOfFiguresIsSeparatedByALineThatALeadingGroupOfARowHides(): void
     {
-        static::assertSame([['padding', '14px 16px'], ['overflow', 'hidden']], self::declarationsOf('.jm-digest__figures', null));
+        static::assertSame([['padding', '20px var(--jm-card-gutter)'], ['overflow', 'hidden']], self::declarationsOf('.jm-digest__figures', null));
         static::assertSame([['display', 'flex'], ['flex-wrap', 'wrap'], ['gap', '12px 0'], ['margin-left', '-25px']], self::declarationsOf('.jm-digest__groups', null), 'the line and the room of the first group of a row stand out of the card');
         $group = array_column(self::declarationsOf('.jm-digest__group', null), 1, 0);
         static::assertSame(['24px', '1px solid var(--jm-border)', 'wrap'], [$group['padding-left'], $group['border-left'], $group['flex-wrap']]);

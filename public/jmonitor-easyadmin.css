@@ -36,7 +36,8 @@
     --jm-radius: var(--border-radius-lg);
     --jm-radius-sm: var(--border-radius);
     --jm-gutter: 0px;
-    --jm-grid-gap: var(--ea-sp-10);
+    --jm-grid-gap: var(--ea-sp-12);
+    --jm-card-gutter: var(--ea-sp-8);
     --jm-max-width: none;
     --jm-font: var(--font-family-base);
     --jm-font-mono: var(--font-family-monospace);
@@ -174,7 +175,7 @@
 .jm--easyadmin .jm-srv .jm-digest__head,
 .jm--easyadmin .jm-activity .jm-digest__head,
 .jm--easyadmin .jm-digest .jm-digest__head {
-    padding: 0 var(--ea-sp-2) 0 var(--ea-sp-8);
+    padding: 0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter);
 }
 
 .jm--easyadmin .jm-card {
@@ -182,7 +183,7 @@
 }
 
 .jm--easyadmin .jm-pills .jm-pills__head {
-    padding: 0 var(--ea-sp-8);
+    padding: 0 var(--jm-card-gutter);
 }
 
 .jm--easyadmin .jm-card__head {

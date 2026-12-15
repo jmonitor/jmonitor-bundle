@@ -34,6 +34,9 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     private const OTHER_COMMANDS = 'Other commands';
     private const CHECK = 'commands.failed';
 
+    /** @var array<string, string> the label of a tile => the one of its figure on the card */
+    private const FIGURES = ['Runs' => 'Command runs', 'Failed' => 'Failed'];
+
     public function __construct(
         private readonly bool $available,
         private readonly ApplicationChecks $checks,
@@ -90,13 +93,18 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         );
     }
 
+    public function digestFigures(): array
+    {
+        return array_values(self::FIGURES);
+    }
+
     public function digestPart(DigestContext $context): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
         $tiles = $this->tiles($report);
 
         return new DigestPart(
-            [DigestFigure::ofTile($tiles, 'Runs', 'Command runs'), DigestFigure::ofTile($tiles, 'Failed')],
+            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
             array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
             $report->other === null ? null : self::run($report->other, true),
             $report->rows === [] && $report->other === null,

@@ -45,6 +45,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Stack\Screen\QueuesBlocks;
@@ -53,6 +54,7 @@ use Jmonitor\JmonitorBundle\Twig\JmonitorExtension;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_locator;
@@ -163,6 +165,12 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold')])
         ->tag('jmonitor.screen', ['priority' => 100]);
 
+    $background = array_filter(
+        ['jmonitor.recording.messenger', 'jmonitor.recording.scheduler', 'jmonitor.recording.commands.enabled'],
+        static fn(string $option): bool => $builder->getParameter($option) !== false,
+    ) !== [];
+    $security = isset($builder->getParameter('kernel.bundles')['SecurityBundle']);
+
     $overview = $services->set(OverviewScreen::class)
         ->args([
             service(ApplicationChecks::class),
@@ -172,7 +180,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
                 service(ExceptionsScreen::class),
                 service(HttpScreen::class)->ignoreOnInvalid(),
                 service(UsersScreen::class)->ignoreOnInvalid(),
-                service('jmonitor.screen.background'),
+                ...($background ? [service('jmonitor.screen.background')] : []),
                 service(CacheScreen::class),
                 service(JmonitorScreen::class),
             ],
@@ -180,6 +188,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(OverviewSettings::class),
             service(StackGlanceInterface::class)->nullOnInvalid(),
             \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            $security ? [] : [inline_service(AbsentDigest::class)->args(['Users', 'SecurityBundle not enabled', param('jmonitor.recording.users')])],
         ])
         ->tag('jmonitor.screen', ['priority' => 110]);
 
@@ -298,7 +307,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([param('jmonitor.recording.exceptions'), service(ApplicationChecks::class)])
         ->tag('jmonitor.screen', ['priority' => 30]);
 
-    if (isset($builder->getParameter('kernel.bundles')['SecurityBundle'])) {
+    if ($security) {
         $services->set(UsersScreen::class)
             ->args([param('jmonitor.recording.users'), service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold')])
             ->tag('jmonitor.screen', ['priority' => 20]);

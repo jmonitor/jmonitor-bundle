@@ -37,7 +37,6 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
 {
     private const LIMIT = 50;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
-    private const NONE = 'No query';
     private const OTHER_QUERIES = 'Other queries';
     private const SLOW = 'queries.slow';
     private const REPEATED = 'queries.repeated';
@@ -75,6 +74,11 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
     public function digestTitle(): string
     {
         return $this->label();
+    }
+
+    public function digestFigures(): array
+    {
+        return [];
     }
 
     public function heading(): string
@@ -127,7 +131,7 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
         $report = $this->digestReport($context);
 
         if ($report->rows === [] && $report->other === null) {
-            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true, none: self::NONE);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true);
         }
 
         $repeats = $context->repeats();
@@ -138,7 +142,6 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
             $context->tone($this->id()),
             [],
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats))),
-            none: self::NONE,
             table: DigestTable::of(
                 self::cardColumns(),
                 array_map(static fn(ReportRow $row): Row => self::queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),

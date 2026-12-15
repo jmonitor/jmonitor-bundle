@@ -1,0 +1,3 @@
+{% autoescape 'html' %}
+<p class="jm-absent">Not detected: {% for digest in block.content %}{{ digest.title }} ({{ digest.reason }}){{ loop.last ? '' : ', ' }}{% endfor %}</p>
+{% endautoescape %}
