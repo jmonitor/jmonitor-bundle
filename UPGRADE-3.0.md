@@ -88,7 +88,7 @@ The pages of `jmonitor/easyadmin-bundle` are now part of this bundle, behind the
 
    Without Symfony Flex, remove the line of the former bundle from `config/bundles.php` and add the one of this bundle: see [Installation](README.md#installation).
 
-3. Update EasyAdmin to 5.10.4 or later if needed.
+3. Update EasyAdmin to 5.11.2 or later if needed.
 4. Turn the option on, with `easyadmin: true` or with the permission you had:
 
    ```yaml
