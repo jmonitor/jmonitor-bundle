@@ -1,7 +1,6 @@
 .jm.jm--easyadmin[data-jm-theme] {
     --jm-bg: var(--body-bg);
     --jm-surface: var(--content-bg);
-    --jm-surface-hover: var(--table-hover-cell-bg);
     --jm-surface-strong: var(--button-default-light-bg);
     --jm-border: var(--border-color);
     --jm-border-subtle: var(--table-cell-border-color);

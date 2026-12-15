@@ -3,7 +3,6 @@
     --jm-bg-gradient: none;
     --jm-header-bg: rgba(20, 23, 26, .86);
     --jm-surface: rgba(165, 182, 255, .055);
-    --jm-surface-hover: rgba(165, 182, 255, .04);
     --jm-surface-strong: rgba(165, 182, 255, .1);
     --jm-border: rgba(165, 182, 255, .12);
     --jm-border-subtle: rgba(165, 182, 255, .07);
@@ -83,7 +82,6 @@
     --jm-bg: #f5f7fa;
     --jm-header-bg: rgba(245, 247, 250, .86);
     --jm-surface: #fff;
-    --jm-surface-hover: rgba(37, 64, 143, .035);
     --jm-surface-strong: rgba(37, 64, 143, .08);
     --jm-border: rgba(37, 64, 143, .14);
     --jm-border-subtle: rgba(37, 64, 143, .08);
@@ -1245,6 +1243,8 @@ body.jm .jm-header {
     align-items: stretch;
     gap: 8px;
     min-width: 0;
+    border-color: transparent;
+    background: var(--jm-flat-bg);
 }
 
 .jm .jm-fbox__reading {
@@ -4309,7 +4309,8 @@ body.jm .jm-tv {
         background: Highlight;
     }
 
-    .jm-instances__item[aria-current="true"] {
+    .jm-instances__item[aria-current="true"],
+    .jm .jm-dcard__tab[aria-selected="true"]:not(:focus-visible) {
         outline: 1px solid CanvasText;
     }
 

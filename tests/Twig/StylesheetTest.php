@@ -304,7 +304,7 @@ final class StylesheetTest extends TestCase
         foreach ([self::DARK, self::LIGHT] as $selectors) {
             $theme = self::theme($selectors);
             $page = self::colour($theme['--jm-bg'] ?? '');
-            $rest = self::over(self::colour($theme['--jm-surface-hover'] ?? ''), $page);
+            $rest = self::colour($theme['--jm-flat-strong-bg'] ?? '');
             $current = self::over(self::colour($theme['--jm-segment-active-bg'] ?? ''), $page);
 
             static::assertGreaterThanOrEqual(4.5, self::contrast(self::colour($theme['--jm-muted'] ?? ''), $rest), implode(', ', $selectors));
@@ -802,6 +802,8 @@ final class StylesheetTest extends TestCase
             [['display', 'flex'], ['flex', '1 0 auto'], ['align-items', 'center'], ['min-height', '71.5px'], ['color', 'var(--jm-muted)'], ['font-size', '14px']],
             self::declarationsOf('.jm .jm-fbox__reading', null),
         );
+        static::assertContains(['background', 'var(--jm-flat-bg)'], self::declarationsOf('.jm .jm-fbox', null), 'a box being read is flat as the card that takes its place');
+        static::assertContains(['border-color', 'transparent'], self::declarationsOf('.jm .jm-fbox', null));
         static::assertSame([], self::declarationsOf('.jm-fbox__reading', null), 'it sits on a paragraph: its rules go through .jm');
     }
 
@@ -1017,6 +1019,11 @@ final class StylesheetTest extends TestCase
         static::assertSame('var(--jm-bad-strong)', self::theme(self::DARK)['--jm-card-dot-bad'] ?? null);
         static::assertContains(['color', 'CanvasText'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
         static::assertContains(['forced-color-adjust', 'none'], self::declarationsOf('.jm-card__dot', '@media (forced-colors: active)'));
+    }
+
+    public function testForcedColoursTellTheTabShownAndKeepTheFocusOfTheKeyboard(): void
+    {
+        static::assertSame([['outline', '1px solid CanvasText']], self::declarationsOf('.jm .jm-dcard__tab[aria-selected="true"]:not(:focus-visible)', '@media (forced-colors: active)'));
     }
 
     public function testForcedColorsDrawEveryDotInTheColourOfTheTextAlsoUnderEasyAdmin(): void
