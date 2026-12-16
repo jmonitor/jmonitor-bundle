@@ -42,7 +42,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
     private const REPEATED_TABLE = 'nplus1';
     private const PROBLEMS = 'problems';
     private const RESTING = 'total';
-    private const TOTAL = 'Executions × average.';
+    private const TOTAL = 'Runs × average.';
 
     /** @var array<string, array{string, 'count'|'sum'|'max'|'avg'}> sort id => sort metric and field */
     private const SORTS = [
@@ -216,7 +216,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
     {
         return new Table('queries', 'Queries', [
             new Column('sql', 'Query', false),
-            new Column('executions', 'Executions', sort: 'count'),
+            new Column('executions', 'Runs', sort: 'count'),
             new Column('total', 'Total time', sort: 'total', definition: self::TOTAL),
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('max', 'Max', sort: 'max'),
@@ -285,8 +285,8 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return new Table(self::REPEATED_TABLE, 'Repeated queries (N+1)', [
             new Column('where', 'Where', false),
             new Column('sql', 'Query', false),
-            new Column('calls', 'Calls', definition: 'Requests, commands, messages or tasks that repeated it.'),
-            new Column('repeats', 'Repeats', definition: 'Executions in one call, on average.'),
+            new Column('calls', 'Times', definition: 'How many requests, commands, messages or tasks repeated it.'),
+            new Column('repeats', 'Repeats', definition: 'Runs in one request, command, message or task, on average.'),
             new Column('total', 'Total time'),
         ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries', wide: true);
     }

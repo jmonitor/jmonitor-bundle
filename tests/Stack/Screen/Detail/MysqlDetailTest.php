@@ -100,7 +100,7 @@ final class MysqlDetailTest extends TestCase
         self::assertInstanceOf(Table::class, $table);
         self::assertSame(['the slowest on average since the server started', true], [$table->hint, $table->titled], 'its hint is read on hover of its title');
         self::assertSame(['query', 'executions', 'average', 'max', 'total'], array_map(static fn(Column $column): string => $column->id, $table->columns));
-        self::assertSame(['Query', 'Executions', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $table->columns));
+        self::assertSame(['Query', 'Runs', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $table->columns));
         self::assertEquals(new Cell('SELECT * FROM `order` WHERE `status` = ?', kind: 'sql'), $table->rows[0]->cells['query']);
         self::assertSame(['SELECT * FROM `order` WHERE `status` = ? | 120 | 300 ms | 1.2 s | 36 s'], self::plain(self::describe([$table])[0][2]));
     }

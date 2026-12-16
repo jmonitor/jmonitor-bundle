@@ -245,7 +245,7 @@ final class MysqlDetail implements DetailInterface
             'Slowest queries',
             [
                 new Column('query', 'Query', false),
-                new Column('executions', 'Executions'),
+                new Column('executions', 'Runs'),
                 new Column('average', 'Average'),
                 new Column('max', 'Max'),
                 new Column('total', 'Total'),

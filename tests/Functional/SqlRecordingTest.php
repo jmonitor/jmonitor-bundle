@@ -104,7 +104,7 @@ final class SqlRecordingTest extends WebTestCase
         static::assertSame('jm-nplus1-title', $repeated->attr('aria-labelledby'));
         static::assertSame('Repeated queries (N+1)', $queries->filter('h3#jm-nplus1-title')->text());
         static::assertCount(0, $queries->filter('.jm-panel__meta'));
-        static::assertSame(['Where', 'Query', 'Calls', 'Repeats', 'Total time'], $repeated->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
+        static::assertSame(['Where', 'Query', 'Times', 'Repeats', 'Total time'], $repeated->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
         static::assertSame('12.0', $repeated->filter('tr[data-jm-nplus1="GET app_n_plus_one"] td')->eq(2)->text());
         static::assertSame(['queries' => 'warn'], self::raisedCards($client));
 
