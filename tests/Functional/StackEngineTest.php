@@ -29,6 +29,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\SnapshotProvider;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestClock;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -41,6 +42,8 @@ use Symfony\Component\Routing\RouterInterface;
 
 final class StackEngineTest extends WebTestCase
 {
+    use MovesTheClock;
+
     private const STACK = ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]];
 
     private const SERVICES = [
@@ -203,11 +206,7 @@ final class StackEngineTest extends WebTestCase
 
         $first = $reader->overview(ReadMode::Page);
         // a value collected again would then carry a later second
-        $start = (int) microtime(true);
-
-        while ((int) microtime(true) === $start) {
-            usleep(1000);
-        }
+        TestClock::advance(1);
 
         $second = $reader->overview(ReadMode::Page);
 

@@ -70,6 +70,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\InlineServiceConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\HttpKernel\Log\Logger;
 use Symfony\Component\Routing\Loader\Configurator\RouteConfigurator;
@@ -85,7 +86,16 @@ final class TestKernel extends Kernel
 {
     use MicroKernelTrait;
 
+    private const VAR_DIR = 'JMONITOR_FIXTURE_VAR_DIR';
+    private const BUFFER_DIR = 'JMONITOR_FIXTURE_BUFFER_DIR';
+
+    private static ?string $compiledDir = null;
+
     private readonly string $varDir;
+
+    private readonly string $compiledName;
+
+    private readonly string $bufferDir;
 
     private readonly bool $withSecurity;
 
@@ -149,10 +159,17 @@ final class TestKernel extends Kernel
         parent::__construct($environment, $debug);
 
         $this->withSecurity = $withSecurity || $withEasyAdmin;
-        $this->jmonitorConfig = ($jmonitorConfig ?: self::environmentConfig($withEasyAdmin)) + ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => false]]];
+        $config = ($jmonitorConfig ?: self::environmentConfig($withEasyAdmin)) + ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false, 'messenger' => false]]];
+        $bufferDir = $config['recording']['buffer_dir'] ?? null;
+        $this->bufferDir = \is_string($bufferDir) ? $bufferDir : '';
+        if ($this->bufferDir !== '') {
+            $config['recording']['buffer_dir'] = '%env(' . self::BUFFER_DIR . ')%';
+        }
+        $this->jmonitorConfig = $config;
 
-        $this->varDir = sys_get_temp_dir() . '/jmonitor-bundle-tests/'
-            . hash('xxh128', serialize([$environment, $debug, $this->jmonitorConfig, $withDoctrine, $withSecurity, $withTwig, $withConnectionLogger, $withHttpClient, $withProfiler, $withMessenger, $withScheduler, $withPublicInternals, $withEmbedHost, $withCsrf, $withEasyAdmin, $withCspNonce, $withOpenBackOffice, $cacheApp, $withGallery, $fakeWebServer, $transports, $queuesOutput, $connections, $redisProvider, $probeFirst, $auditReport]));
+        $options = [$withDoctrine, $withSecurity, $withTwig, $withConnectionLogger, $withHttpClient, $withProfiler, $withMessenger, $withScheduler, $withPublicInternals, $withEmbedHost, $withCsrf, $withEasyAdmin, $withCspNonce, $withOpenBackOffice, $cacheApp, $withGallery, $fakeWebServer, $transports, $queuesOutput, $connections, $redisProvider, $probeFirst, $auditReport];
+        $this->varDir = sys_get_temp_dir() . '/jmonitor-bundle-tests/' . hash('xxh128', serialize([$environment, $debug, $this->jmonitorConfig, $this->bufferDir, ...$options]));
+        $this->compiledName = hash('xxh128', serialize([$environment, $debug, $this->jmonitorConfig, ...$options]));
     }
 
     public static function fromEnvironment(): self
@@ -242,7 +259,30 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return $this->varDir . '/cache/' . $this->environment . ($this->countsInAProcess ? '-processes' : '');
+        return $this->countsInAProcess
+            ? $this->varDir . '/cache/' . $this->environment . '-processes'
+            : self::compiledDir() . '/' . $this->compiledName;
+    }
+
+    /**
+     * Shared by the tests of one run, so that each configuration is compiled once: what a test writes goes to its own getVarDir().
+     */
+    private static function compiledDir(): string
+    {
+        if (self::$compiledDir === null) {
+            self::$compiledDir = $dir = sys_get_temp_dir() . '/jmonitor-bundle-tests-compiled-' . bin2hex(random_bytes(6));
+            register_shutdown_function(static fn() => (new Filesystem())->remove($dir));
+        }
+
+        return self::$compiledDir;
+    }
+
+    /**
+     * The directory of the test as the compiled container writes it.
+     */
+    private function runtimeVarDir(): string
+    {
+        return $this->countsInAProcess ? $this->varDir : '%env(' . self::VAR_DIR . ')%';
     }
 
     public function getLogDir(): string
@@ -256,7 +296,15 @@ final class TestKernel extends Kernel
             mkdir($this->getLogDir(), 0o777, true);
         }
 
+        foreach ([self::VAR_DIR => $this->varDir, self::BUFFER_DIR => $this->bufferDir] as $name => $value) {
+            $_ENV[$name] = $_SERVER[$name] = $value;
+        }
+
         parent::initializeContainer();
+
+        // A container keeps the variables it has read: another kernel booted beside this one does not change its directories.
+        $this->getContainer()->getParameter('jmonitor.tests.var_dir');
+        $this->getContainer()->getParameter('jmonitor.tests.buffer_dir');
     }
 
     protected function build(ContainerBuilder $container): void
@@ -272,7 +320,7 @@ final class TestKernel extends Kernel
         });
 
         // No test reaches GitHub: the releases are read from a source that counts its calls in a file.
-        $container->addCompilerPass(new class ($this->varDir . '/release-calls') implements CompilerPassInterface {
+        $container->addCompilerPass(new class ($this->runtimeVarDir() . '/release-calls') implements CompilerPassInterface {
             public function __construct(
                 private readonly string $journal,
             ) {}
@@ -291,6 +339,29 @@ final class TestKernel extends Kernel
         });
 
         if (!$this->countsInAProcess) {
+            $container->addCompilerPass(new class ($this->runtimeVarDir()) implements CompilerPassInterface {
+                public function __construct(
+                    private readonly string $varDir,
+                ) {}
+
+                public function process(ContainerBuilder $container): void
+                {
+                    if ($container->hasDefinition('jmonitor.clock')) {
+                        $container->getDefinition('jmonitor.clock')->setClass(TestClock::class);
+                    }
+                    foreach (['cache.adapter.system' => '/pools/system', 'cache.adapter.filesystem' => '/pools/app', 'session.storage.factory.mock_file' => '/sessions'] as $id => $directory) {
+                        if (!$container->hasDefinition($id)) {
+                            continue;
+                        }
+                        $definition = $container->getDefinition($id);
+                        $index = array_search(true, array_map(static fn(mixed $argument): bool => \is_string($argument) && str_ends_with($argument, $directory), $definition->getArguments()), true);
+                        if ($index === false) {
+                            throw new \LogicException(\sprintf('"%s" has no directory to move to the one of the test.', $id));
+                        }
+                        $definition->replaceArgument($index, $this->varDir . $directory);
+                    }
+                }
+            });
             $container->addCompilerPass(new class ($this->queuesOutput ?? '') implements CompilerPassInterface {
                 public function __construct(
                     private readonly string $output,
@@ -397,6 +468,10 @@ final class TestKernel extends Kernel
 
     protected function configureContainer(ContainerConfigurator $container): void
     {
+        $container->parameters()
+            ->set('jmonitor.tests.var_dir', '%env(' . self::VAR_DIR . ')%')
+            ->set('jmonitor.tests.buffer_dir', '%env(' . self::BUFFER_DIR . ')%');
+
         $container->extension('framework', [
             'secret' => 'jmonitor-test',
             'test' => $this->environment === 'test',
@@ -446,7 +521,7 @@ final class TestKernel extends Kernel
         $container->extension('jmonitor', $this->jmonitorConfig);
 
         if ($this->withDoctrine) {
-            $default = ['driver' => 'pdo_sqlite', 'path' => $this->varDir . '/data.sqlite'];
+            $default = ['driver' => 'pdo_sqlite', 'path' => $this->runtimeVarDir() . '/data.sqlite'];
             $container->extension('doctrine', [
                 'dbal' => $this->connections === [] ? $default : ['default_connection' => 'default', 'connections' => ['default' => $default] + $this->connections],
             ]);
@@ -516,7 +591,7 @@ final class TestKernel extends Kernel
                 ->public();
         } else {
             $services->set('logger', Logger::class)
-                ->args([LogLevel::WARNING, $this->getLogDir() . '/' . $this->environment . '.log']);
+                ->args([LogLevel::WARNING, $this->runtimeVarDir() . '/log/' . $this->environment . '.log']);
         }
         if ($this->withHttpClient) {
             $services->set(HttpResponses::class);
@@ -572,12 +647,12 @@ final class TestKernel extends Kernel
                 ])
                 ->tag('controller.service_arguments');
             $services->set(ProbeScreen::class)
-                ->args([$this->varDir . '/probe-runs'])
+                ->args([$this->runtimeVarDir() . '/probe-runs'])
                 ->tag('jmonitor.screen', ['priority' => $this->probeFirst ? 1000 : 10]);
         }
         if ($this->withGallery) {
             $services->set(GalleryScreen::class)
-                ->args([$this->varDir . '/gallery-requests'])
+                ->args([$this->runtimeVarDir() . '/gallery-requests'])
                 ->tag('jmonitor.screen', ['priority' => 5])
                 ->tag('kernel.reset', ['method' => 'reset']);
             $services->set('jmonitor.fixture.gallery_composed', ComposedScreen::class)

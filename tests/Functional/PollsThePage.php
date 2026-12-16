@@ -9,17 +9,17 @@ use Symfony\Component\DomCrawler\Crawler;
 
 trait PollsThePage
 {
+    use MovesTheClock;
+
     private static function requestUntil(KernelBrowser $client, string $uri, string $selector): Crawler
     {
-        $deadline = microtime(true) + 10;
-
-        do {
+        $crawler = null;
+        self::advanceUntil(static function () use ($client, $uri, $selector, &$crawler): bool {
             $crawler = $client->request('GET', $uri);
-            if ($crawler->filter($selector)->count() > 0) {
-                break;
-            }
-            usleep(100_000);
-        } while (microtime(true) < $deadline);
+
+            return $crawler->filter($selector)->count() > 0;
+        }, \sprintf('%s did not show "%s" within 10 s.', $uri, $selector));
+        \assert($crawler instanceof Crawler);
 
         return $crawler;
     }

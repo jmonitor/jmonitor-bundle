@@ -830,7 +830,7 @@ final class DashboardTest extends WebTestCase
 
         $client->request('GET', '/hello/world');
         static::assertResponseIsSuccessful();
-        $crawler = self::requestUntil($client, '/jmonitor/requests', '#jm-main [data-jm-figure="Requests"][data-jm-value="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/?rest=1', '#jm-main [data-jm-figure="Requests"][data-jm-value="1"]');
 
         $open = $crawler->filter('#jm-main .jm-digest a.jm-digest__open');
         static::assertSame(['/jmonitor/requests?period=1h', '/jmonitor/queries?period=1h', '/jmonitor/exceptions?period=1h', '/jmonitor/http?period=1h', '/jmonitor/background?period=1h', '/jmonitor/cache?period=1h', '/jmonitor/jmonitor?period=1h'], $open->each(static fn(Crawler $link): string => (string) $link->attr('href')));
@@ -1186,7 +1186,7 @@ final class DashboardTest extends WebTestCase
         $client = static::createClient(['jmonitor' => ['recording' => ['cache' => false, 'http_client' => false] + $this->recording()['recording']]]);
 
         $client->request('GET', '/hello/world');
-        $crawler = self::requestUntil($client, '/jmonitor/', '[data-jm-figure="Requests"][data-jm-value="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/?rest=1', '[data-jm-figure="Requests"][data-jm-value="1"]');
         static::assertSame(['requests', 'queries', 'exceptions', 'background', 'jmonitor'], self::cardsOf($crawler));
 
         foreach (['cache', '_fragment/cache', 'http', '_fragment/http'] as $address) {
@@ -1197,7 +1197,7 @@ final class DashboardTest extends WebTestCase
         self::ensureKernelShutdown();
         $client = static::createClient(['jmonitor' => ['recording' => ['cache' => false] + $this->recording()['recording']]]);
         $client->request('GET', '/call');
-        $crawler = self::requestUntil($client, '/jmonitor/', '[data-jm-figure="Calls"][data-jm-value="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/?rest=1', '[data-jm-figure="Calls"][data-jm-value="1"]');
         static::assertSame(['requests', 'queries', 'exceptions', 'http', 'background', 'jmonitor'], self::cardsOf($crawler));
         $client->request('GET', '/jmonitor/cache');
         static::assertResponseStatusCodeSame(404);

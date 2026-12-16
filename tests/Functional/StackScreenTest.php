@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Stack\Detection\SystemDetector;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheProbe;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\SnapshotProvider;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestClock;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeProcessRunner;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeStatusPages;
@@ -294,10 +295,7 @@ final class StackScreenTest extends WebTestCase
         $first = $readAt();
         static::assertNotNull($first);
 
-        $start = time();
-        while (time() === $start) {
-            usleep(10_000);
-        }
+        TestClock::advance(1);
 
         $client->request('POST', '/jmonitor/_action/stack/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
         static::assertResponseStatusCodeSame(303);
