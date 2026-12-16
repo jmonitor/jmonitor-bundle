@@ -9,8 +9,8 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
-use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
@@ -29,7 +29,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceInterface
+final class ExceptionsScreen implements StorageScreenInterface, CurveSourceInterface
 {
     private const LIMIT = 50;
     private const DEFINITION = 'Errors your code did not recover from. The trace is in your logs.';
@@ -57,7 +57,7 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
 
     public function digestFigures(): array
     {
-        return [];
+        return [[$this->digestTitle()]];
     }
 
     public function heading(): string
@@ -109,7 +109,8 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
 
     public function digest(DigestContext $context): Digest
     {
-        $report = self::digestReport($context);
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
+        $count = $report->totals[Metric::EXCEPTION_COUNT]->count ?? 0;
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, 'count');
         $row = static fn(ReportRow $class): Row => self::row($class, $context->now, new Cell($class->key, kind: 'code'), []);
@@ -119,24 +120,11 @@ final class ExceptionsScreen implements StorageScreenInterface, ActivitySourceIn
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [],
+            [[DigestFigure::curved($this->digestTitle(), $count, $report->series, self::DEFINITION, $count > 0 ? 'bad' : null)]],
             empty: $report->rows === [] && $others === [],
             none: 'No exception',
             table: DigestTable::of($columns, array_map($row, \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)), $others, \count($report->rows), $sort),
         );
-    }
-
-    public function activity(DigestContext $context): DigestFigure
-    {
-        $report = self::digestReport($context);
-        $count = $report->totals[Metric::EXCEPTION_COUNT]->count ?? 0;
-
-        return new DigestFigure($this->digestTitle(), Format::number($count), self::DEFINITION, $report->series, $count > 0 ? 'bad' : null);
-    }
-
-    private static function digestReport(DigestContext $context): Report
-    {
-        return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Exception, seriesMetric: Metric::EXCEPTION_COUNT));
     }
 
     /** @return list<Column> */

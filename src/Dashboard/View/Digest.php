@@ -13,6 +13,9 @@ final class Digest
     /** @var list<DigestLine> */
     public readonly array $lines;
 
+    /** Whether one of its figures draws its curve. */
+    public readonly bool $curve;
+
     /**
      * @param string                   $id     the id of the screen it opens
      * @param 'ok'|'warn'|'bad'        $tone
@@ -37,5 +40,6 @@ final class Digest
         public readonly ?DigestTable $table = null,
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
+        $this->curve = array_filter(array_merge(...$groups), static fn(DigestFigure $figure): bool => $figure->series !== null) !== [];
     }
 }

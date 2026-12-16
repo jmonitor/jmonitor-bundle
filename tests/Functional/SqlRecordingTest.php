@@ -296,7 +296,7 @@ final class SqlRecordingTest extends WebTestCase
         $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest')->each(static function (Crawler $card) use (&$cards): void {
             $tone = (string) $card->attr('data-jm-verdict');
             if (\in_array($tone, ['warn', 'bad'], true)) {
-                $cards[(string) preg_replace('/^.*jm-digest--/', '', (string) $card->attr('class'))] = $tone;
+                $cards[(string) preg_replace('/^jm-digest-/', '', (string) $card->attr('aria-labelledby'))] = $tone;
             }
         });
 

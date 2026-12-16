@@ -13,7 +13,6 @@ final class ScreenView
      * @param list<Tile>                              $tiles
      * @param array{title: string, text: string}|null $emptyState
      * @param list<Digest>                            $digests
-     * @param list<DigestFigure>                      $activity
      * @param ?string                                 $sort       the sort its first table shows in place of the default one, in descending order
      */
     public function __construct(
@@ -24,7 +23,6 @@ final class ScreenView
         public readonly array $digests = [],
         public readonly ?StackGlance $stack = null,
         public readonly ?Drawer $drawer = null,
-        public readonly array $activity = [],
         public readonly ?string $sort = null,
     ) {}
 

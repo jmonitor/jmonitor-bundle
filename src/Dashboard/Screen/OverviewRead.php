@@ -6,21 +6,16 @@ namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 
 /**
  * @internal what the Overview read of the application in a period
  */
 final class OverviewRead
 {
-    /**
-     * @param list<Digest>       $digests
-     * @param list<DigestFigure> $activity
-     */
+    /** @param list<Digest> $digests */
     public function __construct(
         public readonly RaisedChecks $raised,
         public readonly array $digests,
-        public readonly array $activity = [],
     ) {}
 
     public function isEmpty(): bool

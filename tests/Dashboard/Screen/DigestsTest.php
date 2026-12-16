@@ -8,7 +8,6 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
-use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
@@ -20,6 +19,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
@@ -71,7 +71,7 @@ final class DigestsTest extends TestCase
         ]);
 
         static::assertSame(['requests', 'Requests', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([], self::figures($digest), 'its count is in Activity');
+        static::assertSame([[['Requests', '27', null]]], self::figures($digest));
         static::assertSame([
             ['app_errors', '5', '10 ms', '10 ms', '1 × 5xx'],
             ['app_slow', '3', '25 ms', '24 ms', '2 slow'],
@@ -152,7 +152,7 @@ final class DigestsTest extends TestCase
         $digest = $this->queries()->digest($this->context($reader));
 
         static::assertSame(['queries', 'Queries', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([], self::figures($digest), 'their count is in Activity');
+        static::assertSame([[['Queries', '127', null]]], self::figures($digest));
         static::assertSame([
             ['SELECT b', '10', '5 ms', '50 ms', '3 slow'],
             [self::SQL, '12', '2 ms', '24 ms', 'N+1'],
@@ -197,13 +197,13 @@ final class DigestsTest extends TestCase
         ], null, 4, new Series([0, 4, 0], self::NOW, 60), [Metric::EXCEPTION_COUNT => self::counted(48)])], [self::SERVER_ERRORS => self::counted(35)]);
 
         static::assertSame(['exceptions', 'Exceptions', 'ok', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([], self::figures($digest), 'their count is in Activity');
+        static::assertSame([[['Exceptions', '48', 'bad']]], self::figures($digest));
         static::assertSame([['App\\Frequent', '35', '2 min ago'], ['App\\Second', '9', '10 min ago'], ['App\\Third', '3', '15 min ago'], ['App\\Rare', '1', '50 min ago']], self::rows($digest));
         static::assertSame([['Exception', 'Count', 'Last seen'], 'count', 'desc', false, []], self::head($digest));
         static::assertSame('code', $digest->table?->rows[0]->cells['exception']->kind);
     }
 
-    public function testActivityDrawsOneCountPerSourceInTheReportOfItsDigest(): void
+    public function testRequestsQueriesAndExceptionsDrawTheirCurveInTheReportOfTheirRows(): void
     {
         $series = static fn(int ...$values): Series => new Series(array_values($values), self::NOW, 60);
         $reader = $this->reader([
@@ -213,22 +213,13 @@ final class DigestsTest extends TestCase
         ]);
         $context = $this->context($reader);
 
-        $figures = array_map(static fn(ActivitySourceInterface $screen): DigestFigure => $screen->activity($context), [$this->requests(), $this->queries(), $this->exceptions()]);
+        $figures = array_map(static fn(DigestSourceInterface $screen): DigestFigure => $screen->digest($context)->groups[0][0], [$this->requests(), $this->queries(), $this->exceptions()]);
 
         static::assertSame(
             [['Requests', '12', null, [0, 5, 7]], ['Queries', '127', null, [1, 2, 3]], ['Exceptions', '48', 'bad', [0, 4, 0]]],
             array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone, $figure->series?->values], $figures),
         );
         static::assertSame([Metric::REQUEST_DURATION, Metric::QUERY_DURATION, Metric::EXCEPTION_COUNT], array_map(static fn(ReportQuery $query): ?string => $query->seriesMetric, $reader->queries));
-    }
-
-    public function testActivityWithoutDataCountsZeroInNoTone(): void
-    {
-        foreach ([$this->requests(), $this->queries(), $this->exceptions()] as $screen) {
-            $figure = $screen->activity($this->context($this->reader()));
-
-            static::assertSame(['0', true, null], [$figure->value, $figure->isMuted(), $figure->tone], $screen->id());
-        }
     }
 
     public function testACardThatListsNothingOfItsOwnNamesTheRest(): void
@@ -471,9 +462,9 @@ final class DigestsTest extends TestCase
     public function testWithoutDataEveryDigestKeepsItsFiguresMutedWithoutATableAndSaysItIsEmpty(): void
     {
         $expected = [
-            'requests' => [],
-            'queries' => [],
-            'exceptions' => [],
+            'requests' => [[['Requests', '0', null]]],
+            'queries' => [[['Queries', '0', null]]],
+            'exceptions' => [[['Exceptions', '0', null]]],
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
             'users' => [],
             'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
@@ -487,6 +478,7 @@ final class DigestsTest extends TestCase
             static::assertSame(['ok', [], null, true], [$digest->tone, $digest->lines, $digest->table, $digest->empty], $screen->id());
             static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
             static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
+            static::assertSame($screen instanceof CurveSourceInterface, $digest->curve, $screen->id() . ' awaits the curve it draws');
             $figures = array_merge(...$digest->groups);
             static::assertSame($figures === [] ? [] : [true], array_values(array_unique(array_map(static fn(DigestFigure $figure): bool => $figure->isMuted(), $figures))), $screen->id());
         }

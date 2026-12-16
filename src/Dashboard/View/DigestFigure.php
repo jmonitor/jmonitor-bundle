@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
+use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 
 final class DigestFigure
 {
     /**
      * @param string            $definition what the figure means, read on hover
-     * @param ?Series           $series     its count in each bucket of the period
-     * @param 'warn'|'bad'|null $tone
+     * @param ?Series           $series     its count in each bucket of the period, drawn under it
+     * @param 'warn'|'bad'|null $tone       of its curve while it has one, or else of its value
      */
     public function __construct(
         public readonly string $label,
@@ -20,6 +21,16 @@ final class DigestFigure
         public readonly ?Series $series = null,
         public readonly ?string $tone = null,
     ) {}
+
+    /**
+     * A count and its curve, the ground alone without a series.
+     *
+     * @param 'warn'|'bad'|null $tone
+     */
+    public static function curved(string $label, int $count, ?Series $series, string $definition = '', ?string $tone = null): self
+    {
+        return new self($label, Format::number($count), $definition, $series ?? new Series([], 0, 1), $tone);
+    }
 
     /**
      * The figure of the tile of a screen that carries this label, in the tone of its tag.
@@ -40,8 +51,7 @@ final class DigestFigure
                 $as ?? $label,
                 $tile->value,
                 $tile->definition,
-                $tile->series,
-                $tone === 'warn' || $tone === 'bad' ? $tone : null,
+                tone: $tone === 'warn' || $tone === 'bad' ? $tone : null,
             );
         }
 

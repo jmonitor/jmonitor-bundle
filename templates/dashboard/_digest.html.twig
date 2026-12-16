@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<section class="jm-card jm-digest jm-digest--{{ digest.id }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
@@ -20,9 +20,9 @@
 {% for figure in group %}
                 <div class="jm-digest__figure" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
                     <span class="jm-digest__label">{{ figure.label }}</span>
-                    <p class="jm-digest__value{{ figure.muted ? ' jm-digest__value--zero' }}{{ figure.tone is not null ? ' jm-digest__value--' ~ figure.tone }}">{{ figure.value }}</p>
+                    <p class="jm-digest__value{{ figure.muted ? ' jm-digest__value--zero' }}{{ figure.tone is not null and figure.series is null ? ' jm-digest__value--' ~ figure.tone }}">{{ figure.value }}</p>
                 </div>
-{% if figure.series is not null and not figure.muted %}
+{% if figure.series is not null %}
                 {{ jmonitor_curve(figure.series, figure.label, 'count', figure.tone) }}
 {% endif %}
 {% endfor %}

@@ -6,7 +6,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 
 | Screen | Address | What it shows |
 |---|---|---|
-| Overview | `/jmonitor` | the server and the components of the stack, read live, the activity of the application over the period, one card per screen of the application, with what needs a look; the versions and the settings of the bundle in a panel of the header |
+| Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with what needs a look; the versions and the settings of the bundle in a panel of the header |
 | Requests | `/jmonitor/requests` | per route: requests, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | per SQL query: executions, total, average and maximum time, slow executions; then the queries repeated within one request, command, message or task (N+1), with where they run |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes |
@@ -86,8 +86,7 @@ The two counters of the header add up the critical checks and the warnings raise
 `/jmonitor` opens on the Overview, whatever is recorded. It shows:
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
-- **Activity**: the requests, the queries and the exceptions over the period, each with its curve. Queries and exceptions are left out when they are not recorded. Pointing at one curve tells the value of all three at the same moment.
-- **One card per screen of the application**: a table of at most five rows, under its key figures over the period for HTTP calls and Background. Background mixes the messages, the commands and the scheduled tasks that ran. What is not tracked one by one comes last, on its `Other …` row, while there is room. The button of a card opens its screen.
+- **One card per screen of the application**: a table of at most five rows, under its key figures over the period for Requests, Queries, Exceptions, HTTP calls and Background. The count of Requests, Queries and Exceptions comes with its curve: pointing at one tells the value of all three at the same moment. Background mixes the messages, the commands and the scheduled tasks that ran. What is not tracked one by one comes last, on its `Other …` row, while there is room. The button of a card opens its screen.
 - **JMonitor**: the room its two tables take in your database and the rows they hold, then the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector` with the latest release of each. Its screen also tells what waits in the buffer, when it was last written and purged, and deletes all data: see [Deleting all data](recording.md#deleting-all-data).
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.

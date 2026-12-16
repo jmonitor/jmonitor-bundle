@@ -141,15 +141,15 @@ final class StackScreenTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['recording' => ['flush_interval' => 1]]]);
 
         $client->request('GET', '/hello/world');
-        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-activity [data-jm-figure="Requests"][data-jm-value="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest [data-jm-figure="Requests"][data-jm-value="1"]');
 
         static::assertResponseIsSuccessful();
         $pills = $crawler->filter('.jm-pills a.jm-pill');
         $paths = array_combine($pills->each(static fn(Crawler $pill): string => $pill->filter('.jm-pill__name')->text()), $pills->each(static fn(Crawler $pill): string => (string) $pill->attr('href')));
         static::assertSame('/jmonitor/stack/php?period=1h', $paths['PHP'] ?? null);
         static::assertSame('/jmonitor/stack/symfony?period=1h', $paths['Symfony'] ?? null);
-        static::assertSame('Requests 1', $crawler->filter('.jm-activity [data-jm-figure]')->first()->text());
-        static::assertCount(1, $crawler->filter('.jm-screen > .jm-stack + .jm-activity + .jm-digests'));
+        static::assertSame('Requests 1', $crawler->filter('.jm-digest [data-jm-figure]')->first()->text());
+        static::assertCount(1, $crawler->filter('.jm-screen > .jm-stack + .jm-digests'));
     }
 
     public function testAnApplicationWithoutDatabaseArrivesOnThePageWithItsStack(): void
