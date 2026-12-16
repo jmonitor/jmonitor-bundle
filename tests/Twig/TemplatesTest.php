@@ -490,7 +490,8 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->render('page.html.twig', $context + ['tv' => true, 'standalone' => true]));
         $button = $crawler->filter('main > [data-jm-wide][hidden] > button[data-jm-wide-toggle]');
 
-        static::assertSame(['Widen the page', 'Widen the page'], [$button->attr('aria-label'), $button->attr('title')]);
+        static::assertSame(['Expand the page', 'false', null], [$button->attr('aria-label'), $button->attr('aria-expanded'), $button->attr('title')]);
+        static::assertSame('Expand', $button->filter('[data-jm-wide-label][aria-hidden="true"]')->text());
         static::assertCount(0, $crawler->filter('[data-jm-content] [data-jm-wide]'), 'a refresh leaves the button alone');
         static::assertStringNotContainsString('jm-wide', $this->render('page.html.twig', $context + ['tv' => true, 'standalone' => false]));
         static::assertStringNotContainsString('jm-wide', $this->render('page.html.twig', $context + ['standalone' => true]));

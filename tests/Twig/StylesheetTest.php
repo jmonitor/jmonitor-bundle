@@ -831,7 +831,7 @@ final class StylesheetTest extends TestCase
         static::assertContains(['--jm-grid-gap', '32px'], self::declarationsOf('.jm', null));
         static::assertContains(['--jm-card-gutter', '20px'], self::declarationsOf('.jm', null));
         static::assertContains(['--jm-max-width', '1368px'], self::declarationsOf('.jm', null));
-        static::assertSame([['--jm-max-width', '1648px']], self::declarationsOf('.jm[data-jm-width="wide"]', null), 'rows of three only fit on the widened page');
+        static::assertSame([['--jm-max-width', '1920px'], ['--jm-grid-gap', '24px'], ['--jm-wide-turn', '1']], self::declarationsOf('.jm[data-jm-width="wide"]', null));
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-digests'], ['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'stretch'], ['gap', $gap], ['margin-bottom', $gap]], self::declarationsOf('.jm-digests', null));
         static::assertContains(['flex', '1 1 ' . $half], self::declarationsOf('.jm-digest', null), 'a half, a pixel short so that a rounded width never sends the second card to the next row');
         static::assertContains(['min-width', 'min(100%, 440px)'], self::declarationsOf('.jm-digest', null), 'the room of a table, never more than the row on a narrow screen');
@@ -882,6 +882,29 @@ final class StylesheetTest extends TestCase
         static::assertSame(['1 0 100%', 'none'], [$curve['flex'], $curve['max-width']]);
         foreach (['flex', 'height', 'margin', 'border-radius'] as $property) {
             static::assertSame($curve[$property], $awaited[$property], 'the page does not move when the curves arrive: ' . $property);
+        }
+    }
+
+    public function testTheWidenedPageLaysItsCardsOutAsTheTvModeDoes(): void
+    {
+        $wide = '.jm[data-jm-width="wide"]';
+        $tv = array_filter(self::selectorsIn(self::rules(), null), static fn(string $selector): bool => preg_match('/^\.jm-tv \[data-jm-cards=.*> \.jm-digest/', $selector) === 1);
+
+        static::assertNotSame([], $tv);
+        foreach ([...$tv, '.jm-tv .jm-digest'] as $selector) {
+            static::assertSame(self::declarationsOf($selector, null), self::declarationsOf($wide . substr($selector, \strlen('.jm-tv')), null), $selector);
+        }
+        static::assertSame([['display', 'grid'], ['grid-template-columns', 'repeat(12, minmax(0, 1fr))']], self::declarationsOf($wide . ' .jm-digests', null));
+        static::assertSame([['display', 'none']], self::declarationsOf($wide . ' .jm-digests:not([data-jm-cards="0"]) > .jm-digest--jmonitor', null), 'the card of JMonitor stays when it is the only one');
+        static::assertSame([['grid-column', 'span 6']], self::declarationsOf($wide . ' .jm-main:not(.jm-tv) [data-jm-cards="7"] > .jm-digest:nth-child(n + 4)', '@container jm-digests (width < 1744px)'), 'four cards on a row only once their tables fit');
+    }
+
+    public function testTheButtonOfTheWidthHasNoGroundAndItsMarkShowsInForcedColors(): void
+    {
+        static::assertContains(['background', 'none'], self::declarationsOf('.jm .jm-wide__toggle', null));
+        static::assertSame([['color', 'var(--jm-text-strong)']], self::declarationsOf('.jm .jm-wide__toggle:is(:hover, :focus-visible)', null));
+        foreach (['::before', '::after'] as $bar) {
+            static::assertSame([['background', 'ButtonText']], self::declarationsOf('.jm-wide__marker' . $bar, '@media (forced-colors: active)'));
         }
     }
 

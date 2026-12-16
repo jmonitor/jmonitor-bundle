@@ -30,7 +30,7 @@ While a screen is open over the Overview, only that screen is refreshed, and the
 
 ## Width of the page
 
-The arrow on the right edge of the `/jmonitor` page widens the Overview, then brings it back, a choice your browser remembers. It is hidden on a window too narrow for it. EasyAdmin has its own.
+The mark on the right edge of the `/jmonitor` page expands the Overview, then brings it back, a choice your browser remembers. The expanded page leaves out the card of JMonitor, whose screen stays at `/jmonitor/jmonitor`. The mark is hidden on a window narrower than 1536 px. EasyAdmin has its own.
 
 ## TV mode
 
