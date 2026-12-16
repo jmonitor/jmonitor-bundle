@@ -809,6 +809,7 @@ class AggregatorTest extends TestCase
         static::assertNotNull($duration);
         static::assertSame([1, 30.0, 30.0], [$duration->count, $duration->sum, $duration->max]);
         static::assertSame(1, $this->find($aggregates, Period::OneHour, Metric::MESSAGE_DURATION_LE_PREFIX . '50', 'App\Message\Ping')?->count);
+        static::assertSame(1700000045.0, $this->find($aggregates, Period::OneHour, Metric::MESSAGE_LAST_RUN, 'App\Message\Ping')?->max);
         static::assertNull($this->find($aggregates, Period::OneHour, Metric::MESSAGE_FAILED, 'App\Message\Ping'));
         static::assertNull($this->find($aggregates, Period::OneHour, Metric::MESSAGE_RETRIED, 'App\Message\Ping'));
         static::assertSame(Family::Message, Family::ofMetric($duration->type));

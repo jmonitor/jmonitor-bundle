@@ -48,6 +48,17 @@ final class DeclaredTasksTest extends TestCase
         static::assertSame('app:work --enveloped', $tasks[0]->label);
     }
 
+    public function testANextRunCountedFromTheStartOfTheWorkerFollowsFromTheLastOne(): void
+    {
+        $ping = RecurringMessage::every('5 minutes', new Ping());
+        $tasks = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($ping)]));
+        $identity = $tasks->all(self::NOW)[0]->identity();
+
+        static::assertNull($tasks->all(self::NOW)[0]->nextRun);
+        static::assertSame(self::NOW + 180, $tasks->all(self::NOW, [$identity => self::NOW - 120])[0]->nextRun);
+        static::assertNull($tasks->all(self::NOW, ['another task' => self::NOW - 120])[0]->nextRun);
+    }
+
     public function testATaskWithoutANextRun(): void
     {
         $ended = RecurringMessage::every('1 hour', new Ping(), '@' . (self::NOW - 7200), '@' . (self::NOW - 3600));

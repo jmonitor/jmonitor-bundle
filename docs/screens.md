@@ -13,7 +13,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
 | Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
-| Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run, last run, runs, failures. `Commands`: runs, average and maximum duration, failures |
+| Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
 | A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
 
 What each screen counts, and what it never keeps, is in [Recording](recording.md).
@@ -34,7 +34,7 @@ The mark on the right edge of the `/jmonitor` page expands the Overview, then br
 
 ## TV mode
 
-The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data over the same period, without buttons nor scrolling, at a size that follows the one of the screen. `Esc` brings the page back. The card of JMonitor, the components that are not detected and the figures above the tables of the cards are left out.
+The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data over the same period, without buttons nor scrolling, at a size that follows the one of the screen. `Esc` brings the page back. Each table shows its first four rows. The card of JMonitor, the components that are not detected and the figures above the tables without a curve are left out; the versions of the components are too when they have no room.
 
 - The page refreshes itself even if you paused `Live`, which is paused again when you leave the mode. When a refresh fails, the figures fade and `Live` says since when.
 - The browser keeps the screen on only over HTTPS or on `localhost`. Elsewhere, the sleep settings of the machine apply.
@@ -54,9 +54,10 @@ A card of the Overview and the screen it opens start on the same sort: by `Probl
 | Exceptions | the most frequent |
 | HTTP calls | the highest average time |
 | Users | the most requests |
-| Background | the most runs |
+| Background, `Messages` and `Commands` | the latest run |
+| Background, `Scheduled tasks` | the next run, the soonest first, with or without a problem |
 
-A click on a header sorts a card by that column, a second one turns the order around. A card names its sort beside its title, as in `Top 5 routes by p95`, or `Bottom 5` in the ascending order: a click on it lists the sorts. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort. Without JavaScript, the cards keep the sort they start on.
+A click on a header sorts a card by that column, a second one turns the order around. A card names its sort beside its title, as in `Top 5 routes by p95`, or `Bottom 5` in the ascending order: a click on it lists the sorts. The three tables of Background are sorted by their headers alone, each on its own. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort, but for Background. Without JavaScript, the cards keep the sort they start on.
 
 ## The checks of the application
 
@@ -86,7 +87,7 @@ The two counters of the header add up the critical checks and the warnings raise
 `/jmonitor` opens on the Overview, whatever is recorded. It shows:
 
 - **Server** and **Stack**: the processor, the memory and the disk of the server, then each component of the stack, read right now, with its state and its version. The components that were looked for and not found follow, with the reason on hover. See [The live stack](stack.md).
-- **One card per screen of the application**: a table of at most five rows, under its key figures over the period for Requests, Queries, Exceptions, HTTP calls and Background. The count of Requests, Queries and Exceptions comes with its curve: pointing at one tells the value of all three at the same moment. Background mixes the messages, the commands and the scheduled tasks that ran. What is not tracked one by one comes last, on its `Other …` row, while there is room. The button of a card opens its screen.
+- **One card per screen of the application**: a table of at most five rows, under its key figures over the period for Requests, Queries, Exceptions and HTTP calls. The count of Requests, Queries and Exceptions comes with its curve: pointing at one tells the value of all three at the same moment. Background has a table for the messages, one for the scheduled tasks, with their next run, and one for the commands: one that did not run in the period stays listed with its last run, as far as `storage.retention` goes. Its narrow tables leave out the runs and the average, which its screen shows. What is not tracked one by one comes last, on its `Other …` row, while there is room. The button of a card opens its screen.
 - **JMonitor**: the room its two tables take in your database and the rows they hold, then the installed versions of `jmonitor/jmonitor-bundle` and `jmonitor/collector` with the latest release of each. Its screen also tells what waits in the buffer, when it was last written and purged, and deletes all data: see [Deleting all data](recording.md#deleting-all-data).
 - **Display**: whether the avatars of the users show their initial or their picture on Gravatar. The choice is kept in the browser, not in the configuration.
 - **Configuration**: the settings that change what the screens show, each with its key in `config/packages/jmonitor.yaml`.

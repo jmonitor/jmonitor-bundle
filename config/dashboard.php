@@ -42,6 +42,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
+use Jmonitor\JmonitorBundle\Dashboard\Section\LastRuns;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
@@ -180,8 +181,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
                 service(ExceptionsScreen::class),
                 service(HttpScreen::class)->ignoreOnInvalid(),
                 service(UsersScreen::class)->ignoreOnInvalid(),
-                ...($background ? [service('jmonitor.screen.background')] : []),
                 service(CacheScreen::class),
+                ...($background ? [service('jmonitor.screen.background')] : []),
                 service(JmonitorScreen::class),
             ],
             service(PackageVersions::class),
@@ -284,8 +285,11 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ])
         ->tag('jmonitor.screen', ['priority' => 15]);
 
+    $services->set(LastRuns::class)
+        ->args([param('jmonitor.storage.retention')]);
+
     $services->set(MessagesSection::class)
-        ->args([true, param('jmonitor.recording.messenger'), service(QueuesBlocks::class)->nullOnInvalid(), service(ApplicationChecks::class)]);
+        ->args([true, param('jmonitor.recording.messenger'), service(QueuesBlocks::class)->nullOnInvalid(), service(ApplicationChecks::class), service(LastRuns::class)]);
 
     $declaredTasks = $services->set(DeclaredTasks::class)
         ->args([
@@ -298,10 +302,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     }
 
     $services->set(TasksSection::class)
-        ->args([param('jmonitor.recording.scheduler'), service(DeclaredTasks::class), service(ApplicationChecks::class)]);
+        ->args([param('jmonitor.recording.scheduler'), service(DeclaredTasks::class), service(ApplicationChecks::class), service(LastRuns::class)]);
 
     $services->set(CommandsSection::class)
-        ->args([param('jmonitor.recording.commands.enabled'), service(ApplicationChecks::class)]);
+        ->args([param('jmonitor.recording.commands.enabled'), service(ApplicationChecks::class), service(LastRuns::class)]);
 
     $services->set(ExceptionsScreen::class)
         ->args([param('jmonitor.recording.exceptions'), service(ApplicationChecks::class)])

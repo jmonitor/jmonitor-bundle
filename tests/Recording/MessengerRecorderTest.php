@@ -22,6 +22,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Exception\RunCommandFailedException;
+use Symfony\Component\Console\Messenger\RunCommandContext;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Messenger\Envelope;
@@ -223,6 +225,24 @@ final class MessengerRecorderTest extends TestCase
         static::assertSame(1, $entry->attributes['failed']);
         static::assertArrayNotHasKey('retried', $entry->attributes);
         static::assertSame('DomainException', $entry->children[0]->key);
+    }
+
+    public function testTheExceptionOfACommandIsTheOneCountedOnItsTaskAlone(): void
+    {
+        $message = new RunCommandMessage('app:work');
+        $thrown = new RunCommandFailedException(new \DomainException('boom'), new RunCommandContext($message, 1, ''));
+        $exited = new RunCommandFailedException('Command "app:work" exited with code "1".', new RunCommandContext($message, 1, ''));
+        $task = $this->scheduled($message);
+        $envelope = new Envelope($message);
+
+        $this->failToHandle($this->messages(), $task, new HandlerFailedException($task, [$thrown]), retry: false);
+        $this->failToHandle($this->messages(), $task, new HandlerFailedException($task, [$exited]), retry: false);
+        $this->failToHandle($this->messages(), $envelope, new HandlerFailedException($envelope, [$thrown]), retry: false);
+
+        static::assertSame(
+            ['DomainException', RunCommandFailedException::class, RunCommandFailedException::class],
+            array_map(static fn(Entry $entry): string => $entry->children[0]->key, $this->buffer->entries),
+        );
     }
 
     public function testARefusedMessageOpensNothing(): void

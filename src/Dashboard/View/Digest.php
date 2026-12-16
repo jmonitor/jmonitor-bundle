@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
-/** What a screen of the application says on the page: its tone, a few figures and its first lines. */
+/** What a screen of the application says on the page: its tone, a few figures and its first lines, or the parts of its row. */
 final class Digest
 {
     public const MAX_LINES = 5;
@@ -22,10 +22,10 @@ final class Digest
      * @param list<list<DigestFigure>> $groups its figures, a rule between two groups
      * @param list<DigestLine>         $lines  the first ones are kept
      * @param bool                     $empty  whether its screen recorded nothing in the period
-     * @param list<string>             $names  the name of each group, by its rank, when its figures need one
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
      * @param string                   $none   what it says when it has neither line nor table
      * @param ?DigestTable             $table  in place of its lines
+     * @param list<CardPart>           $parts  in place of its table, side by side
      */
     public function __construct(
         public readonly string $id,
@@ -34,10 +34,10 @@ final class Digest
         public readonly array $groups,
         array $lines = [],
         public readonly bool $empty = false,
-        public readonly array $names = [],
         public readonly array $alerts = [],
         public readonly string $none = self::NONE,
         public readonly ?DigestTable $table = null,
+        public readonly array $parts = [],
     ) {
         $this->lines = \array_slice($lines, 0, self::MAX_LINES);
         $this->curve = array_filter(array_merge(...$groups), static fn(DigestFigure $figure): bool => $figure->series !== null) !== [];

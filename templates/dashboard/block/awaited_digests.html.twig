@@ -1,7 +1,7 @@
 {% autoescape 'html' %}
-<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}">
+<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor' and digest.parts is empty)|length }}">
 {% for digest in block.content %}
-    <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
+    <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
         <div class="jm-card__head jm-digest__head">
             <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
@@ -29,12 +29,27 @@
             </div>
         </div>
 {% endif %}
+{% if digest.parts is empty %}
         <div class="jm-awaited__lines" aria-hidden="true">
             <span class="jm-awaited__head"></span>
 {% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
             <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
 {% endfor %}
         </div>
+{% else %}
+        <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}" aria-hidden="true">
+{% for part in digest.parts %}
+            <div class="jm-digest__part">
+                <div class="jm-awaited__lines">
+                    <p class="jm-digest__part-title">{{ part.title }}</p>
+{% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
+                    <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
+{% endfor %}
+                </div>
+            </div>
+{% endfor %}
+        </div>
+{% endif %}
     </section>
 {% endfor %}
 </div>

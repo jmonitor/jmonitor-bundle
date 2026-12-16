@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Recording;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Exception\RunCommandFailedException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Event\AbstractWorkerMessageEvent;
 use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
@@ -134,6 +135,9 @@ final class MessengerRecorder implements EventSubscriberInterface, ResetInterfac
             if ($this->exceptions) {
                 $error = $event->getThrowable();
                 if ($error instanceof HandlerFailedException) {
+                    $error = $error->getPrevious() ?? $error;
+                }
+                if ($unit['type'] === Entry::TYPE_TASK && $error instanceof RunCommandFailedException) {
                     $error = $error->getPrevious() ?? $error;
                 }
                 $this->recorder->add($unit['token'], Entry::TYPE_EXCEPTION, ClassName::of($error));

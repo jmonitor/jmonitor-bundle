@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\Section\LastRuns;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
@@ -47,7 +48,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame('Messages', $screen->title());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
-            ['handled' => 'desc', 'message' => 'asc', 'sent' => 'desc', 'avg' => 'desc', 'p95' => 'desc', 'problems' => 'desc'],
+            ['handled' => 'desc', 'message' => 'asc', 'sent' => 'desc', 'avg' => 'desc', 'p95' => 'desc', 'last' => 'desc', 'problems' => 'desc'],
             $screen->sorts(),
         );
     }
@@ -108,15 +109,16 @@ final class MessagesSectionTest extends TestCase
         static::assertSame([], self::section()->blocks($request));
     }
 
-    public function testTheScreenReadsTheMessageFamilyOnceWithoutASeries(): void
+    public function testTheScreenReadsTheMessageFamilyOfThePeriodThenWhenEachLastRanOverAllThatIsKept(): void
     {
         foreach (array_keys(self::section()->sorts()) as $sort) {
             $reader = new FixedReader();
             self::section()->build($reader, Period::SixHours, self::NOW, $sort, 'asc', self::raised());
 
-            static::assertCount(1, $reader->queries, $sort);
-            $query = $reader->queries[0];
+            static::assertCount(2, $reader->queries, $sort);
+            [$query, $last] = $reader->queries;
             static::assertSame([Family::Message, Period::SixHours, self::NOW, null], [$query->family, $query->period, $query->now, $query->seriesMetric]);
+            static::assertSame([Family::Message, Period::SevenDays, self::NOW, null, [Metric::MESSAGE_LAST_RUN]], [$last->family, $last->period, $last->now, $last->seriesMetric, $last->metrics]);
             static::assertSame([], $reader->labelRequests);
             static::assertSame([], $reader->totalRequests);
         }
@@ -124,7 +126,7 @@ final class MessagesSectionTest extends TestCase
 
     public function testTheCellsOfAHandledMessage(): void
     {
-        $table = $this->table($this->build([self::message('h1', 'App\Message\SendInvoice', 20, 1000.0, 95.0, self::HISTOGRAM, sent: 25, failed: 2, retried: 1, sqlHandled: 20, sqlTime: 200.0, sqlCount: 30.0, httpHandled: 5, httpTime: 100.0)]));
+        $table = $this->table($this->build([self::message('h1', 'App\Message\SendInvoice', 20, 1000.0, 95.0, self::HISTOGRAM, sent: 25, failed: 2, retried: 1, last: self::NOW - 120, sqlHandled: 20, sqlTime: 200.0, sqlCount: 30.0, httpHandled: 5, httpTime: 100.0)]));
         $row = $table->rows[0];
 
         static::assertSame('messages', $table->id);
@@ -138,6 +140,7 @@ final class MessagesSectionTest extends TestCase
                 ['handled', 'Handled', true, 'handled', 'Times a worker handled a message, failed and retried attempts included.', false],
                 ['avg', 'Avg', true, 'avg', null, false],
                 ['p95', 'p95', true, 'p95', '95 % of the messages are faster.', false],
+                ['last', 'Last run', true, 'last', 'When a worker last handled one.', false],
                 ['split', 'Where the average goes', false, null, null, true],
                 ['problems', 'Problems', false, 'problems', null, false],
             ],
@@ -148,7 +151,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame(['data-jm-message' => 'App\Message\SendInvoice', 'data-jm-handled' => '20', 'data-jm-sent' => '25'], $row->attributes);
         static::assertSame(Format::duration(Percentile::estimate(self::HISTOGRAM, 0.95, 95.0)), $row->cells['p95']->text);
         static::assertSame(
-            ['message' => 'App\Message\SendInvoice', 'sent' => '25', 'handled' => '20', 'avg' => '50 ms', 'p95' => '88 ms', 'split' => 'SQL 10 ms', 'problems' => ''],
+            ['message' => 'App\Message\SendInvoice', 'sent' => '25', 'handled' => '20', 'avg' => '50 ms', 'p95' => '88 ms', 'last' => '2 min ago', 'split' => 'SQL 10 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('code', $row->cells['message']->kind);
@@ -186,7 +189,7 @@ final class MessagesSectionTest extends TestCase
         $row = $this->table($this->build([self::message('h1', 'App\Message\Notify', 0, sent: 4)]))->rows[0];
 
         static::assertSame(
-            ['message' => 'App\Message\Notify', 'sent' => '4', 'handled' => '0', 'avg' => '—', 'p95' => '—', 'split' => '', 'problems' => ''],
+            ['message' => 'App\Message\Notify', 'sent' => '4', 'handled' => '0', 'avg' => '—', 'p95' => '—', 'last' => '—', 'split' => '', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame(['zero', 'zero'], array_map(static fn(string $id): ?string => $row->cells[$id]->tone, ['avg', 'p95']));
@@ -213,10 +216,10 @@ final class MessagesSectionTest extends TestCase
     public function testEverySortKey(): void
     {
         $rows = [
-            self::message('ha', 'App\A', 10, 500.0, 90.0, ['100' => 10], sent: 1, failed: 1, retried: 2),
+            self::message('ha', 'App\A', 10, 500.0, 90.0, ['100' => 10], sent: 1, failed: 1, retried: 2, last: self::NOW - 5),
             self::message('hb', 'App\B', 0, sent: 30),
-            self::message('hc', 'App\C', 4, 800.0, 400.0, ['500' => 4], sent: 5, failed: 3, retried: 1),
-            self::message('hd', 'App\D', 2, 10.0, 6.0, ['10' => 2], sent: 2, failed: 1, retried: 5),
+            self::message('hc', 'App\C', 4, 800.0, 400.0, ['500' => 4], sent: 5, failed: 3, retried: 1, last: self::NOW - 90),
+            self::message('hd', 'App\D', 2, 10.0, 6.0, ['10' => 2], sent: 2, failed: 1, retried: 5, last: self::NOW - 30),
         ];
         $descending = [
             'handled' => ['App\A', 'App\C', 'App\D', 'App\B'],
@@ -224,6 +227,7 @@ final class MessagesSectionTest extends TestCase
             'sent' => ['App\B', 'App\C', 'App\D', 'App\A'],
             'avg' => ['App\C', 'App\A', 'App\D', 'App\B'],
             'p95' => ['App\C', 'App\A', 'App\D', 'App\B'],
+            'last' => ['App\A', 'App\D', 'App\C', 'App\B'],
             'problems' => ['App\C', 'App\D', 'App\A', 'App\B'],
         ];
 
@@ -353,7 +357,7 @@ final class MessagesSectionTest extends TestCase
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raisedBy(4));
 
-        static::assertCount(1, $reader->queries);
+        static::assertCount(2, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);
     }
@@ -369,6 +373,22 @@ final class MessagesSectionTest extends TestCase
         static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
         static::assertSame([null, null], [$view->tiles[2]->sort, $view->tiles[2]->table]);
         static::assertFalse($this->build([], other: self::message('ho', Aggregator::OTHER, 0, sent: 1))->isEmpty());
+    }
+
+    public function testAMessageThatDidNotRunInThePeriodStaysListedWithItsLastRun(): void
+    {
+        $report = new Report([self::message('h1', 'App\Message\Often', 4, last: self::NOW - 20)], null, 1);
+        $kept = new Report([self::message('h1', 'App\Message\Often', 0, last: self::NOW - 20), self::message('h2', 'App\Message\Rare', 0, last: self::NOW - 7200)], null, 2);
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => $query->period === Period::OneHour ? $report : $kept);
+
+        $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
+
+        static::assertSame(['App\Message\Often', 'App\Message\Rare'], $this->names($view));
+        static::assertSame(['0', '—', '—', '2 h ago', ''], array_map(fn(string $id): string => $this->table($view)->rows[1]->cells[$id]->text, ['handled', 'avg', 'p95', 'last', 'split']));
+
+        $alone = new FixedReader(static fn(): Report => $report);
+        (new MessagesSection(true, true, null, self::checks(), new LastRuns(3600)))->build($alone, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
+        static::assertCount(1, $alone->queries, 'the period shown is all that is kept');
     }
 
     private static function section(): MessagesSection
@@ -470,6 +490,7 @@ final class MessagesSectionTest extends TestCase
         int $sent = 0,
         int $failed = 0,
         int $retried = 0,
+        int $last = 0,
         int $sqlHandled = 0,
         float $sqlTime = 0.0,
         float $sqlCount = 0.0,
@@ -482,6 +503,9 @@ final class MessagesSectionTest extends TestCase
             foreach ($histogram === [] ? ['10' => $handled] : $histogram as $bound => $count) {
                 $metrics[Metric::MESSAGE_DURATION_LE_PREFIX . $bound] = new MetricValue($count, (float) $count, 1.0);
             }
+        }
+        if ($last > 0) {
+            $metrics[Metric::MESSAGE_LAST_RUN] = new MetricValue($handled, 0.0, (float) $last);
         }
         if ($sent > 0) {
             $metrics[Metric::MESSAGE_SENT] = new MetricValue($sent, 0.0, 0.0);

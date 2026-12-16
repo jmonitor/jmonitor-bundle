@@ -166,10 +166,9 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertCount(1, $card);
         static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
         static::assertSame(['Background', 'bad'], [$card->filter('.jm-digest__head > h2')->text(), $card->attr('data-jm-verdict')]);
-        static::assertSame(['MSG', Ping::class], [$card->filter('tbody th .jm-method')->text(), $card->filter('tbody th code')->text()]);
+        static::assertSame(Ping::class, $card->filter('.jm-digest__part[aria-label="Messages"] tbody th code')->text());
         static::assertSame('1 failed', $card->filter('tbody .jm-tag--bad')->text());
         static::assertSame('Problems↓', $card->filter('[aria-sort]')->text());
-        static::assertSame(['1'], $card->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));
     }
 
     public function testAMessageSentWhileHandlingAnotherIsCounted(): void
@@ -225,7 +224,7 @@ final class MessengerRecordingTest extends WebTestCase
         $this->assertOnlyThePingsAreCounted(1);
     }
 
-    public function testAScheduledCommandIsATaskAndACommand(): void
+    public function testAScheduledCommandIsATaskAndNotACommand(): void
     {
         static::bootKernel($this->options(scheduler: true));
 
@@ -237,7 +236,7 @@ final class MessengerRecordingTest extends WebTestCase
             static fn(?TaskKey $key): bool => $key !== null && $key->schedule === 'default' && $key->label === 'app:work',
         ));
         static::assertCount(1, $tasks);
-        static::assertSame(1, self::rowKeyed($this->read(Family::Command), 'app:work')->count(Metric::COMMAND_DURATION));
+        static::assertNotContains('app:work', array_column($this->read(Family::Command)->rows, 'key'));
     }
 
     public function testTheRecordingSwitchReadFromTheEnvironmentAtRuntimeCoversCommandsAndMessages(): void

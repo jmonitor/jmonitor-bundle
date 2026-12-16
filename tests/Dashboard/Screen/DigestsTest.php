@@ -34,9 +34,11 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
@@ -367,39 +369,40 @@ final class DigestsTest extends TestCase
         static::assertSame([null, 'Nothing recorded'], [$none->table, $none->none]);
     }
 
-    public function testBackgroundHasOneGroupOfFiguresPerSectionAndMixesWhatRanTheFailedFirst(): void
+    public function testBackgroundHasOnePartPerSectionEachWithItsOwnTable(): void
     {
         $nightly = new TaskKey('default', 'nightly', 'App\\Task\\Nightly', 'every day');
         $digest = $this->digest($this->background(), [
             Family::Message->value => new Report([
-                self::counts('App\\Message\\Fine', [Metric::MESSAGE_SENT => 100, Metric::MESSAGE_DURATION => 90]),
-                self::counts('App\\Message\\SendInvoice', [Metric::MESSAGE_SENT => 50, Metric::MESSAGE_DURATION => 40, Metric::MESSAGE_FAILED => 3, Metric::MESSAGE_RETRIED => 6]),
-                self::counts('App\\Message\\Retried', [Metric::MESSAGE_DURATION => 4, Metric::MESSAGE_RETRIED => 2]),
+                self::counts('App\\Message\\Fine', [Metric::MESSAGE_SENT => 100, Metric::MESSAGE_DURATION => 90], [Metric::MESSAGE_LAST_RUN => self::ranAgo(5)]),
+                self::counts('App\\Message\\SendInvoice', [Metric::MESSAGE_SENT => 50, Metric::MESSAGE_DURATION => 40, Metric::MESSAGE_FAILED => 3, Metric::MESSAGE_RETRIED => 6], [Metric::MESSAGE_LAST_RUN => self::ranAgo(120)]),
+                self::counts('App\\Message\\Retried', [Metric::MESSAGE_DURATION => 4, Metric::MESSAGE_RETRIED => 2], [Metric::MESSAGE_LAST_RUN => self::ranAgo(60)]),
             ], null, 3, null, [Metric::MESSAGE_SENT => self::counted(150), Metric::MESSAGE_DURATION => self::counted(134), Metric::MESSAGE_FAILED => self::counted(3)]),
             Family::Task->value => new Report([
-                self::counts($nightly->toString(), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 5]),
+                self::counts($nightly->toString(), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 5], [Metric::TASK_LAST_RUN => self::ranAgo(7200)]),
             ], null, 1, null, [Metric::TASK_DURATION => self::counted(7), Metric::TASK_FAILED => self::counted(5)]),
             Family::Command->value => new Report([
-                self::counts('app:import', [Metric::COMMAND_DURATION => 12, Metric::COMMAND_FAILED => 1]),
-                self::counts('app:export', [Metric::COMMAND_DURATION => 2]),
+                self::counts('app:import', [Metric::COMMAND_DURATION => 12, Metric::COMMAND_FAILED => 1], [Metric::COMMAND_LAST_RUN => self::ranAgo(3600)]),
+                self::counts('app:export', [Metric::COMMAND_DURATION => 2], [Metric::COMMAND_LAST_RUN => self::ranAgo(30)]),
             ], self::counts('(other)', [Metric::COMMAND_DURATION => 1]), 2, null, [Metric::COMMAND_DURATION => self::counted(14), Metric::COMMAND_FAILED => self::counted(1)]),
         ], [Metric::MESSAGE_FAILED => self::counted(3), Metric::TASK_FAILED => self::counted(5), Metric::COMMAND_FAILED => self::counted(1)]);
 
-        static::assertSame(['background', 'Background', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
+        static::assertSame(['background', 'Background', 'bad', false, [], null], [$digest->id, $digest->title, $digest->tone, $digest->empty, $digest->groups, $digest->table]);
+        static::assertSame([['background-messages', 'Messages'], ['background-tasks', 'Scheduled tasks'], ['background-commands', 'Commands']], array_map(static fn(CardPart $part): array => [$part->id, $part->title], $digest->parts));
         static::assertSame([
-            [['Messages sent', '150', null], ['Handled', '134', null], ['Failed', '3', 'bad']],
-            [['Task runs', '7', null], ['Failed', '5', 'bad']],
-            [['Command runs', '14', null], ['Failed', '1', 'bad']],
-        ], self::figures($digest));
+            ['App\\Message\\SendInvoice', '2 min ago', '40', '<1 ms', '3 failed'],
+            ['App\\Message\\Retried', '1 min ago', '4', '<1 ms', '2 retried'],
+            ['App\\Message\\Fine', '5 s ago', '90', '<1 ms', ''],
+        ], self::rows($digest, 0));
+        static::assertSame([['App\\Task\\Nightly', '—', '2 h ago', '5 failed']], self::rows($digest, 1));
         static::assertSame([
-            ['App\\Task\\Nightly', '7', '<1 ms', '5 failed'],
-            ['App\\Message\\SendInvoice', '40', '<1 ms', '3 failed'],
-            ['app:import', '12', '<1 ms', '1 failed'],
-            ['App\\Message\\Retried', '4', '<1 ms', '2 retried'],
-            ['App\\Message\\Fine', '90', '<1 ms', ''],
-        ], self::rows($digest));
-        static::assertSame(['TASK', 'MSG', 'CLI', 'MSG', 'MSG'], array_map(static fn(Row $row): string => $row->cells['name']->data['method'], $digest->table->rows ?? []));
-        static::assertSame([['Name', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest));
+            ['app:import', '1 h ago', '12', '<1 ms', '1 failed'],
+            ['app:export', '30 s ago', '2', '<1 ms', ''],
+            ['Other commands', '—', '1', '<1 ms', ''],
+        ], self::rows($digest, 2));
+        static::assertSame([['Messages', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 0));
+        static::assertSame([['Scheduled tasks', 'Next run', 'Last run', 'Problems'], 'next', 'asc', []], self::head($digest, 1));
+        static::assertSame([['Commands', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 2));
         static::assertSame([
             ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
             ['tasks.failed', 'bad', '5 failed task runs', 'Background', 'background', ['sort' => 'tasks.problems', 'dir' => 'desc'], 'jm-tasks'],
@@ -407,41 +410,52 @@ final class DigestsTest extends TestCase
         ], self::alerts($digest), 'each leads to its section, sorted by what failed');
     }
 
-    public function testBackgroundWithoutAFailureIsSortedByItsRuns(): void
+    public function testAPartWithoutAFailureRestsOnTheLastRunAndTakesItsOwnSort(): void
     {
         $reports = [
             Family::Message->value => new Report([self::counts('App\\Message\\Sent', [Metric::MESSAGE_SENT => 9])], self::counts('(other)', [Metric::MESSAGE_DURATION => 3]), 1),
-            Family::Command->value => new Report([self::counts('app:rare', [Metric::COMMAND_DURATION => 2], [Metric::COMMAND_DURATION => new MetricValue(2, 900.0, 800.0)]), self::counts('app:often', [Metric::COMMAND_DURATION => 8])], null, 2),
+            Family::Command->value => new Report([
+                self::counts('app:often', [Metric::COMMAND_DURATION => 8], [Metric::COMMAND_LAST_RUN => self::ranAgo(900)]),
+                self::counts('app:rare', [], [Metric::COMMAND_DURATION => new MetricValue(2, 900.0, 800.0), Metric::COMMAND_LAST_RUN => self::ranAgo(60)]),
+            ], null, 2),
         ];
         $digest = $this->digest($this->background(), $reports);
 
-        static::assertSame(['ok', false, 'runs'], [$digest->tone, $digest->empty, $digest->table?->sort]);
-        static::assertSame([['app:often', '8', '<1 ms', ''], ['app:rare', '2', '450 ms', ''], ['App\\Message\\Sent', '0', '—', ''], ['Other messages', '3', '<1 ms', '']], self::rows($digest), 'a message only sent never ran');
+        static::assertSame(['ok', false, 'last', 'last'], [$digest->tone, $digest->empty, self::head($digest, 0)[1], self::head($digest, 2)[1]]);
+        static::assertSame([['App\\Message\\Sent', '—', '0', '—', ''], ['Other messages', '—', '3', '<1 ms', '']], self::rows($digest, 0), 'a message only sent never ran');
+        static::assertNull($digest->parts[1]->table, 'without a task, the part stays without a table');
+        static::assertSame(['app:rare', 'app:often'], self::names($digest, 2));
 
-        $chosen = $this->digest($this->background(), $reports, sorts: ['background' => ['avg', 'desc']]);
-        static::assertSame(['app:rare', 'app:often', 'App\\Message\\Sent', 'Other messages'], self::names($chosen));
-        static::assertSame(['avg', 'desc', []], \array_slice(self::head($chosen), 1), 'its modal has three tables, which keep their own sorts');
+        $chosen = $this->digest($this->background(), $reports, sorts: ['background' => ['avg', 'desc'], 'background-commands' => ['runs', 'desc']]);
+        static::assertSame(['app:often', 'app:rare'], self::names($chosen, 2));
+        static::assertSame(['runs', 'desc', []], \array_slice(self::head($chosen, 2), 1), 'its modal has three tables, which keep their own sorts');
+        static::assertSame('last', self::head($chosen, 0)[1]);
     }
 
     public function testATaskDeployedWithAnotherScheduleIsOneRow(): void
     {
         $key = static fn(string $trigger): string => (new TaskKey('default', 'nightly', 'App\\Task\\Nightly', $trigger))->toString();
         $digest = $this->digest($this->background(), [Family::Task->value => new Report([
-            self::counts($key('every day'), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 1]),
-            self::counts($key('every hour'), [Metric::TASK_DURATION => 3, Metric::TASK_FAILED => 1]),
+            self::counts($key('every day'), [Metric::TASK_DURATION => 7, Metric::TASK_FAILED => 1], [Metric::TASK_LAST_RUN => self::ranAgo(7200)]),
+            self::counts($key('every hour'), [Metric::TASK_DURATION => 3, Metric::TASK_FAILED => 1], [Metric::TASK_LAST_RUN => self::ranAgo(60)]),
         ], null, 2)]);
 
-        static::assertSame([['App\\Task\\Nightly', '10', '<1 ms', '2 failed']], self::rows($digest));
+        static::assertSame([['App\\Task\\Nightly', '—', '1 min ago', '2 failed']], self::rows($digest, 1));
     }
 
     public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
     {
-        $figures = fn(ComposedScreen $screen): array => array_map(static fn(array $group): string => $group[0][0], self::figures($this->digest($screen)));
+        $parts = function (ComposedScreen $screen): array {
+            $read = array_map(static fn(CardPart $part): array => [$part->id, $part->title], $this->digest($screen)->parts);
+            static::assertSame($read, array_map(static fn(CardPart $part): array => [$part->id, $part->title], $screen->digestParts()), 'the parts awaited are those read');
 
-        static::assertSame(['Messages sent', 'Task runs', 'Command runs'], $figures($this->background()));
-        static::assertSame(['Messages sent', 'Command runs'], $figures($this->background(tasks: false)));
-        static::assertSame(['Command runs'], $figures($this->background(messages: false, tasks: false)));
-        static::assertSame(['Task runs', 'Command runs'], $figures($this->background(recorded: false)), 'messages whose queues alone are read have no figure');
+            return array_column($read, 1);
+        };
+
+        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $parts($this->background()));
+        static::assertSame(['Messages', 'Commands'], $parts($this->background(tasks: false)));
+        static::assertSame(['Commands'], $parts($this->background(messages: false, tasks: false)));
+        static::assertSame(['Scheduled tasks', 'Commands'], $parts($this->background(recorded: false)), 'messages whose queues alone are read have no part');
     }
 
     public function testADigestHasAtMostFiveRows(): void
@@ -461,7 +475,7 @@ final class DigestsTest extends TestCase
             'exceptions' => [[['Exceptions', '0', null]]],
             'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
             'users' => [],
-            'background' => [[['Messages sent', '0', null], ['Handled', '0', null], ['Failed', '0', null]], [['Task runs', '0', null], ['Failed', '0', null]], [['Command runs', '0', null], ['Failed', '0', null]]],
+            'background' => [],
             'cache' => [],
         ];
 
@@ -478,7 +492,7 @@ final class DigestsTest extends TestCase
         }
     }
 
-    public function testADigestReadsOneReportOfItsFamily(): void
+    public function testADigestReadsOneReportOfItsFamilyAndBackgroundWhenEachLastRanToo(): void
     {
         $families = [
             'requests' => [Family::Request],
@@ -486,7 +500,7 @@ final class DigestsTest extends TestCase
             'exceptions' => [Family::Exception],
             'http' => [Family::Http],
             'users' => [Family::User],
-            'background' => [Family::Message, Family::Task, Family::Command],
+            'background' => [Family::Message, Family::Message, Family::Task, Family::Task, Family::Command, Family::Command],
             'cache' => [Family::Cache],
         ];
 
@@ -611,27 +625,28 @@ final class DigestsTest extends TestCase
     }
 
     /** @return list<list<string>> the text of each cell of a card, its worst tag for its problems */
-    private static function rows(Digest $digest): array
+    private static function rows(Digest $digest, ?int $part = null): array
     {
-        $columns = $digest->table->columns ?? [];
+        $table = self::table($digest, $part);
+        $columns = $table->columns ?? [];
 
         return array_map(static fn(Row $row): array => array_map(static function (Column $column) use ($row): string {
             $cell = $row->cells[$column->id];
 
             return $cell->kind === 'tags' ? $cell->tags[0]->text ?? '' : $cell->text;
-        }, $columns), $digest->table->rows ?? []);
+        }, $columns), $table->rows ?? []);
     }
 
     /** @return list<string> */
-    private static function names(Digest $digest): array
+    private static function names(Digest $digest, ?int $part = null): array
     {
-        return array_column(self::rows($digest), 0);
+        return array_column(self::rows($digest, $part), 0);
     }
 
     /** @return array{list<string>, ?string, ?string, ?array<string, string>} its columns, the sort its header shows, and what its button asks for */
-    private static function head(Digest $digest): array
+    private static function head(Digest $digest, ?int $part = null): array
     {
-        $table = $digest->table;
+        $table = self::table($digest, $part);
 
         return [array_map(static fn(Column $column): string => $column->label, $table->columns ?? []), $table?->sort, $table?->direction, $table?->query];
     }
@@ -640,6 +655,16 @@ final class DigestsTest extends TestCase
     private static function alerts(Digest $digest): array
     {
         return array_map(static fn(Alert $alert): array => [$alert->id, $alert->tone, $alert->headline, $alert->source, $alert->path, $alert->query, $alert->anchor], $digest->alerts);
+    }
+
+    private static function table(Digest $digest, ?int $part): ?DigestTable
+    {
+        return $part === null ? $digest->table : $digest->parts[$part]->table;
+    }
+
+    private static function ranAgo(int $seconds): MetricValue
+    {
+        return new MetricValue(1, 0.0, (float) (self::NOW - $seconds));
     }
 
     private static function counted(int $count): MetricValue

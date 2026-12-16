@@ -52,6 +52,16 @@ final class DigestTable
     /** @return 'asc'|'desc' what a click on the header of this sort asks for */
     public function directionFor(string $sort): string
     {
-        return $sort === $this->sort && $this->direction === 'desc' ? 'asc' : 'desc';
+        if ($sort === $this->sort) {
+            return $this->direction === 'desc' ? 'asc' : 'desc';
+        }
+
+        foreach ($this->columns as $column) {
+            if ($column->sort === $sort && $column->ascending) {
+                return 'asc';
+            }
+        }
+
+        return 'desc';
     }
 }
