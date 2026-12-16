@@ -118,7 +118,7 @@ final class PostgresqlDetailTest extends TestCase
         $slowest = $sections[6];
         self::assertInstanceOf(Table::class, $slowest);
         self::assertSame(['the slowest on average since the statistics were reset', true], [$slowest->hint, $slowest->titled], 'its hint is read on hover of its title');
-        self::assertSame(['Query', 'Executions', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $slowest->columns));
+        self::assertSame(['Query', 'Runs', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $slowest->columns));
     }
 
     public function testTheRatesOfTheLastSamplesSayTheirWindow(): void

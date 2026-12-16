@@ -143,8 +143,8 @@ final class QueriesScreenTest extends TestCase
         static::assertSame(
             [
                 ['sql', 'Query', false, null, null],
-                ['executions', 'Executions', true, 'count', null],
-                ['total', 'Total time', true, 'total', 'Executions × average.'],
+                ['executions', 'Runs', true, 'count', null],
+                ['total', 'Total time', true, 'total', 'Runs × average.'],
                 ['avg', 'Avg', true, 'avg', null],
                 ['max', 'Max', true, 'max', null],
                 ['problems', 'Problems', false, 'problems', null],
@@ -505,8 +505,8 @@ final class QueriesScreenTest extends TestCase
             [
                 ['where', 'Where', false, null, null],
                 ['sql', 'Query', false, null, null],
-                ['calls', 'Calls', true, null, 'Requests, commands, messages or tasks that repeated it.'],
-                ['repeats', 'Repeats', true, null, 'Executions in one call, on average.'],
+                ['calls', 'Times', true, null, 'How many requests, commands, messages or tasks repeated it.'],
+                ['repeats', 'Repeats', true, null, 'Runs in one request, command, message or task, on average.'],
                 ['total', 'Total time', true, null, null],
             ],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
