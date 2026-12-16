@@ -4427,6 +4427,10 @@ body.jm .jm-tv {
     line-height: 34px;
 }
 
+.jm-tv .jm-digest__part > .jm-digest__none {
+    height: 170px;
+}
+
 @media (max-width: 440px) {
     .jm-segmented__item {
         min-width: 0;

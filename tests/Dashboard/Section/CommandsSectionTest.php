@@ -229,7 +229,7 @@ final class CommandsSectionTest extends TestCase
 
         static::assertSame(
             [
-                ['Runs', '1,234', 'Runs of bin/console. Internal commands such as cache:clear and messenger:consume are not recorded.', null, null, null],
+                ['Runs', '1,234', 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.', null, null, null],
                 ['Failed', '0', 'Runs that ended with an exit code other than 0.', null, null, null],
             ],
             array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag, $tile->sort, $tile->table], $view->tiles),

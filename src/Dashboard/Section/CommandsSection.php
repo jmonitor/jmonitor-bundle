@@ -157,7 +157,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $severity = $failed > 0 ? $this->checks->severity(self::CHECK) : null;
 
         return [
-            new Tile('Runs', Format::number($report->totals[Metric::COMMAND_DURATION]->count ?? 0), 'Runs of bin/console. Internal commands such as cache:clear and messenger:consume are not recorded.'),
+            new Tile('Runs', Format::number($report->totals[Metric::COMMAND_DURATION]->count ?? 0), 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.'),
             new Tile(
                 'Failed',
                 Format::number($failed),

@@ -972,7 +972,7 @@ final class DashboardTest extends WebTestCase
         ], $totals('messages'));
         static::assertSame([['Runs', '1', 'Runs started by the schedule.'], ['Failed', '0', 'Runs whose task threw.']], $totals('tasks'));
         static::assertSame([
-            ['Runs', '1', 'Runs of bin/console. Internal commands such as cache:clear and messenger:consume are not recorded.'],
+            ['Runs', '1', 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.'],
             ['Failed', '0', 'Runs that ended with an exit code other than 0.'],
         ], $totals('commands'));
         static::assertSame(['jm-dlist__figure', 'jm-dlist__figure', 'jm-dlist__figure jm-dlist__figure--zero'], $modal->filter('section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));

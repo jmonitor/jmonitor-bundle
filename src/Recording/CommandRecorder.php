@@ -177,7 +177,7 @@ final class CommandRecorder implements EventSubscriberInterface, ResetInterface
         );
     }
 
-    /** An error the application catches never reaches the worker, which counts the other ones on the task. */
+    /** Whether the error of a command of a task stops at the console application, and so has to be counted here. */
     private function isCaughtInTask(?Command $command, \Throwable $error): bool
     {
         return $this->recorder->isIn(Entry::TYPE_TASK)
