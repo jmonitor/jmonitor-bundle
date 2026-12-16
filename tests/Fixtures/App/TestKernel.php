@@ -349,13 +349,16 @@ final class TestKernel extends Kernel
                     if ($container->hasDefinition('jmonitor.clock')) {
                         $container->getDefinition('jmonitor.clock')->setClass(TestClock::class);
                     }
-                    foreach (['cache.adapter.system' => 'system', 'cache.adapter.filesystem' => 'app'] as $id => $pools) {
+                    foreach (['cache.adapter.system' => '/pools/system', 'cache.adapter.filesystem' => '/pools/app', 'session.storage.factory.mock_file' => '/sessions'] as $id => $directory) {
+                        if (!$container->hasDefinition($id)) {
+                            continue;
+                        }
                         $definition = $container->getDefinition($id);
-                        $index = array_search(true, array_map(static fn(mixed $argument): bool => \is_string($argument) && str_ends_with($argument, '/pools/' . $pools), $definition->getArguments()), true);
+                        $index = array_search(true, array_map(static fn(mixed $argument): bool => \is_string($argument) && str_ends_with($argument, $directory), $definition->getArguments()), true);
                         if ($index === false) {
                             throw new \LogicException(\sprintf('"%s" has no directory to move to the one of the test.', $id));
                         }
-                        $definition->replaceArgument($index, $this->varDir . '/pools/' . $pools);
+                        $definition->replaceArgument($index, $this->varDir . $directory);
                     }
                 }
             });
