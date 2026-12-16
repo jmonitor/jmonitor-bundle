@@ -2382,10 +2382,6 @@ body.jm .jm-table-wrap {
     white-space: nowrap;
 }
 
-.jm .jm-srv .jm-digest__head .jm-card__title {
-    flex: none;
-}
-
 .jm-srv__gauges {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

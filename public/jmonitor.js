@@ -583,10 +583,11 @@
         return parseInt(element.getAttribute('data-jm-curve-last'), 10) - (count - 1 - index) * parseInt(element.getAttribute('data-jm-curve-step'), 10);
     }
 
-    function isInWindow(element) {
+    function isInView(element) {
         var box = element.getBoundingClientRect();
+        var header = document.querySelector('body.jm .jm-header');
 
-        return box.bottom > 0 && box.top < document.documentElement.clientHeight;
+        return box.bottom > (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) && box.top < document.documentElement.clientHeight;
     }
 
     function markCurvePoint(mark, element, points, index) {
@@ -661,7 +662,7 @@
         for (var i = 0; i < others.length; i++) {
             var otherPoints = others[i] === element ? [] : curvePoints(others[i]);
 
-            if (otherPoints[index] && isInWindow(others[i]) && curveStart(others[i], index, otherPoints.length) === start) {
+            if (otherPoints[index] && isInView(others[i]) && curveStart(others[i], index, otherPoints.length) === start) {
                 markCurvePoint(curveMark(marked++), others[i], otherPoints, index);
             }
         }
