@@ -2684,13 +2684,14 @@ body.jm .jm-table-wrap {
     border: 0;
     border-radius: var(--jm-radius-sm);
     background: transparent;
-    color: var(--jm-text-strong);
+    color: inherit;
     font: inherit;
     cursor: pointer;
 }
 
 .jm .jm-digest__by:hover {
     background: var(--jm-surface-strong);
+    color: var(--jm-text-strong);
 }
 
 .jm .jm-digest__by:focus-visible {
