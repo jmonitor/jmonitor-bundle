@@ -9,6 +9,11 @@ on:
 permissions:
     contents: read
 
+# A new push to a pull request cancels the run of the previous one; a push to a branch keeps its own run.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: true
+
 jobs:
     build:
         name: PHP ${{ matrix.php }} + Symfony ${{ matrix.symfony }}${{ matrix.mysql && format(' + {0}', matrix.mysql) || '' }}

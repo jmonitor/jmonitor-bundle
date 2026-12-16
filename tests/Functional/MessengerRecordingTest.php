@@ -385,18 +385,13 @@ final class MessengerRecordingTest extends WebTestCase
     {
         $flusher = static::getContainer()->get(Flusher::class);
         \assert($flusher instanceof Flusher);
-        $deadline = microtime(true) + 10;
 
-        do {
+        self::advanceUntil(function () use ($flusher): bool {
             static::assertTrue($flusher->flush());
             static::assertNull($flusher->lastFailure());
-            if ((glob($this->bufferDir . '/*/*.ndjson') ?: []) === []) {
-                return;
-            }
-            usleep(100_000);
-        } while (microtime(true) < $deadline);
 
-        static::fail('The buffer was not drained within 10 s.');
+            return (glob($this->bufferDir . '/*/*.ndjson') ?: []) === [];
+        }, 'The buffer was not drained within 10 s.');
     }
 
     private function read(Family $family): Report

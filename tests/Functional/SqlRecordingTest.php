@@ -340,18 +340,13 @@ final class SqlRecordingTest extends WebTestCase
     {
         $flusher = static::getContainer()->get(Flusher::class);
         \assert($flusher instanceof Flusher);
-        $deadline = microtime(true) + 10;
 
-        do {
+        self::advanceUntil(function () use ($flusher): bool {
             static::assertTrue($flusher->flush());
             static::assertNull($flusher->lastFailure());
-            if ($this->slotFiles() === []) {
-                return;
-            }
-            usleep(100_000);
-        } while (microtime(true) < $deadline);
 
-        static::fail('The buffer was not drained within 10 s.');
+            return $this->slotFiles() === [];
+        }, 'The buffer was not drained within 10 s.');
     }
 
     /**

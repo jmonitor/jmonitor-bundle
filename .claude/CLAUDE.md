@@ -39,6 +39,8 @@ composer lint:fix
 - In a test, no `:has()` in a selector of the Crawler (css-selector only reads it from Symfony 8.1), and an attribute with a capital letter (`viewBox`) is read in the markup: the Crawler gives `null` under Symfony 6.4. A test never writes the version of an installed package: a copy gives `1.0.0+no-version-set`, the CI `dev-<sha>`.
 - A test that displays the Overview, or the address of a detail, which renders the Overview behind its modal, reads the stack of the machine it runs on, and its flush measures that machine for the curves of the server: it asserts nothing the machine decides (see Live stack).
 - A wait of a functional test (`requestUntil()`) carries the final count the test checks, never the mere presence of a row.
+- A functional test never sleeps until a flush is due: it moves `TestClock` forward (`requestUntil()`, `advanceUntil()`), and a wait that never ends fails the test.
+- `TestKernel` compiles each configuration once per run, for every test that uses it: a path that changes from one test to another goes through `runtimeVarDir()` or an environment variable, never as a literal in the container.
 - `symfony/polyfill-mbstring` does not provide `mb_strcut`, and the bundle does not require `ext-mbstring`: a new `mb_*` function is looked up in the polyfill first.
 - `Report::$keyCount` does not count the `(other)` row, and a period may only have that row: a text that counts keys plans for it.
 - What a page says of one fact in two places comes from one read: two reads a few milliseconds apart can disagree after a flush or a purge.
