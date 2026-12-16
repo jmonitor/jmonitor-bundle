@@ -518,7 +518,7 @@ final class TemplatesTest extends TestCase
         static::assertStringContainsString($avatar . 'alice@example.com', $html);
         static::assertStringContainsString('aria-hidden="true">B</span>bob', $html, 'a name that is not an email address keeps its initial alone');
 
-        $digest = new Digest('users', 'Users', 'ok', [], table: DigestTable::of([new Column('user', 'User', false)], [new Row('h1', ['user' => $user])], [], 1, new CardSort('requests')));
+        $digest = new Digest('users', 'Users', 'ok', [], table: DigestTable::of([new Column('user', 'User', false, 'user')], [new Row('h1', ['user' => $user])], [], new CardSort('user')));
         $html = $this->render('block/digests.html.twig', ['page' => $this->page(new ScreenView()), 'block' => Block::digests([$digest])]);
 
         static::assertStringContainsString($avatar, $html);
@@ -1360,18 +1360,18 @@ final class TemplatesTest extends TestCase
         static::assertSame(['Not detected PHP'], $absent->filter('.jm-pills__list .jm-pill--off')->each(static fn(Crawler $pill): string => $pill->text()));
     }
 
-    public function testACardSaysItsTopBesideItsTitleWhileItLeavesRowsOutOrWhatItHasNot(): void
+    public function testACardSaysItsTopBesideItsTitleOrWhatItHasNot(): void
     {
-        $users = static fn(int $count, ?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $count, $noun));
+        $users = static fn(?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $noun));
         $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([$digest]))))->filter('section.jm-digest');
 
-        static::assertSame(['Users', 'Top 5 by problems'], [$card($users(6))->filter('h2.jm-card__title')->text(), $card($users(6))->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
-        static::assertSame('Top 5 hosts by problems', $card($users(6, 'hosts'))->filter('.jm-digest__top')->text());
-        static::assertCount(0, $card($users(5))->filter('.jm-digest__top, .jm-digest__sorts, .jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
+        static::assertSame(['Users', 'Top 5 by problems'], [$card($users())->filter('h2.jm-card__title')->text(), $card($users())->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
+        static::assertSame('Top 5 hosts by problems', $card($users('hosts'))->filter('.jm-digest__top')->text());
+        static::assertCount(0, $card($users())->filter('.jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
 
         $none = $card(new Digest('users', 'Users', 'ok', []));
         static::assertSame('Nothing recorded', $none->filter('p.jm-digest__none')->text());
-        static::assertCount(0, $none->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__lines, table'));
+        static::assertCount(0, $none->filter('.jm-digest__top, .jm-digest__sorts, .jm-digest__figures, .jm-digest__lines, table'));
 
         $zero = $card(new Digest('users', 'Users', 'ok', [[new DigestFigure('Calls', '0')]]));
         static::assertSame(['Calls 0', 'Nothing recorded'], [$zero->filter('.jm-digest__figures')->text(), $zero->filter('.jm-digest__figures + p.jm-digest__none')->text()]);
@@ -1380,7 +1380,7 @@ final class TemplatesTest extends TestCase
     public function testTheTopOfACardSaysItsSortAndOpensTheListOfItsSorts(): void
     {
         $rows = [new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])];
-        $head = fn(CardSort $sort): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([new Digest('users', 'Users', 'ok', [], table: self::cardTable($rows, 6, null, $sort))]))))->filter('.jm-digest__head');
+        $head = fn(CardSort $sort): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([new Digest('users', 'Users', 'ok', [], table: self::cardTable($rows, null, $sort))]))))->filter('.jm-digest__head');
         $choices = static fn(Crawler $head): array => $head->filter('#jm-digest-users-sorts[popover][data-jm-sorts] > button')->each(static fn(Crawler $choice): array => [$choice->text(), $choice->attr('id'), $choice->attr('aria-current'), $choice->attr('data-jm-card'), $choice->attr('data-jm-card-sort')]);
 
         $default = $head(new CardSort('problems'));
@@ -1409,7 +1409,7 @@ final class TemplatesTest extends TestCase
             new Row('3', ['name' => new Cell('SELECT 1', kind: 'sql'), 'runs' => new Cell('12'), 'problems' => Cell::tags([])]),
             new Row('4', ['name' => new Cell('Other routes'), 'runs' => new Cell('9'), 'problems' => Cell::tags([])], muted: true),
         ];
-        $card = fn(CardSort $sort): Crawler => (new Crawler($this->mapScreen(['requests'], Block::digests([new Digest('requests', 'Requests', 'bad', [], table: self::cardTable($rows, 4, null, $sort))]))))->filter('section.jm-digest');
+        $card = fn(CardSort $sort): Crawler => (new Crawler($this->mapScreen(['requests'], Block::digests([new Digest('requests', 'Requests', 'bad', [], table: self::cardTable($rows, null, $sort))]))))->filter('section.jm-digest');
 
         $default = $card(new CardSort('problems'));
         $table = $default->filter('.jm-digest__scroll#jm-digest-requests-scroll > table.jm-digest__table');
@@ -1459,19 +1459,19 @@ final class TemplatesTest extends TestCase
             new Row('1', ['pool' => new Cell('cache.cold', kind: 'code'), 'reads' => new Cell('40'), 'rate' => Cell::bar('5 %', .05, 'warn', 'Low hit rate')]),
             new Row('2', ['pool' => new Cell('cache.app', kind: 'code'), 'reads' => new Cell('758'), 'rate' => Cell::bar('80 %', .8)]),
             new Row('3', ['pool' => new Cell('cache.idle', kind: 'code'), 'reads' => new Cell('0'), 'rate' => new Cell('—', 'zero')]),
-        ], [], 3, new CardSort('reads')));
+        ], [], new CardSort('reads')));
 
         $crawler = new Crawler($this->mapScreen(['requests', 'cache'], Block::digests([$requests, $background, $cache])));
         $cards = $crawler->filter('.jm-digests > section.jm-card.jm-digest');
 
         static::assertSame(['jm-card jm-digest jm-digest--requests jm-digest--curve', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
-        static::assertSame(['Requests', 'Background', 'Cache'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
+        static::assertSame(['Requests', 'Background', 'Cache Top 5 by reads Reads Hit rate'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
         static::assertSame(['bad', 'ok', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
         static::assertSame(
             [
                 ['jm-card__icon', 'jm-card__title', 'jm-digest__open'],
                 ['jm-card__icon', 'jm-card__title'],
-                ['jm-card__icon', 'jm-card__title', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__top', 'jm-digest__sorts', 'jm-digest__open'],
             ],
             $cards->each(static fn(Crawler $card): array => $card->filter('.jm-digest__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'))),
             'the icon of its screen before its title, no dot after it: its lines and the top bar tell the checks',
@@ -1523,9 +1523,9 @@ final class TemplatesTest extends TestCase
     }
 
     /** @param list<Row> $rows */
-    private static function cardTable(array $rows, int $count, ?string $noun = null, CardSort $sort = new CardSort('problems')): ?DigestTable
+    private static function cardTable(array $rows, ?string $noun = null, CardSort $sort = new CardSort('problems')): ?DigestTable
     {
-        return DigestTable::of([new Column('name', 'Name', false), new Column('runs', 'Runs', sort: 'runs', definition: 'Their runs.'), new Column('problems', 'Problems', false, 'problems')], $rows, [], $count, $sort, noun: $noun);
+        return DigestTable::of([new Column('name', 'Name', false), new Column('runs', 'Runs', sort: 'runs', definition: 'Their runs.'), new Column('problems', 'Problems', false, 'problems')], $rows, [], $sort, noun: $noun);
     }
 
     public function testACardDrawsTheCurveOfItsFigureEvenAtZeroAndNamesNoTimeUnderIt(): void
@@ -1576,7 +1576,7 @@ final class TemplatesTest extends TestCase
         ], names: [$h], table: DigestTable::of([new Column('a', $h, false), new Column('b', $h, sort: 'b', definition: $h), new Column('c', $h, sort: 'c'), new Column('d', $h, sort: 'd')], [
             new Row('1', ['a' => new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), 'b' => new Cell($h, 'warn', data: ['title' => $h]), 'c' => new Cell($h, 'bad'), 'd' => Cell::tags([new Tag($h, 'bad'), new Tag($h, 'warn')])]),
             new Row('2', ['a' => new Cell($h . '\\' . $h, kind: 'code'), 'b' => new Cell($h), 'c' => new Cell($h), 'd' => Cell::tags([])]),
-        ], [], 6, new CardSort('b', chosen: true), noun: $h));
+        ], [], new CardSort('b', chosen: true), noun: $h));
         $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
         $html = $this->render('_screen.html.twig', $context);
 

@@ -548,7 +548,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame([3, 2, 0, 2, 2, 3, 0], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__table tbody tr')->count()));
         static::assertSame([0, 0, 0, 0, 0, 0, 2], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()));
         static::assertSame([1, 1, 1, 0, 3, 0, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
-        static::assertSame(['Top 5 routes by problems', '', '', 'Top 5 by problems', '', '', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
+        static::assertSame(['Top 5 routes by problems', 'Top 5 by problems', '', 'Top 5 by problems', 'Top 5 by problems', 'Top 5 by reads', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
         static::assertSame('No exception', $cards->eq(2)->filter('.jm-digest__none')->text());
         static::assertSame([['Requests', '2,244'], ['Queries', '1,612'], ['Exceptions', '0']], $crawler->filter('.jm-digest--curve [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertSame(['3', '1'], $cards->eq(4)->filter('.jm-digest__value--bad')->each(static fn(Crawler $value): string => $value->text()));

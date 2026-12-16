@@ -108,7 +108,6 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
                 $columns,
                 array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
                 $report->other === null ? [] : [self::row($report->other, true)],
-                \count($report->rows),
                 $sort,
                 noun: 'pools',
             ),

@@ -168,7 +168,6 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
                 $columns,
                 array_map($row, \array_slice(self::sorted($routes, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
                 $report->other === null || $report->other->count(Metric::REQUEST_DURATION) === 0 ? [] : [self::row(self::route($report->other, false), 0.0, true)],
-                \count($routes),
                 $sort,
                 self::RESTING,
                 'routes',
