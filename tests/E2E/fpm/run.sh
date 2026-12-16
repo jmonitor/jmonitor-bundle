@@ -109,7 +109,7 @@ expect_overview() {
             screens=/jmonitor
             ;;
     esac
-    flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-cards="[0-9]*">' || fail "$2 does not frame the cards it awaits"
+    flat "$1" | grep -q '<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="3" data-jm-cards="[0-9]*">' || fail "$2 does not frame the cards it awaits"
     requests="$(digest_of "$3" requests)"
     [ "$(figure_value "$requests" Requests)" = 30 ] || fail "the Requests card that $2 awaits does not count 30 requests: $requests"
     printf '%s\n' "$requests" | grep -q "<a [^>]*id=\"jm-digest-requests-open\" href=\"$screens/requests?period=1h\"" || fail "the Requests card of $2 does not open the Requests screen: $requests"
