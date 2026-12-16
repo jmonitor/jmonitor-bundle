@@ -6,6 +6,8 @@
     var AVATARS_KEY = 'jmonitor.avatars';
     var SORTS_KEY = 'jmonitor.sorts';
     var WIDTH_KEY = 'jmonitor.width';
+    var WIDE_ROOM = '(min-width: 1536px)';
+    var MOVING = '.jm-srv, .jm-pills, .jm-digest, .jm-header, .jm-brand, .jm-toolbar, .jm-wide__toggle';
     var SORT = /^[a-z0-9]+\.(asc|desc)$/;
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
@@ -21,6 +23,7 @@
     var PAGE_PARAMETERS = ['period', 'sort', 'dir'];
     var ROWS = '.jm-instances__row';
     var root = document.querySelector('[data-jm-live]');
+    var glides = 0;
 
     revealCurrentInstances(document);
     foldChecks(document);
@@ -43,34 +46,68 @@
             // storage blocked: the page opens at its usual width
         }
 
-        showWidth(rail, wide);
-        rail.hidden = false;
-        rail.addEventListener('click', function (event) {
-            if (!event.target.closest('[data-jm-wide-toggle]')) {
-                return;
-            }
+        var room = window.matchMedia(WIDE_ROOM);
+        function follow() {
+            rail.hidden = !room.matches;
+            showWidth(rail, wide && room.matches);
+        }
 
+        follow();
+        room.addEventListener('change', follow);
+        rail.querySelector('[data-jm-wide-toggle]').addEventListener('click', function () {
             wide = !wide;
             try {
                 window.localStorage.setItem(WIDTH_KEY, wide ? 'wide' : 'usual');
             } catch (e) {
                 // storage blocked: the width lasts until the page is left
             }
-            showWidth(rail, wide);
+            glide(function () {
+                showWidth(rail, wide);
+            });
         });
     }
 
     function showWidth(rail, wide) {
         var button = rail.querySelector('[data-jm-wide-toggle]');
-        var label = wide ? 'Narrow the page' : 'Widen the page';
+        var label = wide ? 'Collapse' : 'Expand';
 
         if (wide) {
             document.body.setAttribute('data-jm-width', 'wide');
         } else {
             document.body.removeAttribute('data-jm-width');
         }
-        button.setAttribute('aria-label', label);
-        button.title = label;
+        button.setAttribute('aria-label', label + ' the page');
+        button.setAttribute('aria-expanded', String(wide));
+        button.querySelector('[data-jm-wide-label]').textContent = label;
+    }
+
+    function glide(change) {
+        if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            change();
+
+            return;
+        }
+
+        var page = document.documentElement;
+        var moving = document.querySelectorAll(MOVING);
+        var glided = ++glides;
+        function name(named) {
+            moving.forEach(function (element, index) {
+                element.style.viewTransitionName = named ? 'jm-' + index : '';
+            });
+        }
+
+        name(true);
+        page.classList.add('jm-gliding');
+        var transition = document.startViewTransition(change);
+        function settle() {
+            if (glided === glides) {
+                name(false);
+                page.classList.remove('jm-gliding');
+            }
+        }
+        transition.ready.catch(function () {});
+        transition.finished.then(settle, settle);
     }
 
     function readAvatars() {
