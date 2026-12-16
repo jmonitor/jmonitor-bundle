@@ -1,7 +1,7 @@
 {% autoescape 'html' %}
-<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}">
+<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}">
 {% for digest in block.content %}
-    <section class="jm-card jm-digest jm-digest--{{ digest.id }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
+    <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
         <div class="jm-card__head jm-digest__head">
             <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
@@ -21,6 +21,9 @@
                         <span class="jm-awaited jm-awaited--value"></span>
                     </div>
 {% endfor %}
+{% if digest.curve and loop.first %}
+                    <span class="jm-awaited jm-awaited--curve"></span>
+{% endif %}
                 </div>
 {% endfor %}
             </div>

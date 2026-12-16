@@ -858,7 +858,7 @@ final class StylesheetTest extends TestCase
 
     public function testTheCardsOfTheOverviewAreFlatAndTheirTextIsReadableInBothThemes(): void
     {
-        foreach (['.jm-srv', '.jm-pills', '.jm-activity', '.jm-digest'] as $card) {
+        foreach (['.jm-srv', '.jm-pills', '.jm-digest'] as $card) {
             $declarations = self::declarationsOf($card, null);
             static::assertSame([], array_intersect(['border', 'border-color', 'border-radius', 'background'], array_column($declarations, 0)), $card . ' is flat as every card');
         }
@@ -874,19 +874,24 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheCurvesOfActivityShareItsRowOrStandInOneColumn(): void
+    public function testTheCurveOfACardTakesARowOfItsOwnWhoseRoomItsFrameKeeps(): void
     {
-        static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-activity'], ['margin-bottom', 'var(--jm-grid-gap)']], \array_slice(self::declarationsOf('.jm-activity', null), -3));
-        static::assertContains(['grid-auto-flow', 'column'], self::declarationsOf('.jm-activity__curves', null));
-        static::assertContains(['grid-auto-columns', 'minmax(0, 1fr)'], self::declarationsOf('.jm-activity__curves', null), 'one, two or three curves of one width');
-        static::assertSame([['grid-auto-flow', 'row']], self::declarationsOf('.jm-activity__curves', '@container jm-activity (width < 720px)'));
-        static::assertContains(['max-width', 'none'], self::declarationsOf('.jm-activity__figure .jm-curve', null));
+        $curve = [...array_column(self::declarationsOf('.jm-digest__group .jm-curve', null), 1, 0), ...array_column(self::declarationsOf('.jm-digest__group .jm-sparkline', null), 1, 0)];
+        $awaited = array_column(self::declarationsOf('.jm-awaited--curve', null), 1, 0);
 
-        foreach ([null, '@container jm-activity (width < 720px)'] as $at) {
-            $curve = array_column(self::declarationsOf('.jm-activity__figure .jm-sparkline', $at), 1, 0)['height'];
-            $awaited = array_column(self::declarationsOf($at === null ? '.jm-awaited--curve' : '.jm-activity__figure > .jm-awaited--curve', $at), 1, 0)['height'];
-            static::assertSame($curve, $awaited, 'the page does not move when the curves arrive');
+        static::assertSame(['1 0 100%', 'none'], [$curve['flex'], $curve['max-width']]);
+        foreach (['flex', 'height', 'margin', 'border-radius'] as $property) {
+            static::assertSame($curve[$property], $awaited[$property], 'the page does not move when the curves arrive: ' . $property);
         }
+    }
+
+    public function testInTvModeTheFirstRowHoldsTheCurvesAndTakesTheRoomLeft(): void
+    {
+        static::assertContains(['grid-template-rows', 'minmax(0, 1fr)'], self::declarationsOf('.jm-tv .jm-digests', null));
+        foreach (['5' => 'span 6', '4' => 'span 12'] as $cards => $span) {
+            static::assertSame([['grid-column', $span]], self::declarationsOf('.jm-tv [data-jm-cards="' . $cards . '"][data-jm-curves="3"] > .jm-digest:nth-child(n + 4)', null), 'three curves leave the other cards to the second row');
+        }
+        static::assertContains(['display', 'none'], self::declarationsOf('.jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures', null));
     }
 
     public function testEveryClassOfTheStackHasARuleAndEveryRuleAClassOfItsTemplate(): void

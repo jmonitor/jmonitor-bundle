@@ -240,18 +240,6 @@ final class BlockTest extends TestCase
         static::assertSame([[], false], [(new Digest('cache', 'Cache', 'ok', []))->lines, $digest->empty]);
     }
 
-    public function testTheCurvesOfTheActivityAreReadyOrAwaitedAndNameTheirTemplate(): void
-    {
-        $figure = new DigestFigure('Requests', '12');
-        $ready = Block::activity([$figure]);
-        $awaited = Block::awaitedActivity(['Requests']);
-
-        static::assertSame(['activity', BlockState::Ready, [$figure], false], [$ready->type, $ready->state, $ready->content, $ready->reading]);
-        static::assertSame(['awaited_activity', BlockState::Ready, ['Requests'], true], [$awaited->type, $awaited->state, $awaited->content, $awaited->reading]);
-        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/activity.html.twig');
-        static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/awaited_activity.html.twig');
-    }
-
     public function testAFigureOfADigestIsMutedAtZeroOrWithoutValueAndTakesTheToneOfTheTagOfItsTile(): void
     {
         $tiles = [
@@ -262,7 +250,7 @@ final class BlockTest extends TestCase
         ];
 
         $requests = DigestFigure::ofTile($tiles, 'Requests', 'Their requests');
-        static::assertSame(['Their requests', '12', 'Requests answered', [1, 2], null, false], [$requests->label, $requests->value, $requests->definition, $requests->series?->values, $requests->tone, $requests->isMuted()]);
+        static::assertSame(['Their requests', '12', 'Requests answered', null, null, false], [$requests->label, $requests->value, $requests->definition, $requests->series, $requests->tone, $requests->isMuted()]);
         static::assertSame(['Server errors', 'bad'], [DigestFigure::ofTile($tiles, 'Server errors')->label, DigestFigure::ofTile($tiles, 'Server errors')->tone]);
         static::assertSame([true, true, null], [DigestFigure::ofTile($tiles, 'Slow requests')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->isMuted(), DigestFigure::ofTile($tiles, 'Last one')->tone]);
 

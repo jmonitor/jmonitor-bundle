@@ -10,13 +10,12 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
-use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\CardSort;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
@@ -33,7 +32,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class QueriesScreen implements StorageScreenInterface, ActivitySourceInterface
+final class QueriesScreen implements StorageScreenInterface, CurveSourceInterface
 {
     private const LIMIT = 50;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
@@ -78,7 +77,7 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
 
     public function digestFigures(): array
     {
-        return [];
+        return [[$this->digestTitle()]];
     }
 
     public function heading(): string
@@ -128,10 +127,12 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
 
     public function digest(DigestContext $context): Digest
     {
-        $report = $this->digestReport($context);
+        $sort = $context->sort($this->id(), self::cardColumns(), self::PROBLEMS);
+        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES, $context->repeatedQueries()));
+        $figures = [[DigestFigure::curved($this->digestTitle(), $report->totals[Metric::QUERY_DURATION]->count ?? 0, $report->series)]];
 
         if ($report->rows === [] && $report->other === null) {
-            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), $figures, empty: true);
         }
 
         $repeats = $context->repeats();
@@ -140,36 +141,17 @@ final class QueriesScreen implements StorageScreenInterface, ActivitySourceInter
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [],
+            $figures,
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats))),
             table: DigestTable::of(
                 self::cardColumns(),
                 array_map(static fn(ReportRow $row): Row => self::queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),
                 $report->other === null ? [] : [self::queryRow($report->other, 0.0, true, false)],
                 $report->keyCount,
-                $this->cardSort($context),
+                $sort,
                 self::RESTING,
             ),
         );
-    }
-
-    public function activity(DigestContext $context): DigestFigure
-    {
-        $report = $this->digestReport($context);
-
-        return new DigestFigure($this->digestTitle(), Format::number($report->totals[Metric::QUERY_DURATION]->count ?? 0), series: $report->series);
-    }
-
-    private function digestReport(DigestContext $context): Report
-    {
-        $sort = $this->cardSort($context);
-
-        return $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES, $context->repeatedQueries()));
-    }
-
-    private function cardSort(DigestContext $context): CardSort
-    {
-        return $context->sort($this->id(), self::cardColumns(), self::PROBLEMS);
     }
 
     /** @param array<string, string> $repeated query id => SQL text of the repeated queries, after the slow ones in the order of the problems */

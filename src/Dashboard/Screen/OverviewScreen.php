@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
@@ -70,7 +70,6 @@ final class OverviewScreen implements RecordedScreenInterface
         $raised = $this->checks->raised($reader, $period, $now);
         $context = new DigestContext($reader, $period, $now, $raised, $this->checks, $sorts);
         $digests = [];
-        $activity = [];
 
         foreach ($this->sources as $source) {
             if (!$source->isAvailable()) {
@@ -78,33 +77,24 @@ final class OverviewScreen implements RecordedScreenInterface
             }
 
             try {
-                $digest = $source->digest($context);
-                $figure = $source instanceof ActivitySourceInterface ? $source->activity($context) : null;
+                $digests[] = $source->digest($context);
             } catch (\Throwable $e) {
                 if ($reader->failed()) {
                     throw $e;
                 }
 
                 $this->logger?->error(sprintf('JMonitor could not display the "%s" card: %s', $source->id(), $e->getMessage()), ['exception' => $e]);
-
-                continue;
-            }
-
-            $digests[] = $digest;
-
-            if ($figure !== null) {
-                $activity[] = $figure;
             }
         }
 
-        return new OverviewRead($raised, $digests, $activity);
+        return new OverviewRead($raised, $digests);
     }
 
     /** @return list<AwaitedDigest> one per available screen of the application, in the order of their digests */
     public function awaited(): array
     {
         return array_values(array_map(
-            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof ActivitySourceInterface, $source->digestFigures()),
+            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof CurveSourceInterface, $source->digestFigures()),
             array_filter($this->sources, static fn(DigestSourceInterface $source): bool => $source->isAvailable()),
         ));
     }
@@ -156,7 +146,6 @@ final class OverviewScreen implements RecordedScreenInterface
             digests: $read === null ? [] : $read->digests,
             stack: $stack,
             drawer: new Drawer($this->settings->settings($storage)),
-            activity: $read === null ? [] : $read->activity,
         );
     }
 }

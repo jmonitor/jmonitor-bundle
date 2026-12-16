@@ -169,22 +169,17 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 [new AbsentComponent('nginx', 'Nginx', 'Nginx is not serving this page.'), new AbsentComponent('apache', 'Apache', self::LONG)],
                 read: 'read 12 s ago',
             )),
-            Block::activity([
-                new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60)),
-                new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7, 5, 8], self::LAST_BUCKET, 60)),
-                new DigestFigure('Exceptions', '35', 'Errors your code did not recover from.', new Series([0, 0, 0, 12, 0, 0, 20, 3, 0, 0], self::LAST_BUCKET, 60), 'bad'),
-            ]),
             Block::digests([
-                new Digest('gallery', 'Requests', 'bad', [], table: self::cardTable([
+                new Digest('gallery', 'Requests', 'bad', [[new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60))]], table: self::cardTable([
                     [Cell::route('GET app_boom'), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad'), new Tag('2 slow', 'warn')])],
                     [Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), '1,204', '50 ms', Cell::tags([new Tag('N+1', 'warn')])],
                     [Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '8', '12 ms', Cell::tags([])],
                 ], 6, 'routes')),
-                new Digest('queries', 'Queries', 'warn', [], table: self::cardTable([
+                new Digest('queries', 'Queries', 'warn', [[new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7, 5, 8], self::LAST_BUCKET, 60))]], table: self::cardTable([
                     [new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), '1,612', '22 ms', Cell::tags([new Tag('1,204 slow', 'warn')])],
                     [new Cell('(query text unavailable)', 'zero'), '5', '<1 ms', Cell::tags([])],
                 ], 2)),
-                new Digest('missing', 'Exceptions', 'ok', [], empty: true, none: 'No exception'),
+                new Digest('missing', 'Exceptions', 'ok', [[new DigestFigure('Exceptions', '0', 'Errors your code did not recover from.', new Series(array_fill(0, 10, 0), self::LAST_BUCKET, 60))]], empty: true, none: 'No exception'),
                 new Digest('users', 'Users', 'bad', [], table: self::cardTable([
                     [Cell::user(self::INSTANCE . '@' . self::HOST), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad')])],
                     [Cell::user('admin'), '291', '12 ms', Cell::tags([])],

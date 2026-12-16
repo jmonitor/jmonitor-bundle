@@ -11,7 +11,6 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -210,11 +209,7 @@ final class ScreenBuilder
         if ($cause !== null) {
             array_splice($blocks, $at, 0, [Block::unavailable(Block::TABLE, $cause)]);
         } elseif ($awaited !== []) {
-            $curves = array_values(array_map(
-                static fn(AwaitedDigest $digest): string => $digest->title,
-                array_filter($awaited, static fn(AwaitedDigest $digest): bool => $digest->activity),
-            ));
-            array_splice($blocks, $at, 0, [...($curves === [] ? [] : [Block::awaitedActivity($curves)]), Block::awaitedDigests($awaited)]);
+            array_splice($blocks, $at, 0, [Block::awaitedDigests($awaited)]);
         }
 
         $absent = $screen->absent();
@@ -372,10 +367,6 @@ final class ScreenBuilder
 
         if ($view->stack !== null) {
             $blocks[] = Block::stack($view->stack);
-        }
-
-        if ($view->activity !== []) {
-            $blocks[] = Block::activity($view->activity);
         }
 
         if ($view->digests !== []) {

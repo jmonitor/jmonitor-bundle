@@ -9,9 +9,9 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Percentile;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\ActivitySourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
@@ -36,7 +36,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
  * @phpstan-type Route array{row: ReportRow, cell: Cell, requests: int, total: float, avg: float, p95: float, errors: int, slow: int, nPlusOne: bool}
  * @phpstan-type Totals array{requests: int, total: float, errors: int, slow: int, p95: float}
  */
-final class RequestsScreen implements StorageScreenInterface, ActivitySourceInterface
+final class RequestsScreen implements StorageScreenInterface, CurveSourceInterface
 {
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
@@ -69,7 +69,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
 
     public function digestFigures(): array
     {
-        return [];
+        return [[$this->digestTitle()]];
     }
 
     public function heading(): string
@@ -136,11 +136,12 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
 
     public function digest(DigestContext $context): Digest
     {
-        $report = self::digestReport($context);
+        $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
         $totals = self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]);
+        $figures = [[DigestFigure::curved($this->digestTitle(), $totals['requests'], $report->series)]];
 
         if ($totals['requests'] === 0) {
-            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), [], empty: true);
+            return new Digest($this->id(), $this->digestTitle(), $context->tone($this->id()), $figures, empty: true);
         }
 
         $repeats = $context->repeats();
@@ -161,7 +162,7 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [],
+            $figures,
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($totals, $report->series)),
             table: DigestTable::of(
                 $columns,
@@ -173,19 +174,6 @@ final class RequestsScreen implements StorageScreenInterface, ActivitySourceInte
                 'routes',
             ),
         );
-    }
-
-    public function activity(DigestContext $context): DigestFigure
-    {
-        $report = self::digestReport($context);
-        $totals = self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]);
-
-        return new DigestFigure($this->digestTitle(), Format::number($totals['requests']), series: $report->series);
-    }
-
-    private static function digestReport(DigestContext $context): Report
-    {
-        return $context->reader->read(new ReportQuery($context->period, $context->now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
     }
 
     /** @return list<Column> */
