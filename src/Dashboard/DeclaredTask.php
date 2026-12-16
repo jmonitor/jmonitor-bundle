@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
+use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
+
 final class DeclaredTask
 {
     public function __construct(
@@ -13,4 +15,9 @@ final class DeclaredTask
         public readonly string $trigger,
         public readonly ?int $nextRun,
     ) {}
+
+    public function identity(): string
+    {
+        return (new TaskKey($this->schedule, $this->id, $this->label, $this->trigger))->identity();
+    }
 }

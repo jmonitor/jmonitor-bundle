@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
+use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Recording\TaskLabel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\Trigger\StatefulTriggerInterface;
 use Symfony\Component\Scheduler\Trigger\StaticMessageProvider;
 use Symfony\Component\Scheduler\Trigger\TriggerInterface;
 use Symfony\Contracts\Service\ServiceProviderInterface;
@@ -20,8 +22,12 @@ final class DeclaredTasks
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
-    /** @return list<DeclaredTask> */
-    public function all(int $now): array
+    /**
+     * @param array<string, int> $lastRuns identity of a task => when it last ran
+     *
+     * @return list<DeclaredTask>
+     */
+    public function all(int $now, array $lastRuns = []): array
     {
         if ($this->schedules === null) {
             return [];
@@ -32,7 +38,7 @@ final class DeclaredTasks
             $name = (string) $name;
 
             try {
-                array_push($tasks, ...$this->read($this->schedules, $name, $now));
+                array_push($tasks, ...$this->read($this->schedules, $name, $now, $lastRuns));
             } catch (\Throwable $e) {
                 $this->logger?->error(sprintf('JMonitor could not read the "%s" schedule: %s', $name, $e->getMessage()), ['exception' => $e]);
             }
@@ -41,24 +47,29 @@ final class DeclaredTasks
         return $tasks;
     }
 
-    /** @return list<DeclaredTask> */
-    private function read(ServiceProviderInterface $schedules, string $name, int $now): array
+    /**
+     * @param array<string, int> $lastRuns
+     *
+     * @return list<DeclaredTask>
+     */
+    private function read(ServiceProviderInterface $schedules, string $name, int $now, array $lastRuns): array
     {
         $at = self::instant($now);
 
         $tasks = [];
         foreach ($schedules->get($name)->getSchedule()->getRecurringMessages() as $message) {
             $trigger = $message->getTrigger();
-            $tasks[] = new DeclaredTask($name, $message->getId(), self::label($name, $message, $at), (string) $trigger, self::nextRun($trigger, $now));
+            $lastRun = $lastRuns[(new TaskKey($name, $message->getId(), '', ''))->identity()] ?? null;
+            $tasks[] = new DeclaredTask($name, $message->getId(), self::label($name, $message, $at), (string) $trigger, self::nextRun($trigger, $now, $lastRun));
         }
 
         return $tasks;
     }
 
     /**
-     * Null when the next run shifts with the instant asked, which makes it depend on when the worker started.
+     * A next run that shifts with the instant asked depends on when the worker started: it follows from the last run, and is null without one.
      */
-    private static function nextRun(TriggerInterface $trigger, int $now): ?int
+    private static function nextRun(TriggerInterface $trigger, int $now, ?int $lastRun): ?int
     {
         $copy = self::copy($trigger);
         $later = self::copy($trigger);
@@ -68,7 +79,13 @@ final class DeclaredTasks
 
         $next = $copy->getNextRunDate(self::instant($now))?->getTimestamp();
         if ($next !== null && $later->getNextRunDate(self::instant($now + 1))?->getTimestamp() === $next + 1) {
-            return null;
+            $resumed = $lastRun === null ? null : self::copy($trigger);
+            if (!$resumed instanceof StatefulTriggerInterface) {
+                return null;
+            }
+            $resumed->continue(self::instant($lastRun));
+
+            return $resumed->getNextRunDate(self::instant($now))?->getTimestamp();
         }
 
         return $next;

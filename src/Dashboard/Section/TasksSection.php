@@ -17,7 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -29,7 +29,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
- * The average duration is -1 for a task that never ran, which sorts it below every task that did.
+ * The average duration is -1 for a task that did not run in the period, which sorts it below every task that did.
  *
  * @phpstan-type Task array{key: string, label: string, trigger: ?string, next: ?int, runs: int, total: float, avg: float, failed: int, last: int, lastFailed: int}
  */
@@ -40,13 +40,11 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private const OTHER_TASKS = 'Other tasks';
     private const CHECK = 'tasks.failed';
 
-    /** @var array<string, string> the label of a tile => the one of its figure on the card */
-    private const FIGURES = ['Runs' => 'Task runs', 'Failed' => 'Failed'];
-
     public function __construct(
         private readonly bool $available,
         private readonly DeclaredTasks $declared,
         private readonly ApplicationChecks $checks,
+        private readonly LastRuns $lastRuns = new LastRuns(),
     ) {}
 
     public function id(): string
@@ -80,13 +78,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Task));
 
-        $tasks = [];
-        foreach ($this->declared->all($now) as $task) {
-            $identity = (new TaskKey($task->schedule, $task->id, $task->label, $task->trigger))->identity();
-            $tasks[$identity] = self::declaredTask($identity, $task);
-        }
-
-        $tasks = self::sorted(array_values(self::withRows($tasks, $report->rows)), $sort, $direction);
+        $tasks = self::sorted($this->tasks($reader, $period, $now, $report), $sort, $direction);
         $rows = array_map(static fn(array $task): Row => self::row($task, $now), \array_slice($tasks, 0, self::LIMIT));
         if ($report->other !== null) {
             $rows[] = self::row(self::ranTask($report->other->hash, $report->other, null), $now, true);
@@ -106,36 +98,71 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         );
     }
 
-    public function digestFigures(): array
+    public function hasDigest(): bool
     {
-        return array_values(self::FIGURES);
+        return true;
     }
 
-    public function digestPart(DigestContext $context): DigestPart
+    public function digestPart(DigestContext $context, string $card): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Task));
-        $tiles = $this->tiles($report);
+        $columns = [
+            new Column('name', $this->title(), false),
+            new Column('next', 'Next run', sort: 'next', ascending: true),
+            new Column('last', 'Last run', sort: 'last'),
+            new Column('problems', 'Problems', false, 'problems'),
+        ];
+        $sort = $context->sort($card, $columns, 'next', 'asc');
+        $tasks = self::sorted($this->tasks($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
 
         return new DigestPart(
-            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
-            array_map(static fn(array $task): DigestRun => self::run($task), array_values(self::withRows([], $report->rows))),
-            $report->other === null ? null : self::run(self::ranTask($report->other->hash, $report->other, null), true),
+            DigestTable::of(
+                $columns,
+                array_map(static fn(array $task): Row => self::digestRow($task, $context->now), $tasks),
+                $report->other === null ? [] : [self::digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)],
+                $sort,
+                followed: false,
+            ),
             $report->rows === [] && $report->other === null,
-            $tiles,
+            $this->tiles($report),
         );
     }
 
     /** @param Task $task */
-    private static function run(array $task, bool $other = false): DigestRun
+    private static function digestRow(array $task, int $now, bool $other = false): Row
     {
-        return new DigestRun(
-            $task['key'],
-            $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'route', data: ['method' => 'TASK']),
-            $task['runs'],
-            $task['avg'],
-            self::tags($task['failed']),
-            $task['failed'],
-        );
+        $cells = self::row($task, $now, $other)->cells;
+
+        return new Row($task['key'], [
+            'name' => $cells['task'],
+            'last' => self::ranAt($task['last'], $now),
+        ] + $cells, muted: $other);
+    }
+
+    private static function ranAt(int $last, int $now): Cell
+    {
+        return $last === 0 ? new Cell(self::NONE, 'zero') : new Cell(Format::ago($last, $now));
+    }
+
+    /** @return list<Task> the declared ones, and those that ran in the period without being declared any more */
+    private function tasks(ReaderInterface $reader, Period $period, int $now, Report $report): array
+    {
+        $kept = self::withRows([], $this->lastRuns->read($reader, $period, $now, Family::Task, $report, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED])->rows);
+        $tasks = [];
+
+        foreach ($this->declared->all($now, array_map(static fn(array $task): int => $task['last'], $kept)) as $task) {
+            $tasks[$task->identity()] = self::declaredTask($task->identity(), $task);
+        }
+
+        $tasks = self::withRows($tasks, $report->rows);
+
+        foreach ($tasks as $identity => $task) {
+            if (isset($kept[$identity])) {
+                $tasks[$identity] = ['last' => $kept[$identity]['last'], 'lastFailed' => $kept[$identity]['lastFailed']] + $task;
+            }
+        }
+
+        return array_values($tasks);
     }
 
     /** @return list<Tag> */
@@ -245,17 +272,13 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     {
         $ran = $task['runs'] > 0;
         $none = new Cell(self::NONE, 'zero');
-        $lastFailed = $task['failed'] > 0 && $task['lastFailed'] >= $task['last'];
+        $lastFailed = $task['lastFailed'] > 0 && $task['lastFailed'] >= $task['last'];
 
         return new Row($task['key'], [
             'task' => $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'code'),
             'schedule' => $task['trigger'] === null ? $none : new Cell($task['trigger']),
-            'next' => $task['next'] === null ? $none : new Cell(Format::in($task['next'], $now)),
-            'last' => match (true) {
-                !$ran => $none,
-                $lastFailed => new Cell(Format::ago($task['last'], $now) . ' · failed', 'bad'),
-                default => new Cell(Format::ago($task['last'], $now)),
-            },
+            'next' => $task['next'] === null ? $none : Cell::when($task['next'], $now),
+            'last' => $lastFailed ? new Cell(Format::ago($task['last'], $now) . ' · failed', 'bad') : self::ranAt($task['last'], $now),
             'runs' => new Cell(Format::number($task['runs']), $ran ? null : 'zero'),
             'avg' => $ran ? new Cell(Format::duration($task['avg'])) : $none,
             'problems' => Cell::tags(self::tags($task['failed'])),
@@ -274,12 +297,12 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     {
         $sign = $direction === 'asc' ? 1 : -1;
 
-        usort($tasks, static fn(array $a, array $b): int => $sign * match ($sort) {
+        usort($tasks, static fn(array $a, array $b): int => ($sort === 'next' ? ($a['next'] === null) <=> ($b['next'] === null) : 0) ?: $sign * match ($sort) {
             'task' => strcmp($a['label'], $b['label']),
             'last', 'runs', 'avg' => $a[$sort] <=> $b[$sort],
             'problems' => $a['failed'] <=> $b['failed'],
-            default => ($a['next'] ?? \PHP_INT_MAX) <=> ($b['next'] ?? \PHP_INT_MAX),
-        } ?: strcmp($a['label'], $b['label']) ?: strcmp($a['key'], $b['key']));
+            default => ($a['next'] ?? 0) <=> ($b['next'] ?? 0),
+        } ?: ($a['next'] ?? \PHP_INT_MAX) <=> ($b['next'] ?? \PHP_INT_MAX) ?: strcmp($a['label'], $b['label']) ?: strcmp($a['key'], $b['key']));
 
         return $tasks;
     }

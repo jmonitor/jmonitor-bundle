@@ -26,7 +26,7 @@ final class DigestContext
     /** @var ?array<string, string> */
     private ?array $repeatedQueries = null;
 
-    /** @param array<string, array{string, 'asc'|'desc'}> $sorts the sort chosen for each card, by the id of its screen */
+    /** @param array<string, array{string, 'asc'|'desc'}> $sorts the sort chosen for each card, by the id of its screen, or of its part */
     public function __construct(
         public readonly ReaderInterface $reader,
         public readonly Period $period,
@@ -37,21 +37,22 @@ final class DigestContext
     ) {}
 
     /**
-     * The sort chosen for the card of a screen while one of its columns has it, or else the default one.
+     * The sort chosen for a card, or for a part of one, while one of its columns has it, or else the default one.
      *
      * @param list<Column> $columns
+     * @param 'asc'|'desc' $direction of the default one
      */
-    public function sort(string $screen, array $columns, string $default): CardSort
+    public function sort(string $card, array $columns, string $default, string $direction = 'desc'): CardSort
     {
-        [$sort, $direction] = $this->sorts[$screen] ?? [null, 'desc'];
+        [$sort, $chosen] = $this->sorts[$card] ?? [null, 'desc'];
 
         foreach ($columns as $column) {
             if ($sort !== null && $column->sort === $sort) {
-                return new CardSort($sort, $direction, true);
+                return new CardSort($sort, $chosen, true);
             }
         }
 
-        return new CardSort($default);
+        return new CardSort($default, $direction);
     }
 
     /** @return 'ok'|'warn'|'bad' the tone of the worst raised check of a screen */

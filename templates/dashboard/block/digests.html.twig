@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<div class="jm-digests" data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor')|length }}">
+<div class="jm-digests" data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor' and digest.parts is empty)|length }}">
 {% for digest in block.content %}
     {{ include('@Jmonitor/dashboard/_digest.html.twig', {digest: digest, urls: urls, screens: screens, modals: modals, period: page.period}, with_context = false) }}
 {% endfor %}

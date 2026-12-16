@@ -164,6 +164,14 @@ final class Recorder implements ResetInterface
         return $this->units !== [] && !$this->paused && !$this->units[array_key_last($this->units)]->muted;
     }
 
+    /** Whether the innermost open unit is of this type and records. */
+    public function isIn(string $type): bool
+    {
+        $unit = $this->units === [] ? null : $this->units[array_key_last($this->units)];
+
+        return $unit !== null && $unit->type === $type && !$unit->muted;
+    }
+
     public function pause(): void
     {
         $this->paused = true;

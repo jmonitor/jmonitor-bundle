@@ -34,6 +34,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSort;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -1454,7 +1455,7 @@ final class TemplatesTest extends TestCase
         $background = new Digest('background', 'Background', 'ok', [
             [new DigestFigure('Messages sent', '276'), new DigestFigure('Failed', '0')],
             [new DigestFigure('Command runs', Tile::NO_VALUE, 'Not recorded')],
-        ], empty: true, names: ['Messages', 'Commands']);
+        ], empty: true);
         $cache = new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of([new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate')], [
             new Row('1', ['pool' => new Cell('cache.cold', kind: 'code'), 'reads' => new Cell('40'), 'rate' => Cell::bar('5 %', .05, 'warn', 'Low hit rate')]),
             new Row('2', ['pool' => new Cell('cache.app', kind: 'code'), 'reads' => new Cell('758'), 'rate' => Cell::bar('80 %', .8)]),
@@ -1494,11 +1495,9 @@ final class TemplatesTest extends TestCase
         static::assertSame(['Requests=3,814', 'p95=23 ms', 'Server errors=50'], $figures->each(static fn(Crawler $figure): string => $figure->attr('data-jm-figure') . '=' . $figure->attr('data-jm-value')));
         static::assertSame(['jm-digest__value', 'jm-digest__value', 'jm-digest__value jm-digest__value--bad'], $figures->each(static fn(Crawler $figure): string => (string) $figure->filter('p')->attr('class')));
         static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group'));
-        static::assertSame([null, null], [$cards->eq(0)->filter('.jm-digest__group')->attr('role'), $cards->eq(0)->filter('.jm-digest__group')->attr('aria-label')], 'a lone group needs no name');
         static::assertCount(1, $cards->eq(0)->filter('.jm-digest__group > .jm-curve > svg.jm-sparkline'));
 
         static::assertSame([2, 1], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): int => $group->filter('.jm-digest__figure')->count()));
-        static::assertSame([['group', 'Messages'], ['group', 'Commands']], $cards->eq(1)->filter('.jm-digest__group')->each(static fn(Crawler $group): array => [$group->attr('role'), $group->attr('aria-label')]));
         static::assertSame(['jm-digest__value', 'jm-digest__value jm-digest__value--zero', 'jm-digest__value jm-digest__value--zero'], $cards->eq(1)->filter('.jm-digest__value')->each(static fn(Crawler $value): string => (string) $value->attr('class')));
         static::assertSame('Not recorded', $cards->eq(1)->filter('.jm-digest__figure')->eq(2)->attr('title'));
 
@@ -1520,6 +1519,31 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-tag jm-tag--warn', $lines->eq(0)->children()->last()->attr('class'));
         static::assertCount(0, $lines->filter('a'), 'a line is not a link');
         static::assertCount(0, $cards->eq(1)->filter('.jm-digest__lines, table'));
+    }
+
+    public function testACardMadeOfPartsHasOneTablePerPartUnderItsTitle(): void
+    {
+        $at = 1_800_010_800;
+        $columns = [new Column('name', 'Scheduled tasks', false), new Column('next', 'Next run', sort: 'next', ascending: true), new Column('problems', 'Problems', false, 'problems')];
+        $tasks = DigestTable::of($columns, [new Row('1', ['name' => new Cell('app:nightly', kind: 'code'), 'next' => Cell::when($at, $at - 10800), 'problems' => Cell::tags([])])], [], new CardSort('next', 'asc'), followed: false);
+        $parts = [new CardPart('background-messages', 'Messages'), new CardPart('background-tasks', 'Scheduled tasks', $tasks)];
+        $requests = new Digest('requests', 'Requests', 'ok', []);
+        $digests = (new Crawler($this->mapScreen(['background'], Block::digests([$requests, new Digest('background', 'Background', 'ok', [], parts: $parts)]))))->filter('.jm-digests');
+        $card = $digests->filter('section.jm-digest--background');
+
+        static::assertSame('1', $digests->attr('data-jm-cards'), 'the card that takes a whole row is not one of the cards to lay out');
+        static::assertSame('jm-card jm-digest jm-digest--background jm-digest--row', $card->attr('class'));
+        static::assertCount(0, $card->filter('.jm-digest__top, .jm-digest__figures'));
+        static::assertCount(1, $card->filter('.jm-digest__parts--two'));
+        static::assertSame([['group', 'Messages', 'Messages Nothing recorded'], ['group', 'Scheduled tasks', 'Scheduled tasks Next run↑ Problems↕ app:nightly in 3 h']], $card->filter('.jm-digest__part')->each(static fn(Crawler $part): array => [$part->attr('role'), $part->attr('aria-label'), $part->text()]));
+        $sort = $card->filter('button[data-jm-card="background-tasks"]')->eq(0);
+        static::assertSame(['jm-digest-background-tasks-sort-next', 'next.desc'], [$sort->attr('id'), $sort->attr('data-jm-card-sort')]);
+        $time = $card->filter('time[data-jm-at]');
+        static::assertSame([(string) $at, '', ''], [$time->attr('data-jm-at'), $time->attr('hidden'), $time->text()], 'the hour is written in the time zone of the browser');
+
+        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests'), new AwaitedDigest('background', 'Background', parts: $parts)]))))->filter('.jm-digests');
+        static::assertSame('1', $awaited->attr('data-jm-cards'));
+        static::assertSame(['Messages', 'Scheduled tasks'], $awaited->filter('.jm-digest--row .jm-digest__part')->each(static fn(Crawler $part): string => $part->text()));
     }
 
     /** @param list<Row> $rows */
@@ -1573,20 +1597,20 @@ final class TemplatesTest extends TestCase
         $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60))]], [
             new DigestLine($h, $h, new Tag($h, 'bad')),
             new DigestLine($h, $h),
-        ], names: [$h], table: DigestTable::of([new Column('a', $h, false), new Column('b', $h, sort: 'b', definition: $h), new Column('c', $h, sort: 'c'), new Column('d', $h, sort: 'd')], [
+        ], table: DigestTable::of([new Column('a', $h, false), new Column('b', $h, sort: 'b', definition: $h), new Column('c', $h, sort: 'c'), new Column('d', $h, sort: 'd')], [
             new Row('1', ['a' => new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), 'b' => new Cell($h, 'warn', data: ['title' => $h]), 'c' => new Cell($h, 'bad'), 'd' => Cell::tags([new Tag($h, 'bad'), new Tag($h, 'warn')])]),
             new Row('2', ['a' => new Cell($h . '\\' . $h, kind: 'code'), 'b' => new Cell($h), 'c' => new Cell($h), 'd' => Cell::tags([])]),
-        ], [], new CardSort('b', chosen: true), noun: $h));
+        ], [], new CardSort('b', chosen: true), noun: $h), parts: [new CardPart('background-tasks', $h, self::cardTable([new Row('1', ['name' => new Cell($h), 'runs' => new Cell($h, 'when', data: ['at' => 0]), 'problems' => Cell::tags([])])])), new CardPart('background-messages', $h)]);
         $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
         $html = $this->render('_screen.html.twig', $context);
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(44, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(50, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => [], 'lines' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current', 'part', 'card', 'title'], $global)));
         }
     }
 

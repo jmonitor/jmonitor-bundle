@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
+use Jmonitor\JmonitorBundle\Dashboard\PartsSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
@@ -94,7 +95,7 @@ final class OverviewScreen implements RecordedScreenInterface
     public function awaited(): array
     {
         return array_values(array_map(
-            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof CurveSourceInterface, $source->digestFigures()),
+            static fn(DigestSourceInterface $source): AwaitedDigest => new AwaitedDigest($source->id(), $source->digestTitle(), $source instanceof CurveSourceInterface, $source->digestFigures(), $source instanceof PartsSourceInterface ? $source->digestParts() : []),
             array_filter($this->sources, static fn(DigestSourceInterface $source): bool => $source->isAvailable()),
         ));
     }

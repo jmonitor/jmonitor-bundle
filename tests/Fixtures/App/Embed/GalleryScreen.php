@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSort;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
@@ -183,14 +184,6 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     [Cell::user(self::INSTANCE . '@' . self::HOST), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad')])],
                     [Cell::user('admin'), '291', '12 ms', Cell::tags([])],
                 ])),
-                new Digest('background', 'Background', 'bad', [
-                    [new DigestFigure('Messages sent', '150'), new DigestFigure('Handled', '0'), new DigestFigure('Failed', '3', tone: 'bad')],
-                    [new DigestFigure('Task runs', '0'), new DigestFigure('Failed', '0')],
-                    [new DigestFigure('Command runs', '12'), new DigestFigure('Failed', '1', tone: 'bad')],
-                ], table: self::cardTable([
-                    [Cell::entryPoint('message', 'App\\Message\\' . self::SETTING . '\\SendInvoice'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
-                    [Cell::entryPoint('command', 'app:import'), '12', '22 ms', Cell::tags([new Tag('1 failed', 'bad')])],
-                ])),
                 new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of(
                     [new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate', definition: 'Reads answered by the cache.')],
                     [
@@ -200,6 +193,22 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     [new Row('3', ['pool' => new Cell('Other pools'), 'reads' => new Cell('16'), 'rate' => Cell::bar('81 %', .81)], muted: true)],
                     new CardSort('reads'),
                 )),
+                new Digest('background', 'Background', 'bad', [], parts: [
+                    new CardPart('background-messages', 'Messages', self::cardTable([
+                        [new Cell('App\\Message\\' . self::SETTING . '\\SendInvoice', kind: 'code'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
+                    ])),
+                    new CardPart('background-tasks', 'Scheduled tasks', DigestTable::of(
+                        [new Column('name', 'Scheduled tasks', false), new Column('next', 'Next run', sort: 'next', ascending: true), new Column('last', 'Last run', sort: 'last'), new Column('problems', 'Problems', false, 'problems')],
+                        [
+                            new Row('1', ['name' => new Cell('app:reports:send-daily --' . self::SETTING, kind: 'code'), 'next' => Cell::when(self::LAST_BUCKET + 36000, self::LAST_BUCKET), 'last' => new Cell('14 h ago'), 'problems' => Cell::tags([])]),
+                            new Row('2', ['name' => new Cell('app:ended', kind: 'code'), 'next' => new Cell('—', 'zero'), 'last' => new Cell('2 d ago'), 'problems' => Cell::tags([new Tag('1 failed', 'bad')])]),
+                        ],
+                        [],
+                        new CardSort('next', 'asc'),
+                        followed: false,
+                    )),
+                    new CardPart('background-commands', 'Commands'),
+                ]),
                 new Digest('jmonitor', 'JMonitor', 'ok', [[new DigestFigure('On disk', '1.1 MB')]], [
                     new DigestLine('jmonitor/jmonitor-bundle', 'v3.0.0'),
                     new DigestLine('jmonitor/collector', 'v2.6.0', new Tag('v2.7.0 available', 'warn')),

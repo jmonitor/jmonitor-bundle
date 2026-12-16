@@ -42,6 +42,7 @@ final class Metric
     public const MESSAGE_FAILED = 'message.failed';
     public const MESSAGE_RETRIED = 'message.retried';
     public const MESSAGE_MEMORY = 'message.memory';
+    public const MESSAGE_LAST_RUN = 'message.last_run';
     public const MESSAGE_SENT = 'message.sent';
     public const MESSAGE_SQL_TIME = 'message.sql_time';
     public const MESSAGE_SQL_COUNT = 'message.sql_count';

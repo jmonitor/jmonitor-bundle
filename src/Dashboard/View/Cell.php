@@ -18,7 +18,7 @@ final class Cell
 
     /**
      * @param 'warn'|'bad'|'zero'|null                         $tone
-     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user' $kind
+     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when' $kind
      * @param array<string, string>                            $data
      * @param array<'php'|'sql'|'http', float>                 $parts the three parts of a split, in ms
      * @param list<Tag>                                        $tags
@@ -117,6 +117,12 @@ final class Cell
         }
 
         return new self($identifier, kind: 'user', data: $data);
+    }
+
+    /** How long until an instant, whose time the browser writes before it, in its own time zone. */
+    public static function when(int $timestamp, int $now): self
+    {
+        return new self(Format::in($timestamp, $now), kind: 'when', data: ['at' => (string) $timestamp]);
     }
 
     /** @param list<Tag> $tags */

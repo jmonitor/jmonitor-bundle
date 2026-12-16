@@ -54,7 +54,7 @@ Not counted: the declared pools built on the system adapter (`cache.adapter.syst
 
 A command is recorded from its start, the boot of the kernel excluded, to its end, and fails when its exit code is not 0.
 
-Not recorded: `messenger:consume`, `messenger:failed:*`, `messenger:stats`, `jmonitor:*`, `cache:*`, `assets:*`, `importmap:*`, `asset-map:*`, `secrets:*`, `tailwind:*`, `sass:*`, `list`, `help`, `_complete`, `completion`, `debug:*`, `lint:*`, `server:*` and `doctrine:database:*`. `recording.commands.ignore` adds to this list; no option takes a command out of it.
+Not recorded: the commands run by a [scheduled task](#scheduled-tasks), `messenger:consume`, `messenger:failed:*`, `messenger:stats`, `jmonitor:*`, `cache:*`, `assets:*`, `importmap:*`, `asset-map:*`, `secrets:*`, `tailwind:*`, `sass:*`, `list`, `help`, `_complete`, `completion`, `debug:*`, `lint:*`, `server:*` and `doctrine:database:*`. `recording.commands.ignore` adds to this list; no option takes a command out of it.
 
 A command your build runs without a database is worth adding to `ignore`: otherwise its write fails when it ends and is logged as an error.
 
@@ -67,10 +67,10 @@ Only the messages a Messenger worker (`messenger:consume`) receives from a trans
 
 ### Scheduled tasks
 
-A task of the Scheduler shows under `Scheduled tasks`, not under `Messages`. When it runs a command (`RunCommandMessage`), that command also shows under `Commands`, and the label of the task shows the arguments of the command.
+A task of the Scheduler shows under `Scheduled tasks`, not under `Messages`. When it runs a command (`RunCommandMessage`), the run counts for the task alone, with its queries and its errors, and not under `Commands`; the label of the task shows the arguments of the command.
 
 - The tasks of every schedule are listed, run or not.
-- `Next run` shows `—` for a task whose next run cannot be told from its schedule, such as a periodic task without a starting point (`#[AsPeriodicTask]` by default, or `RecurringMessage::every()` without `from`).
+- `Next run` is written in the time zone of your browser. For a periodic task without a starting point (`#[AsPeriodicTask]` by default, or `RecurringMessage::every()` without `from`), it is counted from the last run recorded, and shows `—` until there is one: the worker counts from its own start, so a restart moves the real one.
 
 ### The curves of the server
 

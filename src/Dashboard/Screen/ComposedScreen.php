@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\PartsSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\DigestPartInterface;
-use Jmonitor\JmonitorBundle\Dashboard\Section\DigestRun;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
-use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
-use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 
-final class ComposedScreen implements RecordedScreenInterface, DigestSourceInterface
+final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterface
 {
     /** @var list<SectionInterface> */
     private readonly array $sections;
@@ -50,12 +47,12 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
 
     public function digestFigures(): array
     {
-        $groups = array_map(
-            static fn(SectionInterface $section): array => $section instanceof DigestPartInterface ? $section->digestFigures() : [],
-            $this->sections(),
-        );
+        return [];
+    }
 
-        return array_values(array_filter($groups, static fn(array $labels): bool => $labels !== []));
+    public function digestParts(): array
+    {
+        return array_map(fn(DigestPartInterface $section): CardPart => new CardPart($this->cardOf($section), $section->title()), $this->digested());
     }
 
     public function heading(): string
@@ -70,55 +67,35 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
 
     public function digest(DigestContext $context): Digest
     {
-        $groups = [];
-        $names = [];
-        $runs = [];
-        $others = [];
+        $parts = [];
         $empty = true;
         $alerts = [];
 
-        foreach ($this->sections() as $section) {
-            $part = $section instanceof DigestPartInterface ? $section->digestPart($context) : null;
-
-            if ($part === null) {
-                continue;
-            }
-
-            $groups[] = $part->figures;
-            $names[] = $section->title();
+        foreach ($this->digested() as $section) {
+            $card = $this->cardOf($section);
+            $part = $section->digestPart($context, $card);
+            $parts[] = new CardPart($card, $section->title(), $part->table);
             $empty = $empty && $part->empty;
-            array_push($runs, ...$part->runs);
             array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));
-
-            if ($part->other !== null) {
-                $others[] = $part->other->row(true);
-            }
         }
 
-        $columns = [
-            new Column('name', 'Name', false),
-            new Column('runs', 'Runs', sort: 'runs'),
-            new Column('avg', 'Avg', sort: 'avg'),
-            new Column('problems', 'Problems', false, 'problems'),
-        ];
-        $sort = $context->sort($this->id, $columns, 'problems');
-        $rows = array_map(static fn(DigestRun $run): Row => $run->row(), \array_slice(DigestRun::sorted($runs, $sort->sort, $sort->isDescending()), 0, Digest::MAX_LINES));
-
-        return new Digest(
-            $this->id,
-            $this->digestTitle(),
-            $context->tone($this->id),
-            $groups,
-            empty: $empty,
-            names: $names,
-            alerts: $alerts,
-            table: DigestTable::of($columns, $rows, $others, $sort, 'runs', followed: false),
-        );
+        return new Digest($this->id, $this->digestTitle(), $context->tone($this->id), [], empty: $empty, alerts: $alerts, parts: $parts);
     }
 
     /** @return list<SectionInterface> the available ones */
     public function sections(): array
     {
         return array_values(array_filter($this->sections, static fn(SectionInterface $section): bool => $section->isAvailable()));
+    }
+
+    /** @return list<DigestPartInterface> */
+    private function digested(): array
+    {
+        return array_values(array_filter($this->sections(), static fn(SectionInterface $section): bool => $section instanceof DigestPartInterface && $section->hasDigest()));
+    }
+
+    private function cardOf(SectionInterface $section): string
+    {
+        return $this->id . '-' . $section->id();
     }
 }

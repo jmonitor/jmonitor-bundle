@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
@@ -23,8 +23,7 @@
     <div class="jm-digest__figures">
         <div class="jm-digest__groups">
 {% for group in digest.groups %}
-{% set name = digest.names[loop.index0] ?? null %}
-            <div class="jm-digest__group"{% if name is not null %} role="group" aria-label="{{ name }}"{% endif %}>
+            <div class="jm-digest__group">
 {% for figure in group %}
                 <div class="jm-digest__figure" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.definition is not same as('') %} title="{{ figure.definition }}"{% endif %}>
                     <span class="jm-digest__label">{{ figure.label }}</span>
@@ -39,7 +38,7 @@
         </div>
     </div>
 {% endif %}
-{% if digest.lines is empty and digest.table is null %}
+{% if digest.lines is empty and digest.table is null and digest.parts is empty %}
     <p class="jm-digest__none">{{ digest.none }}</p>
 {% endif %}
 {% if digest.lines is not empty %}
@@ -57,56 +56,20 @@
     </ul>
 {% endif %}
 {% if digest.table is not null %}
-    <div class="jm-digest__scroll" id="jm-digest-{{ digest.id }}-scroll">
-        <table class="jm-digest__table" aria-labelledby="jm-digest-{{ digest.id }}">
-            <thead>
-                <tr>
-{% for column in digest.table.columns %}
-{% set active = column.sort is not null and column.sort == digest.table.sort %}
-                    <th scope="col"{% if active %} class="is-sorted" aria-sort="{{ digest.table.direction == 'asc' ? 'ascending' : 'descending' }}"{% endif %}{% if column.definition is not null %} title="{{ column.definition }}"{% endif %}>
-{%- if column.sort is null -%}
-                        {{ column.label }}
-{%- else -%}
-                        <button class="jm-digest__sort" type="button" id="jm-digest-{{ digest.id }}-sort-{{ column.sort }}" data-jm-card="{{ digest.id }}" data-jm-card-sort="{{ column.sort }}.{{ digest.table.directionFor(column.sort) }}">{{ column.label }}<span class="jm-digest__arrow" aria-hidden="true">{{ active ? (digest.table.direction == 'asc' ? '↑' : '↓') : '↕' }}</span></button>
-{%- endif -%}
-                    </th>
-{% endfor %}
-                </tr>
-            </thead>
-            <tbody>
-{% for row in digest.table.rows %}
-                <tr{% if row.muted %} class="jm-row--muted"{% endif %}>
-{% for column in digest.table.columns %}
-{% set cell = row.cells[column.id] %}
-{% if loop.first %}
-                    <th scope="row" title="{{ cell.data.title ?? cell.text }}"><span class="jm-digest__cell{{ cell.tone ? ' jm-digest__cell--' ~ cell.tone }}">
-{%- if cell.kind == 'route' -%}
-{% set method = (cell.data.method ?? '')|lower %}
-                        <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ cell.data.method ?? '' }}</span>
-{%- elseif cell.kind == 'user' -%}
-                        {{ include('@Jmonitor/dashboard/_avatar.html.twig', {cell: cell}, with_context = false) }}
-{%- endif -%}
-{%- if cell.kind in ['route', 'code', 'sql'] -%}
-{% set parts = cell.kind == 'sql' ? [cell.text] : cell.text|split('\\') %}
-                        <code class="jm-digest__code{{ cell.text == '(unmatched)' ? ' jm-route--unmatched' }}">{% if parts|length > 1 %}<span class="jm-digest__namespace">{{ parts|slice(0, -1)|join('\\') }}\</span>{% endif %}<span class="jm-digest__name">{{ parts|last }}</span></code>
-{%- else -%}
-                        <span class="jm-digest__name">{{ cell.text }}</span>
-{%- endif -%}
-                    </span></th>
-{% elseif cell.kind == 'tags' %}
-{% set words = cell.tags|map(tag => tag.text)|join(', ') %}
-                    <td{% if cell.tags|length > 1 %} title="{{ words }}"{% endif %}>{% for tag in cell.tags|slice(0, 1) %}<span class="jm-tag jm-tag--{{ tag.tone }}">{{ tag.text }}</span>{% endfor %}{% if cell.tags|length > 1 %}<span class="jm-visually-hidden"> {{ cell.tags|slice(1)|map(tag => tag.text)|join(', ') }}</span>{% endif %}</td>
-{% elseif cell.tone in ['warn', 'bad'] %}
-{% set word = cell.data.title ?? null %}
-                    <td class="jm-digest__cell--{{ cell.tone }}"{% if word is not null %} title="{{ word }}"{% endif %}>{% if word is not null %}<span class="jm-visually-hidden">{{ word }} </span>{% endif %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: cell.tone, class: 'jm-digest__mark'}, with_context = false) }}{{ cell.text }}</td>
-{% else %}
-                    <td{% if cell.tone == 'zero' %} class="jm-digest__cell--zero"{% endif %}>{{ cell.text }}</td>
+    {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: digest.table, card: digest.id, title: null}, with_context = false) }}
 {% endif %}
+{% if digest.parts is not empty %}
+    <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}">
+{% for part in digest.parts %}
+        <div class="jm-digest__part" role="group" aria-label="{{ part.title }}">
+{% if part.table is null %}
+            <p class="jm-digest__part-title">{{ part.title }}</p>
+            <p class="jm-digest__none">{{ digest.none }}</p>
+{% else %}
+            {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: part.table, card: part.id, title: part.title}, with_context = false) }}
+{% endif %}
+        </div>
 {% endfor %}
-                </tr>
-{% endfor %}
-            </tbody>
-        </table>
     </div>
 {% endif %}
 </section>

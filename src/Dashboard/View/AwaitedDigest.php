@@ -11,11 +11,13 @@ final class AwaitedDigest
      * @param string             $id      the id of the screen it opens
      * @param bool               $curve   whether it draws a curve under its figures
      * @param list<list<string>> $figures the labels of the figures shown before its rows, in groups
+     * @param list<CardPart>     $parts   those of its row, without their tables
      */
     public function __construct(
         public readonly string $id,
         public readonly string $title,
         public readonly bool $curve = false,
         public readonly array $figures = [],
+        public readonly array $parts = [],
     ) {}
 }

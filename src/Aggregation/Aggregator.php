@@ -155,6 +155,7 @@ final class Aggregator
 
         self::add($counters, Metric::MESSAGE_DURATION, $entry->durationMs);
         self::add($counters, Metric::MESSAGE_DURATION_LE_PREFIX . Metric::durationBound($entry->durationMs), 1.0);
+        self::add($counters, Metric::MESSAGE_LAST_RUN, 0.0, $entry->startedAt);
         self::addMemory($counters, Metric::MESSAGE_MEMORY, $entry);
 
         if (($entry->attributes['failed'] ?? null) === 1) {

@@ -30,6 +30,7 @@
     var missingPhotos = {};
     var photos = readAvatars() === 'gravatar';
     showAvatars(document);
+    showTimes(document);
     offerAvatars();
     offerWidth();
 
@@ -175,6 +176,19 @@
             photo.addEventListener('error', forgetPhoto);
             photo.src = GRAVATAR + encodeURIComponent(hash) + '?s=44&d=404';
             avatar.appendChild(photo);
+        }
+    }
+
+    function showTimes(scope) {
+        var times = scope.querySelectorAll('[data-jm-at]');
+
+        for (var i = 0; i < times.length; i++) {
+            var date = new Date(parseInt(times[i].getAttribute('data-jm-at'), 10) * SECOND);
+            var days = (date - Date.now()) / (24 * 3600 * SECOND);
+            var day = days < 1 ? '' : date.toLocaleDateString([], days < 6 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) + ' ';
+
+            times[i].textContent = day + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            times[i].hidden = false;
         }
     }
 
@@ -870,7 +884,7 @@
 
     function sortCard(button) {
         var selection = window.getSelection ? window.getSelection() : null;
-        var table = button.closest('.jm-digest').querySelector('.jm-digest__table');
+        var table = button.closest('.jm-digest__part, .jm-digest').querySelector('.jm-digest__table');
         var menu = button.closest('[data-jm-sorts]');
 
         if (menu) {
@@ -1163,6 +1177,7 @@
         reopen(opened);
         foldChecks(content);
         showAvatars(content);
+        showTimes(content);
 
         for (s = 0; s < tabIds.length; s++) {
             var tab = findIn(content, '[data-jm-tab]', 'id', tabIds[s]);
@@ -1676,6 +1691,7 @@
                     followCurve();
                     foldChecks(dialog);
                     showAvatars(dialog);
+                    showTimes(dialog);
                     dialog.showModal();
                     receivedAt = Date.now();
                     tickAge();

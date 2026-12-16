@@ -16,22 +16,21 @@ use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
- * Duration figures are -1 for a class that was only sent, which sorts it below every handled one.
+ * Duration figures are -1 for a class that no worker handled in the period, which sorts it below every handled one.
  *
- * @phpstan-type Message array{row: ReportRow, sent: int, handled: int, avg: float, p95: float, failed: int, retried: int}
+ * @phpstan-type Message array{row: ReportRow, sent: int, handled: int, avg: float, p95: float, failed: int, retried: int, last: int}
  */
 final class MessagesSection implements SectionInterface, BlockSourceInterface, DigestPartInterface
 {
@@ -39,9 +38,6 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     private const NONE = '—';
     private const OTHER_MESSAGES = 'Other messages';
     private const CHECK = 'messages.failed';
-
-    /** @var array<string, string> the label of a tile => the one of its figure on the card */
-    private const FIGURES = ['Sent' => 'Messages sent', 'Handled' => 'Handled', 'Failed' => 'Failed'];
 
     private const HANDLED = 'Times a worker handled a message, failed and retried attempts included.';
 
@@ -54,6 +50,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         private readonly bool $recorded,
         private readonly ?BlockSourceInterface $queues,
         private readonly ApplicationChecks $checks,
+        private readonly LastRuns $lastRuns = new LastRuns(),
     ) {}
 
     public function id(): string
@@ -79,6 +76,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             'sent' => 'desc',
             'avg' => 'desc',
             'p95' => 'desc',
+            'last' => 'desc',
             'problems' => 'desc',
         ];
     }
@@ -96,10 +94,10 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
 
         $report = $reader->read(new ReportQuery($period, $now, Family::Message));
 
-        $messages = self::sorted(array_map(self::message(...), $report->rows), $sort, $direction);
-        $rows = array_map(self::row(...), \array_slice($messages, 0, self::LIMIT));
+        $messages = self::sorted($this->all($reader, $period, $now, $report), $sort, $direction);
+        $rows = array_map(static fn(array $message): Row => self::row($message, $now), \array_slice($messages, 0, self::LIMIT));
         if ($report->other !== null) {
-            $rows[] = self::row(self::message($report->other), true);
+            $rows[] = self::row(self::message($report->other), $now, true);
         }
 
         return new ScreenView(
@@ -109,6 +107,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
                 new Column('handled', 'Handled', sort: 'handled', definition: self::HANDLED),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('p95', 'p95', sort: 'p95', definition: '95 % of the messages are faster.'),
+                new Column('last', 'Last run', sort: 'last', definition: 'When a worker last handled one.'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
             ], $rows, max(0, \count($messages) - self::LIMIT), 'message', titled: false, wide: true)],
@@ -116,42 +115,62 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         );
     }
 
-    public function digestFigures(): array
+    public function hasDigest(): bool
     {
-        return $this->recorded ? array_values(self::FIGURES) : [];
+        return $this->recorded;
     }
 
-    public function digestPart(DigestContext $context): ?DigestPart
+    public function digestPart(DigestContext $context, string $card): DigestPart
     {
-        if (!$this->recorded) {
-            return null;
-        }
-
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Message));
-        $tiles = $this->tiles($report);
+        $columns = [
+            new Column('name', $this->title(), false),
+            new Column('last', 'Last run', sort: 'last'),
+            new Column('runs', 'Runs', sort: 'runs', definition: self::HANDLED),
+            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('problems', 'Problems', false, 'problems'),
+        ];
+        $sort = $context->sort($card, $columns, 'problems');
+        $messages = self::sorted($this->all($context->reader, $context->period, $context->now, $report), $sort->sort === 'runs' ? 'handled' : $sort->sort, $sort->direction);
 
         return new DigestPart(
-            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
-            array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
-            $report->other === null ? null : self::run($report->other, true),
+            DigestTable::of(
+                $columns,
+                array_map(static fn(array $message): Row => self::digestRow($message, $context->now), $messages),
+                $report->other === null ? [] : [self::digestRow(self::message($report->other), $context->now, true)],
+                $sort,
+                'last',
+                followed: false,
+            ),
             $report->rows === [] && $report->other === null,
-            $tiles,
+            $this->tiles($report),
         );
     }
 
-    private static function run(ReportRow $row, bool $other = false): DigestRun
+    /** @param Message $message */
+    private static function digestRow(array $message, int $now, bool $other = false): Row
     {
-        $message = self::message($row);
+        $cells = self::row($message, $now, $other)->cells;
 
-        return new DigestRun(
-            $row->hash,
-            $other ? new Cell(self::OTHER_MESSAGES) : Cell::entryPoint(Entry::TYPE_MESSAGE, $row->key),
-            $message['handled'],
-            $message['avg'],
-            self::tags($message),
-            $message['failed'],
-            $message['retried'],
-        );
+        return new Row($message['row']->hash, ['name' => $cells['message'], 'runs' => $cells['handled']] + $cells, muted: $other);
+    }
+
+    /** @return list<Message> those of the period, then those handled before it */
+    private function all(ReaderInterface $reader, Period $period, int $now, Report $report): array
+    {
+        $last = [];
+        $messages = [];
+        $kept = $this->lastRuns->read($reader, $period, $now, Family::Message, $report, [Metric::MESSAGE_LAST_RUN])->rows;
+
+        foreach ($kept as $row) {
+            $last[$row->hash] = (int) $row->max(Metric::MESSAGE_LAST_RUN);
+        }
+
+        foreach ([...$report->rows, ...$kept] as $row) {
+            $messages[$row->hash] ??= ['last' => $last[$row->hash] ?? 0] + self::message($row);
+        }
+
+        return array_values($messages);
     }
 
     /** @return list<Tile> */
@@ -188,11 +207,12 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             'p95' => $handled === 0 ? -1.0 : Percentile::estimate($row->countsByPrefix(Metric::MESSAGE_DURATION_LE_PREFIX), 0.95, $row->max(Metric::MESSAGE_DURATION)),
             'failed' => $row->count(Metric::MESSAGE_FAILED),
             'retried' => $row->count(Metric::MESSAGE_RETRIED),
+            'last' => (int) $row->max(Metric::MESSAGE_LAST_RUN),
         ];
     }
 
     /** @param Message $message */
-    private static function row(array $message, bool $other = false): Row
+    private static function row(array $message, int $now, bool $other = false): Row
     {
         $handled = $message['handled'] > 0;
         $duration = static fn(float $ms): Cell => $handled ? new Cell(Format::duration($ms)) : new Cell(self::NONE, 'zero');
@@ -200,9 +220,10 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         return new Row($message['row']->hash, [
             'message' => $other ? new Cell(self::OTHER_MESSAGES) : new Cell($message['row']->key, kind: 'code'),
             'sent' => new Cell(Format::number($message['sent'])),
-            'handled' => new Cell(Format::number($message['handled'])),
+            'handled' => new Cell(Format::number($message['handled']), $handled ? null : 'zero'),
             'avg' => $duration($message['avg']),
             'p95' => $duration($message['p95']),
+            'last' => $message['last'] === 0 ? new Cell(self::NONE, 'zero') : new Cell(Format::ago($message['last'], $now)),
             'split' => $handled ? self::split($message['row'], $message['handled'], $message['avg']) : new Cell(''),
             'problems' => Cell::tags(self::tags($message)),
         ], [
@@ -248,10 +269,10 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
 
         usort($messages, static fn(array $a, array $b): int => $sign * match ($sort) {
             'message' => strcmp($a['row']->key, $b['row']->key),
-            'sent', 'avg', 'p95' => $a[$sort] <=> $b[$sort],
+            'sent', 'avg', 'p95', 'last' => $a[$sort] <=> $b[$sort],
             'problems' => [$a['failed'], $a['retried']] <=> [$b['failed'], $b['retried']],
             default => $a['handled'] <=> $b['handled'],
-        } ?: strcmp($a['row']->key, $b['row']->key));
+        } ?: $b['last'] <=> $a['last'] ?: strcmp($a['row']->key, $b['row']->key));
 
         return $messages;
     }

@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
+use Jmonitor\JmonitorBundle\Dashboard\Section\LastRuns;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -50,15 +51,16 @@ final class CommandsSectionTest extends TestCase
         static::assertTrue((new CommandsSection(true, self::checks()))->isAvailable());
     }
 
-    public function testTheScreenReadsTheCommandFamilyOnceWithoutASeries(): void
+    public function testTheScreenReadsTheCommandFamilyOfThePeriodThenWhenEachLastRanOverAllThatIsKept(): void
     {
         foreach (array_keys(self::section()->sorts()) as $sort) {
             $reader = new FixedReader();
             self::section()->build($reader, Period::SixHours, self::NOW, $sort, 'asc', self::raised());
 
-            static::assertCount(1, $reader->queries, $sort);
-            $query = $reader->queries[0];
+            static::assertCount(2, $reader->queries, $sort);
+            [$query, $last] = $reader->queries;
             static::assertSame([Family::Command, Period::SixHours, self::NOW, null], [$query->family, $query->period, $query->now, $query->seriesMetric]);
+            static::assertSame([Family::Command, Period::SevenDays, self::NOW, null, [Metric::COMMAND_LAST_RUN]], [$last->family, $last->period, $last->now, $last->seriesMetric, $last->metrics]);
             static::assertSame([], $reader->labelRequests);
             static::assertSame([], $reader->totalRequests);
         }
@@ -276,7 +278,7 @@ final class CommandsSectionTest extends TestCase
 
         $view = self::section()->build($reader, Period::OneHour, self::NOW, 'last', 'desc', $raised);
 
-        static::assertCount(1, $reader->queries);
+        static::assertCount(2, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);
     }
@@ -291,6 +293,22 @@ final class CommandsSectionTest extends TestCase
         static::assertSame([['Runs', '0'], ['Failed', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
         static::assertSame([null, null, null], [$view->tiles[1]->tag, $view->tiles[1]->sort, $view->tiles[1]->table]);
         static::assertFalse($this->build([], other: self::command('ho', Aggregator::OTHER))->isEmpty());
+    }
+
+    public function testACommandThatDidNotRunInThePeriodStaysListedWithItsLastRun(): void
+    {
+        $report = new Report([self::command('h1', 'app:often', 4, lastRun: self::NOW - 20)], null, 1);
+        $kept = new Report([new ReportRow('h1', 'app:often', 'app:often', [Metric::COMMAND_LAST_RUN => new MetricValue(4, 0.0, (float) (self::NOW - 20))]), new ReportRow('h2', 'app:rare', 'app:rare', [Metric::COMMAND_LAST_RUN => new MetricValue(1, 0.0, (float) (self::NOW - 7200))])], null, 2);
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => $query->period === Period::OneHour ? $report : $kept);
+
+        $view = self::section()->build($reader, Period::OneHour, self::NOW, 'last', 'desc', self::raised());
+
+        static::assertSame(['app:often', 'app:rare'], $this->names($view));
+        static::assertSame(['0', '—', '—', '2 h ago', ''], array_map(fn(string $id): string => $this->table($view)->rows[1]->cells[$id]->text, ['runs', 'avg', 'max', 'last', 'split']));
+
+        $alone = new FixedReader(static fn(): Report => $report);
+        (new CommandsSection(true, self::checks(), new LastRuns(3600)))->build($alone, Period::OneHour, self::NOW, 'last', 'desc', self::raised());
+        static::assertCount(1, $alone->queries, 'the period shown is all that is kept');
     }
 
     private static function section(): CommandsSection

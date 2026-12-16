@@ -13,33 +13,33 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
-use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
+ * The average duration is -1 for a command that did not run in the period, which sorts it below every one that did.
+ *
  * @phpstan-type Command array{row: ReportRow, runs: int, avg: float, max: float, failed: int, last: int}
  */
 final class CommandsSection implements SectionInterface, DigestPartInterface
 {
     private const LIMIT = 50;
+    private const NONE = '—';
     private const OTHER_COMMANDS = 'Other commands';
     private const CHECK = 'commands.failed';
-
-    /** @var array<string, string> the label of a tile => the one of its figure on the card */
-    private const FIGURES = ['Runs' => 'Command runs', 'Failed' => 'Failed'];
 
     public function __construct(
         private readonly bool $available,
         private readonly ApplicationChecks $checks,
+        private readonly LastRuns $lastRuns = new LastRuns(),
     ) {}
 
     public function id(): string
@@ -73,7 +73,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Command));
 
-        $commands = self::sorted(array_map(self::command(...), $report->rows), $sort, $direction);
+        $commands = self::sorted($this->commands($reader, $period, $now, $report), $sort, $direction);
         $rows = array_map(static fn(array $command): Row => self::row($command, $now), \array_slice($commands, 0, self::LIMIT));
         if ($report->other !== null) {
             $rows[] = self::row(self::command($report->other), $now, true);
@@ -93,37 +93,55 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         );
     }
 
-    public function digestFigures(): array
+    public function hasDigest(): bool
     {
-        return array_values(self::FIGURES);
+        return true;
     }
 
-    public function digestPart(DigestContext $context): DigestPart
+    public function digestPart(DigestContext $context, string $card): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
-        $tiles = $this->tiles($report);
+        $columns = [
+            new Column('name', $this->title(), false),
+            new Column('last', 'Last run', sort: 'last'),
+            new Column('runs', 'Runs', sort: 'runs'),
+            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('problems', 'Problems', false, 'problems'),
+        ];
+        $sort = $context->sort($card, $columns, 'problems');
+        $commands = self::sorted($this->commands($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
 
         return new DigestPart(
-            array_map(static fn(string $tile, string $label): DigestFigure => DigestFigure::ofTile($tiles, $tile, $label), array_keys(self::FIGURES), array_values(self::FIGURES)),
-            array_map(static fn(ReportRow $row): DigestRun => self::run($row), $report->rows),
-            $report->other === null ? null : self::run($report->other, true),
+            DigestTable::of(
+                $columns,
+                array_map(static fn(array $command): Row => self::digestRow($command, $context->now), $commands),
+                $report->other === null ? [] : [self::digestRow(self::command($report->other), $context->now, true)],
+                $sort,
+                'last',
+                followed: false,
+            ),
             $report->rows === [] && $report->other === null,
-            $tiles,
+            $this->tiles($report),
         );
     }
 
-    private static function run(ReportRow $row, bool $other = false): DigestRun
+    /** @param Command $command */
+    private static function digestRow(array $command, int $now, bool $other = false): Row
     {
-        $command = self::command($row);
+        $cells = self::row($command, $now, $other)->cells;
 
-        return new DigestRun(
-            $row->hash,
-            $other ? new Cell(self::OTHER_COMMANDS) : Cell::entryPoint(Entry::TYPE_COMMAND, $row->key),
-            $command['runs'],
-            $command['avg'],
-            self::tags($command['failed']),
-            $command['failed'],
-        );
+        return new Row($command['row']->hash, ['name' => $cells['command']] + $cells, muted: $other);
+    }
+
+    /** @return list<Command> those of the period, then those that ran before it */
+    private function commands(ReaderInterface $reader, Period $period, int $now, Report $report): array
+    {
+        $commands = [];
+        foreach ([...$report->rows, ...$this->lastRuns->read($reader, $period, $now, Family::Command, $report, [Metric::COMMAND_LAST_RUN])->rows] as $row) {
+            $commands[$row->hash] ??= self::command($row);
+        }
+
+        return array_values($commands);
     }
 
     /** @return list<Tag> */
@@ -160,7 +178,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         return [
             'row' => $row,
             'runs' => $runs,
-            'avg' => $runs === 0 ? 0.0 : $row->sum(Metric::COMMAND_DURATION) / $runs,
+            'avg' => $runs === 0 ? -1.0 : $row->sum(Metric::COMMAND_DURATION) / $runs,
             'max' => $row->max(Metric::COMMAND_DURATION),
             'failed' => $row->count(Metric::COMMAND_FAILED),
             'last' => (int) $row->max(Metric::COMMAND_LAST_RUN),
@@ -172,13 +190,14 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     {
         $row = $command['row'];
         $runs = $command['runs'];
+        $none = new Cell(self::NONE, 'zero');
 
         return new Row($row->hash, [
             'command' => $other ? new Cell(self::OTHER_COMMANDS) : new Cell($row->key, kind: 'code'),
-            'runs' => new Cell(Format::number($runs)),
-            'avg' => new Cell(Format::duration($command['avg'])),
-            'max' => new Cell(Format::duration($command['max'])),
-            'last' => new Cell(Format::ago($command['last'], $now)),
+            'runs' => new Cell(Format::number($runs), $runs === 0 ? 'zero' : null),
+            'avg' => $runs === 0 ? $none : new Cell(Format::duration($command['avg'])),
+            'max' => $runs === 0 ? $none : new Cell(Format::duration($command['max'])),
+            'last' => $command['last'] === 0 ? $none : new Cell(Format::ago($command['last'], $now)),
             'split' => $runs === 0 ? new Cell('') : Cell::averageSplit($command['avg'], $row->sum(Metric::COMMAND_SQL_TIME) / $runs, $row->sum(Metric::COMMAND_HTTP_TIME) / $runs),
             'problems' => Cell::tags(self::tags($command['failed'])),
         ], [
@@ -201,7 +220,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             'runs', 'avg', 'max' => $a[$sort] <=> $b[$sort],
             'problems' => $a['failed'] <=> $b['failed'],
             default => $a['last'] <=> $b['last'],
-        } ?: strcmp($a['row']->key, $b['row']->key));
+        } ?: $b['last'] <=> $a['last'] ?: strcmp($a['row']->key, $b['row']->key));
 
         return $commands;
     }

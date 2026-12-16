@@ -55,7 +55,7 @@ final class TasksSectionTest extends TestCase
         static::assertTrue((new TasksSection(true, new DeclaredTasks(), self::checks()))->isAvailable());
     }
 
-    public function testTheScreenReadsTheTaskFamilyOnceWithoutASeries(): void
+    public function testTheScreenReadsTheTaskFamilyOfThePeriodThenWhenEachLastRanOverAllThatIsKept(): void
     {
         $screen = self::section(new DeclaredTasks());
 
@@ -63,9 +63,10 @@ final class TasksSectionTest extends TestCase
             $reader = new FixedReader();
             $screen->build($reader, Period::SixHours, self::NOW, $sort, 'asc', self::raised());
 
-            static::assertCount(1, $reader->queries, $sort);
-            $query = $reader->queries[0];
+            static::assertCount(2, $reader->queries, $sort);
+            [$query, $last] = $reader->queries;
             static::assertSame([Family::Task, Period::SixHours, self::NOW, null], [$query->family, $query->period, $query->now, $query->seriesMetric]);
+            static::assertSame([Family::Task, Period::SevenDays, self::NOW, null, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED]], [$last->family, $last->period, $last->now, $last->seriesMetric, $last->metrics]);
             static::assertSame([], $reader->labelRequests);
             static::assertSame([], $reader->totalRequests);
         }
@@ -214,7 +215,7 @@ final class TasksSectionTest extends TestCase
 
         foreach ($ascending as $sort => $expected) {
             static::assertSame($expected, $this->labels($this->build($stored, $schedules, $sort, 'asc')), $sort . ' asc');
-            static::assertSame(array_reverse($expected), $this->labels($this->build($stored, $schedules, $sort, 'desc')), $sort . ' desc');
+            static::assertSame($sort === 'next' ? ['app:alpha', 'app:beta', 'app:gamma'] : array_reverse($expected), $this->labels($this->build($stored, $schedules, $sort, 'desc')), $sort . ' desc');
         }
     }
 
@@ -363,7 +364,7 @@ final class TasksSectionTest extends TestCase
 
         $view = self::section(new DeclaredTasks())->build($reader, Period::OneHour, self::NOW, 'next', 'asc', $raised);
 
-        static::assertCount(1, $reader->queries);
+        static::assertCount(2, $reader->queries);
         static::assertSame([], $reader->totalRequests);
         static::assertSame([], $reader->labelRequests);
     }
@@ -392,6 +393,28 @@ final class TasksSectionTest extends TestCase
         static::assertSame([null, null], [$empty->tiles[1]->sort, $empty->tiles[1]->table]);
         static::assertFalse($this->build([], ['default' => [$work]])->isEmpty());
         static::assertFalse($this->build([], other: self::task('ho', null, runs: 1, last: self::NOW - 60))->isEmpty());
+    }
+
+    public function testTheLastRunBeforeThePeriodTellsTheLastAndTheNextOnes(): void
+    {
+        $nightly = RecurringMessage::every('1 day', new RunCommandMessage('app:nightly'));
+        $key = new TaskKey('default', $nightly->getId(), 'app:nightly', 'every 1 day');
+        $gone = new TaskKey('default', 'gone', 'app:gone', 'every 1 day');
+        $kept = new Report([
+            self::task('h1', $key, last: self::NOW - 36000, failed: 1, lastFailed: self::NOW - 36000),
+            self::task('h2', $gone, last: self::NOW - 40000),
+        ], null, 2);
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => $query->period === Period::OneHour ? new Report() : $kept);
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($nightly)]));
+
+        $view = self::section($declared)->build($reader, Period::OneHour, self::NOW, 'next', 'asc', self::raised());
+
+        static::assertSame(['app:nightly'], $this->labels($view), 'a task that is not declared any more only shows in the periods it ran in');
+        static::assertSame(
+            ['task' => 'app:nightly', 'schedule' => 'every 1 day', 'next' => 'in 14 h', 'last' => '10 h ago · failed', 'runs' => '0', 'avg' => '—', 'problems' => ''],
+            self::texts($this->table($view)->rows[0]),
+        );
+        static::assertSame(['when', (string) (self::NOW + 50400)], [$this->table($view)->rows[0]->cells['next']->kind, $this->table($view)->rows[0]->cells['next']->data['at']]);
     }
 
     private static function section(DeclaredTasks $declared): TasksSection

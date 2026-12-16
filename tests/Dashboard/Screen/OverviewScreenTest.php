@@ -180,10 +180,10 @@ final class OverviewScreenTest extends TestCase
             Metric::COMMAND_FAILED,
         ]]], $reader->totalRequests);
         static::assertSame(
-            [Family::Request, Family::Query, Family::Exception, Family::Http, Family::User, Family::Message, Family::Task, Family::Command, Family::Cache],
+            [Family::Request, Family::Query, Family::Exception, Family::Http, Family::User, Family::Message, Family::Message, Family::Task, Family::Task, Family::Command, Family::Command, Family::Cache],
             array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries),
         );
-        static::assertSame([[Period::SixHours, self::NOW]], array_values(array_unique(array_map(static fn(ReportQuery $query): array => [$query->period, $query->now], $reader->queries), \SORT_REGULAR)));
+        static::assertSame([[Period::SixHours->value, self::NOW], [Period::SevenDays->value, self::NOW]], array_values(array_unique(array_map(static fn(ReportQuery $query): array => [$query->period->value, $query->now], $reader->queries), \SORT_REGULAR)));
         static::assertSame([], $reader->labelRequests);
     }
 
@@ -237,7 +237,7 @@ final class OverviewScreenTest extends TestCase
         $reader = new FixedReader();
 
         static::assertSame($ids, self::digestIds($screen->view($screen->read($reader, Period::OneHour, self::NOW), null)));
-        static::assertCount(\count(array_diff(['requests', 'queries', 'exceptions', 'http', 'users', 'messages', 'tasks', 'commands', 'cache'], $off)), $reader->queries, 'a screen that is not available is not read');
+        static::assertCount(\count(array_diff(['requests', 'queries', 'exceptions', 'http', 'users', 'cache'], $off)) + 2 * \count(array_diff(['messages', 'tasks', 'commands'], $off)), $reader->queries, 'a screen that is not available is not read');
     }
 
     public function testACardStandsWithoutAnythingToShow(): void

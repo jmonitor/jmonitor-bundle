@@ -57,16 +57,16 @@ final class ReadCostTest extends KernelTestCase
     ];
 
     /** SQL statements the Overview reads while no query is repeated: the totals of the checks, then the report of each digest */
-    private const OVERVIEW_BUDGET = 28;
+    private const OVERVIEW_BUDGET = 34;
 
     /** SQL statements the Overview reads on top, once for all its digests, while a query is repeated */
     private const REPEATS_BUDGET = 5;
 
     /** @var array<string, int> section id => SQL statements read to display it once */
     private const SECTION_BUDGET = [
-        'messages' => 2,
-        'tasks' => 2,
-        'commands' => 2,
+        'messages' => 4,
+        'tasks' => 4,
+        'commands' => 4,
     ];
 
     /** @var array<string, list<string>> composed screen id => the types of its blocks, in order */
@@ -308,7 +308,7 @@ final class ReadCostTest extends KernelTestCase
             $reads[$sort] = \count($recorder->statements);
         }
 
-        static::assertSame(array_fill_keys(['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'], 7), $reads);
+        static::assertSame(array_fill_keys(['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'], 13), $reads);
 
         $raised = self::checks()->raised(new DbalReader($connection), Period::OneHour, self::NOW);
         $sections = [];
@@ -318,7 +318,7 @@ final class ReadCostTest extends KernelTestCase
             $sections[$section->id()] = \count($recorder->statements);
         }
 
-        static::assertSame(['messages' => 2, 'tasks' => 2, 'commands' => 2], $sections);
+        static::assertSame(['messages' => 4, 'tasks' => 4, 'commands' => 4], $sections);
     }
 
     public function testTheBudgetOfExceptionsIsMeasuredWithItsFourChecks(): void
@@ -463,7 +463,7 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
         static::assertFalse($read->isEmpty());
-        static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'background', 'cache', 'jmonitor'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
+        static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'cache', 'background', 'jmonitor'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
         static::assertSame([['ok', false], ['ok', true]], array_values(array_unique(array_map(static fn(Digest $digest): array => [$digest->tone, $digest->empty], $read->digests), \SORT_REGULAR)), 'the card of JMonitor says nothing of the period');
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
@@ -487,7 +487,7 @@ final class ReadCostTest extends KernelTestCase
 
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
-        static::assertSame(['bad', 'warn', 'ok', 'bad', 'ok', 'bad', 'warn', 'ok'], array_map(static fn(Digest $digest): string => $digest->tone, $read->digests));
+        static::assertSame(['bad', 'warn', 'ok', 'bad', 'ok', 'warn', 'bad', 'ok'], array_map(static fn(Digest $digest): string => $digest->tone, $read->digests));
         static::assertCount(self::OVERVIEW_BUDGET + self::REPEATS_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 

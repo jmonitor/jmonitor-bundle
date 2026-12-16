@@ -9,6 +9,7 @@ final class Column
     /**
      * @param ?string $definition what the column means, read on hover
      * @param bool    $legend     whether its header names the parts of its split cells, its label only being read aloud
+     * @param bool    $ascending  whether the header of a card first asks for its smallest values
      */
     public function __construct(
         public readonly string $id,
@@ -17,5 +18,6 @@ final class Column
         public readonly ?string $sort = null,
         public readonly ?string $definition = null,
         public readonly bool $legend = false,
+        public readonly bool $ascending = false,
     ) {}
 }

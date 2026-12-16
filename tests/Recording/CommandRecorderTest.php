@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
@@ -270,6 +271,48 @@ final class CommandRecorderTest extends TestCase
         [$inner, $outer] = $this->buffer->entries;
         static::assertSame('RuntimeException', $inner->children[0]->key);
         static::assertSame([], $outer->children);
+    }
+
+    public function testACommandRunByATaskIsRecordedOnTheTaskAlone(): void
+    {
+        $task = $this->recorder->begin(Entry::TYPE_TASK, 1.0);
+
+        $this->runCommand($this->commands($this->flusher()), 'app:work', 1, function (): void {
+            $this->recorder->addSql('SELECT 1', 5.0, SqlDialect::MySql);
+        }, new \RuntimeException('boom'));
+
+        static::assertSame([1, []], [$this->recorder->openUnits(), $this->buffer->entries]);
+
+        $this->recorder->end($task, 'nightly', 10.0);
+
+        static::assertCount(1, $this->buffer->entries);
+        static::assertSame([Entry::TYPE_TASK, 1], [$this->buffer->entries[0]->type, $this->buffer->entries[0]->attributes['sql_n']]);
+        static::assertNotContains(Entry::TYPE_EXCEPTION, array_column($this->buffer->entries[0]->children, 'type'), 'the worker tells the exception that reaches it');
+    }
+
+    public function testAnErrorCaughtByTheApplicationIsCountedOnceOnTheTaskThatRunsTheCommand(): void
+    {
+        $task = $this->recorder->begin(Entry::TYPE_TASK, 1.0);
+        $commands = $this->commands();
+        $command = new Command('app:work');
+        $command->setApplication(new Application());
+        $error = new \RuntimeException('boom');
+
+        $commands->onCommand(new ConsoleCommandEvent($command, new ArrayInput([]), new NullOutput()));
+        $commands->onError(new ConsoleErrorEvent(new ArrayInput([]), new NullOutput(), $error, $command));
+        $commands->onError(new ConsoleErrorEvent(new ArrayInput([]), new NullOutput(), $error, $command));
+        $this->recorder->end($task, 'nightly', 10.0);
+
+        static::assertSame([['RuntimeException', 1]], array_map(static fn(Entry $child): array => [$child->key, $child->attributes['n']], $this->buffer->entries[0]->children));
+    }
+
+    public function testACommandRunByAMessageStaysACommand(): void
+    {
+        $message = $this->recorder->begin(Entry::TYPE_MESSAGE, 1.0);
+        $this->runCommand($this->commands(), 'app:work');
+        $this->recorder->end($message, 'App\Message\Ping', 10.0);
+
+        static::assertSame([Entry::TYPE_COMMAND, Entry::TYPE_MESSAGE], array_column($this->buffer->entries, 'type'));
     }
 
     public function testTheClosingFlushRunsWhenTheOutermostCommandEnds(): void

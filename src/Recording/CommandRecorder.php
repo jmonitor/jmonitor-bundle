@@ -83,6 +83,11 @@ final class CommandRecorder implements EventSubscriberInterface, ResetInterface
             $name = $name === null || $name === '' ? self::UNKNOWN : $name;
             $ignored = $this->isIgnored($name);
 
+            // a command run by a scheduled task is that task, which already records the run
+            if (!$ignored && $this->recorder->isIn(Entry::TYPE_TASK)) {
+                return;
+            }
+
             if (\count($this->frames) >= Recorder::MAX_DEPTH) {
                 $this->frames = [];
             }
@@ -109,6 +114,12 @@ final class CommandRecorder implements EventSubscriberInterface, ResetInterface
         try {
             $index = $this->frameOf($event->getCommand());
             $error = $event->getError();
+
+            if ($index === null && $this->isCaughtInTask($event->getCommand(), $error)) {
+                $this->counted[$error] = true;
+                $this->recorder->add($this->recorder->current(), Entry::TYPE_EXCEPTION, ClassName::of($error));
+            }
+
             if ($index === null || $this->frames[$index]['ignored'] || isset($this->counted[$error])) {
                 return;
             }
@@ -164,6 +175,14 @@ final class CommandRecorder implements EventSubscriberInterface, ResetInterface
             ($now - $frame['startedAt']) * 1000,
             ['exit' => $exitCode, 'memory' => memory_get_peak_usage(true)],
         );
+    }
+
+    /** An error the application catches never reaches the worker, which counts the other ones on the task. */
+    private function isCaughtInTask(?Command $command, \Throwable $error): bool
+    {
+        return $this->recorder->isIn(Entry::TYPE_TASK)
+            && $command?->getApplication()?->areExceptionsCaught() === true
+            && !isset($this->counted[$error]);
     }
 
     private function frameOf(?Command $command): ?int

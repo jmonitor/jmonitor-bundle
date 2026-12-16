@@ -20,7 +20,7 @@ final class StylesheetTest extends TestCase
     private const DRAWING_TAGS = ['svg', 'defs', 'linearGradient', 'stop', 'rect', 'line', 'polyline', 'circle', 'path'];
     private const BADGE = '/\\.jm-(?:tag|mark|method)(?:--[a-z]+)?(?![a-z0-9_-])/';
     private const BADGE_SIZING = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
-    private const TAGS_WITHOUT_BOX_DEFAULTS = ['template', 'section', 'article', 'nav', 'form', 'label', 'strong'];
+    private const TAGS_WITHOUT_BOX_DEFAULTS = ['template', 'section', 'article', 'nav', 'form', 'label', 'strong', 'time', 'wbr'];
 
     public function testTheParserReadsTopLevelMediaAndKeyframeRules(): void
     {
@@ -510,7 +510,7 @@ final class StylesheetTest extends TestCase
 
     public function testTheParserReadsContainerRules(): void
     {
-        static::assertContains('.jm-digest:nth-child(n + 3)', self::selectorsIn(self::rules(), '@container jm-digests (width >= 1464px)'));
+        static::assertContains('.jm [data-jm-cards="6"] > .jm-digest:not(.jm-digest--row)', self::selectorsIn(self::rules(), '@container jm-digests (width >= 1464px)'));
     }
 
     public function testTheWordPeriodShowsOnlyFrom1500Pixels(): void
@@ -835,10 +835,11 @@ final class StylesheetTest extends TestCase
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-digests'], ['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'stretch'], ['gap', $gap], ['margin-bottom', $gap]], self::declarationsOf('.jm-digests', null));
         static::assertContains(['flex', '1 1 ' . $half], self::declarationsOf('.jm-digest', null), 'a half, a pixel short so that a rounded width never sends the second card to the next row');
         static::assertContains(['min-width', 'min(100%, 440px)'], self::declarationsOf('.jm-digest', null), 'the room of a table, never more than the row on a narrow screen');
-        static::assertSame($third, self::declarationsOf('.jm-digest:nth-child(n + 3)', $wide), 'two cards, then rows of three');
-        static::assertSame([['flex-basis', $half]], self::declarationsOf('.jm-digest:first-child:nth-last-child(6) ~ .jm-digest', $wide), 'six cards are three rows of two, none left alone');
-        static::assertSame($third, self::declarationsOf('.jm-digest:first-child:nth-last-child(3)', $wide), 'three cards are one row');
-        static::assertSame($third, self::declarationsOf('.jm-digest:first-child:nth-last-child(3) ~ .jm-digest', $wide));
+        static::assertSame($third, self::declarationsOf('.jm [data-jm-cards="5"] > .jm-digest:not(.jm-digest--row):nth-child(n + 3)', $wide), 'two cards, then a row of three');
+        foreach (['3', '6'] as $cards) {
+            static::assertSame($third, self::declarationsOf('.jm [data-jm-cards="' . $cards . '"] > .jm-digest:not(.jm-digest--row)', $wide), 'rows of three');
+        }
+        static::assertContains(['flex-basis', '100%'], self::declarationsOf('.jm-digest--row', null), 'the card made of parts has a row of its own');
         foreach (['.jm-digest__scroll', '.jm-digest__none', '.jm-awaited__lines'] as $rows) {
             static::assertContains(['min-height', '248px'], self::declarationsOf($rows, null), 'a card keeps its height, whatever it lists');
         }
@@ -888,15 +889,13 @@ final class StylesheetTest extends TestCase
     public function testTheWidenedPageLaysItsCardsOutAsTheTvModeDoes(): void
     {
         $wide = '.jm[data-jm-width="wide"]';
-        $tv = array_filter(self::selectorsIn(self::rules(), null), static fn(string $selector): bool => preg_match('/^\.jm-tv \[data-jm-cards=.*> \.jm-digest/', $selector) === 1);
+        $grid = [['display', 'grid'], ['grid-template-columns', 'repeat(12, minmax(0, 1fr))']];
 
-        static::assertNotSame([], $tv);
-        foreach ([...$tv, '.jm-tv .jm-digest'] as $selector) {
-            static::assertSame(self::declarationsOf($selector, null), self::declarationsOf($wide . substr($selector, \strlen('.jm-tv')), null), $selector);
-        }
-        static::assertSame([['display', 'grid'], ['grid-template-columns', 'repeat(12, minmax(0, 1fr))']], self::declarationsOf($wide . ' .jm-digests', null));
+        static::assertSame($grid, self::declarationsOf($wide . ' .jm-digests', null));
+        static::assertSame($grid, \array_slice(self::declarationsOf('.jm-tv .jm-digests', null), 0, 2));
+        static::assertContains(['grid-column', 'span 4'], self::declarationsOf('.jm-digest', null));
+        static::assertSame([['grid-column', 'span 12']], self::declarationsOf('.jm .jm-digests[data-jm-cards][data-jm-curves] > .jm-digest--row', null));
         static::assertSame([['display', 'none']], self::declarationsOf($wide . ' .jm-digests:not([data-jm-cards="0"]) > .jm-digest--jmonitor', null), 'the card of JMonitor stays when it is the only one');
-        static::assertSame([['grid-column', 'span 6']], self::declarationsOf($wide . ' .jm-main:not(.jm-tv) [data-jm-cards="7"] > .jm-digest:nth-child(n + 4)', '@container jm-digests (width < 1744px)'), 'four cards on a row only once their tables fit');
     }
 
     public function testTheButtonOfTheWidthHasNoGroundAndItsMarkShowsInForcedColors(): void
@@ -912,7 +911,7 @@ final class StylesheetTest extends TestCase
     {
         static::assertContains(['grid-template-rows', 'minmax(0, 1fr)'], self::declarationsOf('.jm-tv .jm-digests', null));
         foreach (['5' => 'span 6', '4' => 'span 12'] as $cards => $span) {
-            static::assertSame([['grid-column', $span]], self::declarationsOf('.jm-tv [data-jm-cards="' . $cards . '"][data-jm-curves="3"] > .jm-digest:nth-child(n + 4)', null), 'three curves leave the other cards to the second row');
+            static::assertSame([['grid-column', $span]], self::declarationsOf('.jm [data-jm-cards="' . $cards . '"][data-jm-curves="3"] > .jm-digest:nth-child(n + 4)', null), 'three curves leave the other cards to the second row');
         }
         static::assertContains(['display', 'none'], self::declarationsOf('.jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures', null));
     }
