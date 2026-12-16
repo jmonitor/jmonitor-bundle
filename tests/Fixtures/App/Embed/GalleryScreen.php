@@ -167,7 +167,6 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 '2 more connections',
                 ($this->requests() % 2 === 1 ? 'web-1.' : 'web-2.') . self::HOST,
                 [new AbsentComponent('nginx', 'Nginx', 'Nginx is not serving this page.'), new AbsentComponent('apache', 'Apache', self::LONG)],
-                read: 'read 12 s ago',
             )),
             Block::digests([
                 new Digest('gallery', 'Requests', 'bad', [[new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60))]], table: self::cardTable([

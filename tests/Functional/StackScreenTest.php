@@ -90,7 +90,7 @@ final class StackScreenTest extends WebTestCase
         static::assertSame($pills->count(), $stack->filter('.jm-pill[data-jm-component]')->count(), 'every pill of a component read opens it');
         static::assertSame(['/jmonitor/stack/php?period=1h', '/jmonitor/_fragment/stack/php?period=1h'], [$stack->filter('#jm-component-php')->attr('href'), $stack->filter('#jm-component-php')->attr('data-jm-modal')]);
         static::assertSame(['PHP', \PHP_VERSION], [$stack->filter('#jm-component-php .jm-pill__name')->text(), $stack->filter('#jm-component-php .jm-pill__version')->text()]);
-        static::assertMatchesRegularExpression('/^read /', $stack->filter('.jm-pills__head .jm-card__mention')->text());
+        static::assertSame('Click a component for its details', $stack->filter('.jm-pills__head .jm-card__mention')->text());
         static::assertSame($pills->count(), $stack->filter('.jm-pill[data-jm-component] > .jm-visually-hidden:first-child')->count(), 'the word of a dot is only told to a screen reader');
         static::assertCount(0, $stack->filter('.jm-mark, .jm-tag, [data-jm-check], details'));
         static::assertCount(0, $crawler->filter('.jm-screen > p.jm-node'));

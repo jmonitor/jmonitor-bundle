@@ -259,6 +259,67 @@
     window.addEventListener('resize', placeOpenAlerts);
     window.addEventListener('scroll', placeOpenAlerts, { capture: true, passive: true });
 
+    function togglerOf(menu) {
+        return document.querySelector('[popovertarget="' + menu.id + '"]');
+    }
+
+    function placeSorts() {
+        var menu = openSorts();
+        var toggler = menu && togglerOf(menu);
+
+        if (!toggler) {
+            return;
+        }
+
+        var rect = toggler.getBoundingClientRect();
+        var page = document.documentElement;
+        var top = rect.bottom + 4;
+
+        if (top + menu.offsetHeight > page.clientHeight - 8 && rect.top - 4 - menu.offsetHeight >= 8) {
+            top = rect.top - 4 - menu.offsetHeight;
+        }
+
+        menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(rect.left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
+        menu.style.top = Math.round(window.scrollY + top) + 'px';
+    }
+
+    function openSorts() {
+        var menus = document.querySelectorAll('[data-jm-sorts]');
+
+        for (var i = 0; i < menus.length; i++) {
+            if (isOpen(menus[i])) {
+                return menus[i];
+            }
+        }
+
+        return null;
+    }
+
+    function reopenSorts(id, focused) {
+        var menu = id ? document.getElementById(id) : null;
+        var toggler = menu && togglerOf(menu);
+
+        if (!toggler) {
+            return;
+        }
+
+        // the popover gives the focus back, once closed, to what held it when it opened
+        if (focused) {
+            toggler.focus({ preventScroll: true });
+        }
+
+        menu.showPopover();
+        placeSorts();
+    }
+
+    document.addEventListener('beforetoggle', function (event) {
+        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-sorts]')) {
+            window.requestAnimationFrame(placeSorts);
+        }
+    }, true);
+
+    window.addEventListener('resize', placeSorts);
+
     var tipOpener = null;
 
     function tipOf(opener) {
@@ -590,7 +651,7 @@
             return;
         }
 
-        var group = element.closest('[data-jm-curves]');
+        var group = element.closest('[data-jm-content]');
         var others = group ? group.querySelectorAll(CURVE) : [];
         var start = curveStart(element, index, points.length);
         var marked = 1;
@@ -808,7 +869,12 @@
 
     function sortCard(button) {
         var selection = window.getSelection ? window.getSelection() : null;
-        var table = button.closest('table');
+        var table = button.closest('.jm-digest').querySelector('.jm-digest__table');
+        var menu = button.closest('[data-jm-sorts]');
+
+        if (menu) {
+            menu.hidePopover();
+        }
 
         sorts = Object.assign(sorts, readSorts());
         sorts[button.getAttribute('data-jm-card')] = button.getAttribute('data-jm-card-sort');
@@ -1084,6 +1150,7 @@
         var scrollTop = body ? body.scrollTop : 0;
         var awaited = content === pageContent && isAwaited();
         var tipId = tipOpener ? tipOpener.id : null;
+        var menu = openSorts();
 
         content.innerHTML = html;
 
@@ -1117,6 +1184,7 @@
             }
         }
 
+        reopenSorts(menu ? menu.id : null, focused);
         restoreFocus(focused);
         reopenTip(tipId);
         followCurve();
@@ -1428,7 +1496,7 @@
     function enterTv() {
         var page = document.documentElement.style;
         var head = root.querySelector('[data-jm-tv-head]');
-        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer]');
+        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer], [data-jm-sorts]');
 
         for (var i = 0; i < opened.length; i++) {
             if (isOpen(opened[i])) {

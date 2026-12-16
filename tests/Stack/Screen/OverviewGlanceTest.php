@@ -59,7 +59,6 @@ final class OverviewGlanceTest extends TestCase
             'the Info check of PHP-FPM tones nothing',
         );
         self::assertSame('bad', $glance->tone());
-        self::assertSame('read just now', $glance->read, 'the latest of its pills');
         self::assertNull($glance->notice);
     }
 
@@ -216,7 +215,6 @@ final class OverviewGlanceTest extends TestCase
 
         self::assertSame(['unknown', true, null], [$glance->pills[0]->tone, $glance->pills[0]->reading, $glance->pills[0]->version]);
         self::assertTrue($glance->reading);
-        self::assertNull($glance->read, 'nothing was read yet');
     }
 
     public function testAGlanceAsksForItsRestExactlyWhenAValueIsStillRead(): void

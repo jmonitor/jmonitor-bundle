@@ -2645,7 +2645,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm .jm-digest__head .jm-card__title {
-    flex: 0 1 auto;
+    flex: none;
 }
 
 .jm .jm-pills__head .jm-card__title,
@@ -2655,10 +2655,104 @@ body.jm .jm-table-wrap {
 }
 
 .jm-digest__top {
-    flex: none;
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-width: 0;
     color: var(--jm-muted);
     font-size: 13px;
     white-space: nowrap;
+}
+
+.jm-digest__words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@container jm-digests (width < 440px) {
+    .jm-digest__noun {
+        display: none;
+    }
+}
+
+.jm .jm-digest__by {
+    appearance: none;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    min-height: 28px;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--jm-radius-sm);
+    background: transparent;
+    color: var(--jm-text-strong);
+    font: inherit;
+    cursor: pointer;
+}
+
+.jm .jm-digest__by:hover {
+    background: var(--jm-surface-strong);
+}
+
+.jm .jm-digest__by:focus-visible {
+    border-radius: var(--jm-radius-sm);
+}
+
+.jm-digest__chevron {
+    flex: none;
+    color: var(--jm-muted);
+}
+
+.jm-digest__sorts {
+    display: none;
+    position: absolute;
+    inset: auto;
+    min-width: 152px;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--jm-border);
+    border-radius: var(--jm-radius);
+    background: var(--jm-modal-bg);
+    color: var(--jm-text);
+}
+
+.jm-digest__sorts:popover-open {
+    display: grid;
+}
+
+.jm .jm-digest__choice {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--jm-radius-sm);
+    background: transparent;
+    color: var(--jm-text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.jm .jm-digest__choice[aria-current] {
+    color: var(--jm-text-strong);
+}
+
+.jm .jm-digest__choice:hover {
+    background: var(--jm-surface-strong);
+}
+
+.jm .jm-digest__choice:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--jm-radius-sm);
 }
 
 .jm .jm-digest__none {
@@ -4297,11 +4391,13 @@ body.jm .jm-tv {
 }
 
 @media (scripting: none) {
+    .jm .jm-digest__by,
     .jm .jm-digest__sort {
         cursor: default;
         pointer-events: none;
     }
 
+    .jm-digest__chevron,
     .jm-digest__arrow {
         visibility: hidden;
     }

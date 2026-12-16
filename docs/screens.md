@@ -56,7 +56,7 @@ A card of the Overview and the screen it opens start on the same sort: by `Probl
 | Users | the most requests |
 | Background | the most runs |
 
-A click on a header sorts a card by that column, a second one turns the order around. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort. Without JavaScript, the cards keep the sort they start on.
+A click on a header sorts a card by that column, a second one turns the order around. A card that leaves rows out names its sort beside its title, as in `Top 5 routes by p95`, or `Bottom 5` in the ascending order: a click on it lists the sorts. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort. Without JavaScript, the cards keep the sort they start on.
 
 ## The checks of the application
 

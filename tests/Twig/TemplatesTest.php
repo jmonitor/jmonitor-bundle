@@ -1285,13 +1285,12 @@ final class TemplatesTest extends TestCase
             ],
             more: '2 more connections',
             absent: [new AbsentComponent('postgresql', 'PostgreSQL', 'No PostgreSQL Doctrine connection found.'), new AbsentComponent('web-server', 'Web server', 'None was found.')],
-            read: 'read 12 s ago',
         );
         $html = $this->mapScreen(['overview', 'stack'], Block::stack($stack));
         $card = (new Crawler($html))->filter('.jm-stack > section.jm-pills');
 
         static::assertCount(0, $card->filter('.jm-pills__head .jm-card__dot, .jm-pills__head > .jm-visually-hidden'), 'its pills tell their tone');
-        static::assertSame(['Stack', 'read 12 s ago'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
+        static::assertSame(['Stack', 'Click a component for its details'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
         static::assertSame(
             [
                 ['a', 'jm-component-php', 'jm-pill jm-pill--ok', '/host/page/stack/php?menu=3&period=1h', '/host/fragment/stack/php?menu=3&period=1h', 'php', 'ok', null],
@@ -1332,8 +1331,10 @@ final class TemplatesTest extends TestCase
         );
         static::assertSame('2 more connections', $card->filter('.jm-card__more')->text());
 
-        $unlinked = (new Crawler($this->mapScreen(['overview'], Block::stack($stack))))->filter('.jm-pill[data-jm-component]');
+        $without = (new Crawler($this->mapScreen(['overview'], Block::stack($stack))))->filter('section.jm-pills');
+        $unlinked = $without->filter('.jm-pill[data-jm-component]');
 
+        static::assertCount(0, $without->filter('.jm-card__mention'), 'no pill opens anything');
         static::assertSame(['span', 'span', 'span'], $unlinked->each(static fn(Crawler $pill): string => $pill->nodeName()), 'without the screens of the stack, a pill is no link');
         static::assertSame([null, null, null], $unlinked->each(static fn(Crawler $pill): ?string => $pill->attr('href')));
     }
@@ -1364,9 +1365,9 @@ final class TemplatesTest extends TestCase
         $users = static fn(int $count, ?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $count, $noun));
         $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([$digest]))))->filter('section.jm-digest');
 
-        static::assertSame(['Users', 'Top 5'], [$card($users(6))->filter('h2.jm-card__title')->text(), $card($users(6))->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
-        static::assertSame('Top 5 hosts', $card($users(6, 'hosts'))->filter('.jm-digest__top')->text());
-        static::assertCount(0, $card($users(5))->filter('.jm-digest__top, .jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
+        static::assertSame(['Users', 'Top 5 by problems'], [$card($users(6))->filter('h2.jm-card__title')->text(), $card($users(6))->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
+        static::assertSame('Top 5 hosts by problems', $card($users(6, 'hosts'))->filter('.jm-digest__top')->text());
+        static::assertCount(0, $card($users(5))->filter('.jm-digest__top, .jm-digest__sorts, .jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
 
         $none = $card(new Digest('users', 'Users', 'ok', []));
         static::assertSame('Nothing recorded', $none->filter('p.jm-digest__none')->text());
@@ -1374,6 +1375,22 @@ final class TemplatesTest extends TestCase
 
         $zero = $card(new Digest('users', 'Users', 'ok', [[new DigestFigure('Calls', '0')]]));
         static::assertSame(['Calls 0', 'Nothing recorded'], [$zero->filter('.jm-digest__figures')->text(), $zero->filter('.jm-digest__figures + p.jm-digest__none')->text()]);
+    }
+
+    public function testTheTopOfACardSaysItsSortAndOpensTheListOfItsSorts(): void
+    {
+        $rows = [new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])];
+        $head = fn(CardSort $sort): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([new Digest('users', 'Users', 'ok', [], table: self::cardTable($rows, 6, null, $sort))]))))->filter('.jm-digest__head');
+        $choices = static fn(Crawler $head): array => $head->filter('#jm-digest-users-sorts[popover][data-jm-sorts] > button')->each(static fn(Crawler $choice): array => [$choice->text(), $choice->attr('id'), $choice->attr('aria-current'), $choice->attr('data-jm-card'), $choice->attr('data-jm-card-sort')]);
+
+        $default = $head(new CardSort('problems'));
+        $toggler = $default->filter('.jm-digest__top > button');
+        static::assertSame(['button', 'jm-digest-users-by', 'jm-digest-users-sorts', 'problems, change the sort', 'problems'], [$toggler->attr('type'), $toggler->attr('id'), $toggler->attr('popovertarget'), $toggler->attr('aria-label'), $toggler->text()]);
+        static::assertSame([['Runs', 'jm-digest-users-by-runs', null, 'users', 'runs.desc'], ['Problems', 'jm-digest-users-by-problems', 'true', 'users', 'problems.desc']], $choices($default));
+
+        $ascending = $head(new CardSort('runs', 'asc', true));
+        static::assertSame('Bottom 5 by runs', $ascending->filter('.jm-digest__top')->text());
+        static::assertSame([['Runs', 'jm-digest-users-by-runs', 'true', 'users', 'runs.asc'], ['Problems', 'jm-digest-users-by-problems', null, 'users', 'problems.desc']], $choices($ascending));
     }
 
     public function testTheCardsTheApplicationCannotHaveAreNamedWithTheirReason(): void
@@ -1565,11 +1582,11 @@ final class TemplatesTest extends TestCase
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(38, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(44, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => [], 'lines' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'line', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current'], $global)));
         }
     }
 
