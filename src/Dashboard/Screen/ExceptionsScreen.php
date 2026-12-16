@@ -123,7 +123,7 @@ final class ExceptionsScreen implements StorageScreenInterface, CurveSourceInter
             [[DigestFigure::curved($this->digestTitle(), $count, $report->series, self::DEFINITION, $count > 0 ? 'bad' : null)]],
             empty: $report->rows === [] && $others === [],
             none: 'No exception',
-            table: DigestTable::of($columns, array_map($row, \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)), $others, \count($report->rows), $sort),
+            table: DigestTable::of($columns, array_map($row, \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)), $others, $sort),
         );
     }
 

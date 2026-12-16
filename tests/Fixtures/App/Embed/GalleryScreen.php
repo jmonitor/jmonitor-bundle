@@ -167,23 +167,22 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 '2 more connections',
                 ($this->requests() % 2 === 1 ? 'web-1.' : 'web-2.') . self::HOST,
                 [new AbsentComponent('nginx', 'Nginx', 'Nginx is not serving this page.'), new AbsentComponent('apache', 'Apache', self::LONG)],
-                read: 'read 12 s ago',
             )),
             Block::digests([
                 new Digest('gallery', 'Requests', 'bad', [[new DigestFigure('Requests', '2,244', series: new Series([0, 0, 4, 9, 3, 12, 8, 15, 6, 11], self::LAST_BUCKET, 60))]], table: self::cardTable([
                     [Cell::route('GET app_boom'), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad'), new Tag('2 slow', 'warn')])],
                     [Cell::route('POST app_' . self::SETTING . '_' . self::SETTING), '1,204', '50 ms', Cell::tags([new Tag('N+1', 'warn')])],
                     [Cell::route('GET (unmatched)', definition: 'Requests that matched no route.'), '8', '12 ms', Cell::tags([])],
-                ], 6, 'routes')),
+                ], 'routes')),
                 new Digest('queries', 'Queries', 'warn', [[new DigestFigure('Queries', '1,612', series: new Series([3, 5, 2, 8, 6, 9, 4, 7, 5, 8], self::LAST_BUCKET, 60))]], table: self::cardTable([
                     [new Cell('SELECT o.id, o.total, o.created_at, c.name FROM orders o INNER JOIN customers c ON c.id = o.customer_id WHERE o.created_at > ? ORDER BY o.created_at DESC', kind: 'sql'), '1,612', '22 ms', Cell::tags([new Tag('1,204 slow', 'warn')])],
                     [new Cell('(query text unavailable)', 'zero'), '5', '<1 ms', Cell::tags([])],
-                ], 2)),
+                ])),
                 new Digest('missing', 'Exceptions', 'ok', [[new DigestFigure('Exceptions', '0', 'Errors your code did not recover from.', new Series(array_fill(0, 10, 0), self::LAST_BUCKET, 60))]], empty: true, none: 'No exception'),
                 new Digest('users', 'Users', 'bad', [], table: self::cardTable([
                     [Cell::user(self::INSTANCE . '@' . self::HOST), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad')])],
                     [Cell::user('admin'), '291', '12 ms', Cell::tags([])],
-                ], 8)),
+                ])),
                 new Digest('background', 'Background', 'bad', [
                     [new DigestFigure('Messages sent', '150'), new DigestFigure('Handled', '0'), new DigestFigure('Failed', '3', tone: 'bad')],
                     [new DigestFigure('Task runs', '0'), new DigestFigure('Failed', '0')],
@@ -191,7 +190,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                 ], table: self::cardTable([
                     [Cell::entryPoint('message', 'App\\Message\\' . self::SETTING . '\\SendInvoice'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
                     [Cell::entryPoint('command', 'app:import'), '12', '22 ms', Cell::tags([new Tag('1 failed', 'bad')])],
-                ], 2)),
+                ])),
                 new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of(
                     [new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate', definition: 'Reads answered by the cache.')],
                     [
@@ -199,7 +198,6 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                         new Row('2', ['pool' => new Cell('cache.doctrine.orm.default.result', kind: 'code'), 'reads' => new Cell('96'), 'rate' => Cell::bar('72 %', .72)]),
                     ],
                     [new Row('3', ['pool' => new Cell('Other pools'), 'reads' => new Cell('16'), 'rate' => Cell::bar('81 %', .81)], muted: true)],
-                    2,
                     new CardSort('reads'),
                 )),
                 new Digest('jmonitor', 'JMonitor', 'ok', [[new DigestFigure('On disk', '1.1 MB')]], [
@@ -211,13 +209,12 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
     }
 
     /** @param list<array{Cell, string, string, Cell}> $rows */
-    private static function cardTable(array $rows, int $count, ?string $noun = null): ?DigestTable
+    private static function cardTable(array $rows, ?string $noun = null): ?DigestTable
     {
         return DigestTable::of(
             [new Column('name', 'Name', false), new Column('runs', 'Runs', sort: 'runs'), new Column('avg', 'Avg', sort: 'avg'), new Column('problems', 'Problems', false, 'problems')],
             array_map(static fn(array $row): Row => new Row($row[0]->text, ['name' => $row[0], 'runs' => new Cell($row[1]), 'avg' => new Cell($row[2]), 'problems' => $row[3]]), $rows),
             [],
-            $count,
             new CardSort('problems'),
             'runs',
             $noun,

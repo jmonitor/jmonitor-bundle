@@ -50,8 +50,8 @@
         <div class="jm-card__head jm-pills__head">
             <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/icon/stack.html.twig', {}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-stack-components">Stack</h2>
-{% if stack.read is not null %}
-            <span class="jm-card__mention">{{ stack.read }}</span>
+{% if stack.pills|filter(pill => pill.path is not null and (pill.path|split('/')|first) in screens) is not empty %}
+            <span class="jm-card__mention">Click a component for its details</span>
 {% endif %}
         </div>
         <div class="jm-card__body">

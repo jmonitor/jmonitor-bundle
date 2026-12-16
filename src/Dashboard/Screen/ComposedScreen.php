@@ -112,7 +112,7 @@ final class ComposedScreen implements RecordedScreenInterface, DigestSourceInter
             empty: $empty,
             names: $names,
             alerts: $alerts,
-            table: DigestTable::of($columns, $rows, $others, \count($runs), $sort, 'runs', followed: false),
+            table: DigestTable::of($columns, $rows, $others, $sort, 'runs', followed: false),
         );
     }
 

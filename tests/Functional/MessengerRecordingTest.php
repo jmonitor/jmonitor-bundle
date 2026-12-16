@@ -165,7 +165,7 @@ final class MessengerRecordingTest extends WebTestCase
         $card = $crawler->filter('section.jm-digest--background');
         static::assertCount(1, $card);
         static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
-        static::assertSame(['Background', 'bad'], [$card->filter('.jm-digest__head')->text(), $card->attr('data-jm-verdict')]);
+        static::assertSame(['Background', 'bad'], [$card->filter('.jm-digest__head > h2')->text(), $card->attr('data-jm-verdict')]);
         static::assertSame(['MSG', Ping::class], [$card->filter('tbody th .jm-method')->text(), $card->filter('tbody th code')->text()]);
         static::assertSame('1 failed', $card->filter('tbody .jm-tag--bad')->text());
         static::assertSame('Problems↓', $card->filter('[aria-sort]')->text());

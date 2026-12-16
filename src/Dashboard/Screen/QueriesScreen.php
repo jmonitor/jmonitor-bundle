@@ -147,7 +147,6 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
                 self::cardColumns(),
                 array_map(static fn(ReportRow $row): Row => self::queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),
                 $report->other === null ? [] : [self::queryRow($report->other, 0.0, true, false)],
-                $report->keyCount,
                 $sort,
                 self::RESTING,
             ),

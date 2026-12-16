@@ -955,7 +955,9 @@ final class StylesheetTest extends TestCase
     public function testTheHeadOfACardOfAScreenIsOneRowWithAButtonAsLargeAsAFinger(): void
     {
         static::assertSame([['flex-wrap', 'nowrap'], ['gap', '8px'], ['min-height', '48px'], ['margin-bottom', '8px'], ['padding', '0 calc(var(--jm-card-gutter) - 14px) 0 var(--jm-card-gutter)']], self::declarationsOf('.jm .jm-digest__head', null), 'written under .jm, or the head of a card wins');
-        static::assertContains(['flex', '0 1 auto'], self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 'Top 5 follows the title');
+        static::assertSame([['flex', 'none']], \array_slice(self::declarationsOf('.jm .jm-digest__head .jm-card__title', null), 0, 1), 'its name is never cut');
+        static::assertContains(['flex', '0 1 auto'], self::declarationsOf('.jm-digest__top', null), 'the words of its top are, where they have no room');
+        static::assertSame([['display', 'none']], self::declarationsOf('.jm-digest__noun', '@container jm-digests (width < 440px)'));
         foreach (['.jm .jm-digest__head .jm-card__title', '.jm .jm-pills__head .jm-card__title'] as $title) {
             static::assertContains(['font-size', '19px'], self::declarationsOf($title, null), $title);
         }

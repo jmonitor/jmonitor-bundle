@@ -123,7 +123,6 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
                 $columns,
                 array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows),
                 $report->other === null ? [] : [self::row($report->other, 0, true)],
-                $report->keyCount,
                 $sort,
                 self::RESTING,
             ),

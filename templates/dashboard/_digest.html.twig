@@ -3,8 +3,16 @@
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
-{% if digest.table is not null and digest.table.cut %}
-        <span class="jm-digest__top">Top {{ constant('MAX_LINES', digest) }}{{ digest.table.noun is not null ? ' ' ~ digest.table.noun }}</span>
+{% if digest.table is not null %}
+{% set sorts = digest.table.columns|filter(column => column.sort is not null) %}
+{% set current = sorts|filter(column => column.sort == digest.table.sort)|first %}
+        <span class="jm-digest__top"><span class="jm-digest__words">{{ digest.table.direction == 'asc' ? 'Bottom' : 'Top' }} {{ constant('MAX_LINES', digest) }}{% if digest.table.noun is not null %}<span class="jm-digest__noun"> {{ digest.table.noun }}</span>{% endif %} by</span> <button type="button" class="jm-digest__by" id="jm-digest-{{ digest.id }}-by" popovertarget="jm-digest-{{ digest.id }}-sorts" aria-label="{{ current.label|lower }}, change the sort">{{ current.label|lower }}<svg class="jm-digest__chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg></button></span>
+        <div class="jm-digest__sorts" id="jm-digest-{{ digest.id }}-sorts" popover role="group" aria-label="Sort {{ digest.title }} by" data-jm-sorts>
+{% for column in sorts %}
+{% set active = column.sort == digest.table.sort %}
+            <button type="button" class="jm-digest__choice" id="jm-digest-{{ digest.id }}-by-{{ column.sort }}"{% if active %} aria-current="true"{% endif %} data-jm-card="{{ digest.id }}" data-jm-card-sort="{{ column.sort }}.{{ active ? digest.table.direction : 'desc' }}">{{ column.label }}{% if active %}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg>{% endif %}</button>
+{% endfor %}
+        </div>
 {% endif %}
 {% if digest.id in screens %}
 {% set query = (period ? {period: period.label} : {})|merge(digest.table is not null ? digest.table.query : {}) %}

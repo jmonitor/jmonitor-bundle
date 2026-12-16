@@ -495,7 +495,7 @@ final class DashboardTest extends WebTestCase
 
         $requests = $crawler->filter('section.jm-digest--requests');
         static::assertSame('/jmonitor/requests?period=1h', $requests->filter('a#jm-digest-requests-open')->attr('href'));
-        static::assertSame('Requests', $requests->filter('.jm-digest__head')->text());
+        static::assertSame('Requests', $requests->filter('.jm-digest__head > h2')->text());
         static::assertSame('Requests 3', $crawler->filter('.jm-digest--curve .jm-digest__figure')->first()->text());
         static::assertCount(1, $requests->filter('.jm-digest__group > .jm-curve > svg.jm-sparkline'));
         static::assertSame(['app_hello'], $requests->filter('tbody .jm-digest__name')->each(static fn(Crawler $name): string => $name->text()));
@@ -575,7 +575,7 @@ final class DashboardTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/overview?rest=1');
         $card = $crawler->filter('section.jm-digest--background');
 
-        static::assertSame('Background', $card->filter('.jm-digest__head')->text());
+        static::assertSame('Background', $card->filter('.jm-digest__head > h2')->text());
         static::assertSame(
             [['Messages sent 3', 'Handled 3', 'Failed 0'], ['Task runs 1', 'Failed 0'], ['Command runs 1', 'Failed 0']],
             $card->filter('.jm-digest__group')->each(static fn(Crawler $group): array => $group->filter('.jm-digest__figure')->each(static fn(Crawler $figure): string => $figure->text())),

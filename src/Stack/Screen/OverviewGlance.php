@@ -16,7 +16,6 @@ use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Read\ReadMode;
 use Jmonitor\JmonitorBundle\Stack\Reading\ServerReading;
-use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ServerDetail;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Psr\Clock\ClockInterface;
@@ -38,7 +37,7 @@ final class OverviewGlance implements StackGlanceInterface
     public function __construct(
         ContainerInterface $services,
         private readonly CardBuilder $cards,
-        private readonly ClockInterface $clock,
+        ClockInterface $clock,
     ) {
         $this->parts = new StackScreenParts($services, $clock);
     }
@@ -55,7 +54,6 @@ final class OverviewGlance implements StackGlanceInterface
         $working = $state->cache !== CacheState::OutOfOrder;
         $server = null;
         $pills = [];
-        $readAt = [];
 
         foreach ($state->components as $component) {
             $instances = array_values(array_filter($component->instances, StackScreenParts::tells(...)));
@@ -67,11 +65,9 @@ final class OverviewGlance implements StackGlanceInterface
             if ($component->component === Component::System) {
                 $server = $this->server($instances[0], $health, $working);
             } else {
-                [$pills[], $readAt[]] = $this->pill($component->component, $instances, $health, $working);
+                $pills[] = $this->pill($component->component, $instances, $health, $working);
             }
         }
-
-        $read = max([0, ...$readAt]);
 
         return new StackGlance(
             $server,
@@ -81,7 +77,6 @@ final class OverviewGlance implements StackGlanceInterface
             $state->node,
             StackScreenParts::notDetected($state),
             StackScreenParts::followUp($state),
-            $read === 0 ? null : Sections::read($read, $this->clock->now()->getTimestamp()),
             self::alerts($health),
         );
     }
@@ -131,20 +126,16 @@ final class OverviewGlance implements StackGlanceInterface
 
     /**
      * @param non-empty-list<InstanceState> $instances
-     *
-     * @return array{ComponentPill, int} the pill, and when the latest of its instances was read, 0 when none was
      */
-    private function pill(Component $component, array $instances, StackHealth $health, bool $working): array
+    private function pill(Component $component, array $instances, StackHealth $health, bool $working): ComponentPill
     {
         $worst = null;
         $versions = [];
-        $readAt = 0;
 
         foreach ($instances as $instance) {
             $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
             [$tone, $hint, $checked] = StackScreenParts::tone($component, $card, $health->of($component, $instance->id));
             $versions[] = self::version($component, $card->version);
-            $readAt = max($readAt, $card->readAt ?? 0);
 
             if ($worst === null || self::RANKS[$tone] > self::RANKS[$worst[1]]) {
                 $worst = [$card, $tone, $hint, $checked];
@@ -154,7 +145,7 @@ final class OverviewGlance implements StackGlanceInterface
         [$card, $tone, $hint, $checked] = $worst;
         $versions = array_unique($versions);
 
-        return [new ComponentPill(
+        return new ComponentPill(
             $component->value,
             $component->label(),
             $tone,
@@ -163,7 +154,7 @@ final class OverviewGlance implements StackGlanceInterface
             !$checked && $card->reason === null && $card->reading,
             $card->path,
             $card->query,
-        ), $readAt];
+        );
     }
 
     /** Such as "8.4.3" for "MySQL 8.4.3" on the pill of MySQL; another product keeps its name, such as "MariaDB 11.4.2". */
