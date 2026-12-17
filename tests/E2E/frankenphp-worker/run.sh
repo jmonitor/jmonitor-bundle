@@ -9,7 +9,7 @@ export JMONITOR_FIXTURE_FEATURES=embed,easyadmin,queues,mysql,postgresql,redis
 BASE="http://127.0.0.1:$PORT"
 ADMIN=admin:test
 COMPOSE="docker compose -p jmonitor-bundle-e2e-worker -f compose.yaml"
-REDIS_CARD="redis.database:${JMONITOR_E2E_REDIS_PORT:-36380}"
+REDIS_CARD="redis.database:${JMONITOR_E2E_REDIS_PORT:-26380}"
 
 cleanup() {
     $COMPOSE down --volumes --remove-orphans >/dev/null 2>&1

@@ -14,9 +14,9 @@ services:
       JMONITOR_FLUSH_INTERVAL: "${JMONITOR_FLUSH_INTERVAL:-1}"
       JMONITOR_FIXTURE_FEATURES: "${JMONITOR_FIXTURE_FEATURES:-}"
       JMONITOR_FIXTURE_FRANKENPHP_ENDPOINT: "${JMONITOR_FIXTURE_FRANKENPHP_ENDPOINT:-}"
-      JMONITOR_FIXTURE_MYSQL_URL: mysql://jmonitor:jmonitor@database:${JMONITOR_E2E_MYSQL_PORT:-33307}/jmonitor
-      JMONITOR_FIXTURE_PGSQL_URL: postgresql://jmonitor:jmonitor@database:${JMONITOR_E2E_PGSQL_PORT:-35433}/jmonitor
-      JMONITOR_FIXTURE_REDIS_URL: redis://database:${JMONITOR_E2E_REDIS_PORT:-36380}
+      JMONITOR_FIXTURE_MYSQL_URL: mysql://jmonitor:jmonitor@database:${JMONITOR_E2E_MYSQL_PORT:-23307}/jmonitor
+      JMONITOR_FIXTURE_PGSQL_URL: postgresql://jmonitor:jmonitor@database:${JMONITOR_E2E_PGSQL_PORT:-25433}/jmonitor
+      JMONITOR_FIXTURE_REDIS_URL: redis://database:${JMONITOR_E2E_REDIS_PORT:-26380}
       JMONITOR_E2E_WORKERS: "${JMONITOR_E2E_WORKERS:-1}"
     ports:
       - "${JMONITOR_E2E_PORT:-8090}:80"
@@ -42,7 +42,7 @@ services:
       MYSQL_PASSWORD: jmonitor
       MYSQL_ROOT_PASSWORD: root
     ports:
-      - "${JMONITOR_E2E_MYSQL_PORT:-33307}:3306"
+      - "${JMONITOR_E2E_MYSQL_PORT:-23307}:3306"
     volumes:
       - ../../mysql-init.sql:/docker-entrypoint-initdb.d/mysql-init.sql:ro
     healthcheck:
@@ -59,7 +59,7 @@ services:
       POSTGRES_USER: jmonitor
       POSTGRES_PASSWORD: jmonitor
     ports:
-      - "${JMONITOR_E2E_PGSQL_PORT:-35433}:5432"
+      - "${JMONITOR_E2E_PGSQL_PORT:-25433}:5432"
     volumes:
       - ../../postgres-init.sql:/docker-entrypoint-initdb.d/postgres-init.sql:ro
     healthcheck:
@@ -71,7 +71,7 @@ services:
   redis:
     image: redis:8-alpine
     ports:
-      - "${JMONITOR_E2E_REDIS_PORT:-36380}:6379"
+      - "${JMONITOR_E2E_REDIS_PORT:-26380}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
