@@ -13,7 +13,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
 | Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
-| Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
+| Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
 | A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
 
 What each screen counts, and what it never keeps, is in [Recording](recording.md).
@@ -55,15 +55,15 @@ A card of the Overview and the screen it opens start on the same sort: by `Probl
 | HTTP calls | the highest average time |
 | Users | the most requests |
 | Background, `Messages` and `Commands` | the latest run |
-| Background, `Scheduled tasks` | the next run, the soonest first, with or without a problem |
+| Background, `Scheduled tasks` | the late tasks, the latest first, then the next run, the soonest first, whether a run failed or not |
 
 A click on a header sorts a card by that column, a second one turns the order around. A card names its sort beside its title, as in `Top 5 routes by p95`, or `Bottom 5` in the ascending order: a click on it lists the sorts. The three tables of Background are sorted by their headers alone, each on its own. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort, but for Background. Without JavaScript, the cards keep the sort they start on.
 
 ## The checks of the application
 
-A check is raised as soon as one occurrence is recorded in the period shown. It is listed with its identifier in its screen, and shows there on its key figure and on the tag of its row. On the Overview it shows on the card of its screen.
+A check is raised as soon as one occurrence is recorded in the period shown, but for `tasks.late`, which is judged now, whatever the period. It is listed with its identifier in its screen, and shows there on its key figure and on the tag of its row. On the Overview it shows on the card of its screen.
 
-The two counters of the header add up the critical checks and the warnings raised: those of the application over the period shown, and those of the stack at its last read, an `Info` check of the stack not counting. A click lists them, the critical ones first; each line opens the screen or the component that raised it.
+The two counters of the header add up the critical checks and the warnings raised: those of the application over the period shown, the late tasks of now, and those of the stack at its last read, an `Info` check of the stack not counting. A click lists them, the critical ones first; each line opens the screen or the component that raised it.
 
 | Check | Severity | Screen | Raised by | Threshold |
 |---|---|---|---|---|
@@ -76,6 +76,7 @@ The two counters of the header add up the critical checks and the warnings raise
 | `cache.low_hit_rate` | Warning | Cache | a cache pool that found less than half of its reads | 20 reads or more in the period, not configurable |
 | `messages.failed` | Critical | Background | a message that failed in a worker and will not be retried | none |
 | `tasks.failed` | Critical | Background | a run of a scheduled task that ended with an exception | none |
+| `tasks.late` | Critical | Background | a scheduled task that should have run by now: see [Late tasks](recording.md#late-tasks) | 5 minutes after its time, plus its longest run, not configurable |
 | `commands.failed` | Critical | Background | a command run that ended with a non-zero exit code | none |
 
 - No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the stack.

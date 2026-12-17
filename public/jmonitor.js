@@ -185,7 +185,7 @@
         for (var i = 0; i < times.length; i++) {
             var date = new Date(parseInt(times[i].getAttribute('data-jm-at'), 10) * SECOND);
             var days = (date - Date.now()) / (24 * 3600 * SECOND);
-            var day = days < 1 ? '' : date.toLocaleDateString([], days < 6 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) + ' ';
+            var day = Math.abs(days) < 1 ? '' : date.toLocaleDateString([], Math.abs(days) < 6 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) + ' ';
 
             times[i].textContent = day + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             times[i].hidden = false;

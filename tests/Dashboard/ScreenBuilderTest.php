@@ -1056,13 +1056,13 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder($this->backgroundReader(failed: 2))->create($this->background(), '6h', null, null);
 
         static::assertSame(['section messages', 'section tasks', 'section commands'], self::shape($page));
-        foreach (['messages' => ['Sent', 'Handled', 'Failed'], 'tasks' => ['Runs', 'Failed'], 'commands' => ['Runs', 'Failed']] as $id => $labels) {
+        foreach (['messages' => ['Sent', 'Handled', 'Failed'], 'tasks' => ['Runs', 'Failed', 'Late'], 'commands' => ['Runs', 'Failed']] as $id => $labels) {
             $section = self::sectionOf($page, $id);
             static::assertSame([Block::TILES, Block::TABLE], self::types($section->blocks), $id);
             $tiles = $section->blocks[0]->content;
             static::assertIsArray($tiles);
             static::assertSame($labels, array_map(static fn(Tile $tile): string => $tile->label, $tiles), $id);
-            $failed = $tiles[\count($tiles) - 1];
+            $failed = $tiles[(int) array_search('Failed', $labels, true)];
             static::assertSame(['2', 'Critical', $id . '.problems', $id], [$failed->value, $failed->tag?->text, $failed->sort, $failed->table], $id);
             static::assertInstanceOf(Table::class, $section->blocks[1]->content);
             static::assertFalse($section->blocks[1]->content->titled, $id);
@@ -1079,7 +1079,7 @@ final class ScreenBuilderTest extends TestCase
         $page = $this->builder($this->backgroundReader(failed: 0, rows: false))->create($this->background(), null, null, null);
 
         static::assertSame(['section messages', 'section tasks', 'section commands'], self::shape($page));
-        foreach (['messages' => ['0', '0', '0'], 'tasks' => ['0', '0'], 'commands' => ['0', '0']] as $id => $values) {
+        foreach (['messages' => ['0', '0', '0'], 'tasks' => ['0', '0', '0'], 'commands' => ['0', '0']] as $id => $values) {
             $section = self::sectionOf($page, $id);
             static::assertSame([Block::TILES], self::types($section->blocks), $id);
             $tiles = $section->blocks[0]->content;

@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\KeyedCheckInterface;
+use Jmonitor\JmonitorBundle\Dashboard\Check\LateTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
@@ -63,6 +64,7 @@ final class ApplicationChecksTest extends TestCase
         yield 'cache.low_hit_rate' => ['cache.low_hit_rate', 'warn', 'Warning', '1 pool under 50 %', '1,204 pools under 50 %'];
         yield 'messages.failed' => ['messages.failed', 'bad', 'Critical', '1 failed message', '1,204 failed messages'];
         yield 'tasks.failed' => ['tasks.failed', 'bad', 'Critical', '1 failed task run', '1,204 failed task runs'];
+        yield 'tasks.late' => ['tasks.late', 'bad', 'Critical', '1 late task', '1,204 late tasks'];
         yield 'commands.failed' => ['commands.failed', 'bad', 'Critical', '1 failed command run', '1,204 failed command runs'];
     }
 
@@ -318,6 +320,7 @@ final class ApplicationChecksTest extends TestCase
             new CacheHitRateCheck(),
             new FailedMessagesCheck(),
             new FailedTasksCheck(),
+            new LateTasksCheck(),
             new FailedCommandsCheck(),
         ]);
     }

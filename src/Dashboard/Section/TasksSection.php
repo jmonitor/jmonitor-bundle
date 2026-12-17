@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\LateTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTask;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
@@ -31,20 +32,27 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 /**
  * The average duration is -1 for a task that did not run in the period, which sorts it below every task that did.
  *
- * @phpstan-type Task array{key: string, label: string, trigger: ?string, next: ?int, runs: int, total: float, avg: float, failed: int, last: int, lastFailed: int}
+ * @phpstan-type Task array{key: string, label: string, trigger: ?string, next: ?int, late: ?int, runs: int, total: float, avg: float, failed: int, last: int, lastFailed: int, longest: int}
  */
 final class TasksSection implements SectionInterface, DigestPartInterface
 {
     private const LIMIT = 50;
     private const NONE = '—';
     private const OTHER_TASKS = 'Other tasks';
-    private const CHECK = 'tasks.failed';
+    private const FAILED = 'tasks.failed';
+    private const LATE = 'tasks.late';
 
+    /**
+     * @param bool $recording     whether the runs are recorded: without it, every task would end up late
+     * @param int  $flushInterval in seconds
+     */
     public function __construct(
         private readonly bool $available,
         private readonly DeclaredTasks $declared,
         private readonly ApplicationChecks $checks,
         private readonly LastRuns $lastRuns = new LastRuns(),
+        private readonly bool $recording = true,
+        private readonly int $flushInterval = 0,
     ) {}
 
     public function id(): string
@@ -71,6 +79,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'runs' => 'desc',
             'avg' => 'desc',
             'problems' => 'desc',
+            'late' => 'desc',
         ];
     }
 
@@ -79,9 +88,9 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $report = $reader->read(new ReportQuery($period, $now, Family::Task));
 
         $tasks = self::sorted($this->tasks($reader, $period, $now, $report), $sort, $direction);
-        $rows = array_map(static fn(array $task): Row => self::row($task, $now), \array_slice($tasks, 0, self::LIMIT));
+        $rows = array_map(fn(array $task): Row => $this->row($task, $now), \array_slice($tasks, 0, self::LIMIT));
         if ($report->other !== null) {
-            $rows[] = self::row(self::ranTask($report->other->hash, $report->other, null), $now, true);
+            $rows[] = $this->row(self::ranTask($report->other->hash, $report->other, null), $now, true);
         }
 
         return new ScreenView(
@@ -94,7 +103,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('problems', 'Problems', false, 'problems'),
             ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, wide: true)],
-            tiles: $this->tiles($report),
+            tiles: $this->tiles($report, self::late($tasks)),
         );
     }
 
@@ -114,24 +123,25 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         ];
         $sort = $context->sort($card, $columns, 'next', 'asc');
         $tasks = self::sorted($this->tasks($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
+        $late = self::late($tasks);
 
         return new DigestPart(
             DigestTable::of(
                 $columns,
-                array_map(static fn(array $task): Row => self::digestRow($task, $context->now), $tasks),
-                $report->other === null ? [] : [self::digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)],
+                array_map(fn(array $task): Row => $this->digestRow($task, $context->now), $tasks),
+                $report->other === null ? [] : [$this->digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)],
                 $sort,
                 followed: false,
             ),
-            $report->rows === [] && $report->other === null,
-            $this->tiles($report),
+            $report->rows === [] && $report->other === null && $late === 0,
+            $this->tiles($report, $late),
         );
     }
 
     /** @param Task $task */
-    private static function digestRow(array $task, int $now, bool $other = false): Row
+    private function digestRow(array $task, int $now, bool $other = false): Row
     {
-        $cells = self::row($task, $now, $other)->cells;
+        $cells = $this->row($task, $now, $other)->cells;
 
         return new Row($task['key'], [
             'name' => $cells['task'],
@@ -147,11 +157,13 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     /** @return list<Task> the declared ones, and those that ran in the period without being declared any more */
     private function tasks(ReaderInterface $reader, Period $period, int $now, Report $report): array
     {
-        $kept = self::withRows([], $this->lastRuns->read($reader, $period, $now, Family::Task, $report, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED])->rows);
+        $kept = self::withRows([], $this->lastRuns->read($reader, $period, $now, Family::Task, $report, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED, Metric::TASK_DURATION])->rows);
+        $lastRuns = array_filter(array_map(static fn(array $task): int => $task['last'], $kept));
         $tasks = [];
 
-        foreach ($this->declared->all($now, array_map(static fn(array $task): int => $task['last'], $kept)) as $task) {
-            $tasks[$task->identity()] = self::declaredTask($task->identity(), $task);
+        foreach ($this->declared->all($now, $lastRuns) as $task) {
+            $identity = $task->identity();
+            $tasks[$identity] = self::declaredTask($identity, $task, $this->isLate($task->due, $now, $kept[$identity]['longest'] ?? 0));
         }
 
         $tasks = self::withRows($tasks, $report->rows);
@@ -165,6 +177,17 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         return array_values($tasks);
     }
 
+    private function isLate(?int $due, int $now, int $longest): bool
+    {
+        return $due !== null && $this->recording && $this->checks->severity(self::LATE) !== null && LateTasksCheck::isLate($due, $now, $longest, $this->flushInterval);
+    }
+
+    /** @param list<Task> $tasks */
+    private static function late(array $tasks): int
+    {
+        return \count(array_filter($tasks, static fn(array $task): bool => $task['late'] !== null));
+    }
+
     /** @return list<Tag> */
     private static function tags(int $failed): array
     {
@@ -172,39 +195,46 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     }
 
     /** @return list<Tile> */
-    private function tiles(Report $report): array
+    private function tiles(Report $report, int $late): array
     {
-        $failed = $report->totals[Metric::TASK_FAILED]->count ?? 0;
-        $severity = $failed > 0 ? $this->checks->severity(self::CHECK) : null;
-
         return [
             new Tile('Runs', Format::number($report->totals[Metric::TASK_DURATION]->count ?? 0), 'Runs started by the schedule.'),
-            new Tile(
-                'Failed',
-                Format::number($failed),
-                'Runs whose task threw.',
-                $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-                sort: $severity === null ? null : $this->id() . '.problems',
-                table: $severity === null ? null : 'tasks',
-                check: $this->checks->line(self::CHECK, $failed),
-            ),
+            $this->problem('Failed', $report->totals[Metric::TASK_FAILED]->count ?? 0, 'Runs whose task threw.', self::FAILED, 'problems'),
+            $this->problem('Late', $late, 'Tasks that should have run by now, whatever the period.', self::LATE, 'late'),
         ];
     }
 
+    private function problem(string $label, int $count, string $definition, string $check, string $sort): Tile
+    {
+        $severity = $count > 0 ? $this->checks->severity($check) : null;
+
+        return new Tile(
+            $label,
+            Format::number($count),
+            $definition,
+            $severity === null ? null : new Tag($severity->label(), $severity->tone()),
+            sort: $severity === null ? null : $this->id() . '.' . $sort,
+            table: $severity === null ? null : 'tasks',
+            check: $this->checks->line($check, $count),
+        );
+    }
+
     /** @return Task */
-    private static function declaredTask(string $identity, DeclaredTask $task): array
+    private static function declaredTask(string $identity, DeclaredTask $task, bool $late): array
     {
         return [
             'key' => hash('xxh128', $identity),
             'label' => $task->label,
             'trigger' => $task->trigger,
             'next' => $task->nextRun,
+            'late' => $late ? $task->due : null,
             'runs' => 0,
             'total' => 0.0,
             'avg' => -1.0,
             'failed' => 0,
             'last' => 0,
             'lastFailed' => 0,
+            'longest' => 0,
         ];
     }
 
@@ -237,12 +267,14 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'label' => $key->label ?? $row->key,
             'trigger' => $key?->trigger,
             'next' => null,
+            'late' => null,
             'runs' => $runs,
             'total' => $total,
             'avg' => $runs === 0 ? -1.0 : $total / $runs,
             'failed' => $row->count(Metric::TASK_FAILED),
             'last' => (int) $row->max(Metric::TASK_LAST_RUN),
             'lastFailed' => (int) $row->max(Metric::TASK_FAILED),
+            'longest' => (int) ceil($row->max(Metric::TASK_DURATION) / 1000),
         ];
     }
 
@@ -264,11 +296,12 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'failed' => $task['failed'] + $ran['failed'],
             'last' => max($task['last'], $ran['last']),
             'lastFailed' => max($task['lastFailed'], $ran['lastFailed']),
+            'longest' => max($task['longest'], $ran['longest']),
         ] + $task;
     }
 
     /** @param Task $task */
-    private static function row(array $task, int $now, bool $other = false): Row
+    private function row(array $task, int $now, bool $other = false): Row
     {
         $ran = $task['runs'] > 0;
         $none = new Cell(self::NONE, 'zero');
@@ -277,7 +310,11 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         return new Row($task['key'], [
             'task' => $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'code'),
             'schedule' => $task['trigger'] === null ? $none : new Cell($task['trigger']),
-            'next' => $task['next'] === null ? $none : Cell::when($task['next'], $now),
+            'next' => match (true) {
+                $task['late'] !== null => Cell::late($task['late'], $now, $task['next'], $this->checks->severity(self::LATE)?->tone() ?? 'bad'),
+                $task['next'] !== null => Cell::when($task['next'], $now),
+                default => $none,
+            },
             'last' => $lastFailed ? new Cell(Format::ago($task['last'], $now) . ' · failed', 'bad') : self::ranAt($task['last'], $now),
             'runs' => new Cell(Format::number($task['runs']), $ran ? null : 'zero'),
             'avg' => $ran ? new Cell(Format::duration($task['avg'])) : $none,
@@ -296,13 +333,15 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private static function sorted(array $tasks, string $sort, string $direction): array
     {
         $sign = $direction === 'asc' ? 1 : -1;
+        $when = static fn(array $task): ?int => $task['late'] ?? $task['next'];
 
-        usort($tasks, static fn(array $a, array $b): int => ($sort === 'next' ? ($a['next'] === null) <=> ($b['next'] === null) : 0) ?: $sign * match ($sort) {
+        usort($tasks, static fn(array $a, array $b): int => ($sort === 'next' ? ($when($a) === null) <=> ($when($b) === null) : 0) ?: $sign * match ($sort) {
             'task' => strcmp($a['label'], $b['label']),
             'last', 'runs', 'avg' => $a[$sort] <=> $b[$sort],
             'problems' => $a['failed'] <=> $b['failed'],
-            default => ($a['next'] ?? 0) <=> ($b['next'] ?? 0),
-        } ?: ($a['next'] ?? \PHP_INT_MAX) <=> ($b['next'] ?? \PHP_INT_MAX) ?: strcmp($a['label'], $b['label']) ?: strcmp($a['key'], $b['key']));
+            'late' => ($b['late'] ?? \PHP_INT_MAX) <=> ($a['late'] ?? \PHP_INT_MAX),
+            default => ($when($a) ?? 0) <=> ($when($b) ?? 0),
+        } ?: ($when($a) ?? \PHP_INT_MAX) <=> ($when($b) ?? \PHP_INT_MAX) ?: strcmp($a['label'], $b['label']) ?: strcmp($a['key'], $b['key']));
 
         return $tasks;
     }

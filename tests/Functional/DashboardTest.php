@@ -970,7 +970,7 @@ final class DashboardTest extends WebTestCase
             ['Handled', '3', 'Times a worker handled a message, failed and retried attempts included.'],
             ['Failed', '0', 'Messages that failed for good, without a retry left.'],
         ], $totals('messages'));
-        static::assertSame([['Runs', '1', 'Runs started by the schedule.'], ['Failed', '0', 'Runs whose task threw.']], $totals('tasks'));
+        static::assertSame([['Runs', '1', 'Runs started by the schedule.'], ['Failed', '0', 'Runs whose task threw.'], ['Late', '0', 'Tasks that should have run by now, whatever the period.']], $totals('tasks'));
         static::assertSame([
             ['Runs', '1', 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.'],
             ['Failed', '0', 'Runs that ended with an exit code other than 0.'],
@@ -1028,8 +1028,8 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $modal->filter('.jm-modal__aside > section.jm-mtotals h3')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['jm-tasks'], $modal->filter('.jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')), 'a part without a table only has its totals');
-        static::assertSame(['0', '0', '0', '0', '0', '0', '0'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
-        static::assertCount(7, $modal->filter('.jm-dlist__figure--zero'));
+        static::assertSame(['0', '0', '0', '0', '0', '0', '0', '0'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
+        static::assertCount(8, $modal->filter('.jm-dlist__figure--zero'));
         static::assertCount(4, $modal->filter('section#jm-tasks tr[data-jm-task]'));
         static::assertCount(1, $modal->filter('table'));
         static::assertCount(0, $modal->filter('.jm-mchecks, .jm-state, .jm-tag, .jm-tile'));

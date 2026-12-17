@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\LateTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
@@ -154,6 +155,9 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->tag('jmonitor.check');
 
     $services->set(FailedTasksCheck::class)
+        ->tag('jmonitor.check');
+
+    $services->set(LateTasksCheck::class)
         ->tag('jmonitor.check');
 
     $services->set(FailedCommandsCheck::class)
@@ -302,7 +306,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     }
 
     $services->set(TasksSection::class)
-        ->args([param('jmonitor.recording.scheduler'), service(DeclaredTasks::class), service(ApplicationChecks::class), service(LastRuns::class)]);
+        ->args([param('jmonitor.recording.scheduler'), service(DeclaredTasks::class), service(ApplicationChecks::class), service(LastRuns::class), param('jmonitor.recording.enabled'), param('jmonitor.recording.flush_interval')]);
 
     $services->set(CommandsSection::class)
         ->args([param('jmonitor.recording.commands.enabled'), service(ApplicationChecks::class), service(LastRuns::class)]);

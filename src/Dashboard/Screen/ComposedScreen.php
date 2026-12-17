@@ -10,7 +10,9 @@ use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\DigestPartInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
+use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
 final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterface
 {
@@ -70,16 +72,21 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
         $parts = [];
         $empty = true;
         $alerts = [];
+        $checks = [];
 
         foreach ($this->digested() as $section) {
             $card = $this->cardOf($section);
             $part = $section->digestPart($context, $card);
             $parts[] = new CardPart($card, $section->title(), $part->table);
             $empty = $empty && $part->empty;
+            array_push($checks, ...array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $part->tiles));
             array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));
         }
 
-        return new Digest($this->id, $this->digestTitle(), $context->tone($this->id), [], empty: $empty, alerts: $alerts, parts: $parts);
+        $tones = [$context->tone($this->id), Tile::worstTone($checks)];
+        $tone = \in_array('bad', $tones, true) ? 'bad' : (\in_array('warn', $tones, true) ? 'warn' : 'ok');
+
+        return new Digest($this->id, $this->digestTitle(), $tone, [], empty: $empty, alerts: $alerts, parts: $parts);
     }
 
     /** @return list<SectionInterface> the available ones */
