@@ -208,7 +208,7 @@ released_packages() {
 expect_overview() {
     case "$2" in
         /admin/*)
-            flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring[ ]*</h1>' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
+            flat "$1" | grep -q '<h1 class="title">[ ]*Monitoring <span class="jm jm--easyadmin ea-not-prose" data-jm-theme="auto"><span class="jm-version" data-jm-slot="version">' || fail "$2 is not titled Monitoring in the header of EasyAdmin"
             flat "$1" | grep -q '<h2 class="jm-visually-hidden">Overview</h2>' || fail "$2 does not name the Overview for a screen reader"
             screens=/admin/jmonitor
             ;;

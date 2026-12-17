@@ -107,7 +107,7 @@ final class StackScreenTest extends WebTestCase
         $notes = $modal->filter('.jm-modal__note')->each(static fn(Crawler $note): string => $note->text());
         static::assertSame([\PHP_VERSION, false], [$modal->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'), \in_array(\PHP_VERSION, $notes, true)], 'the version is in its card, not in the head');
         static::assertMatchesRegularExpression('/^read /', $notes[0] ?? '');
-        static::assertCount(0, $modal->filter('h1, .jm-modal__body h2, .jm-heading, .jm-lead, .jm-guide, .jm-checks, .jm-state, .jm-chead, details:not(.jm-cchecks__card)'));
+        static::assertCount(0, $modal->filter('h1, .jm-modal__body h2, .jm-heading, .jm-lead, .jm-guide, .jm-checks, .jm-state, .jm-chead, details:not(.jm-fold)'));
         $shown = $modal->text();
         foreach ($modal->filter('.jm-dgauge__word')->each(static fn(Crawler $word): string => $word->text()) as $word) {
             $shown = (string) preg_replace('/' . preg_quote($word, '/') . '/', '', $shown, 1);

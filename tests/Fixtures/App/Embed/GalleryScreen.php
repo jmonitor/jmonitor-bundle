@@ -19,7 +19,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -209,10 +208,6 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     )),
                     new CardPart('background-commands', 'Commands'),
                 ]),
-                new Digest('jmonitor', 'JMonitor', 'ok', [[new DigestFigure('On disk', '1.1 MB')]], [
-                    new DigestLine('jmonitor/jmonitor-bundle', 'v3.0.0'),
-                    new DigestLine('jmonitor/collector', 'v2.6.0', new Tag('v2.7.0 available', 'warn')),
-                ], true),
             ]),
         ];
     }

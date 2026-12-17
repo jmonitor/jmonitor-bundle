@@ -42,6 +42,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
+use Jmonitor\JmonitorBundle\Dashboard\View\Version;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -330,11 +331,10 @@ final class OverviewScreenTest extends TestCase
         static::assertSame(['jmonitor/jmonitor-bundle', 'jmonitor/collector'], $source->asked);
         static::assertEquals([
             new CardSetting('jmonitor/jmonitor-bundle', 'v3.0.0', mark: new Mark('ok', 'Up to date')),
-            new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('warn', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
+            new CardSetting('jmonitor/collector', 'v2.6.0', mark: new Mark('info', '2.7.0 available'), link: 'https://github.com/jmonitor/collector/releases/tag/v2.7.0'),
         ], $versions->settings(false));
 
-        $screen->view(null, null);
-
+        static::assertEquals(new Version('v3.0.0', 'collector 2.7.0 available'), $screen->view(null, null)->version);
         static::assertCount(2, $source->asked);
     }
 

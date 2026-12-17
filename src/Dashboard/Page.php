@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Version;
 
 final class Page
 {
@@ -34,6 +35,7 @@ final class Page
         public readonly ?RaisedChecks $raised = null,
         public readonly ?Drawer $drawer = null,
         public readonly bool $sorted = true,
+        public readonly ?Version $version = null,
     ) {}
 
     /** @return array<string, string> what a link that keeps its sort carries: a default sort is chosen again at each display */

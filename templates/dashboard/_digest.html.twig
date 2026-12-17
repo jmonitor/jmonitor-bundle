@@ -38,22 +38,8 @@
         </div>
     </div>
 {% endif %}
-{% if digest.lines is empty and digest.table is null and digest.parts is empty %}
+{% if digest.table is null and digest.parts is empty %}
     <p class="jm-digest__none">{{ digest.none }}</p>
-{% endif %}
-{% if digest.lines is not empty %}
-    <ul class="jm-digest__lines">
-{% for line in digest.lines %}
-        <li class="jm-digest__line">
-            <code class="jm-digest__name jm-digest__code" title="{{ line.name }}">{{ line.name }}</code>
-{% if line.tag is not null %}
-            <span class="jm-tag jm-tag--{{ line.tag.tone }}">{{ line.tag.text }}</span>
-{% else %}
-            <span class="jm-digest__fact">{{ line.value }}</span>
-{% endif %}
-        </li>
-{% endfor %}
-    </ul>
 {% endif %}
 {% if digest.table is not null %}
     {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: digest.table, card: digest.id, title: null}, with_context = false) }}

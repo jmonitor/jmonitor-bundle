@@ -127,7 +127,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $jmonitor->filter('.jm-toolbar button#jm-tv-toggle[hidden]'));
         static::assertCount(1, $jmonitor->filter('[data-jm-live] > [data-jm-tv-head]'));
         $permission = $jmonitor->filter('.jm-toolbar #jm-drawer [data-jm-setting="Permission"]');
-        static::assertSame('Permission jmonitor.easyadmin.permission access_control only', $permission->text(), 'the permission of the host that shows the page');
+        static::assertSame('Permission access_control only jmonitor.easyadmin.permission', $permission->text(), 'the permission of the host that shows the page');
         foreach (self::urlsOf($jmonitor) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
         }
@@ -155,7 +155,9 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('auto', $jmonitor->attr('data-jm-theme'));
         static::assertCount(0, $crawler->filter('.jm-brand'));
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame('Monitoring', trim($crawler->filter('.content-header .content-header-title > h1.title')->text()), 'the title of the page is in the header of EasyAdmin');
+        $version = $crawler->filter('.content-header .content-header-title > h1.title > .jm.jm--easyadmin > [data-jm-slot="version"] > a#jm-version-open');
+        static::assertSame(['/admin/jmonitor/jmonitor?period=1h', '/admin/jmonitor/_fragment/jmonitor?period=1h'], [$version->attr('href'), $version->attr('data-jm-modal')]);
+        static::assertSame('Monitoring', self::titleOf($crawler), 'the title of the page is in the header of EasyAdmin');
         static::assertSame(['Overview'], $jmonitor->filter('.jm-screen > h2.jm-visually-hidden, .jm-screen > .jm-heading > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()), 'the name of the screen is told to a screen reader only');
         static::assertSame(['Requests'], $jmonitor->filter('dialog#jm-modal[open] h2#jm-modal-title')->each(static fn(Crawler $title): string => $title->text()), 'the modal sits in the box of the page, where its styles apply');
         static::assertStringContainsString('JMonitor — Requests', $crawler->filter('title')->text());
@@ -193,7 +195,7 @@ final class EasyAdminPageTest extends WebTestCase
             $crawler = $client->request('GET', '/admin/jmonitor' . $path);
 
             static::assertResponseIsSuccessful($path);
-            static::assertSame(['Monitoring'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => trim($h1->text())), $path);
+            static::assertSame(['Monitoring'], [self::titleOf($crawler)], $path);
             static::assertCount(1, $crawler->filter('.content-header .content-header-title > h1.title'), $path);
             static::assertCount(1, $crawler->filter('.content-header .page-actions > .jm > .jm-toolbar > [data-jm-live-toggle]'), $path);
             static::assertCount(0, $crawler->filter('#main .jm-toolbar, #main .jm-heading__title'), $path);
@@ -339,7 +341,7 @@ final class EasyAdminPageTest extends WebTestCase
         $crawler = self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
         $modal = $crawler->filter('.jm #jm-modal[open]');
 
-        static::assertSame(['Monitoring'], $crawler->filter('h1')->each(static fn(Crawler $h1): string => trim($h1->text())));
+        static::assertSame(['Monitoring'], [self::titleOf($crawler)]);
         static::assertSame('HTTP', $modal->filter('h2#jm-modal-title')->text());
         $check = $modal->filter('[data-jm-check] a');
         static::assertCount(1, $check);
@@ -782,6 +784,14 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('recording_disabled', $crawler->filter('.jm #jm-modal[open] [data-jm-modal-content]')->attr('data-jm-state'));
         static::assertSame(['Recording is off', 'Recording is off'], $crawler->filter('.jm .jm-state__title')->each(static fn(Crawler $title): string => $title->text()), 'on the page and in its modal');
+    }
+
+    /** The title of the page in the header of EasyAdmin, without the version beside it. */
+    private static function titleOf(Crawler $crawler): string
+    {
+        $version = $crawler->filter('h1 .jm')->text();
+
+        return trim(str_replace($version, '', $crawler->filter('h1')->text()));
     }
 
     private static function setVariable(string $name, string $value): void

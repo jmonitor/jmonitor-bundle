@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.id != 'jmonitor' and digest.parts is empty)|length }}">
+<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.parts is empty)|length }}">
 {% for digest in block.content %}
     <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}">
         <div class="jm-card__head jm-digest__head">

@@ -24,6 +24,7 @@ final class ScreenView
         public readonly ?StackGlance $stack = null,
         public readonly ?Drawer $drawer = null,
         public readonly ?string $sort = null,
+        public readonly ?Version $version = null,
     ) {}
 
     public function isEmpty(): bool

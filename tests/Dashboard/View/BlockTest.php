@@ -14,7 +14,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -229,15 +228,13 @@ final class BlockTest extends TestCase
 
     public function testTheCardsOfTheScreensAreReadyWithTheirDigestsAndNameTheirTemplate(): void
     {
-        $lines = array_map(static fn(int $rank): DigestLine => new DigestLine('package ' . $rank, (string) $rank), range(1, Digest::MAX_LINES + 2));
-        $digest = new Digest('requests', 'Requests', 'warn', [[new DigestFigure('Requests', '12')]], $lines);
+        $digest = new Digest('requests', 'Requests', 'warn', [[new DigestFigure('Requests', '12')]]);
         $block = Block::digests([$digest]);
 
         static::assertSame([Block::DIGESTS, BlockState::Ready, [$digest], false], [$block->type, $block->state, $block->content, $block->reading]);
         static::assertSame('digests', Block::DIGESTS);
         static::assertFileExists(__DIR__ . '/../../../templates/dashboard/block/digests.html.twig');
-        static::assertSame(\array_slice($lines, 0, Digest::MAX_LINES), $digest->lines);
-        static::assertSame([[], false], [(new Digest('cache', 'Cache', 'ok', []))->lines, $digest->empty]);
+        static::assertFalse($digest->empty);
     }
 
     public function testAFigureOfADigestIsMutedAtZeroOrWithoutValueAndTakesTheToneOfTheTagOfItsTile(): void

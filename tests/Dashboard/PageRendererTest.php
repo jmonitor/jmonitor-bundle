@@ -218,8 +218,8 @@ final class PageRendererTest extends TestCase
         static::assertSame(['Overview', 'jm-visually-hidden'], [$fragment->filter('.jm-screen > h1')->text(), $fragment->filter('.jm-screen > h1')->attr('class')]);
         static::assertCount(0, $fragment->filter('.jm-heading'), 'the page opens on its cards');
         static::assertSame(['Requests'], $fragment->filter('.jm-card h2')->each(static fn(Crawler $h2): string => $h2->text()));
-        static::assertSame(['Configuration'], $fragment->filter('template[data-jm-slot-content="drawer"] h3')->each(static fn(Crawler $h3): string => $h3->text()), 'a refresh brings the content of the drawer');
-        static::assertSame(['Display', 'Configuration'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertCount(1, $fragment->filter('template[data-jm-slot-content="drawer"] .jm-drawer__list'), 'a refresh brings the content of the drawer');
+        static::assertSame(['Preferences', 'Configuration file'], $crawler->filter('#jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
     }
 
     public function testAFailedReadOfTheOverviewIsToldOnceAndNotReadAgain(): void
@@ -916,7 +916,7 @@ final class PageRendererTest extends TestCase
         static::assertSame(['refresh symfony', 'refresh symfony', 'refresh symfony'], $reader->calls);
     }
 
-    public function testTheHeaderHoldsTheBrandAndTheToolbarAlone(): void
+    public function testTheHeaderHoldsTheBrandTheVersionAndTheToolbarAlone(): void
     {
         $renderer = $this->renderer([self::overview(), new StubScreen('requests'), new StubScreen('queries'), new StubBlockScreen('stack')]);
 
@@ -925,7 +925,7 @@ final class PageRendererTest extends TestCase
             $fragment = (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent();
 
             static::assertSame(['jm-header__inner'], $header->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $path);
-            static::assertSame(['a.jm-brand', 'div.jm-toolbar'], $header->filter('.jm-header__inner')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), $path);
+            static::assertSame(['a.jm-brand', ...($path === 'stack' ? [] : ['span.jm-version']), 'div.jm-toolbar'], $header->filter('.jm-header__inner')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), $path);
             static::assertStringNotContainsString('jm-header', $fragment, $path);
         }
     }

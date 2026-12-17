@@ -541,21 +541,20 @@ final class EmbeddedPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $cards = $crawler->filter('.jm-screen > .jm-digests > section.jm-card.jm-digest');
-        static::assertSame(['Requests', 'Queries', 'Exceptions', 'Users', 'Cache', 'Background', 'JMonitor'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
-        static::assertSame(['bad', 'warn', 'ok', 'bad', 'warn', 'bad', 'ok'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
-        static::assertSame(['a', 'a', '', '', 'a', 'a', 'a'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__head > a')->each(static fn(Crawler $open): string => $open->nodeName()))), 'the card of a screen that is not available opens nothing');
+        static::assertSame(['Requests', 'Queries', 'Exceptions', 'Users', 'Cache', 'Background'], $cards->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
+        static::assertSame(['bad', 'warn', 'ok', 'bad', 'warn', 'bad'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
+        static::assertSame(['a', 'a', '', '', 'a', 'a'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__head > a')->each(static fn(Crawler $open): string => $open->nodeName()))), 'the card of a screen that is not available opens nothing');
         static::assertSame(['/back-office/monitoring/gallery?menu=3', 'Requests details'], [$cards->eq(0)->filter('a.jm-digest__open')->attr('href'), $cards->eq(0)->filter('a.jm-digest__open')->attr('aria-label')]);
-        static::assertSame([3, 2, 0, 2, 3, 3, 0], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__table tbody tr')->count()));
-        static::assertSame([0, 0, 0, 0, 0, 0, 2], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__line')->count()));
-        static::assertSame([1, 1, 1, 0, 0, 0, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
-        static::assertSame(['Top 5 routes by problems', 'Top 5 by problems', '', 'Top 5 by problems', 'Top 5 by reads', '', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
+        static::assertSame([3, 2, 0, 2, 3, 3], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__table tbody tr')->count()));
+        static::assertSame([1, 1, 1, 0, 0, 0], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__group')->count()));
+        static::assertSame(['Top 5 routes by problems', 'Top 5 by problems', '', 'Top 5 by problems', 'Top 5 by reads', ''], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))));
         static::assertSame('No exception', $cards->eq(2)->filter('.jm-digest__none')->text());
         static::assertSame([['Requests', '2,244'], ['Queries', '1,612'], ['Exceptions', '0']], $crawler->filter('.jm-digest--curve [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertSame([['Messages', 1], ['Scheduled tasks', 2], ['Commands', 0]], $cards->eq(5)->filter('.jm-digest__part')->each(static fn(Crawler $part): array => [$part->attr('aria-label'), $part->filter('tbody tr')->count()]));
         static::assertSame('Nothing recorded', $cards->eq(5)->filter('.jm-digest__part .jm-digest__none')->text());
         static::assertSame(['cache.app', 'cache.doctrine.orm.default.result', 'Other pools'], $cards->eq(4)->filter('.jm-digest__table tbody th')->each(static fn(Crawler $pool): string => $pool->text()));
-        static::assertSame([1, 1, 1, 0, 0, 0, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-sparkline')->count()));
-        static::assertCount(0, $cards->filter('.jm-digest__line a, .jm-digest__table a'));
+        static::assertSame([1, 1, 1, 0, 0, 0], $cards->each(static fn(Crawler $card): int => $card->filter('svg.jm-sparkline')->count()));
+        static::assertCount(0, $cards->filter('.jm-digest__table a'));
     }
 
     public function testTheGalleryShowsTheSelectorOfAConnection(): void
@@ -627,7 +626,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertSame('Overview', $crawler->filter('h1')->text());
         static::assertCount(0, $crawler->filter('.jm-nav'));
         static::assertSame($state === null ? [] : [$state], $crawler->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['Display', 'Configuration'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
+        static::assertSame(['Preferences', 'Configuration file'], $crawler->filter('.jm-toolbar #jm-drawer h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertSame($state === null ? 1 : 0, $crawler->filter('.jm-screen--wide > .jm-digests')->count());
         static::assertCount(0, $crawler->filter('[data-jm-setting="Permission"]'), 'another back office checks its own permission');
         $href = (string) $crawler->filter('.jm-segmented__item')->first()->attr('href');

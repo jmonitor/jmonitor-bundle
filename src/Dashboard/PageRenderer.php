@@ -86,6 +86,7 @@ final class PageRenderer
             $this->assets->scripts($request),
             self::HEADERS,
             $hostHeader ? $twig->render('@Jmonitor/dashboard/_toolbar.html.twig', $toolbar) : '',
+            $hostHeader && $page->version !== null ? $twig->render('@Jmonitor/dashboard/_version.html.twig', ['version' => $page->version, 'period' => $page->period] + $toolbar) : '',
         );
     }
 

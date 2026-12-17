@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
-use Jmonitor\JmonitorBundle\Aggregation\Period;
-use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
-use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\Release\Releases;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\JmonitorScreen;
@@ -16,14 +13,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
 use Jmonitor\JmonitorBundle\Storage\TableUsage;
-use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -52,15 +46,11 @@ final class JmonitorScreenTest extends TestCase
         static::assertNull($without->confirmation('delete'));
     }
 
-    public function testTheCardShowsTheRoomTheRowsAndTheVersionsAndSaysNothingOfThePeriod(): void
+    public function testTheModalOpensOnTheRoomAndTheRowsOfItsTables(): void
     {
         $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 31402, true, 4_194_304), new TableUsage('jmonitor_keys', 468, false, 81_920)]);
 
-        $digest = self::screen($tables)->digest(self::context());
-
-        static::assertSame(['jmonitor', 'JMonitor', 'ok', true], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([['On disk', "4.1\u{a0}MB"], ['Rows', '~31,870']], array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value], $digest->groups[0]));
-        static::assertSame([['jmonitor/jmonitor-bundle', 'v3.0.0'], ['jmonitor/collector', 'v2.6.0']], array_map(static fn(DigestLine $line): array => [$line->name, $line->value], $digest->lines));
+        static::assertSame(['On disk' => "4.1\u{a0}MB", 'Rows' => '~31,870'], self::totals(self::screen($tables)));
     }
 
     public function testExactRowsHaveNoTildeAndAnUnknownRoomHasNoValue(): void
@@ -68,7 +58,7 @@ final class JmonitorScreenTest extends TestCase
         $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, null), new TableUsage('jmonitor_keys', 31, false, 8192)]);
         $screen = self::screen($tables);
 
-        static::assertSame([['On disk', Tile::NO_VALUE], ['Rows', '61']], array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value], $screen->digest(self::context())->groups[0]));
+        static::assertSame(['On disk' => Tile::NO_VALUE, 'Rows' => '61'], self::totals($screen));
         static::assertSame(
             [['jmonitor_aggregates', '30', Tile::NO_VALUE], ['jmonitor_keys', '31', "8\u{a0}KB"]],
             array_map(static fn(Row $row): array => array_map(static fn(Cell $cell): string => $cell->text, array_values($row->cells)), self::table($screen)->rows),
@@ -80,7 +70,7 @@ final class JmonitorScreenTest extends TestCase
         $logger = self::logger();
         $screen = new JmonitorScreen(new FakeTables(new \RuntimeException('Access denied')), self::versions(), logger: $logger);
 
-        static::assertSame([Tile::NO_VALUE, Tile::NO_VALUE], array_map(static fn(DigestFigure $figure): string => $figure->value, $screen->digest(self::context())->groups[0]));
+        static::assertSame(['On disk' => Tile::NO_VALUE, 'Rows' => Tile::NO_VALUE], self::totals($screen));
         $blocks = $screen->blocks(new ScreenRequest(self::NOW));
 
         static::assertSame([Block::TABLE, BlockState::Error], [$blocks[1]->type, $blocks[1]->state]);
@@ -133,7 +123,7 @@ final class JmonitorScreenTest extends TestCase
     {
         $tables = new FakeTables([new TableUsage('jmonitor_aggregates', 30, false, 8192)]);
         $screen = self::screen($tables);
-        $screen->digest(self::context());
+        self::totals($screen);
 
         $screen->run('refresh');
 
@@ -142,7 +132,7 @@ final class JmonitorScreenTest extends TestCase
         $screen->run('delete');
 
         static::assertSame(1, $tables->cleared);
-        static::assertSame('0', $screen->digest(self::context())->groups[0][1]->value);
+        static::assertSame('0', self::totals($screen)['Rows']);
     }
 
     public function testADeletionRowByRowWhereTheRoomWasPromisedIsLogged(): void
@@ -211,12 +201,13 @@ final class JmonitorScreenTest extends TestCase
         return new PackageVersions(new Releases(new ArrayAdapter(), new FakeReleaseSource()), installed: ['jmonitor/jmonitor-bundle' => 'v3.0.0', 'jmonitor/collector' => 'v2.6.0']);
     }
 
-    private static function context(): DigestContext
+    /** @return array<string, string> */
+    private static function totals(JmonitorScreen $screen): array
     {
-        $checks = new ApplicationChecks([]);
-        $reader = new FixedReader();
+        /** @var list<Tile> $tiles */
+        $tiles = $screen->blocks(new ScreenRequest(self::NOW))[0]->content;
 
-        return new DigestContext($reader, Period::OneHour, self::NOW, $checks->raised($reader, Period::OneHour, self::NOW), $checks);
+        return array_column($tiles, 'value', 'label');
     }
 
     private static function table(JmonitorScreen $screen): Table
