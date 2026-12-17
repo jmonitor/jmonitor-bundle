@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\LateTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DeclaredTasks;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
@@ -44,7 +45,7 @@ final class TasksSectionTest extends TestCase
         static::assertSame('Scheduled tasks', $screen->title());
         static::assertTrue($screen->isAvailable());
         static::assertSame(
-            ['next' => 'asc', 'task' => 'asc', 'last' => 'desc', 'runs' => 'desc', 'avg' => 'desc', 'problems' => 'desc'],
+            ['next' => 'asc', 'task' => 'asc', 'last' => 'desc', 'runs' => 'desc', 'avg' => 'desc', 'problems' => 'desc', 'late' => 'desc'],
             $screen->sorts(),
         );
     }
@@ -66,7 +67,7 @@ final class TasksSectionTest extends TestCase
             static::assertCount(2, $reader->queries, $sort);
             [$query, $last] = $reader->queries;
             static::assertSame([Family::Task, Period::SixHours, self::NOW, null], [$query->family, $query->period, $query->now, $query->seriesMetric]);
-            static::assertSame([Family::Task, Period::SevenDays, self::NOW, null, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED]], [$last->family, $last->period, $last->now, $last->seriesMetric, $last->metrics]);
+            static::assertSame([Family::Task, Period::SevenDays, self::NOW, null, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED, Metric::TASK_DURATION]], [$last->family, $last->period, $last->now, $last->seriesMetric, $last->metrics]);
             static::assertSame([], $reader->labelRequests);
             static::assertSame([], $reader->totalRequests);
         }
@@ -97,7 +98,7 @@ final class TasksSectionTest extends TestCase
             ],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
-        static::assertSame([['Runs', '0'], ['Failed', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
+        static::assertSame([['Runs', '0'], ['Failed', '0'], ['Late', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
         static::assertCount(1, $table->rows);
         static::assertFalse($row->muted);
         static::assertSame(['data-jm-task' => 'app:work', 'data-jm-runs' => '0'], $row->attributes);
@@ -209,13 +210,18 @@ final class TasksSectionTest extends TestCase
             'runs' => ['app:beta', 'app:gamma', 'app:alpha'],
             'avg' => ['app:beta', 'app:alpha', 'app:gamma'],
             'problems' => ['app:beta', 'app:alpha', 'app:gamma'],
+            'late' => ['app:beta', 'app:alpha', 'app:gamma'],
         ];
 
         static::assertSame(array_keys(self::section(new DeclaredTasks())->sorts()), array_keys($ascending));
 
         foreach ($ascending as $sort => $expected) {
             static::assertSame($expected, $this->labels($this->build($stored, $schedules, $sort, 'asc')), $sort . ' asc');
-            static::assertSame($sort === 'next' ? ['app:alpha', 'app:beta', 'app:gamma'] : array_reverse($expected), $this->labels($this->build($stored, $schedules, $sort, 'desc')), $sort . ' desc');
+            static::assertSame(match ($sort) {
+                'next' => ['app:alpha', 'app:beta', 'app:gamma'],
+                'late' => $expected,
+                default => array_reverse($expected),
+            }, $this->labels($this->build($stored, $schedules, $sort, 'desc')), $sort . ' desc');
         }
     }
 
@@ -298,7 +304,7 @@ final class TasksSectionTest extends TestCase
 
         static::assertNull($view->raised);
         static::assertCount(1, $view->tables);
-        static::assertCount(2, $view->tiles);
+        static::assertCount(3, $view->tiles);
     }
 
     public function testTheTilesCountTheRunsOfThePeriodTheOtherTasksIncluded(): void
@@ -311,10 +317,11 @@ final class TasksSectionTest extends TestCase
             [
                 ['Runs', '1,234', 'Runs started by the schedule.', null, null, null],
                 ['Failed', '0', 'Runs whose task threw.', null, null, null],
+                ['Late', '0', 'Tasks that should have run by now, whatever the period.', null, null, null],
             ],
             array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->definition, $tile->tag, $tile->sort, $tile->table], $view->tiles),
         );
-        static::assertSame([false, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
+        static::assertSame([false, true, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
     }
 
     public function testTheTilesReadTheTotalsRatherThanTheRowsListed(): void
@@ -326,7 +333,7 @@ final class TasksSectionTest extends TestCase
 
         $view = self::section(new DeclaredTasks())->build(new FixedReader($report), Period::OneHour, self::NOW, 'next', 'asc', self::raised());
 
-        static::assertSame(['60', '5'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
+        static::assertSame(['60', '5', '0'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
     }
 
     public function testAFailedRunRaisesItsTileWithTheSeverityOfTheCheckTheOtherTasksCounted(): void
@@ -377,8 +384,8 @@ final class TasksSectionTest extends TestCase
 
         static::assertFalse($view->isEmpty());
         static::assertSame(['app:work'], $this->labels($view));
-        static::assertSame(['0', '0'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
-        static::assertSame([null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
+        static::assertSame(['0', '0', '0'], array_map(static fn(Tile $tile): string => $tile->value, $view->tiles));
+        static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
     }
 
     public function testTheScreenIsEmptyOnlyWithoutDeclaredNorStoredTasksAndThenKeepsItsTilesAtZero(): void
@@ -389,7 +396,7 @@ final class TasksSectionTest extends TestCase
         static::assertTrue($empty->isEmpty());
         static::assertCount(1, $empty->tables);
         static::assertSame([], $empty->tables[0]->rows);
-        static::assertSame([['Runs', '0'], ['Failed', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $empty->tiles));
+        static::assertSame([['Runs', '0'], ['Failed', '0'], ['Late', '0']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $empty->tiles));
         static::assertSame([null, null], [$empty->tiles[1]->sort, $empty->tiles[1]->table]);
         static::assertFalse($this->build([], ['default' => [$work]])->isEmpty());
         static::assertFalse($this->build([], other: self::task('ho', null, runs: 1, last: self::NOW - 60))->isEmpty());
@@ -417,6 +424,75 @@ final class TasksSectionTest extends TestCase
         static::assertSame(['when', (string) (self::NOW + 50400)], [$this->table($view)->rows[0]->cells['next']->kind, $this->table($view)->rows[0]->cells['next']->data['at']]);
     }
 
+    public function testALateTaskSaysHowLateItIsInPlaceOfItsNextRunAndComesFirst(): void
+    {
+        [$hourly, $nightly, $fine] = $messages = [
+            RecurringMessage::every('1 hour', new RunCommandMessage('app:hourly'), '@' . (self::NOW - 90600)),
+            RecurringMessage::every('1 day', new RunCommandMessage('app:nightly'), '@' . (self::NOW - 93600)),
+            RecurringMessage::every('1 minute', new RunCommandMessage('app:fine'), '@' . (self::NOW - 30)),
+        ];
+        $stored = [
+            self::ran($hourly, self::NOW - 4200),
+            self::ran($nightly, self::NOW - 93600),
+            self::ran($fine, self::NOW - 30),
+        ];
+
+        $view = $this->build($stored, ['default' => $messages]);
+
+        static::assertSame(['app:nightly', 'app:hourly', 'app:fine'], $this->labels($view));
+        static::assertSame(['2 h late', '10 min late', 'in 30 s'], array_map(static fn(Row $row): string => $row->cells['next']->text, $this->table($view)->rows));
+        static::assertSame(['app:nightly', 'app:hourly', 'app:fine'], $this->labels($this->build($stored, ['default' => $messages], 'late', 'desc')));
+
+        $cell = $this->table($view)->rows[0]->cells['next'];
+        static::assertSame(['when', ['at' => (string) (self::NOW - 7200)]], [$cell->kind, $cell->data]);
+        static::assertEquals([new Tag('2 h late', 'bad', hint: 'Next one due in 22 h')], $cell->tags);
+
+        $late = $view->tiles[2];
+        static::assertSame(['Late', '2', 'tasks.late', 'tasks', '2 late tasks'], [$late->label, $late->value, $late->sort, $late->table, $late->check?->headline]);
+        static::assertEquals(new Tag('Critical', 'bad'), $late->tag);
+        static::assertSame('0', $view->tiles[1]->value, 'a late task did not fail');
+    }
+
+    public function testTheLongestRunAndTheFlushPutOffTheLateness(): void
+    {
+        $hourly = RecurringMessage::every('1 hour', new RunCommandMessage('app:hourly'), '@' . (self::NOW - 90600));
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($hourly)]));
+        $late = fn(float $longestMs, int $flushInterval, bool $recording = true): string => (new TasksSection(true, $declared, self::checks(), recording: $recording, flushInterval: $flushInterval))
+            ->build($this->reader([self::ran($hourly, self::NOW - 4200, $longestMs)]), Period::OneHour, self::NOW, 'next', 'asc', self::raised())->tiles[2]->value;
+
+        static::assertSame('1', $late(10.0, 10));
+        static::assertSame('1', $late(289000.0, 10));
+        static::assertSame('0', $late(289001.0, 10));
+        static::assertSame('0', $late(10.0, 299));
+        static::assertSame('0', $late(10.0, 10, false), 'nothing tells a run when nothing is recorded');
+    }
+
+    public function testTheLatenessIsReadOverAllThatIsKept(): void
+    {
+        $nightly = RecurringMessage::every('1 day', new RunCommandMessage('app:nightly'), '@' . (self::NOW - 180000));
+        $kept = new Report([self::ran($nightly, self::NOW - 180000, 60000.0)], null, 1);
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($nightly)]));
+
+        $view = self::section($declared)->build(new FixedReader(static fn(ReportQuery $query): Report => $query->period === Period::OneHour ? new Report() : $kept), Period::OneHour, self::NOW, 'next', 'asc', self::raised());
+
+        static::assertSame(['1 d late', '0'], [$this->table($view)->rows[0]->cells['next']->text, $this->table($view)->rows[0]->cells['runs']->text]);
+    }
+
+    public function testWithoutTheCheckNoTaskIsLate(): void
+    {
+        $hourly = RecurringMessage::every('1 hour', new RunCommandMessage('app:hourly'), '@' . (self::NOW - 90600));
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($hourly)]));
+
+        $view = (new TasksSection(true, $declared, new ApplicationChecks([])))->build($this->reader([self::ran($hourly, self::NOW - 8000)]), Period::OneHour, self::NOW, 'next', 'asc', self::raised());
+
+        static::assertSame(['0', 'in 50 min'], [$view->tiles[2]->value, $this->table($view)->rows[0]->cells['next']->text]);
+    }
+
+    private static function ran(RecurringMessage $message, int $last, float $longestMs = 10.0): ReportRow
+    {
+        return self::task($message->getId(), new TaskKey('default', $message->getId(), 'app:ran', (string) $message->getTrigger()), maxMs: $longestMs, last: $last);
+    }
+
     private static function section(DeclaredTasks $declared): TasksSection
     {
         return new TasksSection(true, $declared, self::checks());
@@ -424,7 +500,7 @@ final class TasksSectionTest extends TestCase
 
     private static function checks(): ApplicationChecks
     {
-        return new ApplicationChecks([new FailedTasksCheck()]);
+        return new ApplicationChecks([new FailedTasksCheck(), new LateTasksCheck()]);
     }
 
     private static function raised(): RaisedChecks

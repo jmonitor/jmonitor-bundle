@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedCommandsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedMessagesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\FailedTasksCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\LateTasksCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\HttpFailuresCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
@@ -47,7 +48,11 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedSchedules;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Messenger\RunCommandMessage;
+use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\Schedule;
 
 final class DigestsTest extends TestCase
 {
@@ -443,6 +448,20 @@ final class DigestsTest extends TestCase
         static::assertSame([['App\\Task\\Nightly', '—', '1 min ago', '2 failed']], self::rows($digest, 1));
     }
 
+    public function testALateTaskRaisesTheCardEvenWhenNothingRanInThePeriod(): void
+    {
+        $nightly = RecurringMessage::every('1 day', new RunCommandMessage('app:nightly'), '@' . (self::NOW - 180000));
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($nightly)]));
+        $kept = new Report([self::counts((new TaskKey('default', $nightly->getId(), 'app:nightly', 'every 1 day'))->toString(), [Metric::TASK_DURATION => 1], [Metric::TASK_LAST_RUN => self::ranAgo(180000)])], null, 1);
+        $screen = new ComposedScreen('background', 'Background', '', [new TasksSection(true, $declared, self::checks())]);
+
+        $digest = $screen->digest($this->context(new FixedReader(static fn(ReportQuery $query): Report => $query->period === Period::SixHours ? new Report() : $kept)));
+
+        static::assertSame(['bad', false], [$digest->tone, $digest->empty]);
+        static::assertSame([['app:nightly', '1 d late', '2 d ago', '']], self::rows($digest, 0));
+        static::assertSame([['tasks.late', 'bad', '1 late task', 'Background', 'background', ['sort' => 'tasks.late', 'dir' => 'desc'], 'jm-tasks']], self::alerts($digest));
+    }
+
     public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
     {
         $parts = function (ComposedScreen $screen): array {
@@ -545,6 +564,7 @@ final class DigestsTest extends TestCase
             new CacheHitRateCheck(),
             new FailedMessagesCheck(),
             new FailedTasksCheck(),
+            new LateTasksCheck(),
             new FailedCommandsCheck(),
         ]);
     }

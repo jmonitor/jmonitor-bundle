@@ -20,7 +20,7 @@ The `Jmonitor\JmonitorBundle\Embed\JmonitorPage` service has four calls. The fir
 ## What your application provides
 
 - Three routes with a free path parameter: one for the page, one for the fragment, and one for the actions, which accepts `POST`.
-- An implementation of `Jmonitor\JmonitorBundle\Embed\HostUrlsInterface` that generates their URLs, with the entries of `$query` (`period`, `sort`, `dir`, `connection`) as query-string parameters of the same names: the screens read them from the query string of your request.
+- An implementation of `Jmonitor\JmonitorBundle\Embed\HostUrlsInterface` that generates their URLs, with every entry of `$query` as a query-string parameter of the same name: the screens read them from the query string of your request.
 - Its own layout: the `html` inside an element of class `jm`, the stylesheets and scripts of the `PageContent` in its `<head>`, the scripts with `defer`, and the headers of the `PageContent` on its response.
 
 ## Access

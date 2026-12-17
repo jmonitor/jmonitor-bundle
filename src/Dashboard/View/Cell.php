@@ -125,6 +125,18 @@ final class Cell
         return new self(Format::in($timestamp, $now), kind: 'when', data: ['at' => (string) $timestamp]);
     }
 
+    /**
+     * How long ago a run was due, in place of the next one, read on hover.
+     *
+     * @param 'warn'|'bad' $tone
+     */
+    public static function late(int $due, int $now, ?int $next, string $tone): self
+    {
+        $tag = new Tag(Format::late($due, $now), $tone, hint: $next === null ? null : 'Next one due ' . Format::in($next, $now));
+
+        return new self($tag->text, kind: 'when', data: ['at' => (string) $due], tags: [$tag]);
+    }
+
     /** @param list<Tag> $tags */
     public static function tags(array $tags): self
     {

@@ -61,6 +61,17 @@ final class FormatTest extends TestCase
         static::assertSame('2 d ago', Format::ago($now - 2 * 86400 - 5, $now));
     }
 
+    public function testLate(): void
+    {
+        $now = 1800000000;
+
+        static::assertSame('5 min late', Format::late($now - 5 * 60 - 59, $now));
+        static::assertSame('59 min late', Format::late($now - 3599, $now));
+        static::assertSame('1 h late', Format::late($now - 3600, $now));
+        static::assertSame('23 h late', Format::late($now - 86399, $now));
+        static::assertSame('1 d late', Format::late($now - 86400, $now));
+    }
+
     public function testIn(): void
     {
         $now = 1800000000;

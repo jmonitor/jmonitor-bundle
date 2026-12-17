@@ -19,6 +19,8 @@ What JMonitor does not do, or does not see. Each line is a choice or a limit tha
 - The outgoing calls of a client your application creates by hand: see [Outgoing HTTP calls](recording.md#outgoing-http-calls).
 - A cache pool injected by its concrete class rather than by its interface breaks once counted, as it does under the profiler of Symfony: turn `recording.cache` off, or inject the interface.
 
+- A scheduled task that runs once a week or less is not watched for lateness: see [Late tasks](recording.md#late-tasks).
+
 ## SQL texts
 
 A query whose text cannot be read with certainty is counted on the `Other queries` row, without its text. Beyond the cases of [SQL queries](recording.md#sql-queries):

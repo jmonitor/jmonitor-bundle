@@ -14,6 +14,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
+use Symfony\Component\Scheduler\Trigger\ExcludeTimeTrigger;
 use Symfony\Component\Scheduler\Trigger\JitterTrigger;
 use Symfony\Component\Scheduler\Trigger\MessageProviderInterface;
 use Symfony\Component\Scheduler\Trigger\PeriodicalTrigger;
@@ -57,6 +58,54 @@ final class DeclaredTasksTest extends TestCase
         static::assertNull($tasks->all(self::NOW)[0]->nextRun);
         static::assertSame(self::NOW + 180, $tasks->all(self::NOW, [$identity => self::NOW - 120])[0]->nextRun);
         static::assertNull($tasks->all(self::NOW, ['another task' => self::NOW - 120])[0]->nextRun);
+    }
+
+    public function testTheRunThatFollowsTheLastOneIsDueAtItsTime(): void
+    {
+        $hourly = RecurringMessage::every('1 hour', new Ping(), '@' . (self::NOW - 90000));
+
+        static::assertNull(self::only($hourly)->due, 'a task never seen is not expected');
+        static::assertSame(self::NOW - 3600, self::only($hourly, self::NOW - 7190)->due);
+        static::assertSame(self::NOW + 3600, self::only($hourly, self::NOW)->due);
+    }
+
+    public function testATaskCountedFromTheStartOfTheWorkerIsDueAtItsSecondRun(): void
+    {
+        $hourly = self::only(RecurringMessage::every('1 hour', new Ping()), self::NOW - 9000);
+
+        static::assertSame([self::NOW + 1800, self::NOW - 1800], [$hourly->nextRun, $hourly->due]);
+    }
+
+    public function testAJitterMovesTheLatestInstantAndNotTheNextRun(): void
+    {
+        $anchored = RecurringMessage::every('1 day', new Ping(), '@' . (self::NOW - 10 * 86400 - 7200))->withJitter(3600);
+        $free = RecurringMessage::every('1 day', new Ping())->withJitter(3600);
+
+        for ($i = 0; $i < 5; ++$i) {
+            $task = self::only($anchored, self::NOW - 93000);
+            static::assertSame([self::NOW + 79200, self::NOW - 3600], [$task->nextRun, $task->due]);
+
+            $task = self::only($free, self::NOW - 93000);
+            static::assertSame([self::NOW + 79800, self::NOW + 83400], [$task->nextRun, $task->due]);
+            static::assertNull(self::only($free)->nextRun);
+        }
+    }
+
+    public function testAJitterUnderAnotherTriggerIsNeverDue(): void
+    {
+        $trigger = new ExcludeTimeTrigger(new JitterTrigger(new PeriodicalTrigger('1 hour', '@' . (self::NOW - 90000)), 60), new \DateTimeImmutable('@1'), new \DateTimeImmutable('@2'));
+
+        $task = self::only(RecurringMessage::trigger($trigger, new Ping()), self::NOW - 80000);
+
+        static::assertNull($task->due);
+        static::assertNotNull($task->nextRun);
+    }
+
+    public function testAnEndedTaskIsNoLongerDue(): void
+    {
+        $ended = RecurringMessage::every('1 hour', new Ping(), '@' . (self::NOW - 90000), '@' . (self::NOW - 3000));
+
+        static::assertNull(self::only($ended, self::NOW - 80000)->due);
     }
 
     public function testATaskWithoutANextRun(): void
@@ -217,6 +266,13 @@ final class DeclaredTasksTest extends TestCase
     {
         static::assertSame([], (new DeclaredTasks())->all(self::NOW));
         static::assertSame([], (new DeclaredTasks(FixedSchedules::locator([])))->all(self::NOW));
+    }
+
+    private static function only(RecurringMessage $message, ?int $lastRun = null): DeclaredTask
+    {
+        $tasks = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($message)]));
+
+        return $tasks->all(self::NOW, $lastRun === null ? [] : [$tasks->all(self::NOW)[0]->identity() => $lastRun])[0];
     }
 
     private static function logger(): AbstractLogger

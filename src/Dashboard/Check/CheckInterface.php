@@ -16,6 +16,6 @@ interface CheckInterface
     /** What it found, as one line: the count of what raised it, then what that is. */
     public function headline(int $count): string;
 
-    /** @return non-empty-list<string> raised when one of these metric types counts an entry in the period */
+    /** @return list<string> raised when one of these metric types counts an entry in the period; none when its screen raises it alone */
     public function metrics(): array;
 }

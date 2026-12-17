@@ -62,6 +62,18 @@ final class Format
         };
     }
 
+    /** Meant for a delay of a minute or more. */
+    public static function late(int $due, int $now): string
+    {
+        $seconds = $now - $due;
+
+        return match (true) {
+            $seconds < 3600 => intdiv($seconds, 60) . ' min late',
+            $seconds < 86400 => intdiv($seconds, 3600) . ' h late',
+            default => intdiv($seconds, 86400) . ' d late',
+        };
+    }
+
     public static function in(int $timestamp, int $now): string
     {
         $seconds = $timestamp - $now;

@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\DependencyInjection;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\JmonitorBundle;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
@@ -43,7 +44,7 @@ final class ApplicationChecksRegistrationTest extends TestCase
         'commands.failed',
     ];
 
-    public function testTheTenChecksAreRegisteredInOrder(): void
+    public function testTheChecksRaisedByAMetricAreRegisteredInOrder(): void
     {
         $checks = $this->checks([]);
         $reader = new FixedReader(
@@ -60,6 +61,13 @@ final class ApplicationChecksRegistrationTest extends TestCase
             ['requests' => 'bad', 'queries' => 'warn', 'cache' => 'warn', 'http' => 'bad', 'background' => 'bad'],
             array_map(static fn(string $screen): string => $checks->tone($raised, $screen), ['requests' => 'requests', 'queries' => 'queries', 'cache' => 'cache', 'http' => 'http', 'background' => 'background']),
         );
+    }
+
+    public function testTheLateTasksAreACheckThatNoMetricRaises(): void
+    {
+        $checks = $this->checks([]);
+
+        static::assertSame([Severity::Critical, 'background'], [$checks->severity('tasks.late'), $checks->screen('tasks.late')]);
     }
 
     public function testTheChecksOfQueriesStayWhileSqlRecordingIsOff(): void

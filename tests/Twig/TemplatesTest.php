@@ -187,6 +187,15 @@ final class TemplatesTest extends TestCase
         }
     }
 
+    public function testALateRunKeepsItsTimeAndSaysItsNextOneOnHoverAndToAScreenReader(): void
+    {
+        $table = $this->table([new Row('late', ['query' => Cell::late(1799992800, 1800000000, 1800079200, 'bad')])]);
+
+        $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]);
+
+        static::assertStringContainsString('data-jm-at="1799992800" hidden></time><span class="jm-tag jm-tag--bad" title="Next one due in 22 h">2 h late<span class="jm-visually-hidden"> Next one due in 22 h</span></span></td>', $html);
+    }
+
     public function testALongQueryIsFoldedAndAShortOneIsNot(): void
     {
         $long = 'SELECT ' . implode(', ', array_map(static fn(int $i): string => 'column_' . $i, range(1, 30))) . ' FROM t WHERE id = ?';
