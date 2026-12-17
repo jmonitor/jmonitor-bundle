@@ -22,7 +22,7 @@ final class JmonitorPage
     }
 
     /**
-     * @param bool $hostHeader whether the host shows the actions in its own header, from PageContent::$actions, and names the page itself
+     * @param bool $hostHeader whether the host shows the actions in its own header, from PageContent::$actions, $version and $alerts, and names the page itself
      */
     public function page(Request $request, string $path, HostUrlsInterface $urls, bool $standalone = false, bool $hostHeader = false): PageContent
     {
