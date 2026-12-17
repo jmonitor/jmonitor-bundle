@@ -4,8 +4,9 @@
         <thead>
             <tr>
 {% for column in table.columns %}
+{% set spare = table.isSpare(column) ? ' data-jm-spare' %}
 {% set active = column.sort is not null and column.sort == table.sort %}
-                <th scope="col" data-jm-column="{{ column.id }}"{% if active %} class="is-sorted" aria-sort="{{ table.direction == 'asc' ? 'ascending' : 'descending' }}"{% endif %}{% if column.definition is not null %} title="{{ column.definition }}"{% endif %}>
+                <th scope="col" data-jm-column="{{ column.id }}"{{ spare }}{% if active %} class="is-sorted" aria-sort="{{ table.direction == 'asc' ? 'ascending' : 'descending' }}"{% endif %}{% if column.definition is not null %} title="{{ column.definition }}"{% endif %}>
 {%- if column.sort is null -%}
                     {{ column.label }}
 {%- else -%}
@@ -20,6 +21,7 @@
             <tr{% if row.muted %} class="jm-row--muted"{% endif %}>
 {% for column in table.columns %}
 {% set cell = row.cells[column.id] %}
+{% set spare = table.isSpare(column) ? ' data-jm-spare' %}
 {% if loop.first %}
                 <th scope="row" data-jm-column="{{ column.id }}" title="{{ cell.data.title ?? cell.text }}"><span class="jm-digest__cell{{ cell.tone ? ' jm-digest__cell--' ~ cell.tone }}">
 {%- if cell.kind == 'route' -%}
@@ -37,14 +39,14 @@
                 </span></th>
 {% elseif cell.kind == 'tags' %}
 {% set words = cell.tags|map(tag => tag.text)|join(', ') %}
-                <td data-jm-column="{{ column.id }}"{% if cell.tags|length > 1 %} title="{{ words }}"{% endif %}>{% for tag in cell.tags|slice(0, 1) %}<span class="jm-tag jm-tag--{{ tag.tone }}">{{ tag.text }}</span>{% endfor %}{% if cell.tags|length > 1 %}<span class="jm-visually-hidden"> {{ cell.tags|slice(1)|map(tag => tag.text)|join(', ') }}</span>{% endif %}</td>
+                <td data-jm-column="{{ column.id }}"{{ spare }}{% if cell.tags|length > 1 %} title="{{ words }}"{% endif %}>{% for tag in cell.tags|slice(0, 1) %}<span class="jm-tag jm-tag--{{ tag.tone }}">{{ tag.text }}</span>{% endfor %}{% if cell.tags|length > 1 %}<span class="jm-visually-hidden"> {{ cell.tags|slice(1)|map(tag => tag.text)|join(', ') }}</span>{% endif %}</td>
 {% elseif cell.kind == 'when' %}
-                <td data-jm-column="{{ column.id }}">{{ include('@Jmonitor/dashboard/_when.html.twig', {cell: cell}, with_context = false) }}</td>
+                <td data-jm-column="{{ column.id }}"{{ spare }}>{{ include('@Jmonitor/dashboard/_when.html.twig', {cell: cell}, with_context = false) }}</td>
 {% elseif cell.tone in ['warn', 'bad'] %}
 {% set word = cell.data.title ?? null %}
-                <td data-jm-column="{{ column.id }}" class="jm-digest__cell--{{ cell.tone }}"{% if word is not null %} title="{{ word }}"{% endif %}>{% if word is not null %}<span class="jm-visually-hidden">{{ word }} </span>{% endif %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: cell.tone, class: 'jm-digest__mark'}, with_context = false) }}{{ cell.text }}</td>
+                <td data-jm-column="{{ column.id }}"{{ spare }} class="jm-digest__cell--{{ cell.tone }}"{% if word is not null %} title="{{ word }}"{% endif %}>{% if word is not null %}<span class="jm-visually-hidden">{{ word }} </span>{% endif %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: cell.tone, class: 'jm-digest__mark'}, with_context = false) }}{{ cell.text }}</td>
 {% else %}
-                <td data-jm-column="{{ column.id }}"{% if cell.tone == 'zero' %} class="jm-digest__cell--zero"{% endif %}>{{ cell.text }}</td>
+                <td data-jm-column="{{ column.id }}"{{ spare }}{% if cell.tone == 'zero' %} class="jm-digest__cell--zero"{% endif %}>{{ cell.text }}</td>
 {% endif %}
 {% endfor %}
             </tr>

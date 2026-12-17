@@ -49,6 +49,22 @@ final class DigestTable
         );
     }
 
+    /** Whether a narrow card leaves this column out. */
+    public function isSpare(Column $column): bool
+    {
+        if ($column->yieldsTo !== null) {
+            return $column->sort !== $this->sort;
+        }
+
+        foreach ($this->columns as $other) {
+            if ($other->yieldsTo === $column->id && $other->sort === $this->sort) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return 'asc'|'desc' what a click on the header of this sort asks for */
     public function directionFor(string $sort): string
     {

@@ -6,7 +6,7 @@
     var AVATARS_KEY = 'jmonitor.avatars';
     var SORTS_KEY = 'jmonitor.sorts';
     var WIDTH_KEY = 'jmonitor.width';
-    var WIDE_ROOM = '(min-width: 1536px)';
+    var WIDE_ROOM = '(min-width: 1728px)';
     var MOVING = '.jm-srv, .jm-pills, .jm-digest, .jm-header, .jm-brand, .jm-toolbar, .jm-wide__toggle';
     var SORT = /^[a-z0-9]+\.(asc|desc)$/;
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';

@@ -43,7 +43,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
     private const SLOW = 'requests.slow';
     private const REPEATED = 'queries.repeated';
     private const PROBLEMS = 'problems';
-    private const RESTING = 'p95';
+    private const RESTING = 'avg';
     private const OTHER_ROUTES = 'Other routes';
     private const FASTER = '95 % of the requests are faster.';
 
@@ -182,7 +182,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             new Column('route', 'Route', false),
             new Column('requests', 'Requests', sort: 'requests'),
             new Column('avg', 'Avg', sort: 'avg'),
-            new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
+            new Column('p95', 'p95', sort: 'p95', definition: self::FASTER, yieldsTo: 'avg'),
             new Column('problems', 'Problems', false, self::PROBLEMS),
         ];
     }

@@ -179,7 +179,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return [
             new Column('sql', 'Query', false),
             new Column('executions', 'Runs', sort: 'count'),
-            new Column('avg', 'Avg', sort: 'avg'),
+            new Column('avg', 'Avg', sort: 'avg', yieldsTo: 'total'),
             new Column('total', 'Total', sort: 'total', definition: self::TOTAL),
             new Column('problems', 'Problems', false, self::PROBLEMS),
         ];
