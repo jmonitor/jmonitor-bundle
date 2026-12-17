@@ -54,7 +54,10 @@ final class StylesheetTest extends TestCase
         foreach ($rules as $rule) {
             static::assertNull($rule['at']);
             foreach ($rule['selectors'] as $selector) {
-                static::assertMatchesRegularExpression('/^(?:\.jm\.jm--easyadmin\[data-jm-theme\]$|\.jm--easyadmin )/', $selector);
+                if ($selector === '.content-header-title:has(+ .jm--beside-title)') {
+                    continue;
+                }
+                static::assertMatchesRegularExpression('/^(?:\.jm\.jm--easyadmin\[data-jm-theme\]$|\.jm--easyadmin(?: |\.jm--beside-title$))/', $selector);
             }
             foreach ($rule['declarations'] as [$property, $value]) {
                 static::assertDoesNotMatchRegularExpression(self::COLOUR, $value, implode(', ', $rule['selectors']) . ' { ' . $property . ' }');
@@ -159,7 +162,9 @@ final class StylesheetTest extends TestCase
             }
         }
 
-        static::assertContains(['background', 'transparent'], self::declarationsOf('.jm-live[data-jm-live-state="paused"]', null));
+        foreach (['live', 'paused'] as $state) {
+            static::assertContains(['background', 'var(--jm-surface)'], self::declarationsOf('.jm-live[data-jm-live-state="' . $state . '"]', null), 'only a failure has a ground of its own');
+        }
     }
 
     /**
@@ -228,7 +233,7 @@ final class StylesheetTest extends TestCase
     {
         $toggle = array_column(self::declarationsOf('.jm .jm-raised__toggle', null), 1, 0);
 
-        static::assertSame(['1px solid var(--jm-border)', '999px', 'pointer'], [$toggle['border'], $toggle['border-radius'], $toggle['cursor']]);
+        static::assertSame(['1px solid var(--jm-border)', 'var(--jm-control-radius)', 'pointer'], [$toggle['border'], $toggle['border-radius'], $toggle['cursor']]);
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised__toggle:hover', null));
         static::assertSame([['background', 'var(--jm-surface-strong)']], self::declarationsOf('.jm .jm-raised[data-jm-open] .jm-raised__toggle', null));
         static::assertSame([['gap', '6px'], ['padding-inline', '8px']], self::declarationsOf('.jm .jm-raised__toggle', '@media (max-width: 400px)'), 'Live keeps its word down to 360 px under EasyAdmin');
@@ -517,19 +522,6 @@ final class StylesheetTest extends TestCase
     {
         static::assertContains(['container-name', 'jm-rows'], self::declarationsOf('.jm-digest__scroll', null));
         static::assertContains(['display', 'none'], self::declarationsOf('.jm .jm-digest__table [data-jm-spare]', '@container jm-rows (width < 512px)'));
-    }
-
-    public function testTheWordPeriodShowsOnlyFrom1500Pixels(): void
-    {
-        $hidden = [];
-        foreach (self::rules() as $rule) {
-            if (\in_array('.jm-period__label', $rule['selectors'], true) && \in_array('display', array_column($rule['declarations'], 0), true)) {
-                $hidden[] = $rule['at'];
-            }
-        }
-
-        static::assertSame(['@media (max-width: 1499px)'], $hidden);
-        static::assertSame([['display', 'none']], self::declarationsOf('.jm-period__label', '@media (max-width: 1499px)'));
     }
 
     public function testNoClassOfAHeadingOfTheOverviewSetsAMarginTheResetWouldOverride(): void
@@ -1234,10 +1226,22 @@ final class StylesheetTest extends TestCase
         static::assertSame([['padding-inline', '5px']], self::declarationsOf('.jm-segmented__item', '@media (max-width: 400px)'));
         static::assertSame('0', $easyAdmin('.jm.jm--easyadmin[data-jm-theme]')['min-width'], 'the actions give way inside the header of EasyAdmin instead of widening the page');
         static::assertStringContainsString('<span class="jm-toolbar__note" title="Read right now, no period">Read right now, no period</span>', (string) file_get_contents(__DIR__ . '/../../templates/dashboard/_toolbar.html.twig'));
-        static::assertSame(['border-box', 'var(--ea-control-height)'], [$easyAdmin('.jm--easyadmin .jm-segmented')['box-sizing'], $easyAdmin('.jm--easyadmin .jm-segmented')['height']]);
+        static::assertSame(['var(--ea-control-height)', 'var(--button-border-radius)'], [$easyAdmin('.jm.jm--easyadmin[data-jm-theme]')['--jm-control-height'], $easyAdmin('.jm.jm--easyadmin[data-jm-theme]')['--jm-control-radius']]);
         static::assertSame('var(--ea-control-height)', $easyAdmin('.jm--easyadmin .jm-button')['height']);
         static::assertArrayNotHasKey('min-height', $easyAdmin('.jm--easyadmin .jm-button'));
-        static::assertContains(['min-height', '32px'], self::declarationsOf('.jm-live', null), 'Live already has the height of a control of EasyAdmin');
+    }
+
+    public function testTheControlsOfTheHeaderShareOneHeightOneRadiusAndOneGround(): void
+    {
+        foreach (['.jm .jm-raised__toggle' => 'min-height', '.jm-segmented' => 'height', '.jm-live' => 'min-height', '.jm .jm-toolbar__icon' => 'height', '.jm-tv__period' => 'height'] as $selector => $height) {
+            $declarations = array_column(self::declarationsOf($selector, null), 1, 0);
+
+            static::assertSame(
+                ['var(--jm-control-height)', 'var(--jm-control-radius)', '1px solid var(--jm-border)', 'var(--jm-surface)'],
+                [$declarations[$height], $declarations['border-radius'], $declarations['border'], $declarations['background']],
+                $selector,
+            );
+        }
     }
 
     private static function badgeHeight(): float

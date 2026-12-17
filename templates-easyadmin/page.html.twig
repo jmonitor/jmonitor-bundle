@@ -30,6 +30,11 @@
     {% endautoescape %}
 {% endblock %}
 
+{% block page_actions_wrapper %}
+    <div class="jm jm--easyadmin jm--beside-title ea-not-prose" data-jm-theme="auto">{{ content.alerts|raw }}</div>
+    {{ parent() }}
+{% endblock %}
+
 {% block page_actions %}
     <div class="jm jm--easyadmin ea-not-prose" data-jm-theme="auto">{{ content.actions|raw }}</div>
 {% endblock %}

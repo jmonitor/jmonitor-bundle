@@ -12,6 +12,7 @@ final class PageContent
      * @param array<string, string> $headers
      * @param string                $actions the period, the actions and Live, for a host that shows them in its own header
      * @param string                $version the version of the bundle, which opens the details of JMonitor, for the same host
+     * @param string                $alerts  the counters of the raised checks and their list, for the same host
      */
     public function __construct(
         public readonly string $html,
@@ -21,5 +22,6 @@ final class PageContent
         public readonly array $headers,
         public readonly string $actions = '',
         public readonly string $version = '',
+        public readonly string $alerts = '',
     ) {}
 }

@@ -34,6 +34,8 @@
     --jm-segment-active-border: var(--ea-primary-muted);
     --jm-radius: var(--border-radius-lg);
     --jm-radius-sm: var(--border-radius);
+    --jm-control-radius: var(--button-border-radius);
+    --jm-control-height: var(--ea-control-height);
     --jm-gutter: 0px;
     --jm-grid-gap: var(--ea-sp-16);
     --jm-card-gutter: var(--ea-sp-8);
@@ -50,6 +52,18 @@
 .jm--easyadmin .jm-version {
     margin-bottom: 7px;
     margin-left: var(--ea-sp-8);
+    vertical-align: middle;
+}
+
+.content-header-title:has(+ .jm--beside-title) {
+    display: inline-block;
+    flex: 0 1 auto;
+    vertical-align: middle;
+}
+
+.jm--easyadmin.jm--beside-title {
+    display: inline-block;
+    margin: var(--ea-sp-1) auto 0 0;
     vertical-align: middle;
 }
 
@@ -91,15 +105,7 @@
     font-weight: var(--font-weight-medium);
 }
 
-.jm--easyadmin .jm-segmented {
-    box-sizing: border-box;
-    height: var(--ea-control-height);
-    padding-block: 2px;
-    border-radius: var(--button-border-radius);
-}
-
 .jm--easyadmin .jm-segmented__item {
-    padding-block: 2px;
     border-radius: var(--button-border-radius-sm);
 }
 
@@ -176,10 +182,4 @@
 
 .jm--easyadmin .jm-tag.jm-tag--ok {
     border-color: color-mix(in srgb, var(--badge-success-tone) var(--badge-tint-border-amount), transparent);
-}
-
-.jm--easyadmin .jm-toolbar__icon {
-    width: var(--ea-control-height);
-    height: var(--ea-control-height);
-    border-radius: var(--button-border-radius);
 }

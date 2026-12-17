@@ -267,7 +267,7 @@
         var listWidth = Math.min(400, width - 32);
 
         list.parentNode.style.setProperty('--jm-raised-top', Math.round(rect.bottom + 8) + 'px');
-        list.parentNode.style.setProperty('--jm-raised-right', Math.round(Math.max(16, Math.min(width - rect.right, width - 16 - listWidth))) + 'px');
+        list.parentNode.style.setProperty('--jm-raised-left', Math.round(Math.max(16, Math.min(rect.left, width - 16 - listWidth))) + 'px');
     }
 
     function placeOpenAlerts() {

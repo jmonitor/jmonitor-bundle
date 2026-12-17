@@ -162,6 +162,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame(['Requests'], $jmonitor->filter('dialog#jm-modal[open] h2#jm-modal-title')->each(static fn(Crawler $title): string => $title->text()), 'the modal sits in the box of the page, where its styles apply');
         static::assertStringContainsString('JMonitor — Requests', $crawler->filter('title')->text());
 
+        static::assertCount(1, $crawler->filter('.content-header > .content-header-title + .jm.jm--easyadmin[data-jm-theme="auto"] > [data-jm-slot="alerts"]'), 'the counters are beside the title, out of it');
+
         $actions = $crawler->filter('.content-header .page-actions > .jm');
         static::assertCount(1, $actions, 'the period and Live are in place of the actions of EasyAdmin');
         static::assertSame(['jm jm--easyadmin ea-not-prose', 'auto'], [$actions->attr('class'), $actions->attr('data-jm-theme')]);
@@ -370,8 +372,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(0, $jmonitor->filter('.jm-nav'));
         static::assertSame(
             ['requests.server_errors', 'commands.failed'],
-            $crawler->filter('.jm .jm-toolbar a[data-jm-alert]:not([href*="/stack/"])')->each(static fn(Crawler $alert): string => (string) $alert->attr('data-jm-alert')),
-            'the counters stand with the period, in the actions of the page; the checks of the stack depend on the machine',
+            $crawler->filter('.content-header > .jm a[data-jm-alert]:not([href*="/stack/"])')->each(static fn(Crawler $alert): string => (string) $alert->attr('data-jm-alert')),
+            'the counters stand beside the title of the page; the checks of the stack depend on the machine',
         );
         static::assertCount(1, $jmonitor->filter('dialog#jm-modal'));
         static::assertCount(0, $jmonitor->filter('dialog#jm-modal[open]'));

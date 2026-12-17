@@ -14,6 +14,7 @@
 {% if page.version %}
         {{ include('@Jmonitor/dashboard/_version.html.twig', {version: page.version, period: page.period, urls: urls, screens: screens, modals: modals}, with_context = false) }}
 {% endif %}
+        {{ include('@Jmonitor/dashboard/_raised.html.twig', {page: page, urls: urls, screens: screens, modals: modals}, with_context = false) }}
         {{ include('@Jmonitor/dashboard/_toolbar.html.twig') }}
     </div>
 </{{ header }}>

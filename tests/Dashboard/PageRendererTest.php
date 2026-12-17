@@ -916,7 +916,7 @@ final class PageRendererTest extends TestCase
         static::assertSame(['refresh symfony', 'refresh symfony', 'refresh symfony'], $reader->calls);
     }
 
-    public function testTheHeaderHoldsTheBrandTheVersionAndTheToolbarAlone(): void
+    public function testTheHeaderHoldsTheBrandTheVersionTheCountersAndTheToolbarAlone(): void
     {
         $renderer = $this->renderer([self::overview(), new StubScreen('requests'), new StubScreen('queries'), new StubBlockScreen('stack')]);
 
@@ -925,7 +925,7 @@ final class PageRendererTest extends TestCase
             $fragment = (string) $renderer->fragment(Request::create('/'), $path, new FakeHostUrls())->getContent();
 
             static::assertSame(['jm-header__inner'], $header->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $path);
-            static::assertSame(['a.jm-brand', ...($path === 'stack' ? [] : ['span.jm-version']), 'div.jm-toolbar'], $header->filter('.jm-header__inner')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), $path);
+            static::assertSame(['a.jm-brand', ...($path === 'stack' ? [] : ['span.jm-version']), 'div.jm-raised', 'div.jm-toolbar'], $header->filter('.jm-header__inner')->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')), $path);
             static::assertStringNotContainsString('jm-header', $fragment, $path);
         }
     }
@@ -961,6 +961,7 @@ final class PageRendererTest extends TestCase
         $actions = new Crawler($content->actions);
 
         static::assertCount(0, $page->filter('.jm-toolbar, [data-jm-live-toggle], form'));
+        static::assertSame('<div class="jm-raised" data-jm-slot="alerts"></div>', trim($content->alerts));
         static::assertSame(['jm-toolbar'], $actions->filter('body > *')->each(static fn(Crawler $element): string => (string) $element->attr('class')));
         static::assertSame('/host/action/stub?menu=3', $actions->filter('.jm-toolbar form')->attr('action'));
         static::assertSame('Read right now, no period', $actions->filter('.jm-toolbar__note')->text());
@@ -973,7 +974,7 @@ final class PageRendererTest extends TestCase
         static::assertSame(['Stub'], $fragment->filter('.jm-screen > h2.jm-visually-hidden')->each(static fn(Crawler $title): string => $title->text()), 'a refresh keeps the title of the host');
 
         $own = $renderer->page(Request::create('/'), 'stub', new FakeHostUrls());
-        static::assertSame('', $own->actions, 'another host keeps the actions in the header of the page');
+        static::assertSame(['', ''], [$own->actions, $own->alerts], 'another host keeps the actions and the counters in the header of the page');
         static::assertCount(1, (new Crawler($own->html))->filter('.jm-header > .jm-header__inner > .jm-toolbar form'));
         static::assertSame(['Stub'], (new Crawler($own->html))->filter('.jm-screen > .jm-heading > h1')->each(static fn(Crawler $title): string => $title->text()));
     }

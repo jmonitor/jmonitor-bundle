@@ -375,7 +375,7 @@ final class TemplatesTest extends TestCase
             new Alert('redis.end_of_life', 'warn', 'Redis 7.2 only receives security fixes', 'Redis', 'stack/redis', ['connection' => 'cache']),
         ]);
 
-        foreach (['page.html.twig' => '.jm-toolbar [data-jm-slot="alerts"]', '_screen.html.twig' => 'template[data-jm-slot-content="alerts"]'] as $template => $slot) {
+        foreach (['page.html.twig' => '.jm-header__inner > [data-jm-slot="alerts"]', '_screen.html.twig' => 'template[data-jm-slot-content="alerts"]'] as $template => $slot) {
             $html = $this->render($template, $context);
             $alerts = (new Crawler($html))->filter($slot);
 
@@ -412,7 +412,7 @@ final class TemplatesTest extends TestCase
     public function testAnAlertOfAScreenThatIsNotAvailableIsNotALink(): void
     {
         $context = self::alertsContext([new Alert('requests.slow', 'warn', '4 slow requests', 'Requests', 'requests')], []);
-        $alerts = (new Crawler($this->render('page.html.twig', ['screens' => ['stack'], 'modals' => []] + $context)))->filter('.jm-toolbar .jm-raised__item');
+        $alerts = (new Crawler($this->render('page.html.twig', ['screens' => ['stack'], 'modals' => []] + $context)))->filter('.jm-header .jm-raised__item');
 
         static::assertSame(['span'], $alerts->each(static fn(Crawler $item): string => $item->nodeName()));
         static::assertSame('Warning 4 slow requests Requests', $alerts->text());
@@ -431,7 +431,7 @@ final class TemplatesTest extends TestCase
     {
         $h = self::HOSTILE;
         $html = $this->render('page.html.twig', self::alertsContext([new Alert($h, 'bad', $h, $h, 'requests', [$h => $h], $h)], []));
-        $link = (new Crawler($html))->filter('.jm-toolbar a.jm-raised__item');
+        $link = (new Crawler($html))->filter('.jm-header a.jm-raised__item');
 
         static::assertSame('Critical ' . $h . ' ' . $h, $link->text());
         static::assertSame($h, $link->attr('data-jm-alert'));
@@ -606,7 +606,7 @@ final class TemplatesTest extends TestCase
 
         $hosted = new Crawler($this->render('page.html.twig', $context + ['host_header' => true]));
 
-        static::assertCount(0, $hosted->filter('.jm-header, .jm-toolbar'), 'the host shows the toolbar in its own header');
+        static::assertCount(0, $hosted->filter('.jm-header, .jm-toolbar, .jm-raised'), 'the host shows the toolbar and the counters in its own header');
     }
 
     public function testTheToolbarOfAScreenWithoutPeriodHoldsNoParagraph(): void
