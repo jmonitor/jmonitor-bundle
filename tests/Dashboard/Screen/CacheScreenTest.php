@@ -224,7 +224,7 @@ final class CacheScreenTest extends TestCase
             'pool asc' => ['app.big', 'app.cold', 'app.empty', 'app.hot', 'app.users', 'cache.app'],
             'pool desc' => ['cache.app', 'app.users', 'app.hot', 'app.empty', 'app.cold', 'app.big'],
             'rate desc' => ['app.hot', 'cache.app', 'app.big', 'app.cold', 'app.users', 'app.empty'],
-            'rate asc' => ['app.empty', 'app.users', 'app.cold', 'app.big', 'cache.app', 'app.hot'],
+            'rate asc' => ['app.users', 'app.cold', 'app.big', 'cache.app', 'app.hot', 'app.empty'],
             'writes desc' => ['app.users', 'app.big', 'app.empty', 'app.cold', 'cache.app', 'app.hot'],
             'writes asc' => ['app.hot', 'cache.app', 'app.cold', 'app.empty', 'app.big', 'app.users'],
             'problems desc' => ['app.users', 'app.cold', 'app.big', 'app.hot', 'cache.app', 'app.empty'],
@@ -281,9 +281,39 @@ final class CacheScreenTest extends TestCase
         static::assertSame([['Reads', '0', null], ['Hit rate', '—', null], ['Pools under 50 %', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
     }
 
-    private static function screen(): CacheScreen
+    public function testThePoolsThePeriodDoesNotHoldAreListedAtZero(): void
     {
-        return new CacheScreen(true, new ApplicationChecks([new CacheHitRateCheck()]));
+        $screen = self::screen(['cache.app', 'app.idle']);
+
+        $view = $screen->build($this->reader([self::pool('h1', 'cache.app', 30, 10), self::pool('h2', 'app.removed', 1, 0)]), Period::OneHour, self::NOW, 'reads', 'desc');
+
+        static::assertFalse($view->isEmpty());
+        static::assertSame(
+            [['cache.app', '40', '75 %', '0'], ['app.removed', '1', '100 %', '0'], ['app.idle', '0', '—', '0']],
+            array_map(static fn(Row $row): array => [$row->cells['pool']->text, $row->cells['reads']->text, $row->cells['rate']->text, $row->cells['writes']->text], $view->tables[0]->rows),
+        );
+        static::assertSame(['data-jm-pool' => 'app.idle', 'data-jm-reads' => '0'], $view->tables[0]->rows[2]->attributes);
+    }
+
+    public function testAPeriodWithoutAReadListsThePoolsAndStaysEmpty(): void
+    {
+        $view = self::screen(['cache.app', 'app.idle'])->build($this->reader([]), Period::OneHour, self::NOW, 'reads', 'desc');
+
+        static::assertTrue($view->isEmpty());
+        static::assertSame(['app.idle', 'cache.app'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows));
+    }
+
+    public function testNoPoolIsSaidIdleBesideTheOtherPools(): void
+    {
+        $view = self::screen(['cache.app', 'app.idle'])->build($this->reader([self::pool('h1', 'cache.app', 30, 10)], self::pool('ho', Aggregator::OTHER, 3, 0)), Period::OneHour, self::NOW, 'reads', 'desc');
+
+        static::assertSame(['cache.app', 'Other pools'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), 'the other pools may count it');
+    }
+
+    /** @param list<string> $declared */
+    private static function screen(array $declared = []): CacheScreen
+    {
+        return new CacheScreen(true, new ApplicationChecks([new CacheHitRateCheck()]), $declared);
     }
 
     /**

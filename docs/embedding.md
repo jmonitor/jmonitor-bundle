@@ -15,7 +15,7 @@ The `Jmonitor\JmonitorBundle\Embed\JmonitorPage` service has four calls. The fir
 
 - An unknown path answers 404. Without the TwigBundle, `page()` and `fragment()` answer 404.
 - `action()` answers 405 when the request is not a `POST`, 404 when the screen has no such action, and 403 when the request fails the check described under [Actions](#actions).
-- With `hostHeader: true`, the period, the actions and `Live` leave the `html` for `PageContent::$actions`, to show in a header of your own, the version of the bundle, which opens the JMonitor screen, for `PageContent::$version`, and the name of the screen is only read by a screen reader. Give `fragment()` the same option.
+- With `hostHeader: true`, the period, the actions and `Live` leave the `html` for `PageContent::$actions`, to show in a header of your own, the version of the bundle, which opens the JMonitor screen, for `PageContent::$version`, the counters of the raised checks for `PageContent::$alerts`, and the name of the screen is only read by a screen reader. Give `fragment()` the same option.
 
 ## What your application provides
 

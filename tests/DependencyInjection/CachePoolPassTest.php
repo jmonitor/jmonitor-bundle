@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\DependencyInjection;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Jmonitor\JmonitorBundle\Buffer\BufferInterface;
 use Jmonitor\JmonitorBundle\DependencyInjection\CachePoolPass;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
@@ -108,6 +109,18 @@ final class CachePoolPassTest extends KernelTestCase
         foreach (['appSystem' => $pools->appSystem, 'cache.system' => $pools->system, 'cache.validator' => $pools->validator] as $name => $pool) {
             static::assertNotInstanceOf(RecordingAdapter::class, $pool, $name);
         }
+    }
+
+    public function testTheCacheScreenGetsTheNamesOfTheWrappedPools(): void
+    {
+        self::bootKernel(['jmonitor' => $this->recording()]);
+
+        $screen = static::getContainer()->get(CacheScreen::class);
+        $pools = (new \ReflectionProperty(CacheScreen::class, 'declared'))->getValue($screen);
+
+        static::assertIsArray($pools);
+        sort($pools);
+        static::assertSame(['app.derived', 'app.plain', 'app.tagged', 'cache.app'], $pools);
     }
 
     public function testAPoolBuiltOnTheApplicationPoolIsWrappedOnce(): void

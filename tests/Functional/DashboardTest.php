@@ -352,8 +352,10 @@ final class DashboardTest extends WebTestCase
         static::assertSame('Overview', $crawler->filter('h1')->text());
         static::assertSame(['jm-stack', 'jm-digests', 'jm-absent'], self::blocksOf($crawler));
         static::assertSame(['Requests 0', 'Queries 0', 'Exceptions 0'], $crawler->filter('.jm-digest--curve .jm-digest__figure')->each(static fn(Crawler $figure): string => $figure->text()));
-        static::assertSame(['Nothing recorded', 'Nothing recorded', 'No exception', 'Nothing recorded', 'Nothing recorded', 'Nothing recorded'], $crawler->filter('.jm-digest__none')->each(static fn(Crawler $none): string => $none->text()));
-        static::assertCount(0, $crawler->filter('.jm-state, table, .jm-guide'));
+        static::assertSame(['Nothing recorded', 'Nothing recorded', 'No exception', 'Nothing recorded', 'Nothing recorded'], $crawler->filter('.jm-digest__none')->each(static fn(Crawler $none): string => $none->text()));
+        static::assertCount(0, $crawler->filter('.jm-state, .jm-guide'));
+        static::assertCount(1, $crawler->filter('table'));
+        static::assertCount(4, $crawler->filter('.jm-digest--cache tbody tr'), 'the pools are known before any read');
         $all = $crawler->filter('.jm-digests > section.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Cache', 'Background'], $all->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
         static::assertSame($all->each(static fn(Crawler $card): string => $card->filter('h2')->text()), $awaited->each(static fn(Crawler $card): string => $card->filter('h2')->text()), 'the page frames the cards it awaits');
@@ -641,7 +643,7 @@ final class DashboardTest extends WebTestCase
             static::assertCount(1, $crawler->filter('.jm-modal__head .jm-card__dot--ok'), $uri);
         }
 
-        $alert = $client->request('GET', '/jmonitor/cache?rest=1')->filter('.jm-toolbar [data-jm-alert="requests.server_errors"]');
+        $alert = $client->request('GET', '/jmonitor/cache?rest=1')->filter('.jm-header [data-jm-alert="requests.server_errors"]');
         static::assertSame(['1 server error', 'Requests'], [$alert->filter('.jm-raised__headline')->text(), $alert->filter('.jm-raised__source')->text()]);
         static::assertSame(['/jmonitor/requests?period=1h&sort=problems&dir=desc', '/jmonitor/_fragment/requests?period=1h&sort=problems&dir=desc'], [$alert->attr('href'), $alert->attr('data-jm-modal')]);
     }
@@ -1089,7 +1091,7 @@ final class DashboardTest extends WebTestCase
             $http->filter('thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text())),
         );
         static::assertSame([null, null, null, null, 'The slowest call.', null], $http->filter('thead th')->each(static fn(Crawler $th): ?string => $th->attr('title')));
-        static::assertSame(['cache.app'], $cache->filter('tr[data-jm-pool]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-pool')));
+        static::assertSame(['cache.app', 'app.derived', 'app.plain', 'app.tagged'], $cache->filter('tr[data-jm-pool]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-pool')));
         static::assertSame('67 %', $cache->filter('tr[data-jm-pool="cache.app"] .jm-bar__value')->text());
         static::assertSame(['api.example.com:8443'], $http->filter('tr[data-jm-host]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
         static::assertCount(1, $http->filter('tr[data-jm-host="api.example.com:8443"] .jm-bar'));
@@ -1165,7 +1167,12 @@ final class DashboardTest extends WebTestCase
 
             static::assertResponseIsSuccessful($path);
             static::assertSame($values, $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')), $path);
-            static::assertCount(0, $modal->filter('.jm-state, .jm-modal__main, table, .jm-tag, .jm-mchecks, .jm-mtotals svg'), $path);
+            static::assertCount(0, $modal->filter('.jm-state, .jm-tag, .jm-mchecks, .jm-mtotals svg'), $path);
+            static::assertSame(
+                $path === 'cache' ? ['app.derived 0', 'app.plain 0', 'app.tagged 0', 'cache.app 0'] : [],
+                $modal->filter('.jm-modal__main tr[data-jm-pool]')->each(static fn(Crawler $row): string => $row->attr('data-jm-pool') . ' ' . $row->attr('data-jm-reads')),
+                $path,
+            );
         }
     }
 

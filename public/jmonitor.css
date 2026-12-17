@@ -64,6 +64,8 @@
     --jm-curve-area: rgba(110, 148, 255, .2);
     --jm-radius: 12px;
     --jm-radius-sm: 6px;
+    --jm-control-radius: 8px;
+    --jm-control-height: 32px;
     --jm-gutter: 24px;
     --jm-grid-gap: 24px;
     --jm-card-gutter: 20px;
@@ -400,12 +402,17 @@ body.jm .jm-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     margin-left: auto;
 }
 
 .jm-toolbar > * {
     margin-block: 0;
+}
+
+.jm-toolbar .jm-button {
+    min-height: var(--jm-control-height);
+    border-radius: var(--jm-control-radius);
 }
 
 .jm-raised {
@@ -420,12 +427,12 @@ body.jm .jm-header {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    min-height: 32px;
+    min-height: var(--jm-control-height);
     margin: 0;
     padding: 0 10px 0 12px;
     border: 1px solid var(--jm-border);
-    border-radius: 999px;
-    background: transparent;
+    border-radius: var(--jm-control-radius);
+    background: var(--jm-surface);
     color: var(--jm-text-strong);
     font: inherit;
     font-size: 13px;
@@ -443,7 +450,7 @@ body.jm .jm-header {
 }
 
 .jm .jm-raised__toggle:focus-visible {
-    border-radius: 999px;
+    border-radius: var(--jm-control-radius);
 }
 
 .jm-raised__count {
@@ -464,7 +471,7 @@ body.jm .jm-header {
 .jm-raised__list {
     display: none;
     position: fixed;
-    inset: var(--jm-raised-top, 64px) var(--jm-raised-right, 16px) auto auto;
+    inset: var(--jm-raised-top, 64px) auto auto var(--jm-raised-left, 16px);
     width: min(400px, calc(100vw - 32px));
     max-height: calc(100dvh - var(--jm-raised-top, 64px) - 16px);
     margin: 0;
@@ -540,12 +547,12 @@ body.jm .jm-header {
     display: grid;
     flex: none;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--jm-control-height);
+    height: var(--jm-control-height);
     margin: 0;
     padding: 0;
     border: 1px solid var(--jm-border);
-    border-radius: var(--jm-radius-sm);
+    border-radius: var(--jm-control-radius);
     background: var(--jm-surface);
     color: var(--jm-muted);
     cursor: pointer;
@@ -830,10 +837,8 @@ body.jm .jm-header {
 .jm-period {
     display: flex;
     align-items: center;
-    gap: 10px;
 }
 
-.jm-period__label,
 .jm-toolbar__note {
     color: var(--jm-muted);
     font-size: 13px;
@@ -841,25 +846,30 @@ body.jm .jm-header {
 
 .jm-segmented {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--jm-control-height);
     gap: 2px;
     margin: 0;
-    padding: 3px;
+    padding: 2px;
     border: 1px solid var(--jm-border);
-    border-radius: 9px;
+    border-radius: var(--jm-control-radius);
     background: var(--jm-surface);
     list-style: none;
 }
 
 .jm-segmented__item {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 100%;
     min-width: 40px;
-    padding: 4px 10px;
+    padding: 0 10px;
     border-radius: var(--jm-radius-sm);
     color: var(--jm-muted);
     font-size: 13px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    text-align: center;
     text-decoration: none;
 }
 
@@ -879,13 +889,13 @@ body.jm .jm-header {
     align-items: center;
     gap: 6px;
     max-width: 100%;
-    min-height: 32px;
+    min-height: var(--jm-control-height);
     margin: 0;
     padding: 0 12px;
     overflow: hidden;
     border: 1px solid var(--jm-border);
-    border-radius: 999px;
-    background: transparent;
+    border-radius: var(--jm-control-radius);
+    background: var(--jm-surface);
     box-shadow: none;
     color: var(--jm-muted);
     font: inherit;
@@ -893,6 +903,7 @@ body.jm .jm-header {
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
     letter-spacing: normal;
+    text-align: left;
     text-transform: none;
     white-space: nowrap;
     cursor: pointer;
@@ -905,7 +916,7 @@ body.jm .jm-header {
 }
 
 .jm-live:focus-visible {
-    border-radius: 999px;
+    border-radius: var(--jm-control-radius);
 }
 
 .jm-live__mark {
@@ -954,8 +965,8 @@ body.jm .jm-header {
 }
 
 .jm-live[data-jm-live-state="live"] {
-    border-color: var(--jm-ok-border);
-    background: var(--jm-ok-bg);
+    border-color: var(--jm-border);
+    background: var(--jm-surface);
 }
 
 .jm-live[data-jm-live-state="live"] .jm-live__mark {
@@ -974,7 +985,7 @@ body.jm .jm-header {
 
 .jm-live[data-jm-live-state="paused"] {
     border-color: var(--jm-border);
-    background: transparent;
+    background: var(--jm-surface);
 }
 
 .jm-live[data-jm-live-state="paused"] .jm-live__mark {
@@ -4151,12 +4162,6 @@ body.jm .jm-modal .jm-table-wrap {
     overflow-wrap: anywhere;
 }
 
-@media (max-width: 1499px) {
-    .jm-period__label {
-        display: none;
-    }
-}
-
 @media (min-width: 1440px) {
     .jm-split__text {
         max-width: 200px;
@@ -4214,10 +4219,11 @@ body.jm .jm-tv {
 .jm-tv__period {
     display: inline-flex;
     align-items: center;
-    height: 32px;
+    height: var(--jm-control-height);
     padding: 0 14px;
     border: 1px solid var(--jm-border);
-    border-radius: 999px;
+    border-radius: var(--jm-control-radius);
+    background: var(--jm-surface);
     color: var(--jm-text-strong);
     font-size: 13px;
     white-space: nowrap;
@@ -4506,6 +4512,12 @@ body.jm .jm-tv {
         width: 100%;
         justify-content: space-between;
         margin-left: 0;
+    }
+
+    .jm-toolbar > .jm-live {
+        flex: 1 1 140px;
+        min-width: 0;
+        max-width: max-content;
     }
 
     .jm-main {

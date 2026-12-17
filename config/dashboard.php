@@ -272,7 +272,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     }
 
     $services->set(CacheScreen::class)
-        ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class)])
+        ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class), []])
         ->tag('jmonitor.screen', ['priority' => 80]);
 
     $services->set(HttpScreen::class)

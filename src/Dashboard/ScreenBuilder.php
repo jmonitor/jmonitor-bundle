@@ -146,6 +146,10 @@ final class ScreenBuilder
             return [[Block::unavailable(Block::TABLE, $cause)], $view];
         }
 
+        if ($view->idle) {
+            return [self::figures($view), $view];
+        }
+
         if ($view->tiles !== []) {
             return [[Block::tiles($view->tiles)], $view];
         }

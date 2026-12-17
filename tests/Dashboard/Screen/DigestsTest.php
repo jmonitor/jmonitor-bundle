@@ -373,6 +373,14 @@ final class DigestsTest extends TestCase
         static::assertSame([null, 'Nothing recorded'], [$none->table, $none->none]);
     }
 
+    public function testTheCacheListsItsPoolsAtZeroWithoutARead(): void
+    {
+        $digest = $this->digest(new CacheScreen(true, self::checks(), ['cache.app', 'app.idle']));
+
+        static::assertTrue($digest->empty, 'the card alone does not make the period one with data');
+        static::assertSame([['app.idle', '0', '—'], ['cache.app', '0', '—']], self::rows($digest));
+    }
+
     public function testBackgroundHasOnePartPerSectionEachWithItsOwnTable(): void
     {
         $nightly = new TaskKey('default', 'nightly', 'App\\Task\\Nightly', 'every day');
