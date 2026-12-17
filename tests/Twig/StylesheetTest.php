@@ -513,12 +513,10 @@ final class StylesheetTest extends TestCase
         static::assertContains('.jm [data-jm-cards="6"] > .jm-digest:not(.jm-digest--row)', self::selectorsIn(self::rules(), '@container jm-digests (width >= 1464px)'));
     }
 
-    public function testANarrowTableOfACardLeavesOutItsSpareColumnsAndTheNamespaces(): void
+    public function testANarrowTableOfACardLeavesOutWhatIsSpare(): void
     {
         static::assertContains(['container-name', 'jm-rows'], self::declarationsOf('.jm-digest__scroll', null));
-        foreach (['.jm .jm-digest__table [data-jm-spare]', '.jm .jm-digest__namespace', '.jm .jm-digest__part [data-jm-column="runs"]'] as $selector) {
-            static::assertSame([['display', 'none']], self::declarationsOf($selector, '@container jm-rows (width < 512px)'), $selector);
-        }
+        static::assertContains(['display', 'none'], self::declarationsOf('.jm .jm-digest__table [data-jm-spare]', '@container jm-rows (width < 512px)'));
     }
 
     public function testTheWordPeriodShowsOnlyFrom1500Pixels(): void
@@ -839,7 +837,7 @@ final class StylesheetTest extends TestCase
         static::assertContains(['--jm-grid-gap', '24px'], self::declarationsOf('.jm', null));
         static::assertContains(['--jm-card-gutter', '20px'], self::declarationsOf('.jm', null));
         static::assertContains(['--jm-max-width', '1584px'], self::declarationsOf('.jm', null));
-        static::assertSame([['--jm-max-width', '1920px'], ['--jm-wide-turn', '1']], self::declarationsOf('.jm[data-jm-width="wide"]', null));
+        static::assertSame([['--jm-max-width', 'min(1920px, 100vw)'], ['--jm-wide-turn', '1']], self::declarationsOf('.jm[data-jm-width="wide"]', null));
         static::assertSame([['container-type', 'inline-size'], ['container-name', 'jm-digests'], ['display', 'flex'], ['flex-wrap', 'wrap'], ['align-items', 'stretch'], ['gap', $gap], ['margin-bottom', $gap]], self::declarationsOf('.jm-digests', null));
         static::assertContains(['flex', '1 1 ' . $half], self::declarationsOf('.jm-digest', null), 'a half, a pixel short so that a rounded width never sends the second card to the next row');
         static::assertContains(['min-width', 'min(100%, 440px)'], self::declarationsOf('.jm-digest', null), 'the room of a table, never more than the row on a narrow screen');
@@ -1331,7 +1329,7 @@ final class StylesheetTest extends TestCase
                 continue;
             }
 
-            if (!str_starts_with($prelude, '@media ') && !str_starts_with($prelude, '@container ') && !str_starts_with($prelude, '@keyframes ')) {
+            if (!str_starts_with($prelude, '@media ') && !str_starts_with($prelude, '@container ') && !str_starts_with($prelude, '@keyframes ') && $prelude !== '@starting-style') {
                 throw new \RuntimeException('Unsupported at-rule: ' . $prelude);
             }
 

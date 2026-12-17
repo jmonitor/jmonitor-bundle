@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<time class="jm-when" datetime="{{ cell.data.at|date('c', 'UTC') }}" data-jm-at="{{ cell.data.at }}" hidden></time>
+<time class="jm-when" datetime="{{ cell.data.at|date('c', 'UTC') }}" data-jm-spare data-jm-at="{{ cell.data.at }}" hidden></time>
 {%- for tag in cell.tags %}<span class="jm-tag jm-tag--{{ tag.tone }}"{% if tag.hint is not null %} title="{{ tag.hint }}"{% endif %}>{{ tag.text }}{% if tag.hint is not null %}<span class="jm-visually-hidden"> {{ tag.hint }}</span>{% endif %}</span>
 {%- else %}{{ cell.text }}
 {%- endfor -%}

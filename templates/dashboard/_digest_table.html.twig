@@ -32,7 +32,7 @@
 {%- endif -%}
 {%- if cell.kind in ['route', 'code', 'sql'] -%}
 {% set parts = cell.kind == 'sql' ? [cell.text] : cell.text|split('\\') %}
-                    <code class="jm-digest__code{{ cell.text == '(unmatched)' ? ' jm-route--unmatched' }}">{% if parts|length > 1 %}<span class="jm-digest__namespace">{{ parts|slice(0, -1)|join('\\') }}\</span>{% endif %}<span class="jm-digest__name">{{ parts|last }}</span></code>
+                    <code class="jm-digest__code{{ cell.text == '(unmatched)' ? ' jm-route--unmatched' }}">{% if parts|length > 1 %}<span class="jm-digest__namespace" data-jm-spare>{{ parts|slice(0, -1)|join('\\') }}\</span>{% endif %}<span class="jm-digest__name">{{ parts|last }}</span></code>
 {%- else -%}
                     <span class="jm-digest__name">{{ cell.text }}</span>
 {%- endif -%}

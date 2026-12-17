@@ -75,7 +75,7 @@
 }
 
 .jm[data-jm-width="wide"] {
-    --jm-max-width: 1920px;
+    --jm-max-width: min(1920px, 100vw);
     --jm-wide-turn: 1;
 }
 
@@ -1133,17 +1133,9 @@ body.jm .jm-header {
     display: none;
 }
 
-.jm-gliding::view-transition-group(*) {
-    animation-duration: .3s;
-    animation-timing-function: cubic-bezier(.2, 0, 0, 1);
-}
-
-.jm-gliding::view-transition-old(*),
-.jm-gliding::view-transition-new(*) {
-    animation-duration: .12s;
-    height: 100%;
-    object-fit: none;
-    object-position: 0 0;
+.jm-gliding .jm-main,
+.jm-gliding .jm-header__inner {
+    transition: max-width .35s cubic-bezier(.4, 0, .2, 1);
 }
 
 .jm-heading {
@@ -2996,14 +2988,49 @@ body.jm .jm-table-wrap {
     }
 }
 
+.jm-gliding .jm-digest__table [data-jm-spare] {
+    max-width: 120px;
+    overflow: hidden;
+    transition: .25s cubic-bezier(.4, 0, .2, 1);
+    transition-property: max-width, margin, padding, opacity, display;
+    transition-behavior: normal, normal, normal, normal, allow-discrete;
+}
+
+.jm-gliding .jm-digest__table .jm-digest__namespace {
+    max-width: 320px;
+}
+
+.jm-digest__table .jm-when:not([hidden]) {
+    display: inline-block;
+    vertical-align: bottom;
+}
+
+@starting-style {
+    .jm-gliding .jm-digest__table [data-jm-spare] {
+        max-width: 0;
+        margin-right: 0;
+        padding-inline: 0;
+        opacity: 0;
+    }
+}
+
 @container jm-rows (width < 512px) {
-    .jm .jm-digest__table [data-jm-spare],
-    .jm .jm-digest__namespace,
-    .jm .jm-digest__part [data-jm-column="runs"],
-    .jm .jm-digest__part [data-jm-column="avg"],
-    .jm .jm-digest__part [data-jm-column="next"] + [data-jm-column="last"],
-    .jm .jm-digest__part .jm-when {
+    .jm .jm-digest__table [data-jm-spare] {
         display: none;
+        max-width: 0;
+        margin-right: 0;
+        padding-inline: 0;
+        opacity: 0;
+    }
+}
+
+@container jm-rows (width < 620px) {
+    .jm-gliding .jm:not([data-jm-width="wide"]) .jm-digest__table [data-jm-spare] {
+        display: none;
+        max-width: 0;
+        margin-right: 0;
+        padding-inline: 0;
+        opacity: 0;
     }
 }
 

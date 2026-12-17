@@ -62,7 +62,7 @@ final class DigestTable
             }
         }
 
-        return false;
+        return $column->spare;
     }
 
     /** @return 'asc'|'desc' what a click on the header of this sort asks for */
