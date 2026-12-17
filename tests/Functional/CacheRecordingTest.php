@@ -52,11 +52,11 @@ final class CacheRecordingTest extends WebTestCase
         static::assertResponseIsSuccessful();
         static::assertSame('Cache', $crawler->filter('#jm-modal[open] #jm-modal-title')->text());
         $rows = $crawler->filter('#jm-modal tbody tr');
-        static::assertSame(['cache.app'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
-        static::assertSame(['3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
+        static::assertSame(['cache.app', 'app.derived', 'app.plain', 'app.tagged'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
+        static::assertSame(['3', '0', '0', '0'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
         static::assertSame(
             ['3', '67 %', '1', ''],
-            $rows->filter('td')->each(static fn(Crawler $cell): string => trim($cell->text())),
+            $rows->first()->filter('td')->each(static fn(Crawler $cell): string => trim($cell->text())),
         );
     }
 

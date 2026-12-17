@@ -68,8 +68,8 @@ final class StackCachePoolTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $rows = $crawler->filter('tbody tr');
-        static::assertSame(['cache.app'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
-        static::assertSame(['3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
+        static::assertSame(['cache.app', 'app.derived', 'app.plain', 'app.tagged'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
+        static::assertSame(['3', '0', '0', '0'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
     }
 
     public function testItFollowsTheAdapterOfTheApplicationPool(): void

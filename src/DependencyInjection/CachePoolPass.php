@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\DependencyInjection;
 
+use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingTagAwareAdapter;
 use Jmonitor\JmonitorBundle\Recording\Recorder;
@@ -20,7 +21,8 @@ use Symfony\Component\DependencyInjection\Reference;
  * Wraps cache.app and the pools the application declares, each service keeping its id, tags and visibility.
  *
  * A tag-aware view of a wrapped pool gets its own wrapper and reads the pool behind the first one, so a read
- * through the view counts once and the tag versions it reads do not count.
+ * through the view counts once and the tag versions it reads do not count. The Cache screen gets the
+ * names of the wrapped pools.
  */
 final class CachePoolPass implements CompilerPassInterface
 {
@@ -74,6 +76,10 @@ final class CachePoolPass implements CompilerPassInterface
             $view = $container->getDefinition($id);
             $view->setArguments(self::bypass($view->getArguments(), $inners));
             self::wrap($container, $id, $name);
+        }
+
+        if ($container->hasDefinition(CacheScreen::class)) {
+            $container->getDefinition(CacheScreen::class)->replaceArgument(2, array_map('strval', array_keys($names)));
         }
 
         if ($container->hasDefinition('data_collector.cache')) {

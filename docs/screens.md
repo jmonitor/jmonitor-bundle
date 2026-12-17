@@ -9,7 +9,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with what needs a look; the version of the bundle in the header, and its settings in a panel |
 | Requests | `/jmonitor/requests` | per route: requests, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | per SQL query: runs, total, average and maximum time, slow runs; then the queries repeated within one request, command, message or task (N+1), with where they run |
-| Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes |
+| Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
 | Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |

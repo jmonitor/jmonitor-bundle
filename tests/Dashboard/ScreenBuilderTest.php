@@ -326,6 +326,14 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame([['tiles ready'], 'ready'], [self::shape($page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)], emptyState: $empty, tiles: [new Tile('Stubs', '0')])), null, null, null)), $page->state()]);
     }
 
+    public function testAnIdleScreenKeepsItsTableButForACauseOfThePage(): void
+    {
+        $screen = new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 2)], tiles: [new Tile('Stubs', '0')], idle: true));
+
+        static::assertSame(['tiles ready', 'table ready'], self::shape($this->builder()->create($screen, null, null, null)));
+        static::assertSame(['table recording_disabled'], self::shape($this->builder(recordingEnabled: false)->create($screen, null, null, null)));
+    }
+
     public function testAnEmptyScreenWithoutTilesNorTextShowsNoBlock(): void
     {
         $page = $this->builder()->create(new StubScreen(view: fn(ReaderInterface $reader): ScreenView => new ScreenView([$this->table(rows: 0)])), null, null, null);

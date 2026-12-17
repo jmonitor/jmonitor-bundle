@@ -35,9 +35,11 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     private const NO_RATE = Tile::NO_VALUE;
     private const HIT_RATE = 'Reads found in the cache.';
 
+    /** @param list<string> $declared the pools the application counts, read or not */
     public function __construct(
         private readonly bool $available,
         private readonly ApplicationChecks $checks,
+        private readonly array $declared = [],
     ) {}
 
     public function id(): string
@@ -79,7 +81,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Cache));
 
-        $rows = self::sorted($report->rows, $sort, $direction);
+        $rows = self::sorted($this->pools($report), $sort, $direction);
         $poolRows = array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice($rows, 0, self::LIMIT));
         if ($report->other !== null) {
             $poolRows[] = self::row($report->other, true);
@@ -88,6 +90,7 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         return new ScreenView(
             tables: [new Table('pools', 'Pools', self::columns(), $poolRows, max(0, \count($rows) - self::LIMIT), 'pool')],
             tiles: $this->tiles($report),
+            idle: self::isIdle($report),
         );
     }
 
@@ -102,16 +105,39 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             $this->digestTitle(),
             $context->tone($this->id()),
             [],
-            empty: $report->rows === [] && $report->other === null,
+            empty: self::isIdle($report),
             alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report)),
             table: DigestTable::of(
                 $columns,
-                array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
+                array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($this->pools($report), $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
                 $report->other === null ? [] : [self::row($report->other, true)],
                 $sort,
                 noun: 'pools',
             ),
         );
+    }
+
+    /**
+     * The pools of the report, then the declared ones it does not hold; none of these beside an `Other` row, which may
+     * count them.
+     *
+     * @return list<ReportRow>
+     */
+    private function pools(Report $report): array
+    {
+        if ($report->other !== null) {
+            return $report->rows;
+        }
+
+        $read = array_map(static fn(ReportRow $row): string => $row->key, $report->rows);
+        $idle = array_values(array_diff($this->declared, $read));
+
+        return [...$report->rows, ...array_map(static fn(string $pool): ReportRow => new ReportRow(hash('xxh128', $pool), $pool, null, []), $idle)];
+    }
+
+    private static function isIdle(Report $report): bool
+    {
+        return $report->rows === [] && $report->other === null;
     }
 
     /** @return list<Column> */
@@ -205,7 +231,8 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     private static function sorted(array $rows, string $sort, string $direction): array
     {
         $sign = $direction === 'asc' ? 1 : -1;
-        $rate = static fn(ReportRow $row): float => self::reads($row) === 0 ? -1.0 : $row->count(Metric::CACHE_HIT) / self::reads($row);
+        $unread = $direction === 'asc' ? 2.0 : -1.0;
+        $rate = static fn(ReportRow $row): float => self::reads($row) === 0 ? $unread : $row->count(Metric::CACHE_HIT) / self::reads($row);
 
         usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * match ($sort) {
             'pool' => strcmp($a->key, $b->key),
