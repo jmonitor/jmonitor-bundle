@@ -16,6 +16,7 @@ use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\Ping;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\PurgeTask;
 use Composer\InstalledVersions;
+use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestClock;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -544,7 +545,7 @@ final class DashboardTest extends WebTestCase
 
     public function testDeletingAllDataAsksFirstThenLeavesOnlyTheVersionOfTheSchema(): void
     {
-        $client = static::createClient(['jmonitor' => $this->recording()]);
+        $client = static::createClient(['jmonitor' => $this->recording() + ['stack' => false]]);
         $client->request('GET', '/hello/world');
         self::requestUntil($client, '/jmonitor/requests', '[data-jm-figure="Requests"][data-jm-value="1"]');
 
@@ -560,6 +561,8 @@ final class DashboardTest extends WebTestCase
         static::assertSame('/jmonitor/_action/jmonitor', $confirm->filter('form')->attr('action'));
         static::assertGreaterThan(1, (int) str_replace(',', '', (string) $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--jmonitor [data-jm-figure="Rows"]')->attr('data-jm-value')));
 
+        // The flush at the end of the request that deletes is then always due.
+        TestClock::advance(1);
         $client->request('POST', '/jmonitor/_action/jmonitor', ['action' => 'delete'], server: ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
 
         static::assertResponseRedirects('/jmonitor/jmonitor');
