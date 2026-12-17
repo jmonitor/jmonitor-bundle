@@ -218,5 +218,36 @@ jobs:
             - name: Install dependencies
               run: composer update --prefer-dist --no-progress
 
+            # The tag of the base image can be published again: the key holds its digest. Without a digest, the image is built.
+            - name: Get the digest of the base image
+              id: base-image
+              continue-on-error: true
+              timeout-minutes: 1
+              run: |
+                  image=$(sed -n 's/^ *FROM //p' tests/E2E/frankenphp-worker/compose.yaml)
+                  digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+                  echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+            - name: Cache the image of the application
+              id: image-cache
+              if: steps.base-image.outputs.digest != ''
+              continue-on-error: true
+              uses: actions/cache@v4
+              with:
+                  path: ~/e2e-frankenphp-worker.tar
+                  key: ${{ runner.os }}-e2e-frankenphp-worker-${{ hashFiles('tests/E2E/frankenphp-worker/compose.yaml') }}-${{ steps.base-image.outputs.digest }}
+
+            - name: Load the cached image
+              if: steps.image-cache.outputs.cache-hit == 'true'
+              continue-on-error: true
+              run: |
+                  docker load --input ~/e2e-frankenphp-worker.tar
+                  echo "JMONITOR_E2E_BUILD=0" >> "$GITHUB_ENV"
+
             - name: End-to-end run
               run: sh tests/E2E/frankenphp-worker/run.sh
+
+            - name: Save the image for the cache
+              if: steps.image-cache.outcome == 'success' && steps.image-cache.outputs.cache-hit != 'true'
+              continue-on-error: true
+              run: docker save --output ~/e2e-frankenphp-worker.tar jmonitor-bundle-e2e-worker-app

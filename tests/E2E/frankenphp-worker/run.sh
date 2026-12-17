@@ -86,7 +86,7 @@ captures_round() {
     [ -z "$(tags_of "$(modal_of "$page")")" ] || fail "round $1: the Exceptions screen carries a tag: $(tags_of "$(modal_of "$page")" | tr '\n' ' ')"
 }
 
-$COMPOSE build --quiet app
+[ "${JMONITOR_E2E_BUILD:-1}" = 0 ] || $COMPOSE build --quiet app
 
 # The readiness check flushed, so no flush is due for an hour and the lines stay in the buffer files.
 start 3600
