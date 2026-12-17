@@ -2,7 +2,7 @@
 
 {% block page_title %}{% autoescape 'html' %}{{ content.title }}{% endautoescape %}{% endblock %}
 
-{% block content_title %}Monitoring{% endblock %}
+{% block content_title %}Monitoring{% if content.version %} <span class="jm jm--easyadmin ea-not-prose" data-jm-theme="auto">{{ content.version|raw }}</span>{% endif %}{% endblock %}
 
 {% block head_stylesheets %}
     {{ parent() }}

@@ -147,6 +147,7 @@ final class OverviewScreen implements RecordedScreenInterface
             digests: $read === null ? [] : $read->digests,
             stack: $stack,
             drawer: new Drawer($this->settings->settings($storage)),
+            version: $this->versions->version(),
         );
     }
 }

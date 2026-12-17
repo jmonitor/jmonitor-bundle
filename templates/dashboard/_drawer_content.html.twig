@@ -1,17 +1,12 @@
-{% autoescape 'html' %}{% if drawer %}<section class="jm-drawer__section" aria-labelledby="jm-drawer-configuration">
-    <h3 class="jm-drawer__heading" id="jm-drawer-configuration">Configuration</h3>
-    <code class="jm-drawer__note">config/packages/jmonitor.yaml</code>
-    <ul class="jm-drawer__list">
+{% autoescape 'html' %}{% if drawer %}<code class="jm-drawer__note">config/packages/jmonitor.yaml</code>
+<ul class="jm-drawer__list">
 {% for setting in drawer.settings %}
-        <li class="jm-drawer__row" data-jm-setting="{{ setting.label }}">
-            <span class="jm-drawer__setting">
-                <span class="jm-drawer__name">{{ setting.label }}</span>
+    <li class="jm-drawer__row" data-jm-setting="{{ setting.label }}">
+        <span class="jm-drawer__name">{{ setting.label }}</span>
+        <span class="jm-drawer__value">{{ setting.value }}</span>
 {% if setting.hint is not null %}
-                <code class="jm-drawer__key">{{ setting.hint }}</code>
+        <code class="jm-drawer__key">{{ setting.hint }}</code>
 {% endif %}
-            </span>
-            <span class="jm-drawer__value">{{ setting.value }}</span>
-        </li>
+    </li>
 {% endfor %}
-    </ul>
-</section>{% endif %}{% endautoescape %}
+</ul>{% endif %}{% endautoescape %}

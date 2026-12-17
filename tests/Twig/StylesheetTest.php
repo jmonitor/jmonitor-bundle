@@ -678,7 +678,7 @@ final class StylesheetTest extends TestCase
     public static function blocksOfADetail(): iterable
     {
         yield 'head' => ['component_head', '/jm-chead(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-chead', 'jm-chead--bare', 'jm-chead__line', 'jm-chead__name', 'jm-chead__note', 'jm-chead__reading', 'jm-chead__version'], []];
-        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks', 'jm-cchecks__card', 'jm-cchecks__head'], ['jm-ccheck--bad', 'jm-ccheck--warn']];
+        yield 'checks' => ['component_checks', '/jm-cchecks?(?:__[a-z]+)?(?:--[a-z]+)?/', ['jm-ccheck', 'jm-ccheck__age', 'jm-ccheck__body', 'jm-ccheck__cause', 'jm-ccheck__head', 'jm-ccheck__id', 'jm-ccheck__text', 'jm-ccheck__title', 'jm-cchecks'], ['jm-ccheck--bad', 'jm-ccheck--warn']];
         yield 'boxes' => [
             'figure_boxes',
             '/jm-fbox(?:es)?(?:__[a-z]+)?(?:--[a-z]+)?/',
@@ -895,7 +895,11 @@ final class StylesheetTest extends TestCase
         static::assertSame($grid, \array_slice(self::declarationsOf('.jm-tv .jm-digests', null), 0, 2));
         static::assertContains(['grid-column', 'span 4'], self::declarationsOf('.jm-digest', null));
         static::assertSame([['grid-column', 'span 12']], self::declarationsOf('.jm .jm-digests[data-jm-cards][data-jm-curves] > .jm-digest--row', null));
-        static::assertSame([['display', 'none']], self::declarationsOf($wide . ' .jm-digests:not([data-jm-cards="0"]) > .jm-digest--jmonitor', null), 'the card of JMonitor stays when it is the only one');
+    }
+
+    public function testTheDotOfTheVersionIsDrawnByItsBorderWhichForcedColorsKeep(): void
+    {
+        static::assertContains(['border', '4px solid var(--jm-gauge-info, var(--jm-primary))'], self::declarationsOf('.jm-version__dot', null));
     }
 
     public function testTheButtonOfTheWidthHasNoGroundAndItsMarkShowsInForcedColors(): void
@@ -984,13 +988,10 @@ final class StylesheetTest extends TestCase
         static::assertSame([['color', 'var(--jm-bad)']], self::declarationsOf('.jm .jm-digest__value--bad', null));
     }
 
-    public function testALineOfACardCutsItsNameAndKeepsItsTagOrItsValueWhole(): void
+    public function testACardCutsItsNames(): void
     {
         $name = array_column(self::declarationsOf('.jm-digest__name', null), 1, 0);
         static::assertSame(['1 1 0', '0', 'hidden', 'ellipsis', 'nowrap'], [$name['flex'], $name['min-width'], $name['overflow'], $name['text-overflow'], $name['white-space']]);
-        static::assertSame([['flex', 'none']], self::declarationsOf('.jm-digest__line > .jm-tag', null));
-        static::assertContains(['white-space', 'nowrap'], self::declarationsOf('.jm-digest__fact', null));
-        static::assertSame([['margin', '0'], ['padding', '0'], ['list-style', 'none']], self::declarationsOf('.jm .jm-digest__lines', null));
     }
 
     public function testTheTableOfACardCutsItsNamesAndScrollsOnceTheyHaveNoRoomLeft(): void

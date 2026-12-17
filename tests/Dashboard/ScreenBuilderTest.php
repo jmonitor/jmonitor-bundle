@@ -1518,7 +1518,7 @@ final class ScreenBuilderTest extends TestCase
         static::assertNotNull($page->raised);
         $digests = $page->blocks[1]->content;
         static::assertIsArray($digests);
-        static::assertSame([true, []], [$digests[0]->empty, $digests[0]->lines]);
+        static::assertSame([true, null], [$digests[0]->empty, $digests[0]->table]);
         static::assertContains('Storage', self::settingNames($page));
         static::assertSame(['digests ready'], self::shape($this->builder()->create(self::overview(null), null, null, null)));
     }

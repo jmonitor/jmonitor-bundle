@@ -47,6 +47,12 @@
     font-size-adjust: var(--font-size-adjust, none);
 }
 
+.jm--easyadmin .jm-version {
+    margin-bottom: 7px;
+    margin-left: var(--ea-sp-8);
+    vertical-align: middle;
+}
+
 .jm--easyadmin .jm-header {
     border-bottom: 0;
 }

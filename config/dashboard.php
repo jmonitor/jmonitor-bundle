@@ -187,7 +187,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
                 service(UsersScreen::class)->ignoreOnInvalid(),
                 service(CacheScreen::class),
                 ...($background ? [service('jmonitor.screen.background')] : []),
-                service(JmonitorScreen::class),
             ],
             service(PackageVersions::class),
             service(OverviewSettings::class),

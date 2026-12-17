@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\Release;
 use Composer\InstalledVersions;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\Version;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -14,9 +15,11 @@ use Psr\Log\LoggerInterface;
  */
 final class PackageVersions
 {
+    private const BUNDLE = 'jmonitor/jmonitor-bundle';
+
     /** the packages and their repository */
     private const PACKAGES = [
-        'jmonitor/jmonitor-bundle' => 'jmonitor/jmonitor-bundle',
+        self::BUNDLE => 'jmonitor/jmonitor-bundle',
         'jmonitor/collector' => 'jmonitor/collector',
     ];
 
@@ -60,11 +63,25 @@ final class PackageVersions
             $settings[] = match (true) {
                 $latest === null => new CardSetting($package, $installed),
                 version_compare(ltrim($installed, 'v'), $latest->version, '>=') => new CardSetting($package, $installed, mark: new Mark('ok', 'Up to date')),
-                default => new CardSetting($package, $installed, mark: new Mark('warn', $latest->version . ' available'), link: $latest->url),
+                default => new CardSetting($package, $installed, mark: new Mark('info', $latest->version . ' available'), link: $latest->url),
             };
         }
 
         return $settings;
+    }
+
+    /** The version of the bundle, and the first update of the packages that the cache knows of. */
+    public function version(): Version
+    {
+        foreach ($this->settings(false) as $setting) {
+            if ($setting->mark?->tone === 'info') {
+                $update = ($setting->label === self::BUNDLE ? '' : basename($setting->label) . ' ') . $setting->mark->label;
+
+                break;
+            }
+        }
+
+        return new Version($this->installed(self::BUNDLE) ?? 'unknown', $update ?? null);
     }
 
     /** Asks for the latest releases the cache does not hold, for the next reads of the cache. */

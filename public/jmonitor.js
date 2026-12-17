@@ -2,7 +2,7 @@
     'use strict';
 
     var STORAGE_KEY = 'jmonitor.live';
-    var CHECKS_KEY = 'jmonitor.checks';
+    var FOLD_KEY = 'jmonitor.';
     var AVATARS_KEY = 'jmonitor.avatars';
     var SORTS_KEY = 'jmonitor.sorts';
     var WIDTH_KEY = 'jmonitor.width';
@@ -26,7 +26,7 @@
     var glides = 0;
 
     revealCurrentInstances(document);
-    foldChecks(document);
+    restoreFolds(document);
     var missingPhotos = {};
     var photos = readAvatars() === 'gravatar';
     showAvatars(document);
@@ -120,16 +120,16 @@
     }
 
     function offerAvatars() {
-        var display = document.querySelector('[data-jm-display]');
-        if (!display) {
+        var card = document.querySelector('[data-jm-fold="preferences"]');
+        if (!card) {
             return;
         }
 
-        var choices = display.querySelectorAll('[data-jm-avatars]');
+        var choices = card.querySelectorAll('[data-jm-avatars]');
         for (var i = 0; i < choices.length; i++) {
             choices[i].checked = choices[i].value === (photos ? 'gravatar' : 'initials');
         }
-        display.hidden = false;
+        card.hidden = false;
     }
 
     document.addEventListener('change', function (event) {
@@ -202,30 +202,33 @@
         }
     }
 
-    function foldChecks(scope) {
-        var closed;
-        try {
-            closed = window.localStorage.getItem(CHECKS_KEY) === 'closed';
-        } catch (e) {
-            return;
-        }
+    function restoreFolds(scope) {
+        var cards = scope.querySelectorAll('details[data-jm-fold]');
 
-        var cards = scope.querySelectorAll('details[data-jm-checks]');
         for (var i = 0; i < cards.length; i++) {
-            cards[i].open = !closed;
+            var state = null;
+            try {
+                state = window.localStorage.getItem(FOLD_KEY + cards[i].getAttribute('data-jm-fold'));
+            } catch (e) {
+                // storage blocked: the card stays as it came
+            }
+
+            if (state) {
+                cards[i].open = state === 'open';
+            }
         }
     }
 
     document.addEventListener('toggle', function (event) {
         var card = event.target;
-        if (!card.matches || !card.matches('details[data-jm-checks]')) {
+        if (!card.matches || !card.matches('details[data-jm-fold]')) {
             return;
         }
 
         try {
-            window.localStorage.setItem(CHECKS_KEY, card.open ? 'open' : 'closed');
+            window.localStorage.setItem(FOLD_KEY + card.getAttribute('data-jm-fold'), card.open ? 'open' : 'closed');
         } catch (e) {
-            // storage blocked: the card opens again on the next page
+            // storage blocked: the card comes back as it was on the next page
         }
     }, true);
 
@@ -1175,7 +1178,7 @@
         }
 
         reopen(opened);
-        foldChecks(content);
+        restoreFolds(content);
         showAvatars(content);
         showTimes(content);
 
@@ -1689,7 +1692,7 @@
                     content = dialog;
                     dialog.innerHTML = html;
                     followCurve();
-                    foldChecks(dialog);
+                    restoreFolds(dialog);
                     showAvatars(dialog);
                     showTimes(dialog);
                     dialog.showModal();
@@ -1777,7 +1780,7 @@
             if (close && dialog.contains(close)) {
                 event.preventDefault();
                 closeModal(dialog.getAttribute('data-jm-page-url'));
-            } else if (link && (scope.contains(link) || link.closest('[data-jm-slot="alerts"]'))) {
+            } else if (link && (scope.contains(link) || link.closest('[data-jm-slot]'))) {
                 event.preventDefault();
                 openModal(link.getAttribute('data-jm-modal'), link.href, link.hash);
             }

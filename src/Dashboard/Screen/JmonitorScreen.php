@@ -9,8 +9,6 @@ use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ConfirmedActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DetailScreenInterface;
-use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
@@ -23,15 +21,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Confirmation;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
-use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
-use Jmonitor\JmonitorBundle\Dashboard\View\DigestLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
-use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
@@ -45,13 +39,11 @@ use Symfony\Contracts\Service\ResetInterface;
 /**
  * What JMonitor itself takes and runs on: its tables, its buffer and the versions of its packages.
  */
-final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterface, DetailScreenInterface, ConfirmedActionScreenInterface, ResetInterface
+final class JmonitorScreen implements BlockScreenInterface, DetailScreenInterface, ConfirmedActionScreenInterface, ResetInterface
 {
     private const DELETE = 'delete';
     private const ON_DISK = 'On disk';
     private const ROWS = 'Rows';
-    private const ON_DISK_DEFINITION = 'The room the tables of JMonitor take in the database.';
-    private const ROWS_DEFINITION = 'The rows the tables of JMonitor hold; ~ when the database estimates them.';
 
     /** @var list<TableUsage>|false|null false once the read failed */
     private array|false|null $usage = null;
@@ -76,16 +68,6 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
         return 'JMonitor';
     }
 
-    public function digestTitle(): string
-    {
-        return $this->label();
-    }
-
-    public function digestFigures(): array
-    {
-        return [[self::ON_DISK, self::ROWS]];
-    }
-
     public function heading(): string
     {
         return 'What JMonitor keeps in your database';
@@ -96,35 +78,14 @@ final class JmonitorScreen implements DigestSourceInterface, BlockScreenInterfac
         return $this->tables !== null;
     }
 
-    public function digest(DigestContext $context): Digest
-    {
-        $usage = $this->usage();
-
-        return new Digest(
-            $this->id(),
-            $this->digestTitle(),
-            'ok',
-            [[
-                new DigestFigure(self::ON_DISK, self::bytes($usage), self::ON_DISK_DEFINITION),
-                new DigestFigure(self::ROWS, self::rows($usage), self::ROWS_DEFINITION),
-            ]],
-            array_map(static fn(CardSetting $version): DigestLine => new DigestLine(
-                $version->label,
-                $version->value,
-                $version->mark?->tone === 'warn' ? new Tag($version->mark->label, 'warn') : null,
-            ), $this->versions->settings(false)),
-            empty: true,
-        );
-    }
-
     public function blocks(ScreenRequest $request): array
     {
         $usage = $this->usage();
 
         return [
             Block::tiles([
-                new Tile(self::ON_DISK, self::bytes($usage), self::ON_DISK_DEFINITION),
-                new Tile(self::ROWS, self::rows($usage), self::ROWS_DEFINITION),
+                new Tile(self::ON_DISK, self::bytes($usage), 'The room the tables of JMonitor take in the database.'),
+                new Tile(self::ROWS, self::rows($usage), 'The rows the tables of JMonitor hold; ~ when the database estimates them.'),
             ]),
             $usage === null ? Block::unavailable(Block::TABLE, BlockState::Error) : Block::table(self::tablesTable($usage)),
             Block::detailRow(new DetailRow([new DetailCard('buffer', 'Buffer', [new DetailZone([new FigureList($this->bufferFigures($request->now))])])])),

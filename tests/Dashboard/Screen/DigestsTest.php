@@ -348,7 +348,6 @@ final class DigestsTest extends TestCase
 
         static::assertSame(['cache', 'Cache', 'warn', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
         static::assertSame([], $digest->groups, 'the totals of every pool would mix pools that have nothing in common');
-        static::assertSame([], $digest->lines);
         static::assertSame([['Pool', 'Reads', 'Hit rate'], 'reads', 'desc', []], self::head($digest));
         static::assertSame([['cache.fine', '100', '90 %'], ['cache.colder', '40', '0 %'], ['cache.cold', '32', '6.3 %'], ['cache.rare', (string) (CacheHitRateCheck::MIN_READS - 1), '0 %']], self::rows($digest));
         static::assertSame([[null, null], ['warn', 'Low hit rate'], ['warn', 'Low hit rate'], [null, null]], array_map(static fn(Row $row): array => [$row->cells['rate']->tone, $row->cells['rate']->data['title'] ?? null], $digest->table->rows ?? []));
@@ -502,7 +501,7 @@ final class DigestsTest extends TestCase
             $digest = $this->digest($screen);
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
-            static::assertSame(['ok', [], null, true], [$digest->tone, $digest->lines, $digest->table, $digest->empty], $screen->id());
+            static::assertSame(['ok', null, true], [$digest->tone, $digest->table, $digest->empty], $screen->id());
             static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
             static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
             static::assertSame($screen instanceof CurveSourceInterface, $digest->curve, $screen->id() . ' awaits the curve it draws');

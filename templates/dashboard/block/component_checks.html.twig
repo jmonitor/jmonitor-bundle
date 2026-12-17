@@ -5,8 +5,8 @@
 {% set warnings = checks|filter(check => check.tone == 'warn')|length %}
 {% set infos = checks|filter(check => check.tone == 'info')|length %}
 <section class="jm-cchecks" aria-label="Checks">
-<details class="jm-card jm-cchecks__card" data-jm-checks open>
-    <summary class="jm-card__head jm-cchecks__head" id="jm-checks">
+<details class="jm-card jm-fold" data-jm-fold="checks" open>
+    <summary class="jm-card__head jm-fold__head" id="jm-checks">
         <{{ in_modal ? 'h3' : 'h2' }} class="jm-card__title">Checks</{{ in_modal ? 'h3' : 'h2' }}>
 {% if critical > 0 %}
         <span class="jm-tag jm-tag--bad">{{ critical }} critical</span>
