@@ -77,7 +77,8 @@ A task of the Scheduler shows under `Scheduled tasks`, not under `Messages`. Whe
 A task is late once the run that follows its last one is overdue by more than 5 minutes, plus the longest run of that task still kept, plus `flush_interval`: a run is only recorded when it ends, so one that is under way is not seen yet. `Next run` then says how late it is. The usual cause is a worker that is stopped, or busy with a longer task.
 
 - A periodic task without a starting point is only late after two missed runs, since a restart of the worker can put its run off by one interval. A jitter adds its longest delay.
-- A task that has no recorded run is never late. Neither is one whose next run cannot be told ahead, such as a callback trigger, nor any task while the recording is off.
+- A task that has no recorded run is never late. Neither is one whose next run cannot be told ahead, such as a callback trigger, one whose message provider may give no message (`CallbackMessageProvider`), nor any task while the recording is off.
+- A run that a listener of `PreRunEvent` cancels is not recorded, and looks missed.
 - The last run is forgotten after `storage.retention`, 7 days at most: a task that runs once a week or less cannot be watched, and a daily one that stopped is no longer told late after a few days.
 - A worker that was down at the time of a task does not catch it up, unless the schedule is `stateful()`: the task stays late until its next run.
 - A cron expression without a time zone follows the one of PHP. When the web server and the worker have different ones (`date.timezone`), a task can be told late although it ran.

@@ -101,6 +101,38 @@ final class DeclaredTasksTest extends TestCase
         static::assertNotNull($task->nextRun);
     }
 
+    public function testAStartingPointReadAgainEachDayDoesNotHideTheRunsMissedBeforeIt(): void
+    {
+        $today = self::NOW + 3600;
+        $from = '@' . $today;
+
+        static::assertSame($today - 2 * 86400, self::only(RecurringMessage::every('1 day', new Ping(), $from), $today - 3 * 86400 + 5)->due);
+        static::assertSame($today, self::only(RecurringMessage::every('1 day', new Ping(), $from), $today - 86400 + 5)->due);
+        static::assertSame($today, self::only(RecurringMessage::every('1 day', new Ping(), $from), $today - 90000)->due, 'the day a clock goes back lasts 25 hours');
+        static::assertSame($today - 7200, self::only(RecurringMessage::every('1 hour', new Ping(), $from), $today - 10795)->due);
+        static::assertSame($today + 2 * 86400, self::only(RecurringMessage::every('2 days', new Ping(), $from), $today - 2 * 86400)->due);
+        static::assertSame($today + 10 * 86400, self::only(RecurringMessage::every('1 day', new Ping(), '@' . ($today + 10 * 86400)), $today - 3 * 86400)->due, 'a date to come is waited for');
+    }
+
+    public function testATaskWhoseProviderMayGiveNoMessageIsNeverDue(): void
+    {
+        $provider = new class implements MessageProviderInterface {
+            public function getMessages(MessageContext $context): iterable
+            {
+                return [];
+            }
+
+            public function getId(): string
+            {
+                return 'exports';
+            }
+        };
+
+        $task = self::only(RecurringMessage::every('1 hour', $provider, '@' . (self::NOW - 90000)), self::NOW - 80000);
+
+        static::assertSame([self::NOW + 3600, null], [$task->nextRun, $task->due]);
+    }
+
     public function testAnEndedTaskIsNoLongerDue(): void
     {
         $ended = RecurringMessage::every('1 hour', new Ping(), '@' . (self::NOW - 90000), '@' . (self::NOW - 3000));
