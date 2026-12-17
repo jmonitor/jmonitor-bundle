@@ -166,7 +166,7 @@ final class RequestsScreenTest extends TestCase
         $reader = $this->reader([$this->route('GET app_a', 1, 10.0, 10.0, ['10' => 1]), $this->route('GET app_b', 1, 30.0, 30.0, ['50' => 1])]);
         $page = (new ScreenBuilder($reader, true, new MockClock('@' . self::NOW)))->create($this->screen(), '1h', $sort, 'asc');
 
-        static::assertSame('p95', $page->sort, 'no route has a problem');
+        static::assertSame('avg', $page->sort, 'no route has a problem');
         static::assertSame([], $page->sortQuery(), 'the links of the page ask for no sort');
         static::assertSame('desc', $page->direction);
         $tables = array_values(array_filter(array_map(static fn($block): mixed => $block->content, $page->blocks), static fn(mixed $content): bool => $content instanceof Table));
@@ -218,7 +218,7 @@ final class RequestsScreenTest extends TestCase
 
     public function testTheRequestsThatMatchedNoRouteAreDefinedOnTheirCell(): void
     {
-        $rows = $this->table($this->build([$this->route('GET (unmatched)', 2), $this->route('OPTIONS (unmatched)'), $this->route('GET app_unmatched')]))->rows;
+        $rows = $this->table($this->build([$this->route('GET (unmatched)', 2, 40.0), $this->route('OPTIONS (unmatched)'), $this->route('GET app_unmatched')]))->rows;
 
         static::assertSame(
             [

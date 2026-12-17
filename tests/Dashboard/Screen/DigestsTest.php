@@ -94,7 +94,7 @@ final class DigestsTest extends TestCase
         ], self::alerts($digest), 'the check of Queries stays on its own card');
     }
 
-    public function testRequestsWithoutAProblemAreSortedByTheirP95(): void
+    public function testRequestsWithoutAProblemAreSortedByTheirAverage(): void
     {
         $digest = $this->digest($this->requests(), [Family::Request->value => new Report([
             self::route('GET app_a', 10),
@@ -106,7 +106,7 @@ final class DigestsTest extends TestCase
 
         static::assertSame('ok', $digest->tone);
         static::assertSame(['app_b', 'app_c', 'app_d', 'app_a', 'Other routes'], self::names($digest), 'the others come last, while there is room');
-        static::assertSame(['p95', 'desc', []], \array_slice(self::head($digest), 1), 'the header shows what orders the rows');
+        static::assertSame(['avg', 'desc', []], \array_slice(self::head($digest), 1), 'the header shows what orders the rows');
     }
 
     public function testACardTakesTheSortChosenForItAndItsButtonCarriesIt(): void
@@ -132,7 +132,7 @@ final class DigestsTest extends TestCase
         foreach (['total', 'nothing'] as $sort) {
             $digest = $this->digest($this->requests(), [Family::Request->value => new Report([self::route('GET app_a', 10)], null, 1)], sorts: ['requests' => [$sort, 'asc']]);
 
-            static::assertSame(['p95', 'desc', []], \array_slice(self::head($digest), 1), $sort);
+            static::assertSame(['avg', 'desc', []], \array_slice(self::head($digest), 1), $sort);
         }
     }
 

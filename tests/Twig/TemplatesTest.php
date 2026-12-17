@@ -453,7 +453,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['Settings', 'Settings'], [$toolbar->filter('#jm-drawer-toggle')->attr('aria-label'), $panel->filter('#jm-drawer-title')->text()]);
         static::assertSame(['Preferences', 'Configuration file'], $panel->filter('h3')->each(static fn(Crawler $h3): string => $h3->text()));
         static::assertSame(
-            [['preferences', true, 'Kept in this browser'], ['configuration', false, 'Read-only']],
+            [['preferences', true, 'Saved in this browser'], ['configuration', false, 'Read-only']],
             $panel->filter('details.jm-card.jm-fold')->each(static fn(Crawler $card): array => [$card->attr('data-jm-fold'), $card->attr('open') !== null, $card->filter('summary > .jm-fold__mention')->text()]),
         );
         static::assertCount(2, $panel->filter('summary > .jm-card__icon > svg'));
@@ -1581,6 +1581,22 @@ final class TemplatesTest extends TestCase
         static::assertSame(['Messages', 'Scheduled tasks'], $awaited->filter('.jm-digest--row .jm-digest__part')->each(static fn(Crawler $part): string => $part->text()));
     }
 
+    public function testANarrowCardKeepsTheColumnItIsSortedByAmongTwoThatTakeTheSamePlace(): void
+    {
+        $spare = function (string $sort): array {
+            $table = DigestTable::of([new Column('name', 'Name', false), new Column('avg', 'Avg', sort: 'avg'), new Column('p95', 'p95', sort: 'p95', yieldsTo: 'avg'), new Column('problems', 'Problems', false, 'problems')], [
+                new Row('1', ['name' => new Cell('app_a'), 'avg' => new Cell('1 ms'), 'p95' => new Cell('2 ms', 'warn'), 'problems' => Cell::tags([])]),
+            ], [], new CardSort($sort, chosen: true));
+            $card = (new Crawler($this->mapScreen(['requests'], Block::digests([new Digest('requests', 'Requests', 'ok', [], table: $table)]))))->filter('.jm-digest');
+
+            return $card->filter('[data-jm-spare]')->each(static fn(Crawler $cell): string => $cell->nodeName() . ' ' . $cell->attr('data-jm-column'));
+        };
+
+        static::assertSame(['th p95', 'td p95'], $spare('problems'));
+        static::assertSame(['th p95', 'td p95'], $spare('avg'));
+        static::assertSame(['th avg', 'td avg'], $spare('p95'));
+    }
+
     /** @param list<Row> $rows */
     private static function cardTable(array $rows, ?string $noun = null, CardSort $sort = new CardSort('problems')): ?DigestTable
     {
@@ -1642,7 +1658,7 @@ final class TemplatesTest extends TestCase
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current', 'part', 'card', 'title'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current', 'part', 'card', 'title', 'spare'], $global)));
         }
     }
 

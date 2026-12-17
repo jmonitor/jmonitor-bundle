@@ -476,7 +476,7 @@ final class DashboardTest extends WebTestCase
         );
         static::assertSame('Requests × average.', $table->filter('thead th')->eq(2)->attr('title'));
         static::assertSame(
-            ['/jmonitor/requests?period=1h&sort=p95&dir=asc', '/jmonitor/_fragment/requests?period=1h&sort=p95&dir=asc', 'jm-routes-sort-p95'],
+            ['/jmonitor/requests?period=1h&sort=avg&dir=asc', '/jmonitor/_fragment/requests?period=1h&sort=avg&dir=asc', 'jm-routes-sort-avg'],
             [$table->filter('th.is-sorted a.jm-sort')->attr('href'), $table->filter('th.is-sorted a.jm-sort')->attr('data-jm-modal'), $table->filter('th.is-sorted a.jm-sort')->attr('id')],
         );
     }

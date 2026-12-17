@@ -298,10 +298,10 @@ final class PageRendererTest extends TestCase
         static::assertSame(['Requests↑', 'app_slow', '/host/page/requests?menu=3&period=1h&sort=requests&dir=asc'], $card(['requests' => 'requests.asc']));
 
         foreach (['requests.desc', ['requests' => 'requests'], ['requests' => 'requests.up'], ['requests' => ['requests.desc']], ['requests' => "requests.desc\n"], ['requests' => 'nothing.desc']] as $hostile) {
-            static::assertSame(['p95↓', '/host/page/requests?menu=3&period=1h'], array_values(array_intersect_key($card($hostile), [0 => true, 2 => true])));
+            static::assertSame(['Avg↓', '/host/page/requests?menu=3&period=1h'], array_values(array_intersect_key($card($hostile), [0 => true, 2 => true])));
         }
 
-        static::assertSame('p95↓', $card(['requests' => 'requests.desc'], false)[0], 'the address of the page holds no sort of a card');
+        static::assertSame('Avg↓', $card(['requests' => 'requests.desc'], false)[0], 'the address of the page holds no sort of a card');
     }
 
     public function testABlockScreenHasNoPeriodSelector(): void

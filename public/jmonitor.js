@@ -6,8 +6,8 @@
     var AVATARS_KEY = 'jmonitor.avatars';
     var SORTS_KEY = 'jmonitor.sorts';
     var WIDTH_KEY = 'jmonitor.width';
-    var WIDE_ROOM = '(min-width: 1536px)';
-    var MOVING = '.jm-srv, .jm-pills, .jm-digest, .jm-header, .jm-brand, .jm-toolbar, .jm-wide__toggle';
+    var WIDE_ROOM = '(min-width: 1728px)';
+    var GLIDE = 700;
     var SORT = /^[a-z0-9]+\.(asc|desc)$/;
     var SCROLLERS = '.jm-table-wrap[id], .jm-digest__scroll[id]';
     var GRAVATAR = 'https://gravatar.com/avatar/';
@@ -83,32 +83,47 @@
     }
 
     function glide(change) {
-        if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             change();
 
             return;
         }
 
         var page = document.documentElement;
-        var moving = document.querySelectorAll(MOVING);
+        var pills = Array.from(document.querySelectorAll('.jm-pills__item'));
+        var places = pills.map(placeOf);
         var glided = ++glides;
-        function name(named) {
-            moving.forEach(function (element, index) {
-                element.style.viewTransitionName = named ? 'jm-' + index : '';
-            });
-        }
+        var end = performance.now() + GLIDE;
 
-        name(true);
         page.classList.add('jm-gliding');
-        var transition = document.startViewTransition(change);
-        function settle() {
-            if (glided === glides) {
-                name(false);
+        // the columns close from the width this layout gives them
+        page.getBoundingClientRect();
+        change();
+
+        window.requestAnimationFrame(function follow(now) {
+            if (glided !== glides) {
+                return;
+            }
+
+            pills.forEach(function (pill, index) {
+                var place = placeOf(pill);
+                var from = places[index];
+                places[index] = place;
+                if (place.top !== from.top || Math.abs(place.left - from.left) > 1) {
+                    pill.animate([{ translate: (from.left - place.left) + 'px ' + (from.top - place.top) + 'px' }, { translate: '0 0' }], { duration: 250, easing: 'ease-out' });
+                }
+            });
+
+            if (now < end) {
+                window.requestAnimationFrame(follow);
+            } else {
                 page.classList.remove('jm-gliding');
             }
-        }
-        transition.ready.catch(function () {});
-        transition.finished.then(settle, settle);
+        });
+    }
+
+    function placeOf(pill) {
+        return { left: pill.offsetLeft - pill.parentNode.offsetLeft, top: pill.offsetTop - pill.parentNode.offsetTop };
     }
 
     function readAvatars() {

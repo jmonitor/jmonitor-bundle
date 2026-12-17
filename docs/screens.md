@@ -31,7 +31,9 @@ While a screen is open over the Overview, only that screen is refreshed, and the
 
 ## Width of the page
 
-The mark on the right edge of the `/jmonitor` page expands the Overview, then brings it back, a choice your browser remembers. The mark is hidden on a window narrower than 1536 px. EasyAdmin has its own.
+The mark on the right edge of the `/jmonitor` page expands the Overview, then brings it back, a choice your browser remembers. The mark is hidden on a window narrower than 1728 px. EasyAdmin has its own.
+
+Where its card is narrow, a table leaves out the p95 of Requests, the average time of Queries, the runs and the average time of Background, and the namespace of a class, whose full name shows on hover. They are back once the page is expanded. A card you sort by one of the first two shows it in place of its neighbour.
 
 ## TV mode
 
@@ -50,7 +52,7 @@ A card of the Overview and the screen it opens start on the same sort: by `Probl
 
 | Card | Sorted by, without a problem |
 |---|---|
-| Requests | the highest p95 |
+| Requests | the highest average time |
 | Queries | the highest total time |
 | Exceptions | the most frequent |
 | HTTP calls | the highest average time |
@@ -58,7 +60,7 @@ A card of the Overview and the screen it opens start on the same sort: by `Probl
 | Background, `Messages` and `Commands` | the latest run |
 | Background, `Scheduled tasks` | the late tasks, the latest first, then the next run, the soonest first, whether a run failed or not |
 
-A click on a header sorts a card by that column, a second one turns the order around. A card names its sort beside its title, as in `Top 5 routes by p95`, or `Bottom 5` in the ascending order: a click on it lists the sorts. The three tables of Background are sorted by their headers alone, each on its own. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort, but for Background. Without JavaScript, the cards keep the sort they start on.
+A click on a header sorts a card by that column, a second one turns the order around. A card names its sort beside its title, as in `Top 5 routes by avg`, or `Bottom 5` in the ascending order: a click on it lists the sorts. The three tables of Background are sorted by their headers alone, each on its own. Your browser remembers the sort of each card, in its `localStorage`, and sends it with each refresh: the address of the page does not hold it. The button of the card then opens its screen on the same sort, but for Background. Without JavaScript, the cards keep the sort they start on.
 
 ## The checks of the application
 
