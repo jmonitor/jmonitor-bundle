@@ -408,8 +408,10 @@ for component in php symfony frankenphp mysql postgresql redis; do
     printf '%s\n' "$shown" | grep -Eq 'data-jm-verdict="(ok|warn|bad)"' || fail "the $component pill is unknown or carries no verdict: $shown"
     printf '%s\n' "$shown" | grep -Eq '<span class="jm-pill__version">[0-9]+\.[0-9]+(\.[0-9]+)?</span>' || fail "the $component pill shows no version: $shown"
     if printf '%s\n' "$shown" | grep -q 'data-jm-verdict="ok"'; then
-        if printf '%s\n' "$shown" | grep -q ' title='; then
-            fail "the $component pill is healthy and tells a check: $shown"
+        if printf '%s\n' "$shown" | grep -q 'class="jm-pill__info"'; then
+            printf '%s\n' "$shown" | grep -q ' title="[^"]' || fail "the $component pill has a blue dot and tells no check: $shown"
+        elif printf '%s\n' "$shown" | grep -q ' title='; then
+            fail "the $component pill is healthy and tells a check without a blue dot: $shown"
         fi
     else
         printf '%s\n' "$shown" | grep -q ' title="[^"]' || fail "the $component pill is not healthy and tells no check: $shown"

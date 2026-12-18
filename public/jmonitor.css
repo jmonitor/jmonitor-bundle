@@ -4858,6 +4858,12 @@ body.jm .jm-tv {
         color: CanvasText;
     }
 
+    .jm a.jm-tag[aria-busy="true"] {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        background: Canvas;
+    }
+
     .jm a[aria-busy="true"]::after,
     .jm a[aria-busy="true"] .jm-pill__dot::after,
     .jm a[aria-busy="true"] .jm-raised__dot::after,

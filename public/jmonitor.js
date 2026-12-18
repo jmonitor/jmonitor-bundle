@@ -1712,15 +1712,15 @@
                     return;
                 }
 
-                markOpening(null);
+                if (html === null && !tv) {
+                    window.location.assign(address || window.location.href);
 
-                if (tv) {
                     return;
                 }
 
-                if (html === null) {
-                    window.location.assign(address || window.location.href);
+                markOpening(null);
 
+                if (tv) {
                     return;
                 }
 
@@ -1831,6 +1831,12 @@
                 if (link !== opening) {
                     openModal(link.getAttribute('data-jm-modal'), link.href, link.hash, link);
                 }
+            }
+        });
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                markOpening(null);
             }
         });
 
