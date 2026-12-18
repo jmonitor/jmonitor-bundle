@@ -508,7 +508,7 @@ final class TemplatesTest extends TestCase
         static::assertStringNotContainsString('jm-drawer', $this->render('_screen.html.twig', $context));
     }
 
-    public function testTheTvModeIsAHiddenButtonBeforeTheSettingsAndAHeadWithTheBrandAndThePeriod(): void
+    public function testTheTvModeIsAHiddenButtonBeforeTheSettingsAndAHeadWithTheBrand(): void
     {
         $page = new Page(new StubBlockScreen(), [], Period::SixHours, '', '', [], drawer: new Drawer([]));
         $context = ['page' => $page, 'path' => '', 'periods' => Period::cases()];
@@ -522,9 +522,10 @@ final class TemplatesTest extends TestCase
         static::assertLessThan(strpos($html, 'id="jm-drawer-toggle"'), strpos($html, 'id="jm-tv-toggle"'));
 
         $head = $crawler->filter('.jm-main > [data-jm-tv-head]');
-        static::assertSame('JMonitor Last 6 hours', $head->text());
+        static::assertSame('JMonitor', $head->text(), 'the script moves the version, the counters and the toolbar of the page into it');
         static::assertCount(1, $head->filter('svg[aria-hidden="true"]'));
         static::assertCount(0, $crawler->filter('[data-jm-content] [data-jm-tv-head]'), 'a refresh leaves the head of the mode alone');
+        static::assertSame(['1h', '6h', '24h', '7d'], $crawler->filter('.jm-period a')->extract(['data-jm-period']), 'the script changes the period of the mode by them');
 
         static::assertStringNotContainsString('jm-tv', $this->render('page.html.twig', $context));
     }

@@ -37,9 +37,9 @@ Where its card is narrow, a table leaves out the p95 of Requests, the average ti
 
 ## TV mode
 
-The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data over the same period, without buttons nor scrolling, at a size that follows the one of the screen. `Esc` brings the page back. Each table shows its first four rows. The components that are not detected and the figures above the tables without a curve are left out; the versions of the components are too when they have no room.
+The screen icon of the header, on the Overview, shows the page in full screen on a monitor you only look at: the same data, without scrolling, at a size that follows the one of the screen. The header works as on the page: the version, the raised checks and their details, the period and `Live`. The screen icon brings the page back, as `Esc` does. The cards themselves do not answer to a click. Each table shows its first four rows. The components that are not detected and the figures above the tables without a curve are left out; the versions of the components are too when they have no room.
 
-- The page refreshes itself even if you paused `Live`, which is paused again when you leave the mode. When a refresh fails, the figures fade and `Live` says since when.
+- The page refreshes itself even if you had paused `Live`, which is paused again when you leave the mode, unless you used `Live` in the mode: your choice is kept. When a refresh fails, the figures fade and `Live` says since when.
 - The browser keeps the screen on only over HTTPS or on `localhost`. Elsewhere, the sleep settings of the machine apply.
 - The browser only enters full screen on a click: a page that reloads, once your session has expired for instance, leaves the mode.
 - The button is hidden on a narrow window, and where the browser does not allow full screen.

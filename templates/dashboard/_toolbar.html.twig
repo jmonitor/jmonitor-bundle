@@ -7,7 +7,7 @@
                     <li>
                         <a class="jm-segmented__item{{ period == page.period ? ' is-active' }}"
                            href="{{ urls.page(path, {period: period.label}|merge(page.sortQuery)) }}"
-                           {% if period == page.period %}aria-current="true"{% endif %}>{{ period.label }}</a>
+                           {% if period == page.period %}aria-current="true"{% endif %} data-jm-period="{{ period.label }}">{{ period.label }}</a>
                     </li>
                 {% endfor %}
             </ul>

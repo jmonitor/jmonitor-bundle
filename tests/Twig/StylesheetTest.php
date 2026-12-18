@@ -887,6 +887,11 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testNothingIsZoomed(): void
+    {
+        static::assertDoesNotMatchRegularExpression('/[\s;{]zoom\s*:/', (string) file_get_contents(__DIR__ . '/../../public/jmonitor.css'), 'a zoom freezes Chromium under EasyAdmin, whose style sheet sets "all: revert-layer" on the content');
+    }
+
     public function testTheTvModeLaysItsCardsOutOnAGrid(): void
     {
         $grid = [['display', 'grid'], ['grid-template-columns', 'repeat(12, minmax(0, 1fr))']];
@@ -1235,7 +1240,7 @@ final class StylesheetTest extends TestCase
 
     public function testTheControlsOfTheHeaderShareOneHeightOneRadiusAndOneGround(): void
     {
-        foreach (['.jm .jm-raised__toggle' => 'min-height', '.jm-segmented' => 'height', '.jm-live' => 'min-height', '.jm .jm-toolbar__icon' => 'height', '.jm-tv__period' => 'height'] as $selector => $height) {
+        foreach (['.jm .jm-raised__toggle' => 'min-height', '.jm-segmented' => 'height', '.jm-live' => 'min-height', '.jm .jm-toolbar__icon' => 'height'] as $selector => $height) {
             $declarations = array_column(self::declarationsOf($selector, null), 1, 0);
 
             static::assertSame(
