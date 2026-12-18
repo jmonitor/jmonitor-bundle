@@ -215,7 +215,7 @@ final class DigestsTest extends TestCase
     {
         $series = static fn(int ...$values): Series => new Series(array_values($values), self::NOW, 60);
         $reader = $this->reader([
-            Family::Request->value => new Report([self::route('GET app_a', 10)], self::route('(other)', 2), 1, $series(0, 5, 7)),
+            Family::Request->value => new Report([self::route('GET app_a', 10)], self::route('(other)', 2, bound: '100'), 1, $series(0, 5, 7)),
             Family::Query->value => new Report([self::query('a', 'SELECT a', 100, 900.0)], null, 1, $series(1, 2, 3), [Metric::QUERY_DURATION => new MetricValue(127, 1374.0, 300.0)]),
             Family::Exception->value => new Report([self::exception('App\\Frequent', 35, self::NOW - 120)], null, 1, $series(0, 4, 0), [Metric::EXCEPTION_COUNT => self::counted(48)]),
         ]);
@@ -229,7 +229,7 @@ final class DigestsTest extends TestCase
             array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone, $figure->series?->values], $figures),
         );
         static::assertSame([Metric::REQUEST_DURATION, Metric::QUERY_DURATION, Metric::EXCEPTION_COUNT], array_map(static fn(ReportQuery $query): ?string => $query->seriesMetric, $reader->queries));
-        static::assertSame(['avg 10 ms · p95 9 ms', '1.4 s in SQL', '1 class'], array_map(static fn(Digest $digest): ?string => $digest->far, $digests), 'read from afar, their head adds what their count does not say, from the same report');
+        static::assertSame(['avg 25 ms · p95 85 ms', '1.4 s in SQL', '1 class'], array_map(static fn(Digest $digest): ?string => $digest->far, $digests), 'read from afar, their head adds what their count does not say, from the same report');
     }
 
     public function testACardThatListsNothingOfItsOwnNamesTheRest(): void
