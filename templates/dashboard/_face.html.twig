@@ -3,12 +3,13 @@
 {% if face.figure is not null %}
     <p class="jm-face__figure"><span class="jm-face__total">{{ face.figure }}</span> {{ face.label }}</p>
 {% endif %}
-{% if face.kind == 'next' %}
-{% set lead = face.items|first %}
+{% set lead = face.kind == 'next' ? face.items|first : null %}
+{% set led = lead and lead.value.tone != 'zero' %}
+{% if led %}
 {% set late = lead.value.tags|first %}
     <p class="jm-face__label">Next</p>
     <div class="jm-face__lead">
-        <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone : (lead.value.tone == 'zero' ? ' jm-face__value--zero') }}">{{ lead.value.text }}</span>
+        <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone }}">{{ lead.value.text }}</span>
         <code class="jm-face__name">{{ lead.name.kind == 'code' ? lead.name.text|split('\\')|last : lead.name.text }}</code>
 {% if lead.value.data.at is defined %}
         <time class="jm-face__at" datetime="{{ lead.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ lead.value.data.at }}" hidden></time>
@@ -22,7 +23,7 @@
 {% endif %}
 {% endif %}
     <ul class="jm-face__items">
-{% for item in face.kind == 'next' ? face.items|slice(1) : face.items %}
+{% for item in led ? face.items|slice(1) : face.items %}
 {% if face.kind == 'avatars' %}
         <li class="jm-face__item{{ item.tag ? ' jm-face__item--' ~ item.tag.tone }}">
             <span class="jm-face__avatar">
@@ -48,7 +49,7 @@
                 <svg class="jm-face__ring jm-ring--{{ low ? 'warn' : 'ok' }}" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle class="jm-ring__track" cx="18" cy="18" r="16"/>{% if item.value.data.share is defined %}<circle class="jm-ring__fill" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="{{ max(0.5, min(100, item.value.data.share)) }} 100" transform="rotate(-90 18 18)"/>{% endif %}</svg>
                 <span class="jm-face__value{{ item.value.tone == 'zero' ? ' jm-face__value--zero' }}">{{ item.value.text }}</span>
             </span>
-            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{% if low %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'warn', class: null}, with_context = false) }}<span class="jm-visually-hidden">{{ item.value.data.title ?? 'Warning' }} </span>{% endif %}{{ item.name.text }}</span>
+            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{% if low %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'warn', class: null}, with_context = false) }}<span class="jm-visually-hidden">{{ item.value.data.title ?? 'Warning' }} </span>{% endif %}<span class="jm-face__pool">{{ item.name.text }}</span></span>
             <span class="jm-face__detail">{{ item.detail }}</span>
         </li>
 {% elseif face.kind == 'tiles' %}

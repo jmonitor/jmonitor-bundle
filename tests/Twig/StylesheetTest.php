@@ -949,6 +949,10 @@ final class StylesheetTest extends TestCase
             static::assertSame([['grid-column', $span]], self::declarationsOf('.jm-tv [data-jm-curves="' . $curves . '"] > .jm-digest--curve', null));
         }
         static::assertContains(['display', 'none'], self::declarationsOf('.jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures', null));
+        foreach (['.jm-tv .jm-digest--curve .jm-digest__table tbody tr:nth-child(n + 4)', '.jm-tv .jm-digest--curve .jm-awaited__line:nth-child(n + 5)'] as $beyond) {
+            static::assertContains(['display', 'none'], self::declarationsOf($beyond, null), 'under a curve, three rows');
+        }
+        static::assertContains(['text-overflow', 'ellipsis'], self::declarationsOf('.jm-tv .jm-face__pool', null), 'the name under a gauge is a flex box, which cuts no text itself');
     }
 
     public function testACardShowsItsFaceInTvModeAloneInPlaceOfItsTable(): void
@@ -956,7 +960,7 @@ final class StylesheetTest extends TestCase
         foreach (['.jm-face', '.jm-face__head'] as $shown) {
             static::assertSame([['display', 'none']], self::declarationsOf($shown, null), $shown . ' is rendered by the page and hidden outside the mode');
         }
-        foreach (['.jm-tv [data-jm-face] > .jm-digest__scroll', '.jm-tv [data-jm-face] > .jm-digest__part-title', '.jm-tv .jm-digest--row > .jm-digest__head'] as $hidden) {
+        foreach (['.jm-tv [data-jm-face] > .jm-digest__scroll', '.jm-tv [data-jm-face] .jm-digest__part-title', '.jm-tv .jm-digest--row > .jm-digest__head'] as $hidden) {
             static::assertContains(['display', 'none'], self::declarationsOf($hidden, null), $hidden);
         }
         static::assertContains(['display', 'flex'], self::declarationsOf('.jm-tv .jm-face', null));

@@ -4381,6 +4381,8 @@ body.jm .jm-tv {
 .jm-tv .jm-digest__arrow,
 .jm-tv .jm-digest__top,
 .jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures,
+.jm-tv .jm-digest--curve .jm-digest__table tbody tr:nth-child(n + 4),
+.jm-tv .jm-digest--curve .jm-awaited__line:nth-child(n + 5),
 .jm-tv .jm-digest--curve [data-jm-spare],
 .jm-tv .jm-srv > .jm-card__head,
 .jm-tv .jm-srv__sep,
@@ -5047,6 +5049,12 @@ body.jm .jm-tv {
     font-family: var(--jm-font-mono);
     font-size: 13px;
     line-height: 18px;
+}
+
+.jm-tv .jm-face__pool {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .jm-tv .jm-face--tiles .jm-face__item {

@@ -132,20 +132,22 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $sort = $context->sort($card, $columns, 'next', 'asc');
         $tasks = self::sorted($this->tasks($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
         $late = self::late($tasks);
-        $coming = \array_slice(self::sorted($tasks, 'next', 'asc'), 0, self::FACED);
+        $other = $report->other === null ? [] : [$this->digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)];
+        $coming = array_map(fn(array $task): Row => $this->digestRow($task, $context->now), self::sorted($tasks, 'next', 'asc'));
+        $counted = \count($tasks) + \count($other);
 
         return new DigestPart(
             DigestTable::of(
                 $columns,
                 array_map(fn(array $task): Row => $this->digestRow($task, $context->now), $tasks),
-                $report->other === null ? [] : [$this->digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)],
+                $other,
                 $sort,
                 followed: false,
             ),
             $report->rows === [] && $report->other === null && $late === 0,
             $this->tiles($report, $late),
-            new DigestFace($this->digestFace(), array_map(fn(array $task): FaceItem => FaceItem::of($this->digestRow($task, $context->now), 'name', 'next'), $coming)),
-            $tasks === [] ? null : Format::count(\count($tasks), 'task'),
+            new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'next'), \array_slice([...$coming, ...$other], 0, self::FACED))),
+            $counted === 0 ? null : Format::counted(Format::number($counted) . ($other === [] ? '' : '+'), 'task'),
         );
     }
 

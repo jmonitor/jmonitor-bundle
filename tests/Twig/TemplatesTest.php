@@ -1659,6 +1659,7 @@ final class TemplatesTest extends TestCase
         static::assertSame(['+7', 'true', 'jm-face__name jm-face__name--muted'], [$face('users')->filter('.jm-avatar--rest')->text(), $face('users')->filter('.jm-avatar--rest')->attr('aria-hidden'), $face('users')->filter('.jm-face__name')->eq(2)->attr('class')]);
 
         static::assertSame(['80 % cache.app 758 reads', '5 % Low hit rate cache.cold 40 reads', '— cache.idle 0 reads'], $items('cache'));
+        static::assertSame(['cache.app', 'cache.cold', 'cache.idle'], $face('cache')->filter('.jm-face__name > .jm-face__pool')->each(static fn(Crawler $pool): string => $pool->text()), 'a name is cut apart from its dot');
         static::assertSame(['jm-face__ring jm-ring--ok', 'jm-face__ring jm-ring--warn', 'jm-face__ring jm-ring--ok'], $face('cache')->filter('svg.jm-face__ring')->each(static fn(Crawler $ring): string => (string) $ring->attr('class')));
         static::assertSame([1, 1, 0], $face('cache')->filter('.jm-face__item')->each(static fn(Crawler $item): int => $item->filter('.jm-ring__fill')->count()), 'a pool without a read has an empty ring');
         static::assertSame(['80 100', '5 100'], $face('cache')->filter('.jm-ring__fill')->each(static fn(Crawler $fill): string => (string) $fill->attr('stroke-dasharray')));
@@ -1714,6 +1715,10 @@ final class TemplatesTest extends TestCase
         $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]))])]))))->filter('.jm-digest--row');
         static::assertSame(['Next'], $alone->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()), 'a single task is followed by none');
         static::assertSame(['Scheduled tasks'], $alone->filter('.jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
+
+        $undated = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [$task('app:old', new Cell(Tile::NO_VALUE, 'zero')), $task('app:older', new Cell(Tile::NO_VALUE, 'zero'))]))])]))))->filter('.jm-digest--row');
+        static::assertCount(0, $undated->filter('.jm-face__label, .jm-face__lead'), 'without a next run, no task is the next one');
+        static::assertSame(['app:old —', 'app:older —'], $undated->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
 
         $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('background', 'Background', parts: array_map(static fn(CardPart $part): CardPart => new CardPart($part->id, $part->title, face: new DigestFace($part->face->kind ?? DigestFace::LINES)), $parts))]))))->filter('.jm-digest--row');
         static::assertSame(['3', ['lines', 'next', 'lines']], [$awaited->attr('data-jm-parts'), $awaited->filter('.jm-digest__part')->each(static fn(Crawler $part): string => (string) $part->attr('data-jm-face'))]);

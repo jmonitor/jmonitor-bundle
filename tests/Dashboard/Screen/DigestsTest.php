@@ -561,6 +561,11 @@ final class DigestsTest extends TestCase
             ['app:last', 'in 50 min', null, null, null, null],
         ], self::faced($part->face), 'the late one first, as it takes the place of the next one');
         static::assertSame('bad', $part->face->items[0]->value->tags[0]->tone ?? null);
+
+        $undeclared = new ComposedScreen('background', 'Background', '', [new TasksSection(true, new DeclaredTasks(), self::checks())]);
+        $uncounted = $this->digest($undeclared, [Family::Task->value => new Report([], self::counts('(other)', [Metric::TASK_DURATION => 3]), 0)])->parts[0];
+        static::assertSame([[['Other tasks', '—', null, null, null, null]], '1+ tasks'], [self::faced($uncounted->face), $uncounted->far], 'tasks nobody counted still have their line');
+        static::assertCount(4, self::faced($this->digest($screen, [Family::Task->value => new Report($rows, self::counts('(other)', [Metric::TASK_DURATION => 3]), 5)])->parts[0]->face));
     }
 
     public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
