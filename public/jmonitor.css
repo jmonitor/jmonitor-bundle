@@ -389,7 +389,8 @@ body.jm .jm-header {
     text-overflow: ellipsis;
 }
 
-.jm-version__dot {
+.jm-version__dot,
+.jm-pill__info {
     flex: none;
     box-sizing: border-box;
     width: 8px;

@@ -131,29 +131,36 @@ final class OverviewGlance implements StackGlanceInterface
     {
         $worst = null;
         $versions = [];
+        $findings = [];
 
         foreach ($instances as $instance) {
             $card = $this->cards->card($component, $instance, $health, StackScreenParts::path($component), $working);
-            [$tone, $hint, $checked] = StackScreenParts::tone($component, $card, $health->of($component, $instance->id));
+            $raised = $health->of($component, $instance->id);
+            [$tone, $hint, $checked] = StackScreenParts::tone($component, $card, $raised);
+            array_push($findings, ...$raised);
             $versions[] = self::version($component, $card->version);
 
-            if ($worst === null || self::RANKS[$tone] > self::RANKS[$worst[1]]) {
-                $worst = [$card, $tone, $hint, $checked];
+            $rank = [self::RANKS[$tone], $tone === 'ok' && StackScreenParts::infos($raised) !== null];
+
+            if ($worst === null || $rank > $worst[4]) {
+                $worst = [$card, $tone, $hint, $checked, $rank];
             }
         }
 
         [$card, $tone, $hint, $checked] = $worst;
         $versions = array_unique($versions);
+        $infos = $tone === 'ok' ? StackScreenParts::infos($findings) : null;
 
         return new ComponentPill(
             $component->value,
             $component->label(),
             $tone,
             \count($versions) === 1 ? $versions[0] : null,
-            $hint,
+            $hint ?? $infos,
             !$checked && $card->reason === null && $card->reading,
             $card->path,
             $card->query,
+            $infos !== null,
         );
     }
 

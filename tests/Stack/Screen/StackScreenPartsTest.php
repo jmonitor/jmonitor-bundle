@@ -59,6 +59,19 @@ final class StackScreenPartsTest extends TestCase
         self::assertSame(['bad', 'Redis does not answer', true], StackScreenParts::tone(Component::Redis, $card, [$warning, $critical]), 'the headline, without the technical cause');
     }
 
+    public function testTheInformativeChecksSayTheirHeadlineOrHowManyTheyAre(): void
+    {
+        $finding = static fn(string $id, ?string $instance, Severity $severity, string $headline): Finding => new Finding($id, Component::Redis, $instance, $severity, $headline, '');
+        $evictions = $finding('redis.evictions', 'cache', Severity::Info, '3 keys were evicted');
+        $warning = $finding('redis.memory', 'cache', Severity::Warning, 'Memory is 91 % used');
+
+        self::assertNull(StackScreenParts::infos([]));
+        self::assertNull(StackScreenParts::infos([$warning]));
+        self::assertSame('3 keys were evicted', StackScreenParts::infos([$warning, $evictions]));
+        self::assertSame('3 keys were evicted', StackScreenParts::infos([$evictions, $finding('redis.evictions', 'queue', Severity::Info, '5 keys were evicted')]), 'one check on two servers counts once');
+        self::assertSame('2 info checks', StackScreenParts::infos([$evictions, $finding('redis.hit_rate', 'cache', Severity::Info, 'The hit rate is 19 %')]));
+    }
+
     public function testWithoutSuchACheckTheToneIsTheVerdictOfTheCard(): void
     {
         foreach ([['ok', 'ok'], ['warn', 'warn'], ['bad', 'bad'], ['unknown', 'unknown'], ['info', 'unknown']] as [$mark, $tone]) {

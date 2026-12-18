@@ -156,7 +156,7 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     new Gauge('Disk', '11.6 %', 11.6, 'info', detail: '117 GB / 1,007 GB'),
                 ], readAt: 1_800_000_000),
                 [
-                    new ComponentPill('pill-php', 'PHP', 'ok', '8.5.13', path: 'gallery'),
+                    new ComponentPill('pill-php', 'PHP', 'ok', '8.5.13', '2 info checks', path: 'gallery', info: true),
                     new ComponentPill('pill-symfony', 'Symfony', 'bad', '8.1.11', '5 packages have known vulnerabilities', path: 'gallery'),
                     new ComponentPill('pill-mysql', 'MySQL', 'warn', hint: '91 % of the connections are used', path: 'gallery', query: ['connection' => 'default']),
                     new ComponentPill('pill-postgresql', 'PostgreSQL', 'unknown', reading: true, path: 'gallery'),
