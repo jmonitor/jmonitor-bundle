@@ -115,6 +115,7 @@ final class ExceptionsScreen implements StorageScreenInterface, CurveSourceInter
         $sort = $context->sort($this->id(), $columns, 'count');
         $row = static fn(ReportRow $class): Row => self::row($class, $context->now, new Cell($class->key, kind: 'code'), []);
         $others = $report->other === null ? [] : [self::row($report->other, $context->now, new Cell(self::OTHER_EXCEPTIONS), [], muted: true)];
+        $classes = DigestFigure::ofTile(self::tiles($report, $context->now), 'Classes')->value;
 
         return new Digest(
             $this->id(),
@@ -124,6 +125,7 @@ final class ExceptionsScreen implements StorageScreenInterface, CurveSourceInter
             empty: $report->rows === [] && $others === [],
             none: 'No exception',
             table: DigestTable::of($columns, array_map($row, \array_slice(self::sorted($report->rows, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)), $others, $sort),
+            far: $count > 0 ? $classes . ($classes === '1' ? ' class' : ' classes') : null,
         );
     }
 

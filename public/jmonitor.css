@@ -4238,7 +4238,12 @@ body.jm .jm-modal .jm-table-wrap {
     display: none;
 }
 
-.jm-tv__head {
+.jm-tv__head,
+.jm-srv__arc,
+.jm-srv__raised,
+.jm-pills__healthy,
+.jm-pills__beyond,
+.jm-digest__far {
     display: none;
 }
 
@@ -4330,11 +4335,21 @@ body.jm .jm-tv {
 .jm-tv .jm-digest__arrow,
 .jm-tv .jm-digest__top,
 .jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures,
-.jm-tv .jm-stack > .jm-card > .jm-card__head,
-.jm-tv .jm-srv__part + .jm-srv__part,
-.jm-tv .jm-digest__table tbody tr:nth-child(n + 5),
-.jm-tv .jm-awaited__line:nth-child(n + 6),
+.jm-tv .jm-digest--curve [data-jm-spare],
+.jm-tv .jm-srv > .jm-card__head,
+.jm-tv .jm-srv__sep,
+.jm-tv .jm-srv .jm-ring,
+.jm-tv .jm-digest__table tbody tr:nth-child(n + 4),
+.jm-tv .jm-digest--row .jm-digest__table tbody tr:nth-child(n + 3),
+.jm-tv .jm-awaited__line:nth-child(n + 5),
+.jm-tv .jm-digest--row .jm-awaited__line:nth-child(n + 4),
+.jm-tv .jm-pills .jm-card__mention,
+.jm-tv .jm-pills .jm-notice__text,
+.jm-tv .jm-pills__list + .jm-card__more,
+.jm-tv .jm-pills__item--ok,
 .jm-tv .jm-pills__item--off,
+.jm-tv .jm-pill__version:not(.jm-pill__version--reading),
+.jm-tv .jm-pill__info,
 .jm-tv .jm-absent,
 .jm-tv .jm-rest {
     display: none;
@@ -4367,79 +4382,225 @@ body.jm .jm-tv {
 }
 
 .jm-tv .jm-stack > .jm-card {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     justify-content: center;
     min-width: 0;
-    min-height: 62px;
-    padding: 0 var(--jm-card-gutter);
+    height: 196px;
 }
 
 .jm-tv .jm-stack > .jm-srv {
-    flex-shrink: 0;
+    padding: 0 24px;
 }
 
 .jm-tv .jm-stack > .jm-srv + .jm-pills {
-    flex-grow: 0;
+    flex: none;
+    width: 640px;
 }
 
-.jm-tv .jm-srv > .jm-digest__figures,
-.jm .jm-tv .jm-pills > .jm-card__body {
+.jm-tv .jm-stack > .jm-pills {
+    justify-content: flex-start;
+}
+
+.jm-tv .jm-srv > .jm-digest__figures {
     padding: 0;
 }
 
 .jm-tv .jm-srv__gauges {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 28px;
 }
 
 .jm-tv .jm-srv__gauge {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
+    display: grid;
+    grid-template: auto 64px / 150px minmax(0, 1fr);
+    align-content: center;
+    gap: 8px 20px;
+}
+
+.jm-tv .jm-srv__value {
+    position: relative;
+    grid-area: 1 / 1 / 3 / 2;
+    justify-content: center;
+    height: 150px;
+}
+
+.jm-tv .jm-srv__arc {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.jm-tv .jm-srv__arc > path {
+    stroke-width: 9;
+    stroke-linecap: round;
+}
+
+.jm .jm-tv .jm-srv .jm-digest__value {
+    font-size: 32px;
+    line-height: 1;
+    letter-spacing: -.02em;
 }
 
 .jm-tv .jm-srv__label {
-    font-size: 15px;
-    white-space: nowrap;
+    grid-area: 1 / 2;
+    align-self: end;
+    overflow: visible;
+    font-size: 16px;
+    line-height: 24px;
 }
 
-.jm-tv .jm-srv__gauge .jm-curve {
-    width: 92px;
+.jm-tv .jm-srv__parts {
+    align-items: center;
+    gap: 0 10px;
     margin: 0;
 }
 
+.jm-tv .jm-srv__part {
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jm-tv .jm-srv__part:first-child {
+    color: var(--jm-text-strong);
+    font-size: 20px;
+    line-height: 28px;
+}
+
+.jm-tv .jm-srv__part:last-child:not(:first-child) {
+    flex-basis: 100%;
+}
+
+.jm-tv .jm-srv__raised {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.jm-tv .jm-srv__raised--warn {
+    color: var(--jm-warn);
+}
+
+.jm-tv .jm-srv__raised--bad {
+    color: var(--jm-bad);
+}
+
+.jm-tv .jm-srv__gauge .jm-curve {
+    grid-area: 2 / 2;
+    align-self: start;
+    height: 64px;
+    margin: 0;
+}
+
+.jm-tv .jm-srv__gauge .jm-sparkline {
+    height: 100%;
+}
+
+.jm .jm-tv .jm-pills > .jm-card__head {
+    min-height: 48px;
+    padding: 0 24px;
+}
+
+.jm-tv .jm-pills__healthy,
+.jm-tv .jm-pills__beyond {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: var(--jm-muted);
+    font-size: 16px;
+}
+
+.jm-tv .jm-pills__healthy::before {
+    width: 0;
+    height: 0;
+    border: 5px solid var(--jm-ok);
+    border-radius: 50%;
+    content: "";
+}
+
+.jm .jm-tv .jm-pills__head .jm-card__title {
+    margin-right: auto;
+}
+
+.jm-tv .jm-pills__beyond + .jm-pills__healthy {
+    margin-left: 8px;
+}
+
+.jm .jm-tv .jm-pills > .jm-card__body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 24px;
+    overflow: hidden;
+}
+
 .jm .jm-tv .jm-pills__list {
-    flex-wrap: nowrap;
+    flex: 0 1 auto;
+    flex-flow: column wrap;
+    gap: 0;
+    min-height: 0;
+    max-height: 120px;
+    overflow: hidden;
 }
 
 .jm-tv .jm-pills__item {
-    flex: 0 1 auto;
+    flex: none;
+    width: 100%;
+}
+
+.jm-tv .jm-pills .jm-notice {
+    flex: none;
+    height: 40px;
+    margin-bottom: 8px;
+    padding: 8px 16px;
+    overflow: hidden;
+}
+
+.jm-tv .jm-pills__item--bad {
+    order: -2;
+}
+
+.jm-tv .jm-pills__item--warn {
+    order: -1;
 }
 
 .jm .jm-tv .jm-pill {
-    position: relative;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 0 8px;
-    height: 38px;
-    padding-left: 34px;
-    overflow: hidden;
-    font-size: 15px;
-    line-height: 36px;
-}
-
-.jm-tv .jm-pill__dot {
-    position: absolute;
-    top: 50%;
-    left: 12px;
-    transform: translateY(-50%);
+    display: flex;
+    gap: 12px;
+    height: 40px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 18px;
 }
 
 .jm-tv .jm-pill__name {
+    flex: none;
+    min-width: 118px;
+}
+
+.jm-tv .jm-pill__why,
+.jm-tv .jm-pill__version--reading {
+    position: static;
+    width: auto;
     min-width: 0;
+    height: auto;
+    margin: 0;
     overflow: hidden;
+    clip: auto;
+    color: var(--jm-text);
+    font-size: 16px;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jm-tv .jm-digests {
@@ -4467,17 +4628,33 @@ body.jm .jm-tv {
     padding-block: 4px 8px;
 }
 
+.jm .jm-tv .jm-digest--curve > .jm-card__head {
+    min-height: 52px;
+}
+
+.jm-tv .jm-digest__far {
+    display: block;
+    min-width: 0;
+    margin-left: 8px;
+    padding-right: 150px;
+    overflow: hidden;
+    color: var(--jm-muted);
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .jm-tv .jm-digest--curve .jm-digest__figure {
     position: absolute;
     top: 4px;
     right: var(--jm-card-gutter);
     align-items: center;
-    height: 42px;
+    height: 52px;
 }
 
 .jm .jm-tv .jm-digest--curve .jm-digest__value {
-    font-size: 26px;
-    line-height: 34px;
+    font-size: 40px;
+    line-height: 44px;
 }
 
 .jm-tv .jm-digest--curve .jm-digest__label {
@@ -4503,7 +4680,7 @@ body.jm .jm-tv {
 .jm-tv .jm-digest__none,
 .jm-tv .jm-awaited__lines {
     flex: none;
-    height: 204px;
+    height: 160px;
     min-height: 0;
     margin-bottom: 6px;
     border-top: 0;
@@ -4520,6 +4697,24 @@ body.jm .jm-tv {
 
 .jm .jm-tv .jm-digest__table tbody tr > * {
     height: 38px;
+}
+
+.jm-tv .jm-digest--curve > .jm-digest__scroll,
+.jm-tv .jm-digest--curve > .jm-digest__none,
+.jm-tv .jm-digest--curve > .jm-awaited__lines {
+    height: 172px;
+}
+
+.jm .jm-tv .jm-digest--curve .jm-digest__table {
+    font-size: 16px;
+}
+
+.jm .jm-tv .jm-digest--curve .jm-digest__code {
+    font-size: 15px;
+}
+
+.jm .jm-tv .jm-digest--curve .jm-digest__table tbody tr > * {
+    height: 42px;
 }
 
 .jm-tv .jm-awaited__line {
@@ -4544,8 +4739,13 @@ body.jm .jm-tv {
     line-height: 34px;
 }
 
+.jm-tv .jm-digest--row .jm-digest__scroll,
+.jm-tv .jm-digest--row .jm-awaited__lines {
+    height: 116px;
+}
+
 .jm-tv .jm-digest__part > .jm-digest__none {
-    height: 170px;
+    height: 82px;
 }
 
 @media (max-width: 440px) {
@@ -4802,15 +5002,18 @@ body.jm .jm-tv {
         box-shadow: none;
     }
 
-    .jm-ring {
+    .jm-ring,
+    .jm-srv__arc {
         forced-color-adjust: none;
     }
 
-    .jm-ring .jm-ring__track {
+    .jm-ring .jm-ring__track,
+    .jm-srv__arc .jm-ring__track {
         stroke: GrayText;
     }
 
-    .jm-ring .jm-ring__fill {
+    .jm-ring .jm-ring__fill,
+    .jm-srv__arc .jm-ring__fill {
         stroke: Highlight;
     }
 

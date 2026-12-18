@@ -28,8 +28,9 @@
 {% for gauge in server.gauges %}
 {% set raised = gauge.tone == 'warn' or gauge.tone == 'bad' %}
                 <div class="jm-digest__figure jm-srv__gauge" data-jm-figure="{{ gauge.label }}" data-jm-value="{{ gauge.missing ? '' : gauge.value }}"{% if gauge.hint is not null %} title="{{ gauge.hint }}"{% endif %}>
-                    <span class="jm-srv__label"><span class="jm-srv__parts"><span class="jm-srv__part">{{ gauge.label }}</span>{% if gauge.detail is not null %}<span class="jm-srv__part"><span class="jm-srv__sep"> · </span>{{ gauge.detail }}</span>{% endif %}</span></span>
+                    <span class="jm-srv__label"><span class="jm-srv__parts"><span class="jm-srv__part">{{ gauge.label }}</span>{% if raised %}<span class="jm-srv__raised jm-srv__raised--{{ gauge.tone }}">{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: gauge.tone, class: null}, with_context = false) }}{{ gauge.word }}</span>{% endif %}{% if gauge.detail is not null %}<span class="jm-srv__part"><span class="jm-srv__sep"> · </span>{{ gauge.detail }}</span>{% endif %}</span></span>
                     <div class="jm-srv__value">
+                        <svg class="jm-srv__arc jm-ring--{{ gauge.tone }}" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><path class="jm-ring__track" d="M23.2 96.8A52 52 0 1 1 96.8 96.8"/>{% if gauge.percent is not null %}<path class="jm-ring__fill" d="M23.2 96.8A52 52 0 1 1 96.8 96.8" pathLength="100" stroke-dasharray="{{ max(0.5, min(100, gauge.percent))|round(1) }} 100"/>{% endif %}</svg>
                         <p class="jm-digest__value{{ gauge.missing ? ' jm-digest__value--zero' }}{{ raised ? ' jm-digest__value--' ~ gauge.tone }}">{{ gauge.value }}{% if raised %}<span class="jm-visually-hidden"> {{ gauge.word }}</span>{% endif %}</p>
 {% if gauge.percent is not null %}
                         {{ include('@Jmonitor/dashboard/_ring.html.twig', {tone: gauge.tone, percent: gauge.percent}, with_context = false) }}
@@ -53,6 +54,14 @@
 {% if stack.pills|filter(pill => pill.path is not null and (pill.path|split('/')|first) in screens) is not empty %}
             <span class="jm-card__mention">Click a component for its details</span>
 {% endif %}
+{% set healthy = stack.pills|filter(pill => pill.tone == 'ok')|length %}
+{% set room = stack.notice is null ? 3 : 2 %}
+{% if stack.pills|length - healthy > room %}
+            <span class="jm-pills__beyond">{{ stack.pills|length - healthy - room }} more…</span>
+{% endif %}
+{% if healthy > 0 %}
+            <span class="jm-pills__healthy">{{ healthy }} healthy</span>
+{% endif %}
         </div>
         <div class="jm-card__body">
 {% if stack.notice is not null %}
@@ -66,13 +75,13 @@
 {% for pill in stack.pills %}
 {% set linked = pill.path is not null and (pill.path|split('/')|first) in screens %}
 {% set element = linked ? 'a' : 'span' %}
-                <li class="jm-pills__item">
+                <li class="jm-pills__item jm-pills__item--{{ pill.tone }}">
                     <{{ element }} class="jm-pill jm-pill--{{ pill.tone }}"{% if linked %} id="jm-component-{{ pill.id|url_encode }}" href="{{ urls.page(pill.path, period_query|merge(pill.query)) }}" data-jm-modal="{{ urls.fragment(pill.path, period_query|merge(pill.query)) }}"{% endif %} data-jm-component="{{ pill.id }}" data-jm-verdict="{{ pill.tone }}"{% if pill.hint is not null %} title="{{ pill.hint }}"{% endif %}>
                         <span class="jm-visually-hidden">{{ words[pill.tone] }}</span>
                         {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: pill.tone, class: 'jm-pill__dot'}, with_context = false) }}
                         <span class="jm-pill__name">{{ pill.name }}</span>
 {% if pill.reading %}
-                        <span class="jm-pill__version">Reading…</span>
+                        <span class="jm-pill__version jm-pill__version--reading">Reading…</span>
 {% elseif pill.version is not null %}
                         <span class="jm-pill__version">{{ pill.version }}</span>
 {% endif %}
@@ -80,7 +89,7 @@
                         <span class="jm-pill__info" aria-hidden="true"></span>
 {% endif %}
 {% if pill.hint is not null %}
-                        <span class="jm-visually-hidden">{{ pill.hint }}</span>
+                        <span class="jm-pill__why jm-visually-hidden">{{ pill.hint }}</span>
 {% endif %}
                     </{{ element }}>
                 </li>
