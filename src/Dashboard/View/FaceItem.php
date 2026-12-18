@@ -9,7 +9,7 @@ final class FaceItem
 {
     /**
      * @param ?string $unit   what its value counts, such as "calls"
-     * @param ?string $detail what goes with its value, such as "avg 212 ms"
+     * @param ?string $detail what goes with its value, such as "avg 212 ms" or "every 1 hour"
      * @param ?Tag    $tag    the worst of its row
      * @param ?string $count  how many rows it stands for, when it is none of them, such as "+12"
      */

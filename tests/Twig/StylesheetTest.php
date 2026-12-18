@@ -982,7 +982,7 @@ final class StylesheetTest extends TestCase
         foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
             foreach ($rule['selectors'] as $selector) {
                 if (preg_match_all($pattern, $selector, $classes) > 0) {
-                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-digests (width >= 1464px)', '@container jm-row (width >= 600px)', '@container jm-face (width < 380px)'], $selector . ' is laid out by the room it has, not by the window');
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-digests (width >= 1464px)', '@container jm-row (width >= 600px)', '@container jm-face (width < 300px)', '@container jm-face (width < 380px)', '@container jm-face (width >= 500px)'], $selector . ' is laid out by the room it has, not by the window');
                     static::assertStringNotContainsString(':has(', $selector);
                     array_push($styled, ...$classes[0]);
                 }
@@ -991,7 +991,7 @@ final class StylesheetTest extends TestCase
         $styled = array_values(array_unique($styled));
         sort($styled);
 
-        $toned = ['jm-face--avatars', 'jm-face--gauges', 'jm-face--tiles', 'jm-face--next', 'jm-face--lines', 'jm-face__item--warn', 'jm-face__item--bad', 'jm-face__value--warn', 'jm-face__value--bad', 'jm-face__value--zero', 'jm-face__name--muted'];
+        $toned = ['jm-face--avatars', 'jm-face--gauges', 'jm-face--tiles', 'jm-face--next', 'jm-face--lines', 'jm-face__item--warn', 'jm-face__item--bad', 'jm-face__value--warn', 'jm-face__value--bad', 'jm-face__value--zero', 'jm-face__name--muted', 'jm-face__lead--warn', 'jm-face__lead--bad'];
         $expected = array_values(array_unique([...array_filter($used, static fn(string $class): bool => !str_ends_with($class, '--')), ...$toned]));
         sort($expected);
 

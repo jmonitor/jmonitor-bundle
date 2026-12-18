@@ -146,7 +146,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             ),
             $report->rows === [] && $report->other === null && $late === 0,
             $this->tiles($report, $late),
-            new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'next'), \array_slice([...$coming, ...$other], 0, self::FACED))),
+            new DigestFace($this->digestFace(), array_map(self::faceItem(...), \array_slice([...$coming, ...$other], 0, self::FACED))),
             $counted === 0 ? null : Format::counted(Format::number($counted) . ($other === [] ? '' : '+'), 'task'),
         );
     }
@@ -160,6 +160,13 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'name' => $cells['task'],
             'last' => self::ranAt($task['last'], $now),
         ] + $cells, muted: $other);
+    }
+
+    private static function faceItem(Row $row): FaceItem
+    {
+        $schedule = $row->cells['schedule']->text;
+
+        return FaceItem::of($row, 'name', 'next', detail: $schedule === self::NONE ? null : $schedule);
     }
 
     private static function ranAt(int $last, int $now): Cell
