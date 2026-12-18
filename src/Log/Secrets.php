@@ -11,7 +11,7 @@ final class Secrets
     private const MAX_LENGTH = 8000;
 
     /** Names that only ever hold a secret, whatever comes before them: "client_secret", "apiKey". */
-    private const NAMES = '(?<![a-z0-9_])[a-z0-9_]*(?:password|passwd|secret|(?:api|access|secret|private|account)[_-]?key|(?:access|api|auth|bearer|refresh|session)[_-]?token)|(?<![a-z0-9])pwd';
+    private const NAMES = '(?<![a-z0-9_])[a-z0-9_]*(?:password|passwd|passphrase|secret|(?:api|access|secret|private|account)[_-]?key|(?:access|api|auth|bearer|refresh|session)[_-]?token)|(?<![a-z0-9])pwd';
 
     /** Names that also are ordinary words, read as a secret only where a parameter or a quoted key stands. */
     private const PARAMETERS = '(?<![a-z0-9])(?:pass|auth|token|key)';
@@ -19,10 +19,17 @@ final class Secrets
     private const QUOTED = '\'(?:[^\'\\\\]|\\\\.|\'\')*(?:\'|\z)|"(?:[^"\\\\]|\\\\.|"")*(?:"|\z)';
 
     private const RULES = [
-        '~(' . self::NAMES . '|' . self::PARAMETERS . ')=(?!>)(?:' . self::QUOTED . '|[^&;"\'\s]*)~isu' => '$1=…',
-        '~((["\'])(?:' . self::NAMES . '|' . self::PARAMETERS . ')\2\s*(?:=>|:)\s*)(?:' . self::QUOTED . '|[^\s,;)\]}]+)~isu' => '$1…',
-        '~(' . self::NAMES . ')(\]?\s*=>\s*|:\s*)(?!(?:YES|NO)\b)(?:' . self::QUOTED . '|[^\s,;)\]}"\'…]+)~isu' => '$1$2…',
+        // password=…, password=>…
+        '~(' . self::NAMES . '|' . self::PARAMETERS . ')=(?:(?:>\s*)?(?:' . self::QUOTED . ')|>\s+[^\s,;)\]}"\']+|[^&;"\'\s]*)~isu' => '$1=…',
+        // "password": …, \"password\": \"…\", 'password' => …, ["password":protected]=> string(6) …
+        '~((\\\\*["\'])(?:' . self::NAMES . '|' . self::PARAMETERS . ')\2(?:(?::[^\]\r\n]*)?\])?\s*(?:=>|:)\s*(?:string\(\d+\)\s*)?)(?:' . self::QUOTED . '|(\\\\+["\']).*?(?:(?<!\\\\)\3|\z)|[^\s,;)\]}]+)~isu' => '$1…',
+        // [password:protected] => …
+        '~(\[(?:' . self::NAMES . '|' . self::PARAMETERS . ')(?::[^\]\r\n]*)?\][ \t]*=>[ \t]*)\S.*?(?=[ \t]+[\[)]|[\r\n]|\z)~iu' => '$1…',
+        // password: …, password => …
+        '~(' . self::NAMES . ')(\s*=>\s*|:(?![^\]\r\n]*\]\s*=>)\s*)(?!(?:YES|NO)\.?(?:[\s,;)\]}]|\z))(?:' . self::QUOTED . '|[^\s,;)\]}"\'…]+)~isu' => '$1$2…',
         '~(["\'])((?:[a-z][a-z0-9+.-]*:)?//)[^"\']*@~iu' => '$1$2',
+        // An "@", then a space in the password: what follows the last "@" has to read as a host with a port or a path.
+        '~([a-z][a-z0-9+.-]*://)[^\s/?#@:\[]*:(?:[^\s@]*+@)++[^\s/:@]*+(?:[ \t]+(?!\S*://)\S*){1,3}@(?=[^\s/@:]+(?::\d|/))~iu' => '$1',
         '~((?:[a-z][a-z0-9+.-]*:|(?<![\w+.:/-]))//)\S*@~iu' => '$1',
         '~([a-z][a-z0-9+.-]*://)[^\s/?#@:\[]*:(?!\d+(?:[\s/?#,;)\]]|[:.](?:\s|\z)|\z))[^\s@]*(?:[ \t]+[^\s@]*){1,3}@~iu' => '$1',
         '~Invalid option\(s\) ".*?" passed to~su' => 'Invalid option(s) passed to',
