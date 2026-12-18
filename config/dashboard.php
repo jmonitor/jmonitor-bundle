@@ -50,6 +50,7 @@ use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Embed\JmonitorPage;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
+use Jmonitor\JmonitorBundle\Log\RedactingLogger;
 use Jmonitor\JmonitorBundle\Stack\Screen\QueuesBlocks;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Twig\JmonitorExtension;
@@ -96,8 +97,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(ActionGuard::class)
         ->args([service('security.csrf.token_manager')->nullOnInvalid()]);
 
-    $customLogger = $builder->getParameter('jmonitor.logger');
-    $pageRenderer = $services->set(PageRenderer::class)
+    $services->set(PageRenderer::class)
         ->args([
             service(ScreenRegistry::class),
             service(ScreenBuilder::class),
@@ -105,27 +105,19 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service('twig')->nullOnInvalid(),
             service(Assets::class),
             service(ActionGuard::class),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
         ]);
 
-    if ($customLogger === null) {
-        $pageRenderer->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
-
-    $screenBuilder = $services->set(ScreenBuilder::class)
+    $services->set(ScreenBuilder::class)
         ->args([
             service(ReaderInterface::class)->nullOnInvalid(),
             param('jmonitor.recording.enabled'),
             service('jmonitor.clock'),
             service(BufferDirectory::class)->nullOnInvalid(),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
             service(ApplicationChecks::class),
             param('jmonitor.storage.retention'),
         ]);
-
-    if ($customLogger === null) {
-        $screenBuilder->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(ApplicationChecks::class)
         ->args([tagged_iterator('jmonitor.check')]);
@@ -176,7 +168,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     ) !== [];
     $security = isset($builder->getParameter('kernel.bundles')['SecurityBundle']);
 
-    $overview = $services->set(OverviewScreen::class)
+    $services->set(OverviewScreen::class)
         ->args([
             service(ApplicationChecks::class),
             [
@@ -191,14 +183,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(PackageVersions::class),
             service(OverviewSettings::class),
             service(StackGlanceInterface::class)->nullOnInvalid(),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
             $security ? [] : [inline_service(AbsentDigest::class)->args(['Users', 'SecurityBundle not enabled', param('jmonitor.recording.users')])],
         ])
         ->tag('jmonitor.screen', ['priority' => 110]);
-
-    if ($customLogger === null) {
-        $overview->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(OverviewSettings::class)
         ->args([
@@ -223,27 +211,19 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
         $services->set(ReleaseSourceInterface::class, GithubReleaseSource::class);
 
-        $releases = $services->set(Releases::class)
+        $services->set(Releases::class)
             ->args([
                 service('jmonitor.release.cache'),
                 service(ReleaseSourceInterface::class),
-                \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+                service(RedactingLogger::class),
             ]);
-
-        if ($customLogger === null) {
-            $releases->tag('monolog.logger', ['channel' => 'jmonitor']);
-        }
     }
 
-    $versions = $services->set(PackageVersions::class)
+    $services->set(PackageVersions::class)
         ->args([
             service(Releases::class)->nullOnInvalid(),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
         ]);
-
-    if ($customLogger === null) {
-        $versions->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(QueriesScreen::class)
         ->args([
@@ -254,7 +234,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ])
         ->tag('jmonitor.screen', ['priority' => 90]);
 
-    $jmonitor = $services->set(JmonitorScreen::class)
+    $services->set(JmonitorScreen::class)
         ->args([
             service(StorageTablesInterface::class)->nullOnInvalid(),
             service(PackageVersions::class),
@@ -262,14 +242,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(FlushLock::class)->nullOnInvalid(),
             service(BufferDirectory::class)->nullOnInvalid(),
             service(FlushFailures::class)->nullOnInvalid(),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
         ])
         ->tag('kernel.reset', ['method' => 'reset'])
         ->tag('jmonitor.screen', ['priority' => 10]);
-
-    if ($customLogger === null) {
-        $jmonitor->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(CacheScreen::class)
         ->args([param('jmonitor.recording.cache'), service(ApplicationChecks::class), []])
@@ -294,15 +270,11 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(MessagesSection::class)
         ->args([true, param('jmonitor.recording.messenger'), service(QueuesBlocks::class)->nullOnInvalid(), service(ApplicationChecks::class), service(LastRuns::class)]);
 
-    $declaredTasks = $services->set(DeclaredTasks::class)
+    $services->set(DeclaredTasks::class)
         ->args([
             tagged_locator('scheduler.schedule_provider', 'name'),
-            \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid(),
+            service(RedactingLogger::class),
         ]);
-
-    if ($customLogger === null) {
-        $declaredTasks->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(TasksSection::class)
         ->args([param('jmonitor.recording.scheduler'), service(DeclaredTasks::class), service(ApplicationChecks::class), service(LastRuns::class), param('jmonitor.recording.enabled'), param('jmonitor.recording.flush_interval')]);

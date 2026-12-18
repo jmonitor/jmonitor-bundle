@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Collector;
 
+use Jmonitor\JmonitorBundle\Log\Secrets;
 use Jmonitor\JmonitorBundle\Stack\Collector\ErrorMessage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -152,14 +153,14 @@ final class ErrorMessageTest extends TestCase
             ini_set('pcre.jit', (string) $jit);
         }
 
-        self::assertSame(ErrorMessage::UNREADABLE, $message);
+        self::assertSame(Secrets::UNREADABLE, $message);
     }
 
     public function testAMessageThatIsNotUtf8IsStillShown(): void
     {
         $message = ErrorMessage::clean("Connexion refus\xE9e vers mysql://app:s3cret@db/x");
 
-        self::assertNotSame(ErrorMessage::UNREADABLE, $message);
+        self::assertNotSame(Secrets::UNREADABLE, $message);
         self::assertStringContainsString('Connexion refus', $message);
         self::assertStringContainsString('db/x', $message);
         self::assertStringNotContainsString('s3cret', $message);

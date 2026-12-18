@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Flush\FlushLock;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
 use Jmonitor\JmonitorBundle\Flush\ServerMeasure;
+use Jmonitor\JmonitorBundle\Log\RedactingLogger;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
 use Jmonitor\JmonitorBundle\Recording\ExceptionRecorder;
 use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
@@ -46,13 +47,12 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $connection = service(sprintf('doctrine.dbal.%s_connection', $connectionName));
     $services = $container->services();
     $customLogger = $builder->getParameter('jmonitor.logger');
-    $logger = \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid();
-    // The channel tag does not reach a service closure, so the channel logger is referenced by its id.
-    $recorderLogger = match (true) {
-        \is_string($customLogger) => service_closure($customLogger),
-        isset($builder->getParameter('kernel.bundles')['MonologBundle']) => service_closure('monolog.logger.jmonitor')->nullOnInvalid(),
-        default => service_closure('logger')->nullOnInvalid(),
-    };
+
+    $logger = $services->set(RedactingLogger::class)
+        ->args([\is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid()]);
+    if ($customLogger === null) {
+        $logger->tag('monolog.logger', ['channel' => 'jmonitor']);
+    }
 
     $services->set('jmonitor.clock', NativeClock::class);
 
@@ -60,7 +60,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([
             param('jmonitor.recording.buffer_dir'),
             param('jmonitor.recording.app_id'),
-            $recorderLogger,
+            service_closure(RedactingLogger::class),
         ]);
 
     $services->set(FileBuffer::class)
@@ -118,14 +118,10 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(StorageInterface::class),
             service(FlushLock::class),
             service('jmonitor.clock'),
-            $logger,
+            service(RedactingLogger::class),
         ])
         ->arg('$hotKeys', service(HotKeys::class))
         ->arg('$failures', service(FlushFailures::class));
-
-    if ($customLogger === null) {
-        $flusher->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     if ($builder->getParameter('jmonitor.recording.enabled') === false) {
         return;
@@ -140,7 +136,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     }
 
     $recorder = $services->set(Recorder::class)
-        ->args([service(BufferInterface::class), $recorderLogger])
+        ->args([service(BufferInterface::class), service_closure(RedactingLogger::class)])
         ->tag('kernel.reset', ['method' => 'reset']);
     $flusher->arg('$recorder', service(Recorder::class));
 
@@ -160,7 +156,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
         $recorder->args([
             service(BufferInterface::class),
-            $recorderLogger,
+            service_closure(RedactingLogger::class),
             null,
             service(QueryDigester::class),
             param('jmonitor.recording.sql.slow_threshold'),
@@ -168,12 +164,12 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         $flusher->arg('$labels', service(LabelSync::class));
     }
 
-    $requestRecorder = $services->set(RequestRecorder::class)
+    $services->set(RequestRecorder::class)
         ->args([
             service(Recorder::class),
             service(Flusher::class),
             param('jmonitor.recording.ignore_routes'),
-            $logger,
+            service(RedactingLogger::class),
             param('jmonitor.recording.enabled'),
         ])
         ->tag('kernel.event_subscriber');
@@ -187,54 +183,43 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
     if ($builder->getParameter('jmonitor.recording.http_client') !== false) {
         $services->set(CallRecorder::class)
-            ->args([service(Recorder::class), $recorderLogger]);
+            ->args([service(Recorder::class), service_closure(RedactingLogger::class)]);
     }
 
-    $commandRecorder = null;
     if ($builder->getParameter('jmonitor.recording.commands.enabled') !== false) {
-        $commandRecorder = $services->set(CommandRecorder::class)
+        $services->set(CommandRecorder::class)
             ->args([
                 service(Recorder::class),
                 service(Flusher::class),
                 param('jmonitor.recording.commands.ignore'),
                 param('jmonitor.recording.exceptions'),
-                $logger,
+                service(RedactingLogger::class),
                 param('jmonitor.recording.enabled'),
             ])
             ->tag('kernel.event_subscriber')
             ->tag('kernel.reset', ['method' => 'reset']);
     }
 
-    $messengerRecorder = null;
     if (class_exists(Worker::class)
         && ($builder->getParameter('jmonitor.recording.messenger') !== false || $builder->getParameter('jmonitor.recording.scheduler') !== false)
     ) {
-        $messengerRecorder = $services->set(MessengerRecorder::class)
+        $services->set(MessengerRecorder::class)
             ->args([
                 service(Recorder::class),
                 service(Flusher::class),
                 param('jmonitor.recording.messenger'),
                 param('jmonitor.recording.scheduler'),
                 param('jmonitor.recording.exceptions'),
-                $logger,
+                service(RedactingLogger::class),
                 param('jmonitor.recording.enabled'),
             ])
             ->tag('kernel.event_subscriber')
             ->tag('kernel.reset', ['method' => 'reset']);
     }
 
-    $userRecorder = null;
     if ($builder->getParameter('jmonitor.recording.users') !== false && isset($builder->getParameter('kernel.bundles')['SecurityBundle'])) {
-        $userRecorder = $services->set(UserRecorder::class)
-            ->args([service(Recorder::class), service('security.untracked_token_storage'), $logger])
+        $services->set(UserRecorder::class)
+            ->args([service(Recorder::class), service('security.untracked_token_storage'), service(RedactingLogger::class)])
             ->tag('kernel.event_subscriber');
-    }
-
-    if ($customLogger === null) {
-        $recorder->tag('monolog.logger', ['channel' => 'jmonitor']);
-        $requestRecorder->tag('monolog.logger', ['channel' => 'jmonitor']);
-        $commandRecorder?->tag('monolog.logger', ['channel' => 'jmonitor']);
-        $messengerRecorder?->tag('monolog.logger', ['channel' => 'jmonitor']);
-        $userRecorder?->tag('monolog.logger', ['channel' => 'jmonitor']);
     }
 };

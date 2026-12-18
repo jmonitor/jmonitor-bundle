@@ -117,6 +117,15 @@ final class SetupCommandTest extends TestCase
         static::assertSame('4', $connection->fetchOne("SELECT metric_key FROM jmonitor_keys WHERE key_hash = 'schema'"));
     }
 
+    public function testAFailureIsToldWithoutThePasswordItCarries(): void
+    {
+        $tester = $this->execute(DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true, 'wrapperClass' => RefusedConnection::class]));
+
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertStringContainsString('Cannot reach mysql://db/x', $this->display($tester));
+        static::assertStringNotContainsString('s3cret', $tester->getDisplay());
+    }
+
     public function testUnsupportedPlatformFailsWithAClearMessage(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true, 'wrapperClass' => SqlServerConnection::class]);
@@ -147,5 +156,13 @@ final class SqlServerConnection extends Connection
     public function getDatabasePlatform(): AbstractPlatform
     {
         return new SQLServerPlatform();
+    }
+}
+
+final class RefusedConnection extends Connection
+{
+    public function getDatabasePlatform(): AbstractPlatform
+    {
+        throw new \RuntimeException('Cannot reach mysql://app:s3cret@db/x');
     }
 }

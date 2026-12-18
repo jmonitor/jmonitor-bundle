@@ -154,6 +154,8 @@ When the database server closed the connection, as it does to a worker left idle
 
 These lines go to the `logger` service, on the `jmonitor` channel when the MonologBundle is installed; `jmonitor.logger` names another logger service.
 
+Passwords, tokens, keys and the credentials of an address are removed from them, in the message as in the exception and its causes. An exception that carried one is logged as a `RedactedException`, whose message starts with the original class. The arguments of a stack trace are only removed from that one: keep `zend.exception_ignore_args` on in production, as the `php.ini-production` of PHP does.
+
 ## The `test` environment
 
 Recording is off by default in the `test` environment. Forcing it on with a test setup that keeps the connection inside a transaction (`dama/doctrine-test-bundle` for instance) only logs refused flushes: nothing is written while a transaction is open.

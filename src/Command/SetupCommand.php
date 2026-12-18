@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Command;
 
+use Jmonitor\JmonitorBundle\Log\Secrets;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Storage\Dbal\SetupResult;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -29,7 +30,7 @@ final class SetupCommand extends Command
         try {
             $result = $this->storage->setUp();
         } catch (\Throwable $e) {
-            $io->error(sprintf('Could not set up the storage in the "%s" connection: %s', $this->connectionName, $e->getMessage()));
+            $io->error(sprintf('Could not set up the storage in the "%s" connection: %s', $this->connectionName, Secrets::redact($e->getMessage())));
 
             return Command::FAILURE;
         }

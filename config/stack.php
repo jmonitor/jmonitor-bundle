@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
+use Jmonitor\JmonitorBundle\Log\RedactingLogger;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Collector\CollectorRunner;
 use Jmonitor\JmonitorBundle\Stack\Collector\PhpCli;
@@ -60,9 +61,6 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->private()
         ->tag('cache.pool');
 
-    $customLogger = $builder->getParameter('jmonitor.logger');
-    $logger = \is_string($customLogger) ? service($customLogger) : service('logger')->nullOnInvalid();
-
     $services->set(WebNode::class);
 
     $services->set(CollectorRunner::class);
@@ -73,19 +71,15 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->set(CacheProbe::class)
         ->args([service('jmonitor.stack.cache'), service('jmonitor.clock')]);
 
-    $snapshotProvider = $services->set(SnapshotProvider::class)
+    $services->set(SnapshotProvider::class)
         ->args([
             service(CollectorRunner::class),
             service(DeltaCalculator::class),
             service('jmonitor.stack.cache'),
             service('jmonitor.clock'),
             service(WebNode::class),
-            $logger,
+            service(RedactingLogger::class),
         ]);
-
-    if ($customLogger === null) {
-        $snapshotProvider->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->set(ProcessRunner::class);
 
@@ -181,7 +175,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([tagged_locator('jmonitor.stack.detector', 'index'), param('jmonitor.stack.components')])
         ->tag('kernel.reset', ['method' => 'reset']);
 
-    $reader = $services->set(LocalStackReader::class)
+    $services->set(LocalStackReader::class)
         ->args([
             service(ComponentRegistry::class),
             service(SnapshotProvider::class),
@@ -189,13 +183,9 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service('jmonitor.stack.cache'),
             service('jmonitor.clock'),
             service(WebNode::class),
-            $logger,
+            service(RedactingLogger::class),
             service(QueuesInstance::class)->nullOnInvalid(),
         ]);
-
-    if ($customLogger === null) {
-        $reader->tag('monolog.logger', ['channel' => 'jmonitor']);
-    }
 
     $services->alias(StackReaderInterface::class, LocalStackReader::class);
 

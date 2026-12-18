@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests;
 
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\JmonitorBundle;
+use Jmonitor\JmonitorBundle\Log\RedactingLogger;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -541,68 +542,53 @@ class JmonitorBundleTest extends TestCase
     }
 
     /**
-     * @return array<class-string, int>
+     * @return iterable<string, array{array<string, mixed>, string, int, list<array<string, string>>}>
      */
-    private static function loggingServices(): array
+    public static function loggers(): iterable
     {
-        return [Flusher::class => 5, RequestRecorder::class => 3, CommandRecorder::class => 4, ScreenBuilder::class => 4];
-    }
-
-    public function testApplicationMonitoringUsesTheConfiguredLogger(): void
-    {
-        $container = $this->loadBundle(['logger' => 'app.jmonitor_logger'], environment: 'prod');
-
-        foreach (self::loggingServices() as $id => $index) {
-            $definition = $container->getDefinition($id);
-            $logger = $definition->getArgument($index);
-
-            static::assertInstanceOf(Reference::class, $logger, $id);
-            static::assertSame('app.jmonitor_logger', (string) $logger, $id);
-            static::assertFalse($definition->hasTag('monolog.logger'), $id);
-        }
-    }
-
-    public function testApplicationMonitoringUsesTheJmonitorChannelByDefault(): void
-    {
-        $container = $this->loadBundle([], environment: 'prod');
-
-        foreach (self::loggingServices() as $id => $index) {
-            $definition = $container->getDefinition($id);
-            $logger = $definition->getArgument($index);
-
-            static::assertInstanceOf(Reference::class, $logger, $id);
-            static::assertSame('logger', (string) $logger, $id);
-            static::assertSame(ContainerInterface::NULL_ON_INVALID_REFERENCE, $logger->getInvalidBehavior(), $id);
-            static::assertSame([['channel' => 'jmonitor']], $definition->getTag('monolog.logger'), $id);
-        }
+        yield 'default logger' => [[], 'logger', ContainerInterface::NULL_ON_INVALID_REFERENCE, [['channel' => 'jmonitor']]];
+        yield 'configured logger' => [['logger' => 'app.jmonitor_logger'], 'app.jmonitor_logger', ContainerInterface::EXCEPTION_ON_INVALID_REFERENCE, []];
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, array<string, class-string>|null, string, int}>
+     * @param array<string, mixed>        $config
+     * @param list<array<string, string>> $channel
      */
-    public static function recorderLoggers(): iterable
+    #[DataProvider('loggers')]
+    public function testEveryLineGoesThroughTheRedactingLogger(array $config, string $logger, int $invalidBehavior, array $channel): void
     {
-        yield 'default logger' => [[], null, 'logger', ContainerInterface::NULL_ON_INVALID_REFERENCE];
-        yield 'jmonitor channel of MonologBundle' => [[], ['MonologBundle' => 'Symfony\\Bundle\\MonologBundle\\MonologBundle'], 'monolog.logger.jmonitor', ContainerInterface::NULL_ON_INVALID_REFERENCE];
-        yield 'configured logger' => [['logger' => 'app.jmonitor_logger'], null, 'app.jmonitor_logger', ContainerInterface::EXCEPTION_ON_INVALID_REFERENCE];
-    }
+        $container = $this->loadBundle($config, environment: 'prod', bundles: ['FrameworkBundle' => FrameworkBundle::class, 'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle']);
 
-    /**
-     * @param array<string, mixed>              $config
-     * @param array<string, class-string>|null $bundles
-     */
-    #[DataProvider('recorderLoggers')]
-    public function testTheRecorderGetsItsLoggerOnlyWhenItLogs(array $config, ?array $bundles, string $logger, int $invalidBehavior): void
-    {
-        $container = $this->loadBundle($config, environment: 'prod', bundles: $bundles);
-
-        $closure = $container->getDefinition(Recorder::class)->getArgument(1);
-
-        static::assertInstanceOf(ServiceClosureArgument::class, $closure);
-        $reference = $closure->getValues()[0];
+        $definition = $container->getDefinition(RedactingLogger::class);
+        $reference = $definition->getArgument(0);
         static::assertInstanceOf(Reference::class, $reference);
         static::assertSame($logger, (string) $reference);
         static::assertSame($invalidBehavior, $reference->getInvalidBehavior());
+        static::assertSame($channel, $definition->getTag('monolog.logger'));
+
+        $redacted = 0;
+        foreach ($container->getDefinitions() as $id => $other) {
+            if ($id === RedactingLogger::class) {
+                continue;
+            }
+
+            static::assertFalse($other->hasTag('monolog.logger'), $id);
+            $arguments = $other->getArguments();
+            array_walk_recursive($arguments, static function (mixed $argument) use ($id, $logger, &$redacted): void {
+                $argument = $argument instanceof ServiceClosureArgument ? $argument->getValues()[0] : $argument;
+                static::assertNotSame($logger, $argument instanceof Reference ? (string) $argument : null, $id);
+                $redacted += $argument instanceof Reference && (string) $argument === RedactingLogger::class ? 1 : 0;
+            });
+        }
+        static::assertGreaterThan(10, $redacted);
+    }
+
+    public function testTheRecorderGetsItsLoggerOnlyWhenItLogs(): void
+    {
+        $closure = $this->loadBundle([], environment: 'prod')->getDefinition(Recorder::class)->getArgument(1);
+
+        static::assertInstanceOf(ServiceClosureArgument::class, $closure);
+        static::assertSame(RedactingLogger::class, (string) $closure->getValues()[0]);
     }
 
     public function testTheStackIsOnByDefault(): void
