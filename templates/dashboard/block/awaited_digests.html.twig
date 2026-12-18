@@ -1,14 +1,18 @@
 {% autoescape 'html' %}
 {% set far = block.content|filter(digest => not digest.curve) %}
 {% set short = far|filter(digest => digest.face is not null and digest.face.short)|length > 1 %}
-<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.parts is empty)|length }}" data-jm-far="{{ far|length - (short ? 1 : 0) + far|filter(digest => digest.parts|length > 1)|length }}"{% if short %} data-jm-short{% endif %}>
+<div class="jm-digests" aria-busy="true" data-jm-awaited data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-far="{{ far|length - (short ? 1 : 0) + far|filter(digest => digest.parts|length > 1)|length }}"{% if short %} data-jm-short{% endif %}>
+{% set open_icon %}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>{% endset %}
+{% set period_query = page.period ? {period: page.period.label} : {} %}
+{% set single = block.content|filter(digest => digest.parts is empty) %}
 {% for digest in block.content %}
-    <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}"{% if digest.parts is not empty %} data-jm-parts="{{ digest.parts|length }}"{% endif %}{% if digest.face is not null %} data-jm-face="{{ digest.face.kind }}"{% endif %}>
+{% if digest.parts is empty %}
+    <section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ single|length is odd and digest is same as(single|last) ? ' jm-digest--alone' }} jm-digest--awaited" aria-labelledby="jm-digest-{{ digest.id }}"{% if digest.face is not null %} data-jm-face="{{ digest.face.kind }}"{% endif %}>
         <div class="jm-card__head jm-digest__head">
             <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
             <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
 {% if digest.id in screens %}
-            <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, page.period ? {period: page.period.label} : {}) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, page.period ? {period: page.period.label} : {}) }}"{% endif %} aria-label="{{ digest.title }} details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>
+            <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, period_query) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, period_query) }}"{% endif %} aria-label="{{ digest.title }} details">{{ open_icon }}</a>
 {% endif %}
         </div>
         <span class="jm-visually-hidden">Reading…</span>
@@ -31,31 +35,36 @@
             </div>
         </div>
 {% endif %}
-{% if digest.parts is empty %}
         <div class="jm-awaited__lines" aria-hidden="true">
             <span class="jm-awaited__head"></span>
 {% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
             <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
 {% endfor %}
         </div>
+    </section>
 {% else %}
-        <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}" aria-hidden="true">
+    <div class="jm-digest jm-digest--{{ digest.id }} jm-digest--row jm-digest--awaited" role="group" aria-label="{{ digest.title }}" data-jm-parts="{{ digest.parts|length }}">
+        <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}">
 {% for part in digest.parts %}
-            <div class="jm-digest__part"{% if part.face is not null %} data-jm-face="{{ part.face.kind }}"{% endif %}>
-{% if part.face is not null %}
-                <p class="jm-face__head"><span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: part.id}, with_context = false) }}</span><span class="jm-face__title">{{ part.title }}</span></p>
+            <section class="jm-card jm-digest__part" aria-labelledby="jm-digest-{{ part.id }}" data-jm-face="{{ part.face.kind }}">
+                <div class="jm-card__head jm-digest__head">
+                    <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: part.id}, with_context = false) }}</span>
+                    <h2 class="jm-card__title" id="jm-digest-{{ part.id }}">{{ part.title }}</h2>
+{% if digest.id in screens %}
+                    <a class="jm-digest__open" id="jm-digest-{{ loop.first ? digest.id : part.id }}-open" href="{{ urls.page(digest.id, period_query) }}#jm-{{ part.id|slice(digest.id|length + 1) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, period_query) }}"{% endif %} aria-label="{{ part.title }} details">{{ open_icon }}</a>
 {% endif %}
-                <div class="jm-awaited__lines">
-                    <p class="jm-digest__part-title">{{ part.title }}</p>
+                </div>
+                <span class="jm-visually-hidden">Reading…</span>
+                <div class="jm-awaited__lines" aria-hidden="true">
 {% for line in 1..constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') %}
                     <span class="jm-awaited__line"><span class="jm-awaited"></span></span>
 {% endfor %}
                 </div>
-            </div>
+            </section>
 {% endfor %}
         </div>
+    </div>
 {% endif %}
-    </section>
 {% endfor %}
 </div>
 {% endautoescape %}

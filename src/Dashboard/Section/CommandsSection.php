@@ -111,8 +111,8 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $columns = [
             new Column('name', $this->title(), false),
             new Column('last', 'Last run', sort: 'last'),
-            new Column('runs', 'Runs', sort: 'runs', spare: true),
-            new Column('avg', 'Avg', sort: 'avg', spare: true),
+            new Column('runs', 'Runs', sort: 'runs'),
+            new Column('avg', 'Avg', sort: 'avg'),
             new Column('problems', 'Problems', false, 'problems'),
         ];
         $sort = $context->sort($card, $columns, 'problems');
@@ -131,7 +131,6 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             $report->rows === [] && $report->other === null,
             $this->tiles($report),
             new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'last'), $table->rows ?? [])),
-            $table === null ? null : 'last runs',
         );
     }
 

@@ -138,7 +138,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
                 self::RESTING,
             ),
             far: $empty ? null : Format::counted(DigestFigure::ofTile($tiles, 'Users')->value, 'user'),
-            face: new DigestFace($this->digestFace(), self::faces($report, $rows)),
+            face: new DigestFace($this->digestFace(), self::faces($report, $rows), optional: true),
         );
     }
 
@@ -182,7 +182,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
         return [
             new Column('user', 'User', false),
             new Column('requests', 'Requests', sort: 'requests'),
-            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE),
+            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE, yieldsTo: 'requests'),
             new Column('problems', 'Problems', false, self::PROBLEMS),
         ];
     }

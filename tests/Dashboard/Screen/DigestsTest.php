@@ -245,7 +245,7 @@ final class DigestsTest extends TestCase
         static::assertSame([false, false, false], [$requests->empty, $queries->empty, $exceptions->empty]);
     }
 
-    public function testHttpCallsTellTheirCountAndTheirTimeThenTheHostsTheDatabaseSortsByTheirProblems(): void
+    public function testHttpCallsTellTheirCountThenTheHostsTheDatabaseSortsByTheirProblems(): void
     {
         $reader = $this->reader([Family::Http->value => new Report([
             self::host('down.example', 5, 50.0, 10.0, failures: 1),
@@ -262,7 +262,7 @@ final class DigestsTest extends TestCase
         $digest = $this->http()->digest($this->context($reader));
 
         static::assertSame(['http', 'HTTP calls', 'bad', false], [$digest->id, $digest->title, $digest->tone, $digest->empty]);
-        static::assertSame([[['Calls', '70', null], ['Time in calls', '4.7 s', null]]], self::figures($digest));
+        static::assertSame([], self::figures($digest), 'its count is in its head');
         static::assertSame([
             ['down.example', '5', '10 ms', '1 no answer'],
             ['broken.example', '5', '10 ms', '2 × 5xx'],
@@ -452,39 +452,39 @@ final class DigestsTest extends TestCase
         ], [Metric::MESSAGE_FAILED => self::counted(3), Metric::TASK_FAILED => self::counted(5), Metric::COMMAND_FAILED => self::counted(1)]);
 
         static::assertSame(['background', 'Background', 'bad', false, [], null], [$digest->id, $digest->title, $digest->tone, $digest->empty, $digest->groups, $digest->table]);
-        static::assertSame([['background-messages', 'Messages'], ['background-tasks', 'Scheduled tasks'], ['background-commands', 'Commands']], array_map(static fn(CardPart $part): array => [$part->id, $part->title], $digest->parts));
+        static::assertSame([['background-tasks', 'Scheduled tasks'], ['background-messages', 'Messages'], ['background-commands', 'Commands']], array_map(static fn(CardPart $part): array => [$part->id, $part->title], $digest->parts), 'what runs next comes first');
         static::assertSame([
             ['App\\Message\\SendInvoice', '2 min ago', '40', '<1 ms', '3 failed'],
             ['App\\Message\\Retried', '1 min ago', '4', '<1 ms', '2 retried'],
             ['App\\Message\\Fine', '5 s ago', '90', '<1 ms', ''],
-        ], self::rows($digest, 0));
-        static::assertSame([['App\\Task\\Nightly', '—', '2 h ago', '5 failed']], self::rows($digest, 1));
+        ], self::rows($digest, 1));
+        static::assertSame([['App\\Task\\Nightly', '—', '2 h ago', '5 failed']], self::rows($digest, 0));
         static::assertSame([
             ['app:import', '1 h ago', '12', '<1 ms', '1 failed'],
             ['app:export', '30 s ago', '2', '<1 ms', ''],
             ['Other commands', '—', '1', '<1 ms', ''],
         ], self::rows($digest, 2));
-        static::assertSame([['Messages', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 0));
-        static::assertSame([['Scheduled tasks', 'Next run', 'Last run', 'Problems'], 'next', 'asc', []], self::head($digest, 1));
+        static::assertSame([['Messages', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 1));
+        static::assertSame([['Scheduled tasks', 'Next run', 'Last run', 'Problems'], 'next', 'asc', []], self::head($digest, 0));
         static::assertSame([['Commands', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 2));
         static::assertSame(
-            [[DigestFace::LINES, '134', 'handled', null], [DigestFace::NEXT, null, '', '1 task'], [DigestFace::LINES, null, '', 'last runs']],
-            array_map(static fn(CardPart $part): array => [$part->face?->kind, $part->face?->figure, $part->face?->label, $part->far], $digest->parts),
+            [[DigestFace::NEXT, null, '', '1 task'], [DigestFace::LINES, '134', 'handled', null], [DigestFace::LINES, null, '', null]],
+            array_map(static fn(CardPart $part): array => [$part->face->kind, $part->face->figure, $part->face->label, $part->far], $digest->parts),
         );
         static::assertSame([
             ['App\\Message\\SendInvoice', '40', null, null, '3 failed', null],
             ['App\\Message\\Retried', '4', null, null, '2 retried', null],
             ['App\\Message\\Fine', '90', null, null, null, null],
-        ], self::faced($digest->parts[0]->face), 'from afar, a message is read by its runs');
-        static::assertSame([['App\\Task\\Nightly', '—', null, null, '5 failed', null]], self::faced($digest->parts[1]->face));
+        ], self::faced($digest->parts[1]->face), 'a message is read by its runs');
+        static::assertSame([['App\\Task\\Nightly', '—', null, null, '5 failed', null]], self::faced($digest->parts[0]->face));
         static::assertSame([
             ['app:import', '1 h ago', null, null, '1 failed', null],
             ['app:export', '30 s ago', null, null, null, null],
             ['Other commands', '—', null, null, null, null],
         ], self::faced($digest->parts[2]->face), 'and a command by its last run');
         static::assertSame([
-            ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
             ['tasks.failed', 'bad', '5 failed task runs', 'Background', 'background', ['sort' => 'tasks.problems', 'dir' => 'desc'], 'jm-tasks'],
+            ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
             ['commands.failed', 'bad', '1 failed command run', 'Background', 'background', ['sort' => 'commands.problems', 'dir' => 'desc'], 'jm-commands'],
         ], self::alerts($digest), 'each leads to its section, sorted by what failed');
     }
@@ -500,15 +500,15 @@ final class DigestsTest extends TestCase
         ];
         $digest = $this->digest($this->background(), $reports);
 
-        static::assertSame(['ok', false, 'last', 'last'], [$digest->tone, $digest->empty, self::head($digest, 0)[1], self::head($digest, 2)[1]]);
-        static::assertSame([['App\\Message\\Sent', '—', '0', '—', ''], ['Other messages', '—', '3', '<1 ms', '']], self::rows($digest, 0), 'a message only sent never ran');
-        static::assertNull($digest->parts[1]->table, 'without a task, the part stays without a table');
+        static::assertSame(['ok', false, 'last', 'last'], [$digest->tone, $digest->empty, self::head($digest, 1)[1], self::head($digest, 2)[1]]);
+        static::assertSame([['App\\Message\\Sent', '—', '0', '—', ''], ['Other messages', '—', '3', '<1 ms', '']], self::rows($digest, 1), 'a message only sent never ran');
+        static::assertNull($digest->parts[0]->table, 'without a task, the part stays without a table');
         static::assertSame(['app:rare', 'app:often'], self::names($digest, 2));
 
         $chosen = $this->digest($this->background(), $reports, sorts: ['background' => ['avg', 'desc'], 'background-commands' => ['runs', 'desc']]);
         static::assertSame(['app:often', 'app:rare'], self::names($chosen, 2));
         static::assertSame(['runs', 'desc', []], \array_slice(self::head($chosen, 2), 1), 'its modal has three tables, which keep their own sorts');
-        static::assertSame('last', self::head($chosen, 0)[1]);
+        static::assertSame('last', self::head($chosen, 1)[1]);
     }
 
     public function testATaskDeployedWithAnotherScheduleIsOneRow(): void
@@ -519,7 +519,7 @@ final class DigestsTest extends TestCase
             self::counts($key('every hour'), [Metric::TASK_DURATION => 3, Metric::TASK_FAILED => 1], [Metric::TASK_LAST_RUN => self::ranAgo(60)]),
         ], null, 2)]);
 
-        static::assertSame([['App\\Task\\Nightly', '—', '1 min ago', '2 failed']], self::rows($digest, 1));
+        static::assertSame([['App\\Task\\Nightly', '—', '1 min ago', '2 failed']], self::rows($digest, 0));
     }
 
     public function testALateTaskRaisesTheCardEvenWhenNothingRanInThePeriod(): void
@@ -553,7 +553,7 @@ final class DigestsTest extends TestCase
         $part = $this->digest($screen, [Family::Task->value => new Report($rows, null, 5)], sorts: ['background-tasks' => ['last', 'desc']])->parts[0];
 
         static::assertSame(['app:far', 'app:last', 'app:later', 'app:soon', 'app:nightly'], array_column(array_map(static fn(Row $row): array => [$row->cells['name']->text], $part->table->rows ?? []), 0));
-        static::assertSame([DigestFace::NEXT, '5 tasks'], [$part->face?->kind, $part->far]);
+        static::assertSame([DigestFace::NEXT, '5 tasks'], [$part->face->kind, $part->far]);
         static::assertSame([
             ['app:nightly', '1 d late', null, null, null, null],
             ['app:soon', 'in 10 min', null, null, null, null],
@@ -574,15 +574,15 @@ final class DigestsTest extends TestCase
             $read = array_map(static fn(CardPart $part): array => [$part->id, $part->title], $this->digest($screen)->parts);
             static::assertSame($read, array_map(static fn(CardPart $part): array => [$part->id, $part->title], $screen->digestParts()), 'the parts awaited are those read');
             static::assertSame(
-                array_map(static fn(CardPart $part): ?string => $part->face?->kind, $this->digest($screen)->parts),
-                array_map(static fn(CardPart $part): ?string => $part->face?->kind, $screen->digestParts()),
+                array_map(static fn(CardPart $part): ?string => $part->face->kind, $this->digest($screen)->parts),
+                array_map(static fn(CardPart $part): ?string => $part->face->kind, $screen->digestParts()),
                 'with the face they will have',
             );
 
             return array_column($read, 1);
         };
 
-        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $parts($this->background()));
+        static::assertSame(['Scheduled tasks', 'Messages', 'Commands'], $parts($this->background()), 'what runs next comes first');
         static::assertSame(['Messages', 'Commands'], $parts($this->background(tasks: false)));
         static::assertSame(['Commands'], $parts($this->background(messages: false, tasks: false)));
         static::assertSame(['Scheduled tasks', 'Commands'], $parts($this->background(recorded: false)), 'messages whose queues alone are read have no part');
@@ -603,7 +603,7 @@ final class DigestsTest extends TestCase
             'requests' => [[['Requests', '0', null]]],
             'queries' => [[['Queries', '0', null]]],
             'exceptions' => [[['Exceptions', '0', null]]],
-            'http' => [[['Calls', '0', null], ['Time in calls', '0', null]]],
+            'http' => [],
             'users' => [],
             'background' => [],
             'cache' => [],
@@ -615,7 +615,7 @@ final class DigestsTest extends TestCase
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
             static::assertSame(['ok', null, true, null], [$digest->tone, $digest->table, $digest->empty, $digest->far], $screen->id());
             static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
-            static::assertSame([], array_merge($digest->face->items ?? [], ...array_map(static fn(CardPart $part): array => array_merge($part->face->items ?? [], array_filter([$part->far, $part->face?->figure])), $digest->parts)), $screen->id() . ' has nothing to show from afar');
+            static::assertSame([], array_merge($digest->face->items ?? [], ...array_map(static fn(CardPart $part): array => array_merge($part->face->items ?? [], array_filter([$part->far, $part->face->figure])), $digest->parts)), $screen->id() . ' has nothing to show from afar');
             static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
             static::assertSame($screen instanceof CurveSourceInterface, $digest->curve, $screen->id() . ' awaits the curve it draws');
             $figures = array_merge(...$digest->groups);
@@ -631,7 +631,7 @@ final class DigestsTest extends TestCase
             'exceptions' => [Family::Exception],
             'http' => [Family::Http],
             'users' => [Family::User],
-            'background' => [Family::Message, Family::Message, Family::Task, Family::Task, Family::Command, Family::Command],
+            'background' => [Family::Task, Family::Task, Family::Message, Family::Message, Family::Command, Family::Command],
             'cache' => [Family::Cache],
         ];
 

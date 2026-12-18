@@ -463,7 +463,7 @@ final class ReadCostTest extends KernelTestCase
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
         static::assertFalse($read->isEmpty());
-        static::assertSame(['requests', 'queries', 'exceptions', 'http', 'users', 'cache', 'background'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
+        static::assertSame(['requests', 'queries', 'exceptions', 'users', 'cache', 'http', 'background'], array_map(static fn(Digest $digest): string => $digest->id, $read->digests));
         static::assertSame([['ok', false]], array_values(array_unique(array_map(static fn(Digest $digest): array => [$digest->tone, $digest->empty], $read->digests), \SORT_REGULAR)));
         static::assertCount(self::OVERVIEW_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
@@ -487,7 +487,7 @@ final class ReadCostTest extends KernelTestCase
 
         $read = self::overview()->read(new DbalReader($connection), Period::OneHour, self::NOW);
 
-        static::assertSame(['bad', 'warn', 'ok', 'bad', 'ok', 'warn', 'bad'], array_map(static fn(Digest $digest): string => $digest->tone, $read->digests));
+        static::assertSame(['bad', 'warn', 'ok', 'ok', 'warn', 'bad', 'bad'], array_map(static fn(Digest $digest): string => $digest->tone, $read->digests));
         static::assertCount(self::OVERVIEW_BUDGET + self::REPEATS_BUDGET, $recorder->statements, implode("\n", array_column($recorder->statements, 'sql')));
     }
 

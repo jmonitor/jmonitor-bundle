@@ -84,7 +84,9 @@ final class CacheRecordingTest extends WebTestCase
         static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--warn'));
         $card = $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('.jm-digest--cache');
         static::assertSame('warn', $card->attr('data-jm-verdict'), 'the card tells the same');
-        static::assertSame(['cache.app', '23', 'Low hit rate 8.7 %'], $card->filter('.jm-digest__table tbody tr')->eq(0)->children()->each(static fn(Crawler $cell): string => $cell->text()));
+        static::assertSame(['8.7 %', 'Low hit rate cache.app', '23 reads'], $card->filter('.jm-face__item')->eq(0)->children()->each(static fn(Crawler $part): string => $part->text()));
+        static::assertCount(1, $card->filter('.jm-face__item')->eq(0)->filter('.jm-face__ring.jm-ring--warn'));
+        static::assertCount(0, $card->filter('table'));
 
         $row = $modal->filter('tr[data-jm-pool="cache.app"]');
         static::assertSame(['low hit rate'], $row->filter('.jm-tag--warn')->each(static fn(Crawler $tag): string => $tag->text()));

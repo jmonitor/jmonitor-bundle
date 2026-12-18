@@ -18,8 +18,10 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
@@ -179,11 +181,11 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     [new Cell('(query text unavailable)', 'zero'), '5', '<1 ms', Cell::tags([])],
                 ])),
                 new Digest('missing', 'Exceptions', 'ok', [[new DigestFigure('Exceptions', '0', 'Errors your code did not recover from.', new Series(array_fill(0, 10, 0), self::LAST_BUCKET, 60))]], empty: true, none: 'No exception'),
-                new Digest('users', 'Users', 'bad', [], table: self::cardTable([
+                new Digest('users', 'Users', 'bad', [], table: $users = self::cardTable([
                     [Cell::user(self::INSTANCE . '@' . self::HOST), '35', '12 ms', Cell::tags([new Tag('35 × 5xx', 'bad')])],
                     [Cell::user('admin'), '291', '12 ms', Cell::tags([])],
-                ])),
-                new Digest('cache', 'Cache', 'warn', [], table: DigestTable::of(
+                ], 'users'), far: '2 users', face: self::face(DigestFace::AVATARS, $users, optional: true)),
+                new Digest('cache', 'Cache', 'warn', [], table: $pools = DigestTable::of(
                     [new Column('pool', 'Pool', false), new Column('reads', 'Reads', sort: 'reads'), new Column('rate', 'Hit rate', sort: 'rate', definition: 'Reads answered by the cache.')],
                     [
                         new Row('1', ['pool' => new Cell('cache.app', kind: 'code'), 'reads' => new Cell('320'), 'rate' => Cell::bar('31 %', .31, 'warn', 'Low hit rate')]),
@@ -191,12 +193,10 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                     ],
                     [new Row('3', ['pool' => new Cell('Other pools'), 'reads' => new Cell('16'), 'rate' => Cell::bar('81 %', .81)], muted: true)],
                     new CardSort('reads'),
-                )),
+                    noun: 'pools',
+                ), far: '3 pools', face: self::face(DigestFace::GAUGES, $pools, 'pool', 'rate')),
                 new Digest('background', 'Background', 'bad', [], parts: [
-                    new CardPart('background-messages', 'Messages', self::cardTable([
-                        [new Cell('App\\Message\\' . self::SETTING . '\\SendInvoice', kind: 'code'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
-                    ])),
-                    new CardPart('background-tasks', 'Scheduled tasks', DigestTable::of(
+                    new CardPart('background-tasks', 'Scheduled tasks', self::face(DigestFace::NEXT, $tasks = DigestTable::of(
                         [new Column('name', 'Scheduled tasks', false), new Column('next', 'Next run', sort: 'next', ascending: true), new Column('last', 'Last run', sort: 'last'), new Column('problems', 'Problems', false, 'problems')],
                         [
                             new Row('1', ['name' => new Cell('app:reports:send-daily --' . self::SETTING, kind: 'code'), 'next' => Cell::when(self::LAST_BUCKET + 36000, self::LAST_BUCKET), 'last' => new Cell('14 h ago'), 'problems' => Cell::tags([])]),
@@ -205,8 +205,11 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
                         [],
                         new CardSort('next', 'asc'),
                         followed: false,
-                    )),
-                    new CardPart('background-commands', 'Commands'),
+                    ), 'name', 'next'), $tasks, '2 tasks'),
+                    new CardPart('background-messages', 'Messages', self::face(DigestFace::LINES, $messages = self::cardTable([
+                        [new Cell('App\\Message\\' . self::SETTING . '\\SendInvoice', kind: 'code'), '40', '1.2 s', Cell::tags([new Tag('3 failed', 'bad')])],
+                    ])), $messages),
+                    new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES)),
                 ]),
             ]),
         ];
@@ -223,6 +226,12 @@ final class GalleryScreen implements BlockScreenInterface, ResetInterface
             'runs',
             $noun,
         );
+    }
+
+    /** @param DigestFace::* $kind */
+    private static function face(string $kind, ?DigestTable $table, string $name = 'name', string $value = 'runs', bool $optional = false): DigestFace
+    {
+        return new DigestFace($kind, array_map(static fn(Row $row): FaceItem => FaceItem::of($row, $name, $value), $table->rows ?? []), optional: $optional);
     }
 
     public function reset(): void

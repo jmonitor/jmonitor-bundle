@@ -1241,15 +1241,20 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-stack', 'jm-digests'], $crawler->filter('.jm-screen > div')->each(static fn(Crawler $div): string => (string) $div->attr('class')));
     }
 
-    public function testTheCardsAreCountedReadOrAwaited(): void
+    public function testTheLastCardOfAnOddNumberIsAloneOnItsRowReadOrAwaited(): void
     {
-        $ids = ['requests', 'queries'];
-        $read = Block::digests(array_map(static fn(string $id): Digest => new Digest($id, ucfirst($id), 'ok', []), $ids));
-        $awaited = Block::awaitedDigests(array_map(static fn(string $id): AwaitedDigest => new AwaitedDigest($id, ucfirst($id)), $ids));
+        $parts = [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT))];
+        $alone = function (array $ids) use ($parts): array {
+            $read = Block::digests([...array_map(static fn(string $id): Digest => new Digest($id, ucfirst($id), 'ok', []), $ids), new Digest('background', 'Background', 'ok', [], parts: $parts)]);
+            $awaited = Block::awaitedDigests([...array_map(static fn(string $id): AwaitedDigest => new AwaitedDigest($id, ucfirst($id)), $ids), new AwaitedDigest('background', 'Background', parts: $parts)]);
+            [$read, $awaited] = array_map(fn(Block $block): array => (new Crawler($this->mapScreen(['overview'], $block)))->filter('.jm-digest--alone')->each(static fn(Crawler $card): string => (string) $card->attr('aria-labelledby')), [$read, $awaited]);
+            static::assertSame($read, $awaited);
 
-        foreach ([$read, $awaited] as $block) {
-            static::assertSame('2', (new Crawler($this->mapScreen(['overview'], $block)))->filter('.jm-digests')->attr('data-jm-cards'));
-        }
+            return $read;
+        };
+
+        static::assertSame([], $alone(['requests', 'queries']));
+        static::assertSame(['jm-digest-exceptions'], $alone(['requests', 'queries', 'exceptions']), 'the cards of the sections are not counted: they have their own row');
     }
 
     public function testTheCardOfTheServerNamesWhoAnsweredAndDrawsItsThreeGauges(): void
@@ -1449,7 +1454,7 @@ final class TemplatesTest extends TestCase
     {
         $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['requests'], Block::digests([$digest]))))->filter('section.jm-digest');
 
-        static::assertSame('avg 12 ms · p95 <1 s', $card(new Digest('requests', 'Requests', 'ok', [], far: 'avg 12 ms · p95 <1 s'))->filter('.jm-digest__head > .jm-card__title + .jm-digest__far')->text());
+        static::assertSame('avg 12 ms · p95 <1 s', $card(new Digest('requests', 'Requests', 'ok', [], far: 'avg 12 ms · p95 <1 s'))->filter('.jm-digest__head > .jm-card__title + .jm-digest__says > .jm-digest__far')->text());
         static::assertCount(0, $card(new Digest('requests', 'Requests', 'ok', []))->filter('.jm-digest__far'));
     }
 
@@ -1458,7 +1463,7 @@ final class TemplatesTest extends TestCase
         $users = static fn(?string $noun = null): Digest => new Digest('users', 'Users', 'ok', [], table: self::cardTable([new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])], $noun));
         $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([$digest]))))->filter('section.jm-digest');
 
-        static::assertSame(['Users', 'Top 5 by problems'], [$card($users())->filter('h2.jm-card__title')->text(), $card($users())->filter('.jm-digest__head > .jm-card__title + .jm-digest__top')->text()]);
+        static::assertSame(['Users', 'Top 5 by problems'], [$card($users())->filter('h2.jm-card__title')->text(), $card($users())->filter('.jm-digest__head > .jm-card__title + .jm-digest__says > .jm-digest__top')->text()]);
         static::assertSame('Top 5 hosts by problems', $card($users('hosts'))->filter('.jm-digest__top')->text());
         static::assertCount(0, $card($users())->filter('.jm-digest__figures, .jm-digest__none, .jm-digest__lines'));
 
@@ -1554,18 +1559,19 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($this->mapScreen(['requests', 'cache'], Block::digests([$requests, $background, $cache])));
         $cards = $crawler->filter('.jm-digests > section.jm-card.jm-digest');
 
-        static::assertSame(['jm-card jm-digest jm-digest--requests jm-digest--curve', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
+        static::assertSame(['jm-card jm-digest jm-digest--requests jm-digest--curve', 'jm-card jm-digest jm-digest--background', 'jm-card jm-digest jm-digest--cache jm-digest--alone'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('class')));
         static::assertSame(['Requests', 'Background', 'Cache Top 5 by reads Reads Hit rate'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head')->text()));
         static::assertSame(['bad', 'ok', 'warn'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-verdict')));
         static::assertSame(
             [
-                ['jm-card__icon', 'jm-card__title', 'jm-digest__open'],
-                ['jm-card__icon', 'jm-card__title'],
-                ['jm-card__icon', 'jm-card__title', 'jm-digest__top', 'jm-digest__sorts', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__says', 'jm-digest__open'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__says'],
+                ['jm-card__icon', 'jm-card__title', 'jm-digest__says', 'jm-digest__open'],
             ],
             $cards->each(static fn(Crawler $card): array => $card->filter('.jm-digest__head')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'))),
             'the icon of its screen before its title, no dot after it: its rows and the top bar tell the checks',
         );
+        static::assertSame([[], [], ['jm-digest__top', 'jm-digest__sorts']], $cards->each(static fn(Crawler $card): array => $card->filter('.jm-digest__says')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'))));
         static::assertSame(3, $crawler->filter('.jm-digest__head > .jm-card__icon > svg.jm-icon')->count());
         foreach (['requests', 'background', 'cache'] as $index => $id) {
             static::assertSame('jm-digest-' . $id, $cards->eq($index)->attr('aria-labelledby'));
@@ -1603,32 +1609,62 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $cards->eq(0)->filter('table'));
     }
 
-    public function testACardMadeOfPartsHasOneTablePerPartUnderItsTitle(): void
+    public function testAScreenMadeOfSectionsHasOneCardPerSection(): void
     {
         $at = 1_800_010_800;
-        $columns = [new Column('name', 'Scheduled tasks', false), new Column('next', 'Next run', sort: 'next', ascending: true), new Column('problems', 'Problems', false, 'problems')];
-        $tasks = DigestTable::of($columns, [new Row('1', ['name' => new Cell('app:nightly', kind: 'code'), 'next' => Cell::when($at, $at - 10800), 'problems' => Cell::tags([])])], [], new CardSort('next', 'asc'), followed: false);
-        $parts = [new CardPart('background-messages', 'Messages'), new CardPart('background-tasks', 'Scheduled tasks', $tasks)];
-        $requests = new Digest('requests', 'Requests', 'ok', []);
-        $digests = (new Crawler($this->mapScreen(['background'], Block::digests([$requests, new Digest('background', 'Background', 'ok', [], parts: $parts)]))))->filter('.jm-digests');
-        $card = $digests->filter('section.jm-digest--background');
+        $next = [new Column('name', 'Scheduled tasks', false), new Column('next', 'Next run', sort: 'next', ascending: true), new Column('problems', 'Problems', false, 'problems')];
+        $task = new Row('1', ['name' => new Cell('app:nightly', kind: 'code'), 'next' => Cell::when($at, $at - 10800), 'problems' => Cell::tags([])]);
+        $runs = [new Column('name', 'Commands', false), new Column('last', 'Last run', sort: 'last'), new Column('runs', 'Runs', sort: 'runs'), new Column('problems', 'Problems', false, 'problems')];
+        $command = new Row('2', ['name' => new Cell('app:import', kind: 'code'), 'last' => new Cell('1 h ago'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])]);
+        $parts = [
+            new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [FaceItem::of($task, 'name', 'next')]), DigestTable::of($next, [$task], [], new CardSort('next', 'asc'), followed: false), '1 task'),
+            new CardPart('background-messages', 'Messages', new DigestFace(DigestFace::LINES)),
+            new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES, [FaceItem::of($command, 'name', 'last')]), DigestTable::of($runs, [$command], [], new CardSort('problems'), 'last', followed: false)),
+        ];
+        $digests = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('requests', 'Requests', 'ok', []), new Digest('background', 'Background', 'bad', [], parts: $parts)]))))->filter('.jm-digests');
+        $row = $digests->filter('.jm-digest--background');
 
-        static::assertSame('1', $digests->attr('data-jm-cards'), 'the card that takes a whole row is not one of the cards to lay out');
-        static::assertSame('jm-card jm-digest jm-digest--background jm-digest--row', $card->attr('class'));
-        static::assertCount(0, $card->filter('.jm-digest__top, .jm-digest__figures'));
-        static::assertCount(1, $card->filter('.jm-digest__parts--two'));
-        static::assertSame([['group', 'Messages', 'Messages Nothing recorded'], ['group', 'Scheduled tasks', 'Scheduled tasks Next run↑ Problems↕ app:nightly in 3 h']], $card->filter('.jm-digest__part')->each(static fn(Crawler $part): array => [$part->attr('role'), $part->attr('aria-label'), $part->text()]));
-        $sort = $card->filter('button[data-jm-card="background-tasks"]')->eq(0);
-        static::assertSame(['jm-digest-background-tasks-sort-next', 'next.desc'], [$sort->attr('id'), $sort->attr('data-jm-card-sort')]);
-        $time = $card->filter('time[data-jm-at]');
+        static::assertSame(['div', 'jm-digest jm-digest--background jm-digest--row', 'group', 'Background', 'bad', '3'], [$row->nodeName(), $row->attr('class'), $row->attr('role'), $row->attr('aria-label'), $row->attr('data-jm-verdict'), $row->attr('data-jm-parts')]);
+        static::assertCount(0, $row->filter('.jm-digest__parts--two, table, .jm-digest__figures'), 'the row has no head, no figure and no table of its own');
+        $cards = $row->filter('.jm-digest__parts > section.jm-card.jm-digest__part');
+        static::assertSame(
+            [['jm-digest-background-tasks', 'next', 'Scheduled tasks'], ['jm-digest-background-messages', 'lines', 'Messages'], ['jm-digest-background-commands', 'lines', 'Commands']],
+            $cards->each(static fn(Crawler $card): array => [$card->attr('aria-labelledby'), $card->attr('data-jm-face'), $card->filter('.jm-digest__head > h2.jm-card__title')->text()]),
+        );
+        static::assertSame(['jm-digest-background-tasks', 'jm-digest-background-messages', 'jm-digest-background-commands'], $cards->filter('h2')->each(static fn(Crawler $title): string => (string) $title->attr('id')));
+        static::assertSame([1, 1, 1], $cards->each(static fn(Crawler $card): int => $card->filter('.jm-digest__head > .jm-card__icon > svg.jm-icon')->count()));
+        static::assertSame(['1 task', '', 'Top by last run Last run Runs Problems'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head > .jm-digest__says')->text()), 'the tasks follow their next run alone; a card says its top without counting its lines');
+        static::assertSame(
+            [['jm-digest-background-commands-by-last', 'background-commands', 'last.asc', 'true'], ['jm-digest-background-commands-by-runs', 'background-commands', 'runs.desc', null], ['jm-digest-background-commands-by-problems', 'background-commands', 'problems.desc', null]],
+            $cards->eq(2)->filter('[data-jm-sorts] > button')->each(static fn(Crawler $choice): array => [$choice->attr('id'), $choice->attr('data-jm-card'), $choice->attr('data-jm-card-sort'), $choice->attr('aria-current')]),
+            'without a header to turn the order around, the sort shown does',
+        );
+        static::assertSame(
+            [
+                ['jm-digest-background-open', '/host/page/background?menu=3&period=1h#jm-tasks', 'Scheduled tasks details'],
+                ['jm-digest-background-messages-open', '/host/page/background?menu=3&period=1h#jm-messages', 'Messages details'],
+                ['jm-digest-background-commands-open', '/host/page/background?menu=3&period=1h#jm-commands', 'Commands details'],
+            ],
+            $cards->filter('a.jm-digest__open')->each(static fn(Crawler $open): array => [$open->attr('id'), $open->attr('href'), $open->attr('aria-label')]),
+            'each opens the screen on its section, and the first one is the button the modal gives the focus back to',
+        );
+        static::assertSame(['Nothing recorded'], $cards->filter('p.jm-digest__none')->each(static fn(Crawler $none): string => $none->text()));
+        static::assertCount(2, $cards->filter('.jm-face'));
+        $time = $cards->eq(0)->filter('time[data-jm-at]');
         static::assertSame([(string) $at, '', ''], [$time->attr('data-jm-at'), $time->attr('hidden'), $time->text()], 'the hour is written in the time zone of the browser');
 
-        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests'), new AwaitedDigest('background', 'Background', parts: $parts)]))))->filter('.jm-digests');
-        static::assertSame('1', $awaited->attr('data-jm-cards'));
-        static::assertSame(['Messages', 'Scheduled tasks'], $awaited->filter('.jm-digest--row .jm-digest__part')->each(static fn(Crawler $part): string => $part->text()));
+        $two = (new Crawler($this->mapScreen(['requests'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: \array_slice($parts, 0, 2))]))))->filter('.jm-digest--row');
+        static::assertCount(1, $two->filter('.jm-digest__parts--two'));
+        static::assertCount(0, $two->filter('a'), 'a card whose screen is not available opens nothing');
+
+        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests'), new AwaitedDigest('background', 'Background', parts: $parts)]))))->filter('.jm-digest--row');
+        static::assertSame(['div', 'group', 'Background', '3'], [$awaited->nodeName(), $awaited->attr('role'), $awaited->attr('aria-label'), $awaited->attr('data-jm-parts')]);
+        static::assertSame(['Scheduled tasks Reading…', 'Messages Reading…', 'Commands Reading…'], $awaited->filter('section.jm-card.jm-digest__part')->each(static fn(Crawler $part): string => $part->text()));
+        static::assertSame(['jm-digest-background-open', 'jm-digest-background-messages-open', 'jm-digest-background-commands-open'], $awaited->filter('a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('id')), 'the frames carry the buttons of the cards');
+        static::assertCount(0, $awaited->filter('.jm-face, .jm-digest__top'));
     }
 
-    public function testACardCarriesWhatItShowsFromAfarBesideItsTable(): void
+    public function testACardShowsItsFaceInPlaceOfItsTable(): void
     {
         $tag = static fn(?Tag $tag): Cell => Cell::tags($tag === null ? [] : [$tag]);
         $users = new Digest('users', 'Users', 'bad', [], far: '12 users', face: new DigestFace(DigestFace::AVATARS, [
@@ -1671,32 +1707,48 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, (new Crawler($this->mapScreen(['users'], Block::digests([new Digest('users', 'Users', 'ok', [], face: new DigestFace(DigestFace::AVATARS))]))))->filter('.jm-face'), 'a card without a row keeps its empty state');
     }
 
-    public function testThePartsOfACardCarryTheirHeadAndTheirFace(): void
+    public function testOnlyACardWhoseFaceIsOptionalRendersItsTableToo(): void
+    {
+        $rows = [new Row('h', ['name' => new Cell('alice'), 'runs' => new Cell('3'), 'problems' => Cell::tags([])])];
+        $card = fn(bool $optional): Crawler => (new Crawler($this->mapScreen(['users'], Block::digests([
+            new Digest('users', 'Users', 'ok', [], table: self::cardTable($rows, 'people'), far: '1 user', face: new DigestFace(DigestFace::AVATARS, [FaceItem::of($rows[0], 'name', 'runs')], optional: $optional)),
+        ]))))->filter('section.jm-digest');
+
+        $drawn = $card(false);
+        static::assertSame([0, 1], [$drawn->filter('table')->count(), $drawn->filter('.jm-face')->count()]);
+        static::assertSame(['Top people by problems', '1 user'], [$drawn->filter('.jm-digest__top')->text(), $drawn->filter('.jm-digest__says > .jm-digest__far')->text()], 'a face alone does not count its rows');
+        static::assertSame(['runs.desc', 'problems.asc'], $drawn->filter('[data-jm-sorts] > button')->each(static fn(Crawler $choice): string => (string) $choice->attr('data-jm-card-sort')), 'without a header, the sort shown turns the order around');
+
+        $chosen = $card(true);
+        static::assertSame([1, 1], [$chosen->filter('.jm-digest__scroll > table')->count(), $chosen->filter('.jm-face')->count()], 'the browser shows one of them');
+        static::assertSame(['Top 5 people by problems', ' 5'], [$chosen->filter('.jm-digest__top')->text(), $chosen->filter('.jm-digest__limit')->text(null, false)]);
+    }
+
+    public function testTheCardsOfTheSectionsCarryTheirFace(): void
     {
         $at = 1_800_010_800;
         $now = $at - 10800;
         $task = static fn(string $name, Cell $next, ?Tag $failed = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'next' => $next, 'problems' => Cell::tags($failed === null ? [] : [$failed])]), 'name', 'next');
         $line = static fn(string $name, Cell $value, ?Tag $tag = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'value' => $value, 'problems' => Cell::tags($tag === null ? [] : [$tag])]), 'name', 'value');
+        $listed = self::cardTable([new Row('1', ['name' => new Cell('listed'), 'runs' => new Cell('1'), 'problems' => Cell::tags([])])]);
         $parts = [
-            new CardPart('background-messages', 'Messages', null, new DigestFace(DigestFace::LINES, [
+            new CardPart('background-messages', 'Messages', new DigestFace(DigestFace::LINES, [
                 $line('App\\Message\\SendInvoice', new Cell('40'), new Tag('3 failed', 'bad')),
                 $line('App\\Message\\Fine', new Cell('0', 'zero')),
-            ], '134', 'handled')),
-            new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [
+            ], '134', 'handled'), $listed),
+            new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [
                 $task('App\\Task\\Nightly', Cell::late($now - 7200, $now, null, 'bad'), new Tag('5 failed', 'bad')),
                 $task('app:soon', Cell::when($at, $now)),
                 $task('app:never', new Cell(Tile::NO_VALUE, 'zero')),
-            ]), '3 tasks'),
-            new CardPart('background-commands', 'Commands', null, new DigestFace(DigestFace::LINES, [$line('app:import', new Cell('1 h ago · failed', 'bad'))]), 'last runs'),
+            ]), $listed, '3 tasks'),
+            new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES, [$line('app:import', new Cell('1 h ago · failed', 'bad'))]), $listed),
         ];
         $card = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'bad', [], parts: $parts)]))))->filter('.jm-digest--row');
         $part = static fn(int $rank): Crawler => $card->filter('.jm-digest__part')->eq($rank);
 
         static::assertSame('3', $card->attr('data-jm-parts'));
         static::assertSame(['lines', 'next', 'lines'], $card->filter('.jm-digest__part')->each(static fn(Crawler $part): string => (string) $part->attr('data-jm-face')));
-        static::assertSame(['Messages', 'Scheduled tasks 3 tasks', 'Commands last runs'], $card->filter('.jm-digest__part > .jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
-        static::assertSame([1, 1, 1], $card->filter('.jm-face__head')->each(static fn(Crawler $head): int => $head->filter('.jm-card__icon > svg.jm-icon')->count()));
-        static::assertSame(['3 tasks', 'last runs'], $card->filter('.jm-face__head > .jm-face__title + .jm-digest__far')->each(static fn(Crawler $far): string => $far->text()));
+        static::assertSame(['3 tasks'], $card->filter('.jm-digest__head > .jm-card__title + .jm-digest__says > .jm-digest__far')->each(static fn(Crawler $far): string => $far->text()));
 
         static::assertSame('134 handled', $part(0)->filter('.jm-face--lines > .jm-face__figure')->text());
         static::assertSame(['SendInvoice 3 failed 40', 'Fine 0'], $part(0)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()), 'a class is read without its namespace');
@@ -1712,26 +1764,24 @@ final class TemplatesTest extends TestCase
         static::assertSame(['app:import 1 h ago · failed'], $part(2)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
         static::assertSame('jm-face__value jm-face__value--bad', $part(2)->filter('.jm-face__item .jm-face__value')->attr('class'));
 
-        $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]))])]))))->filter('.jm-digest--row');
+        $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]), $listed)])]))))->filter('.jm-digest--row');
         static::assertSame(['Next'], $alone->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()), 'a single task is followed by none');
-        static::assertSame(['Scheduled tasks'], $alone->filter('.jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
 
-        $undated = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [$task('app:old', new Cell(Tile::NO_VALUE, 'zero')), $task('app:older', new Cell(Tile::NO_VALUE, 'zero'))]))])]))))->filter('.jm-digest--row');
+        $undated = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('app:old', new Cell(Tile::NO_VALUE, 'zero')), $task('app:older', new Cell(Tile::NO_VALUE, 'zero'))]), $listed)])]))))->filter('.jm-digest--row');
         static::assertCount(0, $undated->filter('.jm-face__label, .jm-face__lead'), 'without a next run, no task is the next one');
         static::assertSame(['app:old —', 'app:older —'], $undated->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
 
-        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('background', 'Background', parts: array_map(static fn(CardPart $part): CardPart => new CardPart($part->id, $part->title, face: new DigestFace($part->face->kind ?? DigestFace::LINES)), $parts))]))))->filter('.jm-digest--row');
+        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('background', 'Background', parts: array_map(static fn(CardPart $part): CardPart => new CardPart($part->id, $part->title, new DigestFace($part->face->kind)), $parts))]))))->filter('.jm-digest--row');
         static::assertSame(['3', ['lines', 'next', 'lines']], [$awaited->attr('data-jm-parts'), $awaited->filter('.jm-digest__part')->each(static fn(Crawler $part): string => (string) $part->attr('data-jm-face'))]);
-        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $awaited->filter('.jm-digest__part > .jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
         static::assertCount(0, $awaited->filter('.jm-face'));
     }
 
-    public function testTheCardsSayHowManyColumnsTheirLastRowHasFromAfar(): void
+    public function testTheCardsSayHowManyColumnsTheirLastRowHas(): void
     {
         $curve = static fn(string $id): array => [new Digest($id, ucfirst($id), 'ok', [[DigestFigure::curved(ucfirst($id), 0, null)]]), new AwaitedDigest($id, ucfirst($id), true)];
         $faced = static fn(string $id, string $kind): array => [new Digest($id, ucfirst($id), 'ok', [], face: new DigestFace($kind)), new AwaitedDigest($id, ucfirst($id), face: new DigestFace($kind))];
         $row = static function (int $count): array {
-            $parts = array_map(static fn(int $rank): CardPart => new CardPart('background-' . $rank, 'Part ' . $rank, face: new DigestFace(DigestFace::LINES)), range(1, $count));
+            $parts = array_map(static fn(int $rank): CardPart => new CardPart('background-' . $rank, 'Part ' . $rank, new DigestFace(DigestFace::LINES)), range(1, $count));
 
             return [new Digest('background', 'Background', 'ok', [], parts: $parts), new AwaitedDigest('background', 'Background', parts: $parts)];
         };
@@ -1766,7 +1816,7 @@ final class TemplatesTest extends TestCase
             static fn(string $kind): DigestFace => new DigestFace($kind, [$item(new Cell($h . '\\' . $h, kind: 'code'), new Cell($h, 'warn', data: ['title' => $h])), $item(new Cell($h), new Cell($h)), new FaceItem(Cell::user($h), new Cell($h), count: $h)], $h, $h),
             [DigestFace::AVATARS, DigestFace::GAUGES, DigestFace::TILES, DigestFace::NEXT, DigestFace::LINES],
         );
-        $html = $this->mapScreen(['overview'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: array_map(static fn(DigestFace $face): CardPart => new CardPart('background-tasks', $h, null, $face, $h), $faces))]));
+        $html = $this->mapScreen(['overview'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: array_map(static fn(DigestFace $face): CardPart => new CardPart('background-tasks', $h, $face, self::cardTable([new Row('1', ['name' => new Cell($h), 'runs' => new Cell($h), 'problems' => Cell::tags([])])], $h), $h), $faces))]));
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
@@ -1840,17 +1890,22 @@ final class TemplatesTest extends TestCase
         $digest = new Digest('requests', $h, 'ok', [[new DigestFigure($h, $h, $h, new Series([1, 2], 0, 60))]], table: DigestTable::of([new Column('a', $h, false), new Column('b', $h, sort: 'b', definition: $h), new Column('c', $h, sort: 'c'), new Column('d', $h, sort: 'd')], [
             new Row('1', ['a' => new Cell($h, kind: 'route', data: ['method' => $h, 'title' => $h]), 'b' => new Cell($h, 'warn', data: ['title' => $h]), 'c' => new Cell($h, 'bad'), 'd' => Cell::tags([new Tag($h, 'bad'), new Tag($h, 'warn')])]),
             new Row('2', ['a' => new Cell($h . '\\' . $h, kind: 'code'), 'b' => new Cell($h), 'c' => new Cell($h), 'd' => Cell::tags([])]),
-        ], [], new CardSort('b', chosen: true), noun: $h), parts: [new CardPart('background-tasks', $h, self::cardTable([new Row('1', ['name' => new Cell($h), 'runs' => new Cell($h, 'when', data: ['at' => 0]), 'problems' => Cell::tags([])])])), new CardPart('background-messages', $h)]);
-        $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests']];
+        ], [], new CardSort('b', chosen: true), noun: $h), far: $h);
+        $row = new Row('1', ['name' => new Cell($h), 'runs' => new Cell($h, 'when', data: ['at' => 0]), 'problems' => Cell::tags([])]);
+        $sections = new Digest('background', $h, 'ok', [], parts: [
+            new CardPart('background-tasks', $h, new DigestFace(DigestFace::LINES, [FaceItem::of($row, 'name', 'runs')]), self::cardTable([$row], $h), $h),
+            new CardPart('background-messages', $h, new DigestFace(DigestFace::NEXT)),
+        ]);
+        $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest, $sections])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests', 'background']];
         $html = $this->render('_screen.html.twig', $context);
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(44, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(48, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => []]), new \stdClass(), true, false, null] as $global) {
-            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current', 'part', 'card', 'title', 'spare'], $global)));
+            static::assertSame($html, $this->render('_screen.html.twig', $context, array_fill_keys(['digest', 'words', 'group', 'figure', 'cell', 'method', 'period', 'digested', 'column', 'row', 'word', 'words', 'tag', 'tags', 'parts', 'active', 'query', 'table', 'sort', 'sorts', 'current', 'part', 'card', 'title', 'spare', 'alone', 'single', 'faced', 'tabled', 'listed', 'counted', 'turns', 'period_query', 'open_icon', 'far', 'short', 'face', 'item', 'lead', 'led', 'late', 'low'], $global)));
         }
     }
 

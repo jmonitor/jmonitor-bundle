@@ -134,8 +134,8 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $columns = [
             new Column('name', $this->title(), false),
             new Column('last', 'Last run', sort: 'last'),
-            new Column('runs', 'Runs', sort: 'runs', definition: self::HANDLED, spare: true),
-            new Column('avg', 'Avg', sort: 'avg', spare: true),
+            new Column('runs', 'Runs', sort: 'runs', definition: self::HANDLED),
+            new Column('avg', 'Avg', sort: 'avg'),
             new Column('problems', 'Problems', false, 'problems'),
         ];
         $sort = $context->sort($card, $columns, 'problems');
