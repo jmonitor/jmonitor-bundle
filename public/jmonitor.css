@@ -3523,13 +3523,20 @@ body.jm .jm-table-wrap {
     content: "expected ";
 }
 
+@container jm-face (width < 300px) {
+    .jm-face__lead--warn .jm-face__at::before,
+    .jm-face__lead--bad .jm-face__at::before {
+        content: none;
+    }
+}
+
 @container jm-face (width >= 500px) {
     .jm-face__lead {
         flex-direction: row;
     }
 
     .jm .jm-face__when {
-        width: 42%;
+        min-width: 42%;
         height: auto;
         border-width: 0 0 0 1px;
     }
@@ -3555,6 +3562,7 @@ body.jm .jm-table-wrap {
 
 .jm-face__hour > .jm-face__at {
     white-space: normal;
+    word-break: keep-all;
 }
 
 .jm-face__rail {

@@ -982,7 +982,7 @@ final class StylesheetTest extends TestCase
         foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
             foreach ($rule['selectors'] as $selector) {
                 if (preg_match_all($pattern, $selector, $classes) > 0) {
-                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-digests (width >= 1464px)', '@container jm-row (width >= 600px)', '@container jm-face (width < 380px)', '@container jm-face (width >= 500px)'], $selector . ' is laid out by the room it has, not by the window');
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)', '@container jm-digests (width >= 1464px)', '@container jm-row (width >= 600px)', '@container jm-face (width < 300px)', '@container jm-face (width < 380px)', '@container jm-face (width >= 500px)'], $selector . ' is laid out by the room it has, not by the window');
                     static::assertStringNotContainsString(':has(', $selector);
                     array_push($styled, ...$classes[0]);
                 }

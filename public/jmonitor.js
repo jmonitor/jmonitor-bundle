@@ -235,11 +235,16 @@
         for (var i = 0; i < times.length; i++) {
             var date = new Date(parseInt(times[i].getAttribute('data-jm-at'), 10) * SECOND);
             var days = (date - Date.now()) / (24 * 3600 * SECOND);
-            var day = Math.abs(days) < 1 ? '' : date.toLocaleDateString([], Math.abs(days) < 6 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) + ' ';
+            var day = Math.abs(days) < 1 ? '' : date.toLocaleDateString([], Math.abs(days) < 6 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+            var hour = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            times[i].textContent = day + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            times[i].textContent = (day ? unbroken(day) + ' ' : '') + unbroken(hour);
             times[i].hidden = false;
         }
+    }
+
+    function unbroken(text) {
+        return text.replace(/ /g, '\u00a0');
     }
 
     function forgetPhoto(event) {
