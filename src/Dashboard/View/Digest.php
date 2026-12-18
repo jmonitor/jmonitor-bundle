@@ -22,6 +22,7 @@ final class Digest
      * @param string                   $none   what it says when it has no table
      * @param list<CardPart>           $parts  in place of its table, side by side
      * @param ?string                  $far    what its head adds once the page is read from afar
+     * @param ?DigestFace              $face   what it shows in place of its table once the page is read from afar
      */
     public function __construct(
         public readonly string $id,
@@ -34,6 +35,7 @@ final class Digest
         public readonly ?DigestTable $table = null,
         public readonly array $parts = [],
         public readonly ?string $far = null,
+        public readonly ?DigestFace $face = null,
     ) {
         $this->curve = array_filter(array_merge(...$groups), static fn(DigestFigure $figure): bool => $figure->series !== null) !== [];
     }

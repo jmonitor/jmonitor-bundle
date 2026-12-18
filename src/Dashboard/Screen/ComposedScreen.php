@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
 final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterface
@@ -54,7 +55,7 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
 
     public function digestParts(): array
     {
-        return array_map(fn(DigestPartInterface $section): CardPart => new CardPart($this->cardOf($section), $section->title()), $this->digested());
+        return array_map(fn(DigestPartInterface $section): CardPart => new CardPart($this->cardOf($section), $section->title(), face: new DigestFace($section->digestFace())), $this->digested());
     }
 
     public function heading(): string
@@ -77,7 +78,7 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
         foreach ($this->digested() as $section) {
             $card = $this->cardOf($section);
             $part = $section->digestPart($context, $card);
-            $parts[] = new CardPart($card, $section->title(), $part->table);
+            $parts[] = new CardPart($card, $section->title(), $part->table, $part->face ?? new DigestFace($section->digestFace()), $part->far);
             $empty = $empty && $part->empty;
             array_push($checks, ...array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $part->tiles));
             array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));

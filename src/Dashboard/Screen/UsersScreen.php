@@ -9,14 +9,17 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\FaceSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -27,7 +30,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
+final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
 {
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
@@ -71,6 +74,11 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         return [];
     }
 
+    public function digestFace(): string
+    {
+        return DigestFace::AVATARS;
+    }
+
     public function heading(): string
     {
         return 'Activity per signed-in user';
@@ -112,21 +120,47 @@ final class UsersScreen implements StorageScreenInterface, DigestSourceInterface
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
         $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
+        $tiles = $this->tiles($report, null);
+        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows);
+        $empty = $report->rows === [] && $report->other === null;
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
-            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $this->tiles($report, null))),
+            Tile::worstTone(array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $tiles)),
             [],
-            empty: $report->rows === [] && $report->other === null,
+            empty: $empty,
             table: DigestTable::of(
                 $columns,
-                array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows),
+                $rows,
                 $report->other === null ? [] : [self::row($report->other, 0, true)],
                 $sort,
                 self::RESTING,
             ),
+            far: $empty ? null : Format::counted(DigestFigure::ofTile($tiles, 'Users')->value, 'user'),
+            face: new DigestFace($this->digestFace(), self::faces($report, $rows)),
         );
+    }
+
+    /**
+     * The users listed, then one item for all the others: the rows a card has no room for and the `(other)` key.
+     *
+     * @param list<Row> $rows those of the users listed
+     *
+     * @return list<FaceItem>
+     */
+    private static function faces(Report $report, array $rows): array
+    {
+        $items = array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'user', 'requests'), $rows);
+        $listed = array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_DURATION), $report->rows));
+        $rest = ($report->totals[Metric::USER_DURATION]->count ?? 0) - $listed;
+        $named = $report->keyCount - \count($report->rows);
+
+        if ($rest > 0) {
+            $items[] = new FaceItem(new Cell('Other users'), new Cell(Format::number($rest)), count: $named > 0 ? '+' . Format::number($named) : '+', muted: true);
+        }
+
+        return $items;
     }
 
     private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery

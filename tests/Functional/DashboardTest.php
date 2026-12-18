@@ -359,6 +359,11 @@ final class DashboardTest extends WebTestCase
         $all = $crawler->filter('.jm-digests > section.jm-digest');
         static::assertSame(['Requests', 'Queries', 'Exceptions', 'HTTP calls', 'Cache', 'Background'], $all->each(static fn(Crawler $card): string => $card->filter('h2')->text()));
         static::assertSame($all->each(static fn(Crawler $card): string => $card->filter('h2')->text()), $awaited->each(static fn(Crawler $card): string => $card->filter('h2')->text()), 'the page frames the cards it awaits');
+        $faces = static fn(Crawler $cards): array => $cards->each(static fn(Crawler $card): array => [$card->attr('data-jm-face'), $card->attr('data-jm-parts'), $card->filter('.jm-digest__part')->each(static fn(Crawler $part): ?string => $part->attr('data-jm-face'))]);
+        static::assertSame([[null, null, []], [null, null, []], [null, null, []], ['tiles', null, []], ['gauges', null, []], [null, '1', ['lines']]], $faces($all));
+        static::assertSame($faces($all), $faces($awaited), 'with the face each will have from afar');
+        static::assertSame(['2', ''], [$crawler->filter('.jm-digests')->attr('data-jm-far'), $crawler->filter('.jm-digests')->attr('data-jm-short')]);
+        static::assertSame(['2', ''], [$awaited->closest('.jm-digests')?->attr('data-jm-far'), $awaited->closest('.jm-digests')?->attr('data-jm-short')]);
         $cards = $all;
         static::assertSame(
             ['/jmonitor/requests?period=1h', '/jmonitor/queries?period=1h', '/jmonitor/exceptions?period=1h', '/jmonitor/http?period=1h', '/jmonitor/cache?period=1h', '/jmonitor/background?period=1h'],

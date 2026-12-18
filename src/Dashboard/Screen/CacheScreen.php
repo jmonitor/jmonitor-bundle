@@ -10,13 +10,16 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\CacheHitRateCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\FaceSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -27,13 +30,14 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
+final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
 {
     private const LIMIT = 50;
     private const CHECK = 'cache.low_hit_rate';
     private const OTHER_POOLS = 'Other pools';
     private const NO_RATE = Tile::NO_VALUE;
     private const HIT_RATE = 'Reads found in the cache.';
+    private const GAUGES = 3;
 
     /** @param list<string> $declared the pools the application counts, read or not */
     public function __construct(
@@ -60,6 +64,11 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
     public function digestFigures(): array
     {
         return [];
+    }
+
+    public function digestFace(): string
+    {
+        return DigestFace::GAUGES;
     }
 
     public function heading(): string
@@ -99,6 +108,14 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Cache));
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, 'reads');
+        $tiles = $this->tiles($report);
+        $table = DigestTable::of(
+            $columns,
+            array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($this->pools($report), $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
+            $report->other === null ? [] : [self::row($report->other, true)],
+            $sort,
+            noun: 'pools',
+        );
 
         return new Digest(
             $this->id(),
@@ -106,14 +123,13 @@ final class CacheScreen implements StorageScreenInterface, DigestSourceInterface
             $context->tone($this->id()),
             [],
             empty: self::isIdle($report),
-            alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report)),
-            table: DigestTable::of(
-                $columns,
-                array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($this->pools($report), $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
-                $report->other === null ? [] : [self::row($report->other, true)],
-                $sort,
-                noun: 'pools',
-            ),
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
+            table: $table,
+            far: self::isIdle($report) ? null : Format::counted(DigestFigure::ofTile($tiles, 'Reads')->value, 'read'),
+            face: new DigestFace($this->digestFace(), array_map(
+                static fn(Row $row): FaceItem => FaceItem::of($row, 'pool', 'rate', detail: Format::counted($row->cells['reads']->text, 'read')),
+                \array_slice($table->rows ?? [], 0, self::GAUGES),
+            )),
         );
     }
 

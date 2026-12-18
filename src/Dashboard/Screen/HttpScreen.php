@@ -9,14 +9,16 @@ use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
-use Jmonitor\JmonitorBundle\Dashboard\DigestSourceInterface;
+use Jmonitor\JmonitorBundle\Dashboard\FaceSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -27,12 +29,13 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
+final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
 {
     private const LIMIT = 50;
     private const PROBLEMS = 'problems';
     private const RESTING = 'avg';
     private const FIGURES = ['Calls', 'Time in calls'];
+    private const TILES = 3;
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
     private const CLIENT_ERRORS = Metric::HTTP_STATUS_PREFIX . '4xx';
@@ -72,6 +75,11 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
         return [self::FIGURES];
     }
 
+    public function digestFace(): string
+    {
+        return DigestFace::TILES;
+    }
+
     public function heading(): string
     {
         return 'Outgoing calls per host';
@@ -108,22 +116,29 @@ final class HttpScreen implements StorageScreenInterface, DigestSourceInterface
         $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
         $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
         $tiles = $this->tiles($report);
+        $empty = $report->rows === [] && $report->other === null;
+        $table = DigestTable::of(
+            $columns,
+            array_map(static fn(ReportRow $row): Row => self::row($row, 0.0, false), $report->rows),
+            $report->other === null ? [] : [self::row($report->other, 0.0, true)],
+            $sort,
+            self::RESTING,
+            'hosts',
+        );
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             [array_map(static fn(string $label): DigestFigure => DigestFigure::ofTile($tiles, $label), self::FIGURES)],
-            empty: $report->rows === [] && $report->other === null,
+            empty: $empty,
             alerts: $context->alerts($this->id(), $this->digestTitle(), $tiles),
-            table: DigestTable::of(
-                $columns,
-                array_map(static fn(ReportRow $row): Row => self::row($row, 0.0, false), $report->rows),
-                $report->other === null ? [] : [self::row($report->other, 0.0, true)],
-                $sort,
-                self::RESTING,
-                'hosts',
-            ),
+            table: $table,
+            far: $empty ? null : Format::counted(DigestFigure::ofTile($tiles, 'Calls')->value, 'call'),
+            face: new DigestFace($this->digestFace(), array_map(
+                static fn(Row $row): FaceItem => FaceItem::of($row, 'host', 'calls', $row->cells['calls']->text === '1' ? 'call' : 'calls', 'avg ' . $row->cells['avg']->text),
+                \array_slice($table->rows ?? [], 0, self::TILES),
+            )),
         );
     }
 

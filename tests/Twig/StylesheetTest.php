@@ -897,8 +897,32 @@ final class StylesheetTest extends TestCase
         $grid = [['display', 'grid'], ['grid-template-columns', 'repeat(12, minmax(0, 1fr))']];
 
         static::assertSame($grid, \array_slice(self::declarationsOf('.jm-tv .jm-digests', null), 0, 2));
-        static::assertContains(['grid-column', 'span 4'], self::declarationsOf('.jm-digest', null));
-        static::assertSame([['grid-column', 'span 12']], self::declarationsOf('.jm .jm-digests[data-jm-cards][data-jm-curves] > .jm-digest--row', null));
+        static::assertSame([['grid-row', '2 / span 2'], ['grid-column', 'span 12'], ['order', '4'], ['min-width', '0']], self::declarationsOf('.jm-tv .jm-digest', null), 'a card that draws no curve stands under the curves, the one made of parts last');
+        static::assertSame([], array_intersect(['grid-row', 'grid-column', 'order'], array_column(self::declarationsOf('.jm-digest', null), 0)), 'its place on the grid is the only rule of the mode that could be written outside it, and is not');
+    }
+
+    public function testInTvModeTheLastRowIsSharedByTheCardsItHolds(): void
+    {
+        $span = static fn(string $selector): array => self::declarationsOf($selector, null);
+        $parts = '[data-jm-parts]:not([data-jm-parts="1"])';
+
+        static::assertSame([['grid-column', 'span 6']], $span('.jm-tv [data-jm-far="2"] > .jm-digest'));
+        static::assertSame([['grid-column', 'span 4']], $span('.jm-tv [data-jm-far="3"] > .jm-digest'));
+        static::assertSame([['grid-column', 'span 3']], $span('.jm-tv [data-jm-far="4"] > .jm-digest'));
+        foreach (['2' => 'span 12', '3' => 'span 8', '4' => 'span 6'] as $columns => $two) {
+            static::assertSame([['grid-column', $two]], $span('.jm-tv [data-jm-far="' . $columns . '"] > ' . $parts), 'a card of several parts has two columns');
+        }
+        static::assertSame(
+            [[['order', '1']], [['order', '2']], [['order', '3']]],
+            array_map(static fn(string $face): array => $span('.jm-tv .jm-digest[data-jm-face="' . $face . '"]'), ['avatars', 'gauges', 'tiles']),
+        );
+        static::assertSame([[['grid-row', '2']], [['grid-row', '3']]], [$span('.jm-tv [data-jm-short] > [data-jm-face="gauges"]'), $span('.jm-tv [data-jm-short] > [data-jm-face="tiles"]')], 'two short cards share a column, and one alone keeps the height of the row');
+        static::assertContains(['grid-auto-rows', '172px'], $span('.jm-tv .jm-digests'));
+
+        static::assertSame([['grid-template-columns', 'minmax(0, 1fr)']], $span('.jm-tv [data-jm-parts="1"] > .jm-digest__parts'));
+        static::assertContains(['grid-template-columns', 'repeat(2, minmax(0, 1fr))'], $span('.jm-tv .jm-digest__parts'));
+        static::assertSame([['order', '-1']], $span('.jm-tv .jm-digest__part[data-jm-face="next"]'), 'the tasks come before the messages');
+        static::assertContains(['grid-row', 'auto'], $span('.jm-tv .jm-digest__parts:not(.jm-digest__parts--two) > [data-jm-face="lines"]'), 'beside the tasks, the messages and the commands share a column');
     }
 
     public function testTheBlueDotsAreDrawnByTheirBorderWhichForcedColorsKeep(): void
@@ -920,10 +944,58 @@ final class StylesheetTest extends TestCase
     public function testInTvModeTheFirstRowHoldsTheCurvesAndTakesTheRoomLeft(): void
     {
         static::assertContains(['grid-template-rows', 'minmax(0, 1fr)'], self::declarationsOf('.jm-tv .jm-digests', null));
-        foreach (['5' => 'span 6', '4' => 'span 12'] as $cards => $span) {
-            static::assertSame([['grid-column', $span]], self::declarationsOf('.jm [data-jm-cards="' . $cards . '"][data-jm-curves="3"] > .jm-digest:nth-child(n + 4)', null), 'three curves leave the other cards to the second row');
+        static::assertSame([['grid-row', '1'], ['grid-column', 'span 12'], ['order', '0']], self::declarationsOf('.jm-tv .jm-digests > .jm-digest--curve', null));
+        foreach (['2' => 'span 6', '3' => 'span 4'] as $curves => $span) {
+            static::assertSame([['grid-column', $span]], self::declarationsOf('.jm-tv [data-jm-curves="' . $curves . '"] > .jm-digest--curve', null));
         }
         static::assertContains(['display', 'none'], self::declarationsOf('.jm-tv .jm-digest:not(.jm-digest--curve) > .jm-digest__figures', null));
+        foreach (['.jm-tv .jm-digest--curve .jm-digest__table tbody tr:nth-child(n + 4)', '.jm-tv .jm-digest--curve .jm-awaited__line:nth-child(n + 5)'] as $beyond) {
+            static::assertContains(['display', 'none'], self::declarationsOf($beyond, null), 'under a curve, three rows');
+        }
+        static::assertContains(['text-overflow', 'ellipsis'], self::declarationsOf('.jm-tv .jm-face__pool', null), 'the name under a gauge is a flex box, which cuts no text itself');
+    }
+
+    public function testACardShowsItsFaceInTvModeAloneInPlaceOfItsTable(): void
+    {
+        foreach (['.jm-face', '.jm-face__head'] as $shown) {
+            static::assertSame([['display', 'none']], self::declarationsOf($shown, null), $shown . ' is rendered by the page and hidden outside the mode');
+        }
+        foreach (['.jm-tv [data-jm-face] > .jm-digest__scroll', '.jm-tv [data-jm-face] .jm-digest__part-title', '.jm-tv .jm-digest--row > .jm-digest__head'] as $hidden) {
+            static::assertContains(['display', 'none'], self::declarationsOf($hidden, null), $hidden);
+        }
+        static::assertContains(['display', 'flex'], self::declarationsOf('.jm-tv .jm-face', null));
+        static::assertContains(['display', 'flex'], self::declarationsOf('.jm .jm-tv .jm-face__head', null), 'it sits on a paragraph: its rules go through .jm');
+    }
+
+    public function testEveryClassOfAFaceHasARuleInTvModeAndEveryRuleAClassOfItsTemplate(): void
+    {
+        $pattern = '/jm-face(?:__[a-z]+)?(?:--[a-z]+)?/';
+        $templates = implode(' ', array_map(static fn(string $name): string => (string) file_get_contents(__DIR__ . '/../../templates/dashboard/' . $name), ['_face.html.twig', '_digest.html.twig', 'block/awaited_digests.html.twig']));
+        preg_match_all('/class="([^"]*)"/', $templates, $attributes);
+        preg_match_all($pattern, implode(' ', $attributes[1]), $used);
+        $used = array_values(array_unique($used[0]));
+
+        $styled = [];
+        foreach ([...self::rules(), ...self::rules('jmonitor-easyadmin.css')] as $rule) {
+            foreach ($rule['selectors'] as $selector) {
+                if (preg_match_all($pattern, $selector, $classes) > 0) {
+                    static::assertContains($rule['at'], [null, '@media (forced-colors: active)'], $selector);
+                    static::assertTrue(str_contains($selector, '.jm-tv ') || \in_array($selector, ['.jm-face', '.jm-face__head'], true) || $rule['at'] !== null, $selector . ' is a rule of the TV mode');
+                    static::assertStringNotContainsString(':has(', $selector);
+                    array_push($styled, ...$classes[0]);
+                }
+            }
+        }
+        $styled = array_values(array_unique($styled));
+        sort($styled);
+
+        $toned = ['jm-face--avatars', 'jm-face--gauges', 'jm-face--tiles', 'jm-face--next', 'jm-face--lines', 'jm-face__item--warn', 'jm-face__item--bad', 'jm-face__value--warn', 'jm-face__value--bad', 'jm-face__value--zero', 'jm-face__name--muted'];
+        $expected = array_values(array_unique([...array_filter($used, static fn(string $class): bool => !str_ends_with($class, '--')), ...$toned]));
+        sort($expected);
+
+        static::assertSame($expected, $styled);
+        static::assertStringContainsString('jm-face jm-face--{{ face.kind }}', $templates);
+        static::assertStringNotContainsString(' style=', $templates);
     }
 
     public function testEveryClassOfTheStackHasARuleAndEveryRuleAClassOfItsTemplate(): void

@@ -38,8 +38,10 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\CardPart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
@@ -270,6 +272,12 @@ final class DigestsTest extends TestCase
         ], self::rows($digest));
         static::assertSame([['Host', 'Calls', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest));
         static::assertSame('hosts', $digest->table?->noun);
+        static::assertSame([DigestFace::TILES, '70 calls'], [$digest->face?->kind, $digest->far]);
+        static::assertSame([
+            ['down.example', '5', 'calls', 'avg 10 ms', '1 no answer', null],
+            ['broken.example', '5', 'calls', 'avg 10 ms', '2 × 5xx', null],
+            ['refusing.example', '5', 'calls', 'avg 10 ms', '4 × 4xx', null],
+        ], self::faced($digest->face), 'from afar, the first hosts of the card');
 
         $query = $reader->queries[0];
         static::assertSame(
@@ -288,6 +296,14 @@ final class DigestsTest extends TestCase
         static::assertSame('ok', $digest->tone);
         static::assertSame(['slow.example', 'fast.example'], self::names($digest));
         static::assertSame('avg', $digest->table?->sort);
+    }
+
+    public function testFromAfarAHostCalledOnceSaysOneCall(): void
+    {
+        $digest = $this->digest($this->http(), [Family::Http->value => new Report([self::host('once.example', 1, 40.0, 40.0)], null, 1, null, [Metric::HTTP_DURATION => new MetricValue(1, 40.0, 40.0)])]);
+
+        static::assertSame('1 call', $digest->far);
+        static::assertSame([['once.example', '1', 'call', 'avg 40 ms', null, null]], self::faced($digest->face));
     }
 
     public function testUsersListThoseWithAProblemBeforeTheBusiestWithoutAFigure(): void
@@ -315,6 +331,30 @@ final class DigestsTest extends TestCase
             [Family::User, Metric::USER_ERROR, 'count', true, Digest::MAX_LINES, [[Metric::USER_SLOW, 'count']], [Metric::USER_DURATION, 'count']],
             [$query->family, $query->sortMetric, $query->sortField, $query->descending, $query->limit, $query->then, $query->tie],
         );
+    }
+
+    public function testFromAfarUsersAreThoseOfTheCardThenOneItemForAllTheOthers(): void
+    {
+        $listed = [self::user('unlucky', 5, errors: 3), self::user('waiting', 20, slow: 7), self::user('admin', 291), self::user('quiet', 2), self::user('rare', 1)];
+        $users = fn(array $rows, ?ReportRow $other, int $known, int $requests): Digest => $this->digest($this->users(), [Family::User->value => new Report($rows, $other, $known, null, [Metric::USER_DURATION => self::counted($requests)])]);
+
+        $digest = $users($listed, null, 12, 400);
+
+        static::assertSame([DigestFace::AVATARS, '12 users'], [$digest->face?->kind, $digest->far]);
+        static::assertSame([
+            ['unlucky', '5', null, null, '3 × 5xx', null],
+            ['waiting', '20', null, null, '7 slow', null],
+            ['admin', '291', null, null, null, null],
+            ['quiet', '2', null, null, null, null],
+            ['rare', '1', null, null, null, null],
+            ['Other users', '81', null, null, null, '+7'],
+        ], self::faced($digest->face), 'the users the card has no room for are counted with their requests');
+
+        $uncounted = $users(\array_slice($listed, 0, 4), self::user('(other)', 40), 4, 358);
+        static::assertSame('5+ users', $uncounted->far);
+        static::assertSame(['Other users', '40', null, null, null, '+'], self::faced($uncounted->face)[4], 'users nobody counted have no number');
+
+        static::assertCount(5, self::faced($users($listed, null, 5, 319)->face), 'without anyone else, no item');
     }
 
     public function testTheOtherUsersHaveTheirRowWhileThereIsRoom(): void
@@ -355,6 +395,13 @@ final class DigestsTest extends TestCase
         static::assertSame([['cache.fine', '100', '90 %'], ['cache.colder', '40', '0 %'], ['cache.cold', '32', '6.3 %'], ['cache.rare', (string) (CacheHitRateCheck::MIN_READS - 1), '0 %']], self::rows($digest));
         static::assertSame([[null, null], ['warn', 'Low hit rate'], ['warn', 'Low hit rate'], [null, null]], array_map(static fn(Row $row): array => [$row->cells['rate']->tone, $row->cells['rate']->data['title'] ?? null], $digest->table->rows ?? []));
         static::assertSame([['cache.low_hit_rate', 'warn', '2 pools under 50 %', 'Cache', 'cache', ['sort' => 'problems', 'dir' => 'desc'], 'jm-pools-wrap']], self::alerts($digest));
+        static::assertSame([DigestFace::GAUGES, '191 reads'], [$digest->face?->kind, $digest->far]);
+        static::assertSame([
+            ['cache.fine', '90 %', null, '100 reads', null, null],
+            ['cache.colder', '0 %', null, '40 reads', 'low hit rate', null],
+            ['cache.cold', '6.3 %', null, '32 reads', 'low hit rate', null],
+        ], self::faced($digest->face), 'from afar, the first pools of the card');
+        static::assertSame([null, 'warn', 'warn'], array_map(static fn(FaceItem $item): ?string => $item->value->tone, $digest->face->items ?? []));
     }
 
     public function testTheOtherPoolsFillTheRoomOfTheTable(): void
@@ -382,6 +429,8 @@ final class DigestsTest extends TestCase
 
         static::assertTrue($digest->empty, 'the card alone does not make the period one with data');
         static::assertSame([['app.idle', '0', '—'], ['cache.app', '0', '—']], self::rows($digest));
+        static::assertNull($digest->far);
+        static::assertSame([['app.idle', '—', null, '0 reads', null, null], ['cache.app', '—', null, '0 reads', null, null]], self::faced($digest->face));
     }
 
     public function testBackgroundHasOnePartPerSectionEachWithItsOwnTable(): void
@@ -418,6 +467,21 @@ final class DigestsTest extends TestCase
         static::assertSame([['Messages', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 0));
         static::assertSame([['Scheduled tasks', 'Next run', 'Last run', 'Problems'], 'next', 'asc', []], self::head($digest, 1));
         static::assertSame([['Commands', 'Last run', 'Runs', 'Avg', 'Problems'], 'problems', 'desc', []], self::head($digest, 2));
+        static::assertSame(
+            [[DigestFace::LINES, '134', 'handled', null], [DigestFace::NEXT, null, '', '1 task'], [DigestFace::LINES, null, '', 'last runs']],
+            array_map(static fn(CardPart $part): array => [$part->face?->kind, $part->face?->figure, $part->face?->label, $part->far], $digest->parts),
+        );
+        static::assertSame([
+            ['App\\Message\\SendInvoice', '40', null, null, '3 failed', null],
+            ['App\\Message\\Retried', '4', null, null, '2 retried', null],
+            ['App\\Message\\Fine', '90', null, null, null, null],
+        ], self::faced($digest->parts[0]->face), 'from afar, a message is read by its runs');
+        static::assertSame([['App\\Task\\Nightly', '—', null, null, '5 failed', null]], self::faced($digest->parts[1]->face));
+        static::assertSame([
+            ['app:import', '1 h ago', null, null, '1 failed', null],
+            ['app:export', '30 s ago', null, null, null, null],
+            ['Other commands', '—', null, null, null, null],
+        ], self::faced($digest->parts[2]->face), 'and a command by its last run');
         static::assertSame([
             ['messages.failed', 'bad', '3 failed messages', 'Background', 'background', ['sort' => 'messages.problems', 'dir' => 'desc'], 'jm-messages'],
             ['tasks.failed', 'bad', '5 failed task runs', 'Background', 'background', ['sort' => 'tasks.problems', 'dir' => 'desc'], 'jm-tasks'],
@@ -472,11 +536,48 @@ final class DigestsTest extends TestCase
         static::assertSame([['tasks.late', 'bad', '1 late task', 'Background', 'background', ['sort' => 'tasks.late', 'dir' => 'desc'], 'jm-tasks']], self::alerts($digest));
     }
 
+    public function testFromAfarTheTasksAreThoseThatRunNextWhateverTheSortOfTheirTable(): void
+    {
+        $tasks = [];
+        $rows = [];
+
+        foreach (['app:far' => 60, 'app:last' => 600, 'app:later' => 1800, 'app:soon' => 3000, 'app:nightly' => 180000] as $command => $ago) {
+            $every = $command === 'app:nightly' ? '1 day' : '1 hour';
+            $tasks[] = $task = RecurringMessage::every($every, new RunCommandMessage($command), '@' . (self::NOW - $ago));
+            $rows[] = self::counts((new TaskKey('default', $task->getId(), $command, 'every ' . $every))->toString(), [Metric::TASK_DURATION => 1], [Metric::TASK_LAST_RUN => self::ranAgo($ago)]);
+        }
+
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add(...$tasks)]));
+        $screen = new ComposedScreen('background', 'Background', '', [new TasksSection(true, $declared, self::checks())]);
+
+        $part = $this->digest($screen, [Family::Task->value => new Report($rows, null, 5)], sorts: ['background-tasks' => ['last', 'desc']])->parts[0];
+
+        static::assertSame(['app:far', 'app:last', 'app:later', 'app:soon', 'app:nightly'], array_column(array_map(static fn(Row $row): array => [$row->cells['name']->text], $part->table->rows ?? []), 0));
+        static::assertSame([DigestFace::NEXT, '5 tasks'], [$part->face?->kind, $part->far]);
+        static::assertSame([
+            ['app:nightly', '1 d late', null, null, null, null],
+            ['app:soon', 'in 10 min', null, null, null, null],
+            ['app:later', 'in 30 min', null, null, null, null],
+            ['app:last', 'in 50 min', null, null, null, null],
+        ], self::faced($part->face), 'the late one first, as it takes the place of the next one');
+        static::assertSame('bad', $part->face->items[0]->value->tags[0]->tone ?? null);
+
+        $undeclared = new ComposedScreen('background', 'Background', '', [new TasksSection(true, new DeclaredTasks(), self::checks())]);
+        $uncounted = $this->digest($undeclared, [Family::Task->value => new Report([], self::counts('(other)', [Metric::TASK_DURATION => 3]), 0)])->parts[0];
+        static::assertSame([[['Other tasks', '—', null, null, null, null]], '1+ tasks'], [self::faced($uncounted->face), $uncounted->far], 'tasks nobody counted still have their line');
+        static::assertCount(4, self::faced($this->digest($screen, [Family::Task->value => new Report($rows, self::counts('(other)', [Metric::TASK_DURATION => 3]), 5)])->parts[0]->face));
+    }
+
     public function testBackgroundOnlyTellsTheSectionsThatAreAvailableAndRecorded(): void
     {
         $parts = function (ComposedScreen $screen): array {
             $read = array_map(static fn(CardPart $part): array => [$part->id, $part->title], $this->digest($screen)->parts);
             static::assertSame($read, array_map(static fn(CardPart $part): array => [$part->id, $part->title], $screen->digestParts()), 'the parts awaited are those read');
+            static::assertSame(
+                array_map(static fn(CardPart $part): ?string => $part->face?->kind, $this->digest($screen)->parts),
+                array_map(static fn(CardPart $part): ?string => $part->face?->kind, $screen->digestParts()),
+                'with the face they will have',
+            );
 
             return array_column($read, 1);
         };
@@ -514,6 +615,7 @@ final class DigestsTest extends TestCase
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
             static::assertSame(['ok', null, true, null], [$digest->tone, $digest->table, $digest->empty, $digest->far], $screen->id());
             static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
+            static::assertSame([], array_merge($digest->face->items ?? [], ...array_map(static fn(CardPart $part): array => array_merge($part->face->items ?? [], array_filter([$part->far, $part->face?->figure])), $digest->parts)), $screen->id() . ' has nothing to show from afar');
             static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
             static::assertSame($screen instanceof CurveSourceInterface, $digest->curve, $screen->id() . ' awaits the curve it draws');
             $figures = array_merge(...$digest->groups);
@@ -685,6 +787,12 @@ final class DigestsTest extends TestCase
     private static function alerts(Digest $digest): array
     {
         return array_map(static fn(Alert $alert): array => [$alert->id, $alert->tone, $alert->headline, $alert->source, $alert->path, $alert->query, $alert->anchor], $digest->alerts);
+    }
+
+    /** @return list<array{string, string, ?string, ?string, ?string, ?string}> the name of each item of a face, its value, its unit, what goes with it, its tag and how many rows it stands for */
+    private static function faced(?DigestFace $face): array
+    {
+        return array_map(static fn(FaceItem $item): array => [$item->name->text, $item->value->text, $item->unit, $item->detail, $item->tag?->text, $item->count], $face->items ?? []);
     }
 
     private static function table(Digest $digest, ?int $part): ?DigestTable

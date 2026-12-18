@@ -31,7 +31,13 @@ final class Format
     /** A count before the noun it counts: "1 server error", "1,204 server errors". */
     public static function count(int $count, string $singular, ?string $plural = null): string
     {
-        return self::number($count) . ' ' . ($count === 1 ? $singular : $plural ?? $singular . 's');
+        return self::counted(self::number($count), $singular, $plural);
+    }
+
+    /** As count(), for a number that is already written. */
+    public static function counted(string $number, string $singular, ?string $plural = null): string
+    {
+        return $number . ' ' . ($number === '1' ? $singular : $plural ?? $singular . 's');
     }
 
     public static function percent(int|float $ratio): string

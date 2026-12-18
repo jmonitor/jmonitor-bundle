@@ -13,7 +13,9 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -98,6 +100,11 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         return true;
     }
 
+    public function digestFace(): string
+    {
+        return DigestFace::LINES;
+    }
+
     public function digestPart(DigestContext $context, string $card): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Command));
@@ -110,18 +117,21 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         ];
         $sort = $context->sort($card, $columns, 'problems');
         $commands = self::sorted($this->commands($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
+        $table = DigestTable::of(
+            $columns,
+            array_map(static fn(array $command): Row => self::digestRow($command, $context->now), $commands),
+            $report->other === null ? [] : [self::digestRow(self::command($report->other), $context->now, true)],
+            $sort,
+            'last',
+            followed: false,
+        );
 
         return new DigestPart(
-            DigestTable::of(
-                $columns,
-                array_map(static fn(array $command): Row => self::digestRow($command, $context->now), $commands),
-                $report->other === null ? [] : [self::digestRow(self::command($report->other), $context->now, true)],
-                $sort,
-                'last',
-                followed: false,
-            ),
+            $table,
             $report->rows === [] && $report->other === null,
             $this->tiles($report),
+            new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'last'), $table->rows ?? [])),
+            $table === null ? null : 'last runs',
         );
     }
 

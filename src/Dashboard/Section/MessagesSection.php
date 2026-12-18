@@ -16,7 +16,10 @@ use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -120,6 +123,11 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         return $this->recorded;
     }
 
+    public function digestFace(): string
+    {
+        return DigestFace::LINES;
+    }
+
     public function digestPart(DigestContext $context, string $card): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Message));
@@ -132,18 +140,26 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         ];
         $sort = $context->sort($card, $columns, 'problems');
         $messages = self::sorted($this->all($context->reader, $context->period, $context->now, $report), $sort->sort === 'runs' ? 'handled' : $sort->sort, $sort->direction);
+        $tiles = $this->tiles($report);
+        $table = DigestTable::of(
+            $columns,
+            array_map(static fn(array $message): Row => self::digestRow($message, $context->now), $messages),
+            $report->other === null ? [] : [self::digestRow(self::message($report->other), $context->now, true)],
+            $sort,
+            'last',
+            followed: false,
+        );
 
         return new DigestPart(
-            DigestTable::of(
-                $columns,
-                array_map(static fn(array $message): Row => self::digestRow($message, $context->now), $messages),
-                $report->other === null ? [] : [self::digestRow(self::message($report->other), $context->now, true)],
-                $sort,
-                'last',
-                followed: false,
-            ),
+            $table,
             $report->rows === [] && $report->other === null,
-            $this->tiles($report),
+            $tiles,
+            new DigestFace(
+                $this->digestFace(),
+                array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'runs'), $table->rows ?? []),
+                $table === null ? null : DigestFigure::ofTile($tiles, 'Handled')->value,
+                'handled',
+            ),
         );
     }
 
