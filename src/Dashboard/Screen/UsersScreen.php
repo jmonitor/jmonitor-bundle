@@ -138,29 +138,37 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
                 self::RESTING,
             ),
             far: $empty ? null : Format::counted(DigestFigure::ofTile($tiles, 'Users')->value, 'user'),
-            face: new DigestFace($this->digestFace(), self::faces($report, $rows)),
+            face: new DigestFace($this->digestFace(), self::faces($report, $rows, $sort->sort), optional: true),
         );
     }
 
     /**
-     * The users listed, then one item for all the others: the rows a card has no room for and the `(other)` key.
+     * The users listed, each with the figure of the sort when it is one, then one item for all the others: the rows a
+     * card has no room for and the `(other)` key.
      *
      * @param list<Row> $rows those of the users listed
      *
      * @return list<FaceItem>
      */
-    private static function faces(Report $report, array $rows): array
+    private static function faces(Report $report, array $rows, string $sort): array
     {
-        $items = array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'user', 'requests'), $rows);
+        $items = array_map(static fn(Row $row): FaceItem => $sort === 'avg'
+            ? FaceItem::of($row, 'user', 'avg', 'avg')
+            : FaceItem::of($row, 'user', 'requests', self::requests($row->cells['requests']->text)), $rows);
         $listed = array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_DURATION), $report->rows));
         $rest = ($report->totals[Metric::USER_DURATION]->count ?? 0) - $listed;
         $named = $report->keyCount - \count($report->rows);
 
         if ($rest > 0) {
-            $items[] = new FaceItem(new Cell('Other users'), new Cell(Format::number($rest)), count: $named > 0 ? '+' . Format::number($named) : '+', muted: true);
+            $items[] = new FaceItem(new Cell('Other users'), new Cell(Format::number($rest)), self::requests(Format::number($rest)), count: $named > 0 ? '+' . Format::number($named) : '+', muted: true);
         }
 
         return $items;
+    }
+
+    private static function requests(string $count): string
+    {
+        return $count === '1' ? 'request' : 'requests';
     }
 
     private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
@@ -182,7 +190,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
         return [
             new Column('user', 'User', false),
             new Column('requests', 'Requests', sort: 'requests'),
-            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE),
+            new Column('avg', 'Avg', sort: 'avg', definition: self::AVERAGE, yieldsTo: 'requests'),
             new Column('problems', 'Problems', false, self::PROBLEMS),
         ];
     }

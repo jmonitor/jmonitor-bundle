@@ -14,8 +14,8 @@ final class DigestPart
     /**
      * @param bool        $empty whether the section recorded nothing in the period
      * @param list<Tile>  $tiles those of the section, whose checks the page counts
-     * @param ?DigestFace $face  what its part shows in place of its table once the page is read from afar
-     * @param ?string     $far   what the head of its part adds then
+     * @param ?DigestFace $face  what its card shows, made of the rows of its table
+     * @param ?string     $far   what the head of its card says it counts
      */
     public function __construct(
         public readonly ?DigestTable $table,

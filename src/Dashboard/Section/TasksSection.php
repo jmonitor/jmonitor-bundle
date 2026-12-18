@@ -126,7 +126,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $columns = [
             new Column('name', $this->title(), false),
             new Column('next', 'Next run', sort: 'next', ascending: true),
-            new Column('last', 'Last run', sort: 'last', spare: true),
+            new Column('last', 'Last run', sort: 'last'),
             new Column('problems', 'Problems', false, 'problems'),
         ];
         $sort = $context->sort($card, $columns, 'next', 'asc');

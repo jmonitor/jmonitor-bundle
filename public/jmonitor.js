@@ -4,6 +4,7 @@
     var STORAGE_KEY = 'jmonitor.live';
     var FOLD_KEY = 'jmonitor.';
     var AVATARS_KEY = 'jmonitor.avatars';
+    var USERS_KEY = 'jmonitor.users';
     var SORTS_KEY = 'jmonitor.sorts';
     var WIDTH_KEY = 'jmonitor.width';
     var WIDE_ROOM = '(min-width: 1728px)';
@@ -29,9 +30,11 @@
     restoreFolds(document);
     var missingPhotos = {};
     var photos = readAvatars() === 'gravatar';
+    var usersTable = readUsers() === 'table';
+    showUsers();
     showAvatars(document);
     showTimes(document);
-    offerAvatars();
+    offerPreferences();
     offerWidth();
 
     function offerWidth() {
@@ -134,31 +137,59 @@
         }
     }
 
-    function offerAvatars() {
+    function readUsers() {
+        try {
+            return window.localStorage.getItem(USERS_KEY);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function showUsers() {
+        if (!root) {
+            return;
+        }
+
+        if (usersTable) {
+            root.setAttribute('data-jm-users', 'table');
+        } else {
+            root.removeAttribute('data-jm-users');
+        }
+    }
+
+    function offerPreferences() {
         var card = document.querySelector('[data-jm-fold="preferences"]');
         if (!card) {
             return;
         }
 
-        var choices = card.querySelectorAll('[data-jm-avatars]');
+        var choices = card.querySelectorAll('[data-jm-avatars], [data-jm-users-as]');
         for (var i = 0; i < choices.length; i++) {
-            choices[i].checked = choices[i].value === (photos ? 'gravatar' : 'initials');
+            choices[i].checked = choices[i].value === (choices[i].hasAttribute('data-jm-avatars') ? (photos ? 'gravatar' : 'initials') : (usersTable ? 'table' : 'avatars'));
         }
         card.hidden = false;
     }
 
     document.addEventListener('change', function (event) {
         var choice = event.target;
-        if (!choice.matches || !choice.matches('[data-jm-avatars]') || !choice.checked) {
+        if (!choice.matches || !choice.matches('[data-jm-avatars], [data-jm-users-as]') || !choice.checked) {
             return;
         }
 
-        photos = choice.value === 'gravatar';
+        var users = choice.hasAttribute('data-jm-users-as');
+        if (users) {
+            usersTable = choice.value === 'table';
+        } else {
+            photos = choice.value === 'gravatar';
+        }
+
         try {
-            window.localStorage.setItem(AVATARS_KEY, choice.value);
+            window.localStorage.setItem(users ? USERS_KEY : AVATARS_KEY, choice.value);
         } catch (e) {
             // storage blocked: the choice lasts until the page is left
         }
+
+        showUsers();
         showAvatars(document);
     });
 
@@ -869,6 +900,7 @@
     var dialog = scope.querySelector('dialog[data-jm-dialog]');
     var pressedOutside = false;
     var opening = null;
+    var openedBy = null;
 
     if (dialog && typeof dialog.showModal !== 'function') {
         dialog = null;
@@ -910,7 +942,7 @@
 
     function sortCard(button) {
         var selection = window.getSelection ? window.getSelection() : null;
-        var table = button.closest('.jm-digest__part, .jm-digest').querySelector('.jm-digest__table');
+        var card = button.closest('.jm-digest__part, .jm-digest');
         var menu = button.closest('[data-jm-sorts]');
 
         if (menu) {
@@ -929,7 +961,7 @@
             selection.removeAllRanges();
         }
 
-        table.setAttribute('aria-busy', 'true');
+        card.setAttribute('aria-busy', 'true');
 
         if (inFlight) {
             resorted = true;
@@ -944,10 +976,10 @@
     }
 
     function endSorting() {
-        var tables = pageContent.querySelectorAll('.jm-digest__table[aria-busy]');
+        var cards = pageContent.querySelectorAll('.jm-digest[aria-busy], .jm-digest__part[aria-busy]');
 
-        for (var i = 0; i < tables.length; i++) {
-            tables[i].removeAttribute('aria-busy');
+        for (var i = 0; i < cards.length; i++) {
+            cards[i].removeAttribute('aria-busy');
         }
     }
 
@@ -1796,6 +1828,10 @@
 
         var asked = ++generation;
 
+        if (content !== dialog) {
+            openedBy = link && link.id && pageContent.contains(link) ? link.id : null;
+        }
+
         markOpening(link || null);
 
         fetch(new URL(fragment, window.location.href).toString(), {
@@ -1854,7 +1890,9 @@
         }
 
         var current = frame();
-        var opener = current ? document.getElementById(current.getAttribute('data-jm-opener') || '') : null;
+        var opener = (openedBy && document.getElementById(openedBy)) || (current ? document.getElementById(current.getAttribute('data-jm-opener') || '') : null);
+
+        openedBy = null;
 
         content = pageContent;
         generation++;

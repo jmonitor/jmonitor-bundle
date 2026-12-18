@@ -138,7 +138,7 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
         $card = '#jm-main .jm-digest--background[data-jm-verdict="bad"]';
         $crawler = self::requestUntil($client, '/jmonitor/?rest=1', $card);
-        $screens = $crawler->filter('#jm-main .jm-digest a.jm-digest__open')->each(static fn(Crawler $open): string => (string) $open->attr('href'));
+        $screens = array_values(array_unique($crawler->filter('#jm-main .jm-digest a.jm-digest__open')->each(static fn(Crawler $open): string => explode('#', (string) $open->attr('href'))[0])));
 
         static::assertContains('/jmonitor/requests?period=1h', $screens);
         static::assertGreaterThan(1, \count($screens));
@@ -160,15 +160,17 @@ final class MessengerRecordingTest extends WebTestCase
         $client->request('GET', '/dispatch', ['mode' => 'fail', 'count' => '1']);
         static::assertResponseIsSuccessful();
         static::assertSame(0, $this->consume(['receivers' => ['async'], '--limit' => '2']));
-        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--background .jm-digest__table .jm-tag--bad:contains("1 failed")');
+        $crawler = self::requestUntil($client, '/jmonitor/overview?rest=1', '.jm-digest--background .jm-face .jm-tag--bad:contains("1 failed")');
 
-        $card = $crawler->filter('section.jm-digest--background');
+        $row = $crawler->filter('.jm-digests > .jm-digest--background');
+        static::assertSame(['Background', 'bad'], [$row->attr('aria-label'), $row->attr('data-jm-verdict')]);
+        $card = $row->filter('section[aria-labelledby="jm-digest-background-messages"]');
         static::assertCount(1, $card);
-        static::assertSame('/jmonitor/background?period=1h', $card->filter('a.jm-digest__open')->attr('href'));
-        static::assertSame(['Background', 'bad'], [$card->filter('.jm-digest__head > h2')->text(), $card->attr('data-jm-verdict')]);
-        static::assertSame(Ping::class, $card->filter('.jm-digest__part[aria-label="Messages"] tbody th code')->text());
-        static::assertSame('1 failed', $card->filter('tbody .jm-tag--bad')->text());
-        static::assertSame('Problems↓', $card->filter('[aria-sort]')->text());
+        static::assertSame('/jmonitor/background?period=1h#jm-messages', $card->filter('a.jm-digest__open')->attr('href'));
+        static::assertSame('Messages', $card->filter('.jm-digest__head > h2')->text());
+        static::assertSame(['Ping', Ping::class], [$card->filter('.jm-face__items code')->text(), $card->filter('.jm-face__items code')->attr('title')]);
+        static::assertSame('1 failed', $card->filter('.jm-face .jm-tag--bad')->text());
+        static::assertSame('Top by problems', $card->filter('.jm-digest__top')->text());
     }
 
     public function testAMessageSentWhileHandlingAnotherIsCounted(): void

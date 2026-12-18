@@ -34,7 +34,6 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
     private const LIMIT = 50;
     private const PROBLEMS = 'problems';
     private const RESTING = 'avg';
-    private const FIGURES = ['Calls', 'Time in calls'];
     private const TILES = 3;
     private const FAILURES = 'http.failures';
     private const ERRORS = 'http.errors';
@@ -72,7 +71,7 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
 
     public function digestFigures(): array
     {
-        return [self::FIGURES];
+        return [];
     }
 
     public function digestFace(): string
@@ -130,7 +129,7 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
-            [array_map(static fn(string $label): DigestFigure => DigestFigure::ofTile($tiles, $label), self::FIGURES)],
+            [],
             empty: $empty,
             alerts: $context->alerts($this->id(), $this->digestTitle(), $tiles),
             table: $table,

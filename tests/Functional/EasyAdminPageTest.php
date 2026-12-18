@@ -379,7 +379,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(0, $jmonitor->filter('dialog#jm-modal[open]'));
 
         $open = $jmonitor->filter('#jm-digest-background-open');
-        static::assertSame(['/admin/jmonitor/background?period=1h', '/admin/jmonitor/_fragment/background?period=1h'], [$open->attr('href'), $open->attr('data-jm-modal')]);
+        static::assertSame(['/admin/jmonitor/background?period=1h#jm-commands', '/admin/jmonitor/_fragment/background?period=1h'], [$open->attr('href'), $open->attr('data-jm-modal')]);
 
         $background = $client->request('GET', '/admin/jmonitor/background');
         static::assertResponseIsSuccessful();

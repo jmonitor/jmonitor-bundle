@@ -181,7 +181,7 @@ final class OverviewScreenTest extends TestCase
             Metric::COMMAND_FAILED,
         ]]], $reader->totalRequests);
         static::assertSame(
-            [Family::Request, Family::Query, Family::Exception, Family::Http, Family::User, Family::Message, Family::Message, Family::Task, Family::Task, Family::Command, Family::Command, Family::Cache],
+            [Family::Request, Family::Query, Family::Exception, Family::Http, Family::User, Family::Task, Family::Task, Family::Message, Family::Message, Family::Command, Family::Command, Family::Cache],
             array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries),
         );
         static::assertSame([[Period::SixHours->value, self::NOW], [Period::SevenDays->value, self::NOW]], array_values(array_unique(array_map(static fn(ReportQuery $query): array => [$query->period->value, $query->now], $reader->queries), \SORT_REGULAR)));

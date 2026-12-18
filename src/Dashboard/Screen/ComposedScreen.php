@@ -55,7 +55,7 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
 
     public function digestParts(): array
     {
-        return array_map(fn(DigestPartInterface $section): CardPart => new CardPart($this->cardOf($section), $section->title(), face: new DigestFace($section->digestFace())), $this->digested());
+        return array_map(fn(DigestPartInterface $section): CardPart => new CardPart($this->cardOf($section), $section->title(), new DigestFace($section->digestFace())), $this->digested());
     }
 
     public function heading(): string
@@ -78,7 +78,7 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
         foreach ($this->digested() as $section) {
             $card = $this->cardOf($section);
             $part = $section->digestPart($context, $card);
-            $parts[] = new CardPart($card, $section->title(), $part->table, $part->face ?? new DigestFace($section->digestFace()), $part->far);
+            $parts[] = new CardPart($card, $section->title(), $part->face ?? new DigestFace($section->digestFace()), $part->table, $part->far);
             $empty = $empty && $part->empty;
             array_push($checks, ...array_map(static fn(Tile $tile): ?CheckLine => $tile->check, $part->tiles));
             array_push($alerts, ...$context->alerts($this->id, $this->label, $part->tiles, 'jm-' . $section->id()));
@@ -96,10 +96,13 @@ final class ComposedScreen implements RecordedScreenInterface, PartsSourceInterf
         return array_values(array_filter($this->sections, static fn(SectionInterface $section): bool => $section->isAvailable()));
     }
 
-    /** @return list<DigestPartInterface> */
+    /** @return list<DigestPartInterface> the one that says what runs next first */
     private function digested(): array
     {
-        return array_values(array_filter($this->sections(), static fn(SectionInterface $section): bool => $section instanceof DigestPartInterface && $section->hasDigest()));
+        $digested = array_values(array_filter($this->sections(), static fn(SectionInterface $section): bool => $section instanceof DigestPartInterface && $section->hasDigest()));
+        usort($digested, static fn(DigestPartInterface $a, DigestPartInterface $b): int => ($b->digestFace() === DigestFace::NEXT) <=> ($a->digestFace() === DigestFace::NEXT));
+
+        return $digested;
     }
 
     private function cardOf(SectionInterface $section): string

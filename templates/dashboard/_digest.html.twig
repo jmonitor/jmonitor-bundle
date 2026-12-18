@@ -1,25 +1,24 @@
 {% autoescape 'html' %}
-<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}"{% if digest.parts is not empty %} data-jm-parts="{{ digest.parts|length }}"{% endif %}{% if digest.face is not null %} data-jm-face="{{ digest.face.kind }}"{% endif %}>
+{% set period_query = period ? {period: period.label} : {} %}
+{% set open_icon %}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>{% endset %}
+{% if digest.parts is empty %}
+{% set faced = digest.face is not null %}
+{% set tabled = digest.table is not null and (not faced or digest.face.optional) %}
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ alone ? ' jm-digest--alone' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}"{% if faced %} data-jm-face="{{ digest.face.kind }}"{% endif %}>
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
-{% if digest.far is not null %}
-        <span class="jm-digest__far">{{ digest.far }}</span>
-{% endif %}
+        <span class="jm-digest__says">
 {% if digest.table is not null %}
-{% set sorts = digest.table.columns|filter(column => column.sort is not null) %}
-{% set current = sorts|filter(column => column.sort == digest.table.sort)|first %}
-        <span class="jm-digest__top"><span class="jm-digest__words">{{ digest.table.direction == 'asc' ? 'Bottom' : 'Top' }} {{ constant('MAX_LINES', digest) }}{% if digest.table.noun is not null %}<span class="jm-digest__noun"> {{ digest.table.noun }}</span>{% endif %} by</span> <button type="button" class="jm-digest__by" id="jm-digest-{{ digest.id }}-by" popovertarget="jm-digest-{{ digest.id }}-sorts" aria-label="{{ current.label|lower }}, change the sort">{{ current.label|lower }}<svg class="jm-digest__chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg></button></span>
-        <div class="jm-digest__sorts" id="jm-digest-{{ digest.id }}-sorts" popover role="group" aria-label="Sort {{ digest.title }} by" data-jm-sorts>
-{% for column in sorts %}
-{% set active = column.sort == digest.table.sort %}
-            <button type="button" class="jm-digest__choice" id="jm-digest-{{ digest.id }}-by-{{ column.sort }}"{% if active %} aria-current="true"{% endif %} data-jm-card="{{ digest.id }}" data-jm-card-sort="{{ column.sort }}.{{ active ? digest.table.direction : 'desc' }}">{{ column.label }}{% if active %}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg>{% endif %}</button>
-{% endfor %}
-        </div>
+            {{ include('@Jmonitor/dashboard/_digest_top.html.twig', {table: digest.table, card: digest.id, title: digest.title, counted: tabled, turns: faced}, with_context = false) }}
 {% endif %}
+{% if digest.far is not null %}
+            <span class="jm-digest__far">{{ digest.far }}</span>
+{% endif %}
+        </span>
 {% if digest.id in screens %}
-{% set query = (period ? {period: period.label} : {})|merge(digest.table is not null ? digest.table.query : {}) %}
-        <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, query) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, query) }}"{% endif %} aria-label="{{ digest.title }} details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></a>
+{% set query = period_query|merge(digest.table is not null ? digest.table.query : {}) %}
+        <a class="jm-digest__open" id="jm-digest-{{ digest.id }}-open" href="{{ urls.page(digest.id, query) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, query) }}"{% endif %} aria-label="{{ digest.title }} details">{{ open_icon }}</a>
 {% endif %}
     </div>
 {% if digest.groups is not empty %}
@@ -41,34 +40,45 @@
         </div>
     </div>
 {% endif %}
-{% if digest.table is null and digest.parts is empty %}
+{% if digest.table is null %}
     <p class="jm-digest__none">{{ digest.none }}</p>
 {% endif %}
-{% if digest.table is not null %}
+{% if tabled %}
     {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: digest.table, card: digest.id, title: null}, with_context = false) }}
 {% endif %}
-{% if digest.face is not null and digest.face.items is not empty %}
+{% if faced and digest.face.items is not empty %}
     {{ include('@Jmonitor/dashboard/_face.html.twig', {face: digest.face}, with_context = false) }}
 {% endif %}
-{% if digest.parts is not empty %}
+</section>
+{% else %}
+<div class="jm-digest jm-digest--{{ digest.id }} jm-digest--row" role="group" aria-label="{{ digest.title }}" data-jm-verdict="{{ digest.tone }}" data-jm-parts="{{ digest.parts|length }}">
     <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}">
 {% for part in digest.parts %}
-        <div class="jm-digest__part" role="group" aria-label="{{ part.title }}"{% if part.face is not null %} data-jm-face="{{ part.face.kind }}"{% endif %}>
-{% if part.face is not null %}
-            <p class="jm-face__head"><span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: part.id}, with_context = false) }}</span><span class="jm-face__title">{{ part.title }}</span>{% if part.far is not null %} <span class="jm-digest__far">{{ part.far }}</span>{% endif %}</p>
+{% set listed = part.table is not null and part.face.kind == 'lines' %}
+        <section class="jm-card jm-digest__part" aria-labelledby="jm-digest-{{ part.id }}" data-jm-face="{{ part.face.kind }}">
+            <div class="jm-card__head jm-digest__head">
+                <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: part.id}, with_context = false) }}</span>
+                <h2 class="jm-card__title" id="jm-digest-{{ part.id }}">{{ part.title }}</h2>
+                <span class="jm-digest__says">
+{% if listed %}
+                    {{ include('@Jmonitor/dashboard/_digest_top.html.twig', {table: part.table, card: part.id, title: part.title, counted: false, turns: true}, with_context = false) }}
 {% endif %}
-{% if part.table is null %}
-            <p class="jm-digest__part-title">{{ part.title }}</p>
+{% if part.far is not null %}
+                    <span class="jm-digest__far">{{ part.far }}</span>
+{% endif %}
+                </span>
+{% if digest.id in screens %}
+                <a class="jm-digest__open" id="jm-digest-{{ loop.first ? digest.id : part.id }}-open" href="{{ urls.page(digest.id, period_query) }}#jm-{{ part.id|slice(digest.id|length + 1) }}"{% if digest.id in modals %} data-jm-modal="{{ urls.fragment(digest.id, period_query) }}"{% endif %} aria-label="{{ part.title }} details">{{ open_icon }}</a>
+{% endif %}
+            </div>
+{% if part.table is null or part.face.items is empty %}
             <p class="jm-digest__none">{{ digest.none }}</p>
 {% else %}
-            {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: part.table, card: part.id, title: part.title}, with_context = false) }}
-{% endif %}
-{% if part.face is not null and part.face.items is not empty %}
             {{ include('@Jmonitor/dashboard/_face.html.twig', {face: part.face}, with_context = false) }}
 {% endif %}
-        </div>
+        </section>
 {% endfor %}
     </div>
+</div>
 {% endif %}
-</section>
 {% endautoescape %}

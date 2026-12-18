@@ -10,7 +10,7 @@
     <p class="jm-face__label">Next</p>
     <div class="jm-face__lead">
         <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone }}">{{ lead.value.text }}</span>
-        <code class="jm-face__name">{{ lead.name.kind == 'code' ? lead.name.text|split('\\')|last : lead.name.text }}</code>
+        <code class="jm-face__name" title="{{ lead.name.text }}">{{ lead.name.kind == 'code' ? lead.name.text|split('\\')|last : lead.name.text }}</code>
 {% if lead.value.data.at is defined %}
         <time class="jm-face__at" datetime="{{ lead.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ lead.value.data.at }}" hidden></time>
 {% endif %}
@@ -36,8 +36,8 @@
                 <span class="jm-face__badge">{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: item.tag.tone, class: null}, with_context = false) }}</span>
 {%- endif -%}
             </span>
-            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{{ item.name.text }}</span>
-            <span class="jm-face__value">{{ item.value.text }}</span>
+            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}" title="{{ item.name.text }}">{{ item.name.text }}</span>
+            <span class="jm-face__count"><span class="jm-face__value">{{ item.value.text }}</span> {{ item.unit }}</span>
 {% if item.tag %}
             <span class="jm-visually-hidden">{{ item.tag.text }}</span>
 {% endif %}
@@ -49,26 +49,26 @@
                 <svg class="jm-face__ring jm-ring--{{ low ? 'warn' : 'ok' }}" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle class="jm-ring__track" cx="18" cy="18" r="16"/>{% if item.value.data.share is defined %}<circle class="jm-ring__fill" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="{{ max(0.5, min(100, item.value.data.share)) }} 100" transform="rotate(-90 18 18)"/>{% endif %}</svg>
                 <span class="jm-face__value{{ item.value.tone == 'zero' ? ' jm-face__value--zero' }}">{{ item.value.text }}</span>
             </span>
-            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{% if low %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'warn', class: null}, with_context = false) }}<span class="jm-visually-hidden">{{ item.value.data.title ?? 'Warning' }} </span>{% endif %}<span class="jm-face__pool">{{ item.name.text }}</span></span>
+            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{% if low %}{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'warn', class: null}, with_context = false) }}<span class="jm-visually-hidden">{{ item.value.data.title ?? 'Warning' }} </span>{% endif %}<span class="jm-face__pool" title="{{ item.name.text }}">{{ item.name.text }}</span></span>
             <span class="jm-face__detail">{{ item.detail }}</span>
         </li>
 {% elseif face.kind == 'tiles' %}
         <li class="jm-face__item">
-            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{{ item.name.text }}</span>
+            <span class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}" title="{{ item.name.text }}">{{ item.name.text }}</span>
             <span class="jm-face__count"><span class="jm-face__value">{{ item.value.text }}</span> {{ item.unit }}</span>
             <span class="jm-face__more">{% if item.tag %}<span class="jm-tag jm-tag--{{ item.tag.tone }}">{{ item.tag.text }}</span> {% endif %}<span class="jm-face__detail">{{ item.detail }}</span></span>
         </li>
 {% else %}
 {% set late = item.value.tags|first %}
         <li class="jm-face__item">
-            <code class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}">{{ item.name.kind == 'code' ? item.name.text|split('\\')|last : item.name.text }}</code>
+            <code class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}" title="{{ item.name.text }}">{{ item.name.kind == 'code' ? item.name.text|split('\\')|last : item.name.text }}</code>
 {% if item.tag %}
             <span class="jm-tag jm-tag--{{ item.tag.tone }}">{{ item.tag.text }}</span>
 {% endif %}
 {% if item.value.data.at is defined %}
             <time class="jm-face__at" datetime="{{ item.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ item.value.data.at }}" hidden></time>
 {% endif %}
-            <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone : (item.value.tone in ['zero', 'bad', 'warn'] ? ' jm-face__value--' ~ item.value.tone) }}">{{ item.value.text }}</span>
+            <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone : (item.value.tone in ['zero', 'bad', 'warn'] ? ' jm-face__value--' ~ item.value.tone) }}">{{ item.value.text }}{% if item.unit is not null %} <span class="jm-face__unit">{{ item.unit }}</span>{% endif %}</span>
         </li>
 {% endif %}
 {% endfor %}

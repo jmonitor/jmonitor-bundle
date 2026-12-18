@@ -1,0 +1,11 @@
+{% autoescape 'html' %}
+{% set sorts = table.columns|filter(column => column.sort is not null) %}
+{% set current = sorts|filter(column => column.sort == table.sort)|first %}
+<span class="jm-digest__top"><span class="jm-digest__words">{{ table.direction == 'asc' ? 'Bottom' : 'Top' }}{% if counted %}<span class="jm-digest__limit"> {{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Digest::MAX_LINES') }}</span>{% endif %}{% if table.noun is not null %}<span class="jm-digest__noun"> {{ table.noun }}</span>{% endif %} by</span> <button type="button" class="jm-digest__by" id="jm-digest-{{ card }}-by" popovertarget="jm-digest-{{ card }}-sorts" aria-label="{{ current.label|lower }}, change the sort">{{ current.label|lower }}<svg class="jm-digest__chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg></button></span>
+<div class="jm-digest__sorts" id="jm-digest-{{ card }}-sorts" popover role="group" aria-label="Sort {{ title }} by" data-jm-sorts>
+{% for column in sorts %}
+{% set active = column.sort == table.sort %}
+    <button type="button" class="jm-digest__choice" id="jm-digest-{{ card }}-by-{{ column.sort }}"{% if active %} aria-current="true"{% endif %} data-jm-card="{{ card }}" data-jm-card-sort="{{ column.sort }}.{{ turns ? table.directionFor(column.sort) : (active ? table.direction : 'desc') }}">{{ column.label }}{% if active %}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{% if turns %}<path d="{{ table.direction == 'asc' ? 'M8 13V3M4 7l4-4 4 4' : 'M8 3v10M4 9l4 4 4-4' }}"/>{% else %}<path d="M3.5 8.5l3 3 6-7"/>{% endif %}</svg>{% endif %}</button>
+{% endfor %}
+</div>
+{% endautoescape %}

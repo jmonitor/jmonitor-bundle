@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
-/** What a screen of the application says on the page: its tone, a few figures and its first rows, or the parts of its row. */
+/** What a screen of the application says on the page: its tone, a few figures and its first rows, or the cards of its sections. */
 final class Digest
 {
     public const MAX_LINES = 5;
@@ -20,9 +20,9 @@ final class Digest
      * @param bool                     $empty  whether its screen recorded nothing in the period
      * @param list<Alert>              $alerts the checks of its screen that its figures raise
      * @param string                   $none   what it says when it has no table
-     * @param list<CardPart>           $parts  in place of its table, side by side
-     * @param ?string                  $far    what its head adds once the page is read from afar
-     * @param ?DigestFace              $face   what it shows in place of its table once the page is read from afar
+     * @param list<CardPart>           $parts  the cards it is made of, in place of its own
+     * @param ?string                  $far    what its head adds: what a face counts, or what goes with a curve once the page is read from afar
+     * @param ?DigestFace              $face   what it shows in place of its table
      */
     public function __construct(
         public readonly string $id,
