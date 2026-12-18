@@ -139,16 +139,17 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             new Column('problems', 'Problems', false, 'problems'),
         ];
         $sort = $context->sort($card, $columns, 'problems');
-        $messages = self::sorted($this->all($context->reader, $context->period, $context->now, $report), $sort->sort === 'runs' ? 'handled' : $sort->sort, $sort->direction);
+        $messages = self::sorted($this->all($context->reader, $context->period, $context->now, $report), $sort->sort === 'runs' ? 'handled' : $sort->sort, $sort->direction, 'handled');
         $tiles = $this->tiles($report);
         $table = DigestTable::of(
             $columns,
             array_map(static fn(array $message): Row => self::digestRow($message, $context->now), $messages),
             $report->other === null ? [] : [self::digestRow(self::message($report->other), $context->now, true)],
             $sort,
-            'last',
+            'runs',
             followed: false,
         );
+        $shown = \in_array($sort->sort, ['avg', 'last'], true) ? $sort->sort : 'runs';
 
         return new DigestPart(
             $table,
@@ -156,7 +157,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             $tiles,
             new DigestFace(
                 $this->digestFace(),
-                array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'runs'), $table->rows ?? []),
+                array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', $shown), $table->rows ?? []),
                 $table === null ? null : DigestFigure::ofTile($tiles, 'Handled')->value,
                 'handled',
             ),
@@ -275,11 +276,12 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     }
 
     /**
-     * @param list<Message> $messages
+     * @param list<Message>    $messages
+     * @param 'handled'|'last' $then     what orders those the sort leaves equal, the largest first
      *
      * @return list<Message>
      */
-    private static function sorted(array $messages, string $sort, string $direction): array
+    private static function sorted(array $messages, string $sort, string $direction, string $then = 'last'): array
     {
         $sign = $direction === 'asc' ? 1 : -1;
 
@@ -288,7 +290,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             'sent', 'avg', 'p95', 'last' => $a[$sort] <=> $b[$sort],
             'problems' => [$a['failed'], $a['retried']] <=> [$b['failed'], $b['retried']],
             default => $a['handled'] <=> $b['handled'],
-        } ?: $b['last'] <=> $a['last'] ?: strcmp($a['row']->key, $b['row']->key));
+        } ?: $b[$then] <=> $a[$then] ?: strcmp($a['row']->key, $b['row']->key));
 
         return $messages;
     }

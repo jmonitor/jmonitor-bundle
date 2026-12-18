@@ -130,7 +130,11 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             $table,
             $report->rows === [] && $report->other === null,
             $this->tiles($report),
-            new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => FaceItem::of($row, 'name', 'last'), $table->rows ?? [])),
+            new DigestFace($this->digestFace(), array_map(static fn(Row $row): FaceItem => match ($sort->sort) {
+                'runs' => FaceItem::of($row, 'name', 'runs', $row->cells['runs']->text === '1' ? 'run' : 'runs'),
+                'avg' => FaceItem::of($row, 'name', 'avg'),
+                default => FaceItem::of($row, 'name', 'last'),
+            }, $table->rows ?? [])),
         );
     }
 

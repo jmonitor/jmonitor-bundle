@@ -1668,7 +1668,7 @@ final class TemplatesTest extends TestCase
     {
         $tag = static fn(?Tag $tag): Cell => Cell::tags($tag === null ? [] : [$tag]);
         $users = new Digest('users', 'Users', 'bad', [], far: '12 users', face: new DigestFace(DigestFace::AVATARS, [
-            FaceItem::of(new Row('1', ['user' => Cell::user('ada@example.com'), 'requests' => new Cell('291'), 'problems' => $tag(new Tag('3 × 5xx', 'bad'))]), 'user', 'requests'),
+            FaceItem::of(new Row('1', ['user' => Cell::user('ada@example.com'), 'requests' => new Cell('291'), 'problems' => $tag(new Tag('3 × 5xx', 'bad'))]), 'user', 'requests', 'requests'),
             FaceItem::of(new Row('2', ['user' => Cell::user('bob'), 'requests' => new Cell('20'), 'problems' => $tag(null)]), 'user', 'requests'),
             new FaceItem(new Cell('Other users'), new Cell('81'), count: '+7', muted: true),
         ]));
@@ -1688,7 +1688,12 @@ final class TemplatesTest extends TestCase
         static::assertSame(['avatars', 'gauges', 'tiles'], $digests->filter('.jm-digest')->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-face')));
         static::assertSame(['jm-face jm-face--avatars', 'jm-face jm-face--gauges', 'jm-face jm-face--tiles'], [$face('users')->attr('class'), $face('cache')->attr('class'), $face('http')->attr('class')]);
 
-        static::assertSame(['A ada@example.com 291 3 × 5xx', 'B bob 20', '+7 Other users 81'], $items('users'));
+        static::assertSame(['A ada@example.com 291 requests 3 × 5xx', 'B bob 20', '+7 Other users 81'], $items('users'), 'a figure says what it counts');
+        static::assertSame(
+            [['ada@example.com', 'bob', 'Other users'], ['cache.app', 'cache.cold', 'cache.idle'], ['down.example', 'once.example']],
+            array_map(static fn(string $id): array => $face($id)->filter('.jm-face__name[title], .jm-face__pool[title]')->each(static fn(Crawler $name): string => (string) $name->attr('title')), ['users', 'cache', 'http']),
+            'a name a face cuts is whole on hover',
+        );
         static::assertSame(['jm-face__item jm-face__item--bad', 'jm-face__item', 'jm-face__item'], $face('users')->filter('.jm-face__item')->each(static fn(Crawler $item): string => (string) $item->attr('class')));
         static::assertSame([1, 0, 0], $face('users')->filter('.jm-face__item')->each(static fn(Crawler $item): int => $item->filter('.jm-face__avatar > .jm-face__badge .jm-card__dot--bad')->count()), 'a problem is told by the shape of its dot and by its hidden words, not by a ring alone');
         static::assertCount(1, $face('users')->filter('.jm-avatar[data-jm-gravatar]'));
@@ -1741,7 +1746,10 @@ final class TemplatesTest extends TestCase
                 $task('app:soon', Cell::when($at, $now)),
                 $task('app:never', new Cell(Tile::NO_VALUE, 'zero')),
             ]), $listed, '3 tasks'),
-            new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES, [$line('app:import', new Cell('1 h ago · failed', 'bad'))]), $listed),
+            new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES, [
+                $line('app:import', new Cell('1 h ago · failed', 'bad')),
+                new FaceItem(new Cell('app:often', kind: 'code'), new Cell('8'), 'runs'),
+            ]), $listed),
         ];
         $card = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'bad', [], parts: $parts)]))))->filter('.jm-digest--row');
         $part = static fn(int $rank): Crawler => $card->filter('.jm-digest__part')->eq($rank);
@@ -1761,7 +1769,9 @@ final class TemplatesTest extends TestCase
         static::assertSame([(string) ($now - 7200), (string) $at], $part(1)->filter('time.jm-face__at[hidden]')->each(static fn(Crawler $time): string => (string) $time->attr('data-jm-at')), 'the hour is written in the time zone of the browser');
         static::assertCount(0, $part(0)->filter('.jm-face__figure + .jm-face__label, .jm-face__lead'));
 
-        static::assertSame(['app:import 1 h ago · failed'], $part(2)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame(['app:import 1 h ago · failed', 'app:often 8 runs'], $part(2)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('runs', $part(2)->filter('.jm-face__value > .jm-face__unit')->text());
+        static::assertSame(['App\\Message\\SendInvoice', 'App\\Message\\Fine'], $part(0)->filter('.jm-face__name')->each(static fn(Crawler $name): string => (string) $name->attr('title')), 'whole on hover');
         static::assertSame('jm-face__value jm-face__value--bad', $part(2)->filter('.jm-face__item .jm-face__value')->attr('class'));
 
         $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]), $listed)])]))))->filter('.jm-digest--row');
@@ -1893,7 +1903,7 @@ final class TemplatesTest extends TestCase
         ], [], new CardSort('b', chosen: true), noun: $h), far: $h);
         $row = new Row('1', ['name' => new Cell($h), 'runs' => new Cell($h, 'when', data: ['at' => 0]), 'problems' => Cell::tags([])]);
         $sections = new Digest('background', $h, 'ok', [], parts: [
-            new CardPart('background-tasks', $h, new DigestFace(DigestFace::LINES, [FaceItem::of($row, 'name', 'runs')]), self::cardTable([$row], $h), $h),
+            new CardPart('background-tasks', $h, new DigestFace(DigestFace::LINES, [FaceItem::of($row, 'name', 'runs', $h)]), self::cardTable([$row], $h), $h),
             new CardPart('background-messages', $h, new DigestFace(DigestFace::NEXT)),
         ]);
         $context = ['page' => new Page(new StubBlockScreen('overview'), [Block::digests([$digest, $sections])], Period::OneHour, '', '', []), 'path' => 'overview', 'screens' => ['requests', 'background']];
@@ -1901,7 +1911,7 @@ final class TemplatesTest extends TestCase
 
         static::assertStringNotContainsString('<b>', $html);
         static::assertStringNotContainsString('&"x', $html);
-        static::assertSame(48, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
+        static::assertSame(50, substr_count($html, '&lt;b&gt;&amp;&quot;x'));
         static::assertSame('jm-method jm-method--other', (new Crawler($html))->filter('.jm-method')->attr('class'));
 
         foreach (['a string', ['requests'], new \ArrayObject(['id' => 'x', 'tone' => 'bad', 'groups' => []]), new \stdClass(), true, false, null] as $global) {

@@ -342,17 +342,20 @@ final class DigestsTest extends TestCase
 
         static::assertSame([DigestFace::AVATARS, '12 users'], [$digest->face?->kind, $digest->far]);
         static::assertSame([
-            ['unlucky', '5', null, null, '3 × 5xx', null],
-            ['waiting', '20', null, null, '7 slow', null],
-            ['admin', '291', null, null, null, null],
-            ['quiet', '2', null, null, null, null],
-            ['rare', '1', null, null, null, null],
-            ['Other users', '81', null, null, null, '+7'],
+            ['unlucky', '5', 'requests', null, '3 × 5xx', null],
+            ['waiting', '20', 'requests', null, '7 slow', null],
+            ['admin', '291', 'requests', null, null, null],
+            ['quiet', '2', 'requests', null, null, null],
+            ['rare', '1', 'request', null, null, null],
+            ['Other users', '81', 'requests', null, null, '+7'],
         ], self::faced($digest->face), 'the users the card has no room for are counted with their requests');
+
+        $slowest = $this->digest($this->users(), [Family::User->value => new Report([self::user('admin', 291)], null, 1, null, [Metric::USER_DURATION => self::counted(300)])], sorts: ['users' => ['avg', 'desc']]);
+        static::assertSame([['admin', '<1 ms', 'avg', null, null, null], ['Other users', '9', 'requests', null, null, '+']], self::faced($slowest->face), 'a card sorted by the average shows it');
 
         $uncounted = $users(\array_slice($listed, 0, 4), self::user('(other)', 40), 4, 358);
         static::assertSame('5+ users', $uncounted->far);
-        static::assertSame(['Other users', '40', null, null, null, '+'], self::faced($uncounted->face)[4], 'users nobody counted have no number');
+        static::assertSame(['Other users', '40', 'requests', null, null, '+'], self::faced($uncounted->face)[4], 'users nobody counted have no number');
 
         static::assertCount(5, self::faced($users($listed, null, 5, 319)->face), 'without anyone else, no item');
     }
@@ -489,7 +492,7 @@ final class DigestsTest extends TestCase
         ], self::alerts($digest), 'each leads to its section, sorted by what failed');
     }
 
-    public function testAPartWithoutAFailureRestsOnTheLastRunAndTakesItsOwnSort(): void
+    public function testAPartWithoutAFailureRestsOnWhatItsFaceShowsAndTakesItsOwnSort(): void
     {
         $reports = [
             Family::Message->value => new Report([self::counts('App\\Message\\Sent', [Metric::MESSAGE_SENT => 9])], self::counts('(other)', [Metric::MESSAGE_DURATION => 3]), 1),
@@ -500,7 +503,7 @@ final class DigestsTest extends TestCase
         ];
         $digest = $this->digest($this->background(), $reports);
 
-        static::assertSame(['ok', false, 'last', 'last'], [$digest->tone, $digest->empty, self::head($digest, 1)[1], self::head($digest, 2)[1]]);
+        static::assertSame(['ok', false, 'runs', 'last'], [$digest->tone, $digest->empty, self::head($digest, 1)[1], self::head($digest, 2)[1]], 'the messages by their runs, the commands by their last one');
         static::assertSame([['App\\Message\\Sent', '—', '0', '—', ''], ['Other messages', '—', '3', '<1 ms', '']], self::rows($digest, 1), 'a message only sent never ran');
         static::assertNull($digest->parts[0]->table, 'without a task, the part stays without a table');
         static::assertSame(['app:rare', 'app:often'], self::names($digest, 2));
@@ -508,7 +511,12 @@ final class DigestsTest extends TestCase
         $chosen = $this->digest($this->background(), $reports, sorts: ['background' => ['avg', 'desc'], 'background-commands' => ['runs', 'desc']]);
         static::assertSame(['app:often', 'app:rare'], self::names($chosen, 2));
         static::assertSame(['runs', 'desc', []], \array_slice(self::head($chosen, 2), 1), 'its modal has three tables, which keep their own sorts');
-        static::assertSame('last', self::head($chosen, 1)[1]);
+        static::assertSame('runs', self::head($chosen, 1)[1]);
+        static::assertSame([['app:often', '8', 'runs', null, null, null], ['app:rare', '2', 'runs', null, null, null]], self::faced($chosen->parts[2]->face), 'a face shows the figure its card is sorted by');
+
+        $slowest = $this->digest($this->background(), $reports, sorts: ['background-messages' => ['last', 'desc'], 'background-commands' => ['avg', 'desc']]);
+        static::assertSame([['App\\Message\\Sent', '—'], ['Other messages', '—']], array_map(static fn(array $item): array => \array_slice($item, 0, 2), self::faced($slowest->parts[1]->face)));
+        static::assertSame([null, null], array_column(self::faced($slowest->parts[2]->face), 2), 'a duration needs no unit');
     }
 
     public function testATaskDeployedWithAnotherScheduleIsOneRow(): void

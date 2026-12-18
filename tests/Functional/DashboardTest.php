@@ -592,7 +592,7 @@ final class DashboardTest extends WebTestCase
         $cards = $row->filter('section.jm-card.jm-digest__part');
         static::assertSame(['Scheduled tasks', 'Messages', 'Commands'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-digest__head > h2')->text()));
         static::assertSame(['next', 'lines', 'lines'], $cards->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-face')));
-        static::assertSame(['', 'Top by last run', 'Top by last run'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))), 'nothing failed; the tasks follow their next run');
+        static::assertSame(['', 'Top by runs', 'Top by last run'], $cards->each(static fn(Crawler $card): string => implode(',', $card->filter('.jm-digest__top')->each(static fn(Crawler $top): string => $top->text()))), 'nothing failed, so each card says the figure its face shows; the tasks follow their next run');
         static::assertSame(['app:work', 'Ping', 'app:work'], $cards->each(static fn(Crawler $card): string => $card->filter('.jm-face__name')->first()->text()));
         static::assertSame(Ping::class, $cards->eq(1)->filter('.jm-face__name')->attr('title'), 'a class is whole on hover');
         static::assertSame(['3', 'handled'], [$cards->eq(1)->filter('.jm-face__total')->text(), trim(str_replace('3', '', $cards->eq(1)->filter('.jm-face__figure')->text()))]);

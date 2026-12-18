@@ -3213,6 +3213,7 @@ body.jm .jm-table-wrap {
 
 .jm-face__detail,
 .jm-face__count,
+.jm-face__unit,
 .jm-face__more,
 .jm-face__at {
     color: var(--jm-muted);
@@ -3291,6 +3292,15 @@ body.jm .jm-table-wrap {
 .jm-face--avatars .jm-face__value {
     font-size: 22px;
     line-height: 26px;
+}
+
+.jm-face--avatars .jm-face__count {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    column-gap: 5px;
+    max-width: 100%;
 }
 
 .jm-face--gauges .jm-face__items,
