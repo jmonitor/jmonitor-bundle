@@ -136,13 +136,14 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         }
 
         $repeats = $context->repeats();
+        $tiles = $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats));
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             $figures,
-            alerts: $context->alerts($this->id(), $this->label(), $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats))),
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
             table: DigestTable::of(
                 self::cardColumns(),
                 array_map(static fn(ReportRow $row): Row => self::queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),
@@ -150,6 +151,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
                 $sort,
                 self::RESTING,
             ),
+            far: DigestFigure::ofTile($tiles, 'SQL time')->value . ' in SQL',
         );
     }
 

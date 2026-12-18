@@ -3,6 +3,9 @@
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
+{% if digest.far is not null %}
+        <span class="jm-digest__far">{{ digest.far }}</span>
+{% endif %}
 {% if digest.table is not null %}
 {% set sorts = digest.table.columns|filter(column => column.sort is not null) %}
 {% set current = sorts|filter(column => column.sort == digest.table.sort)|first %}

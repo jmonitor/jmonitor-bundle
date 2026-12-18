@@ -157,13 +157,14 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
         $row = static fn(array $route): Row => self::row($route, 0.0, false);
+        $tiles = $this->tiles($totals, $report->series);
 
         return new Digest(
             $this->id(),
             $this->digestTitle(),
             $context->tone($this->id()),
             $figures,
-            alerts: $context->alerts($this->id(), $this->label(), $this->tiles($totals, $report->series)),
+            alerts: $context->alerts($this->id(), $this->label(), $tiles),
             table: DigestTable::of(
                 $columns,
                 array_map($row, \array_slice(self::sorted($routes, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
@@ -172,6 +173,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
                 self::RESTING,
                 'routes',
             ),
+            far: sprintf('avg %s · p95 %s', DigestFigure::ofTile($tiles, 'Average')->value, DigestFigure::ofTile($tiles, 'p95')->value),
         );
     }
 

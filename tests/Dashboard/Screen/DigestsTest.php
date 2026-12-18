@@ -208,6 +208,7 @@ final class DigestsTest extends TestCase
         static::assertSame([['App\\Frequent', '35', '2 min ago'], ['App\\Second', '9', '10 min ago'], ['App\\Third', '3', '15 min ago'], ['App\\Rare', '1', '50 min ago']], self::rows($digest));
         static::assertSame([['Exception', 'Count', 'Last seen'], 'count', 'desc', []], self::head($digest));
         static::assertSame('code', $digest->table?->rows[0]->cells['exception']->kind);
+        static::assertSame('4 classes', $digest->far);
     }
 
     public function testRequestsQueriesAndExceptionsDrawTheirCurveInTheReportOfTheirRows(): void
@@ -220,13 +221,15 @@ final class DigestsTest extends TestCase
         ]);
         $context = $this->context($reader);
 
-        $figures = array_map(static fn(DigestSourceInterface $screen): DigestFigure => $screen->digest($context)->groups[0][0], [$this->requests(), $this->queries(), $this->exceptions()]);
+        $digests = array_map(static fn(DigestSourceInterface $screen): Digest => $screen->digest($context), [$this->requests(), $this->queries(), $this->exceptions()]);
+        $figures = array_map(static fn(Digest $digest): DigestFigure => $digest->groups[0][0], $digests);
 
         static::assertSame(
             [['Requests', '12', null, [0, 5, 7]], ['Queries', '127', null, [1, 2, 3]], ['Exceptions', '48', 'bad', [0, 4, 0]]],
             array_map(static fn(DigestFigure $figure): array => [$figure->label, $figure->value, $figure->tone, $figure->series?->values], $figures),
         );
         static::assertSame([Metric::REQUEST_DURATION, Metric::QUERY_DURATION, Metric::EXCEPTION_COUNT], array_map(static fn(ReportQuery $query): ?string => $query->seriesMetric, $reader->queries));
+        static::assertSame(['avg 10 ms · p95 9 ms', '1.4 s in SQL', '1 class'], array_map(static fn(Digest $digest): ?string => $digest->far, $digests), 'read from afar, their head adds what their count does not say, from the same report');
     }
 
     public function testACardThatListsNothingOfItsOwnNamesTheRest(): void
@@ -509,7 +512,7 @@ final class DigestsTest extends TestCase
             $digest = $this->digest($screen);
 
             static::assertSame($expected[$screen->id()], self::figures($digest), $screen->id());
-            static::assertSame(['ok', null, true], [$digest->tone, $digest->table, $digest->empty], $screen->id());
+            static::assertSame(['ok', null, true, null], [$digest->tone, $digest->table, $digest->empty, $digest->far], $screen->id());
             static::assertSame($screen->id() === 'exceptions' ? 'No exception' : 'Nothing recorded', $digest->none, $screen->id());
             static::assertSame(array_map(static fn(array $group): array => array_column($group, 0), $expected[$screen->id()]), $screen->digestFigures(), $screen->id() . ' awaits the figures it shows');
             static::assertSame($screen instanceof CurveSourceInterface, $digest->curve, $screen->id() . ' awaits the curve it draws');

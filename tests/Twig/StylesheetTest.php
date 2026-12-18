@@ -948,7 +948,7 @@ final class StylesheetTest extends TestCase
         $styled = array_values(array_unique($styled));
         sort($styled);
 
-        $toned = ['jm-pill--bad', 'jm-pill--warn', 'jm-pill__dot'];
+        $toned = ['jm-pill--bad', 'jm-pill--warn', 'jm-pill__dot', 'jm-pills__item--bad', 'jm-pills__item--ok', 'jm-pills__item--warn', 'jm-srv__raised--bad', 'jm-srv__raised--warn'];
         $expected = array_values(array_unique([...$used, ...$toned]));
         sort($expected);
 

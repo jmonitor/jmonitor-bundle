@@ -1268,7 +1268,17 @@ final class TemplatesTest extends TestCase
         static::assertSame(['/host/page/stack/system?menu=3&period=1h', '/host/fragment/stack/system?menu=3&period=1h', 'Server details'], [$open->attr('href'), $open->attr('data-jm-modal'), $open->attr('aria-label')]);
         static::assertSame(
             [['CPU', '7 %', 'CPU · 4 cores'], ['Memory', '91.4 %', 'Memory · 14 GB / 16 GB'], ['Disk', '', 'Disk']],
-            $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value'), $gauge->filter('.jm-srv__label')->text()]),
+            $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->attr('data-jm-figure'), $gauge->attr('data-jm-value'), implode(' ', $gauge->filter('.jm-srv__part')->each(static fn(Crawler $part): string => $part->text()))]),
+        );
+        static::assertSame(
+            [['Memory', 'Warning', 'jm-srv__raised jm-srv__raised--warn', 'jm-card__dot jm-card__dot--warn']],
+            $card->filter('.jm-srv__label .jm-srv__raised')->each(static fn(Crawler $mark): array => [$mark->previousAll()->text(), $mark->text(), $mark->attr('class'), $mark->filter('.jm-card__dot')->attr('class')]),
+            'read from afar, a raised gauge shows its word beside its name',
+        );
+        static::assertSame(
+            [['jm-srv__arc jm-ring--ok', '7 100'], ['jm-srv__arc jm-ring--warn', '91.4 100'], ['jm-srv__arc jm-ring--info', null]],
+            $card->filter('.jm-srv__value svg.jm-srv__arc[aria-hidden="true"]')->each(static fn(Crawler $arc): array => [$arc->attr('class'), $arc->filter('.jm-ring__fill')->count() === 0 ? null : $arc->filter('.jm-ring__fill')->attr('stroke-dasharray')]),
+            'read from afar, each gauge has its arc, empty without a value',
         );
         static::assertSame('The load over 1 minute, against the CPU cores', $card->filter('.jm-srv__gauge')->attr('title'));
         static::assertSame(['7 %', '91.4 % Warning', Tile::NO_VALUE], $card->filter('.jm-digest__value')->each(static fn(Crawler $value): string => $value->text()), 'a raised gauge says its word to a screen reader');
@@ -1338,6 +1348,11 @@ final class TemplatesTest extends TestCase
 
         static::assertCount(0, $card->filter('.jm-pills__head .jm-card__dot, .jm-pills__head > .jm-visually-hidden'), 'its pills tell their tone');
         static::assertSame(['Stack', 'Click a component for its details'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
+        static::assertSame('1 healthy', $card->filter('.jm-pills__head .jm-pills__healthy')->text());
+        static::assertCount(0, $card->filter('.jm-pills__beyond'));
+        static::assertSame(['jm-pills__item jm-pills__item--ok', 'jm-pills__item jm-pills__item--bad', 'jm-pills__item jm-pills__item--unknown'], $card->filter('.jm-pills__list > li')->slice(0, 3)->each(static fn(Crawler $item): ?string => $item->attr('class')));
+        static::assertSame(['2 info checks', 'MySQL does not <b>answer</b>'], $card->filter('.jm-pill > .jm-pill__why.jm-visually-hidden')->each(static fn(Crawler $why): string => $why->text()));
+        static::assertSame(['Reading…'], $card->filter('.jm-pill__version--reading')->each(static fn(Crawler $version): string => $version->text()));
         static::assertSame(
             [
                 ['a', 'jm-component-php', 'jm-pill jm-pill--ok', '/host/page/stack/php?menu=3&period=1h', '/host/fragment/stack/php?menu=3&period=1h', 'php', 'ok', '2 info checks'],
@@ -1406,6 +1421,27 @@ final class TemplatesTest extends TestCase
 
         static::assertSame('No component of the stack is read.', $absent->filter('.jm-card__more')->text());
         static::assertSame(['Not detected PHP'], $absent->filter('.jm-pills__list .jm-pill--off')->each(static fn(Crawler $pill): string => $pill->text()));
+    }
+
+    public function testTheStackCountsWhatIsHealthyAndWhatHasNoRoomOnceReadFromAfar(): void
+    {
+        $head = fn(string ...$tones): Crawler => (new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(pills: array_map(
+            static fn(string $tone, int $rank): ComponentPill => new ComponentPill('c' . $rank, 'C' . $rank, $tone),
+            $tones,
+            array_keys($tones),
+        ))))))->filter('.jm-pills__head');
+
+        static::assertSame(['2 more…', '1 healthy'], $head('bad', 'warn', 'ok', 'unknown', 'warn', 'bad')->filter('.jm-pills__beyond, .jm-pills__healthy')->each(static fn(Crawler $count): string => $count->text()));
+        static::assertSame(['1 healthy'], $head('bad', 'warn', 'ok', 'unknown')->filter('.jm-pills__beyond, .jm-pills__healthy')->each(static fn(Crawler $count): string => $count->text()), 'three components that are not healthy have their room');
+        static::assertCount(0, $head('bad', 'warn')->filter('.jm-pills__beyond, .jm-pills__healthy'), 'what goes well is only counted');
+    }
+
+    public function testACardSaysWhatItsHeadAddsOnceReadFromAfar(): void
+    {
+        $card = fn(Digest $digest): Crawler => (new Crawler($this->mapScreen(['requests'], Block::digests([$digest]))))->filter('section.jm-digest');
+
+        static::assertSame('avg 12 ms · p95 <1 s', $card(new Digest('requests', 'Requests', 'ok', [], far: 'avg 12 ms · p95 <1 s'))->filter('.jm-digest__head > .jm-card__title + .jm-digest__far')->text());
+        static::assertCount(0, $card(new Digest('requests', 'Requests', 'ok', []))->filter('.jm-digest__far'));
     }
 
     public function testACardSaysItsTopBesideItsTitleOrWhatItHasNot(): void
