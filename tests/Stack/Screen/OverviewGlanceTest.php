@@ -52,12 +52,13 @@ final class OverviewGlanceTest extends TestCase
         self::assertSame(['stack/system', 'warn', false, null], [$glance->server->path, $glance->server->tone, $glance->server->reading, $glance->server->reason]);
         self::assertSame(
             [
-                ['php', 'PHP', 'ok', '8.4.23', null, 'stack/php', []],
+                ['php', 'PHP', 'ok', '8.4.23', 'PHP-FPM reached pm.max_children 3 times since PHP-FPM started', 'stack/php', []],
                 ['symfony', 'Symfony', 'bad', '7.4.2', 'Debug mode is on in the prod environment', 'stack/symfony', []],
             ],
             array_map(static fn(ComponentPill $pill): array => [$pill->id, $pill->name, $pill->tone, $pill->version, $pill->hint, $pill->path, $pill->query], $glance->pills),
             'the Info check of PHP-FPM tones nothing',
         );
+        self::assertSame([true, false], array_map(static fn(ComponentPill $pill): bool => $pill->info, $glance->pills));
         self::assertSame('bad', $glance->tone());
         self::assertNull($glance->notice);
     }
@@ -138,6 +139,42 @@ final class OverviewGlanceTest extends TestCase
         self::assertSame('8.4.0', $this->glance(new FakeStackReader(Snapshots::state(['mysql' => [$main]])))->glance()->pills[0]->version, 'without the name of the pill');
         self::assertSame('MariaDB 11.4.2', $this->glance(new FakeStackReader(Snapshots::state(['mysql' => [$legacy]])))->glance()->pills[0]->version, 'another product keeps its name');
         self::assertNull($this->glance(new FakeStackReader(Snapshots::state(['mysql' => [$main, $legacy]])))->glance()->pills[0]->version);
+    }
+
+    public function testAHealthyPillTellsItsInformativeChecksAndOpensTheFirstInstanceThatRaisesOne(): void
+    {
+        $limited = static fn(string $name): InstanceState => new InstanceState($name, $name, null, Snapshots::of(Component::Postgresql, [
+            'postgresql' => ['hidden_sessions' => 4] + DatabasePayloads::postgresqlActivity(),
+            'postgresql.settings' => DatabasePayloads::postgresqlSettings(),
+        ]), new Server($name . ':5432', $name . ':5432'));
+        $pill = fn(array $instances, string ...$ignored): ComponentPill => $this->glance(
+            new FakeStackReader(Snapshots::state(['postgresql' => $instances])),
+            ['postgresql.idle_in_transaction', 'postgresql.blocked_sessions', ...array_values($ignored)],
+        )->glance()->pills[0];
+        $main = self::postgresql('main', true);
+
+        $healthy = $pill([$main]);
+        self::assertSame(['ok', false, null], [$healthy->tone, $healthy->info, $healthy->hint]);
+
+        $informed = $pill([$main, $limited('reports'), $limited('archive')]);
+        self::assertSame(['ok', true, ['connection' => 'reports']], [$informed->tone, $informed->info, $informed->query]);
+        self::assertNotNull($informed->hint);
+        self::assertStringNotContainsString('info checks', $informed->hint, 'one check on two connections is told by its headline');
+
+        $ignored = $pill([$main, $limited('reports')], 'postgresql.limited_role');
+        self::assertSame([false, null], [$ignored->info, $ignored->hint]);
+    }
+
+    public function testAPillThatIsNotHealthyOnlyTellsWhatIsWrong(): void
+    {
+        $state = Snapshots::stack(Snapshots::of(Component::Symfony, [
+            'symfony' => ['debug' => true] + Snapshots::symfony(),
+            'symfony.flex' => ['up_to_date' => false, 'outdated_recipes' => ['symfony/console']],
+        ]));
+
+        $pill = $this->glance(new FakeStackReader($state))->glance()->pills[0];
+
+        self::assertSame(['bad', false, 'Debug mode is on in the prod environment'], [$pill->tone, $pill->info, $pill->hint]);
     }
 
     public function testAnInstanceWithACriticalAndAWarningCheckIsCritical(): void

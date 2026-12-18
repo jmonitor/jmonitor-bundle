@@ -389,7 +389,8 @@ body.jm .jm-header {
     text-overflow: ellipsis;
 }
 
-.jm-version__dot {
+.jm-version__dot,
+.jm-pill__info {
     flex: none;
     box-sizing: border-box;
     width: 8px;
@@ -3263,6 +3264,69 @@ body.jm .jm-table-wrap {
     overflow-wrap: anywhere;
 }
 
+.jm a[aria-busy="true"] {
+    position: relative;
+    cursor: progress;
+}
+
+.jm a[aria-busy="true"] svg {
+    display: none;
+}
+
+.jm a[aria-busy="true"]::after,
+.jm a[aria-busy="true"] .jm-pill__dot::after,
+.jm a[aria-busy="true"] .jm-raised__dot::after,
+.jm a[aria-busy="true"] .jm-sort__icon::after {
+    content: "";
+    display: block;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--jm-text);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: jm-opening .8s linear infinite;
+}
+
+.jm a[aria-busy="true"]::after {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}
+
+.jm a.jm-pill[aria-busy="true"]::after,
+.jm a.jm-raised__item[aria-busy="true"]::after,
+.jm a.jm-sort[aria-busy="true"]::after {
+    content: none;
+}
+
+.jm a[aria-busy="true"] .jm-sort__icon {
+    font-size: 0;
+    opacity: 1;
+}
+
+.jm a.jm-mchecks__headline[aria-busy="true"]::after {
+    position: static;
+    display: inline-block;
+    margin: 0 0 0 8px;
+    vertical-align: -2px;
+}
+
+.jm a.jm-version__badge[aria-busy="true"] > *,
+.jm a.jm-instances__item[aria-busy="true"] > * {
+    opacity: 0;
+}
+
+.jm a.jm-tag[aria-busy="true"] {
+    color: transparent;
+}
+
+@keyframes jm-opening {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
 @keyframes jm-awaited {
     50% {
         opacity: .4;
@@ -4792,5 +4856,20 @@ body.jm .jm-tv {
     .jm-card__dot {
         forced-color-adjust: none;
         color: CanvasText;
+    }
+
+    .jm a.jm-tag[aria-busy="true"] {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        background: Canvas;
+    }
+
+    .jm a[aria-busy="true"]::after,
+    .jm a[aria-busy="true"] .jm-pill__dot::after,
+    .jm a[aria-busy="true"] .jm-raised__dot::after,
+    .jm a[aria-busy="true"] .jm-sort__icon::after {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        border-right-color: transparent;
     }
 }

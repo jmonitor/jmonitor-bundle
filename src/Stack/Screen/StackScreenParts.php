@@ -142,6 +142,24 @@ final class StackScreenParts
     }
 
     /**
+     * What the informative checks of a component say together: the headline of the only one, or else how many they are.
+     *
+     * @param list<Finding> $findings those of its instances, where one check counts once
+     */
+    public static function infos(array $findings): ?string
+    {
+        $headlines = [];
+
+        foreach ($findings as $finding) {
+            if ($finding->severity === Severity::Info) {
+                $headlines[$finding->id] ??= $finding->headline;
+            }
+        }
+
+        return count($headlines) > 1 ? count($headlines) . ' info checks' : (array_values($headlines)[0] ?? null);
+    }
+
+    /**
      * The tone of the worst critical or warning check of an instance, with its headline, or else the tone of its verdict,
      * with what says why the instance shows no value.
      *

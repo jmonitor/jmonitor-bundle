@@ -76,6 +76,9 @@
 {% elseif pill.version is not null %}
                         <span class="jm-pill__version">{{ pill.version }}</span>
 {% endif %}
+{% if pill.info %}
+                        <span class="jm-pill__info" aria-hidden="true"></span>
+{% endif %}
 {% if pill.hint is not null %}
                         <span class="jm-visually-hidden">{{ pill.hint }}</span>
 {% endif %}

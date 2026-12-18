@@ -896,9 +896,11 @@ final class StylesheetTest extends TestCase
         static::assertSame([['grid-column', 'span 12']], self::declarationsOf('.jm .jm-digests[data-jm-cards][data-jm-curves] > .jm-digest--row', null));
     }
 
-    public function testTheDotOfTheVersionIsDrawnByItsBorderWhichForcedColorsKeep(): void
+    public function testTheBlueDotsAreDrawnByTheirBorderWhichForcedColorsKeep(): void
     {
-        static::assertContains(['border', '4px solid var(--jm-gauge-info, var(--jm-primary))'], self::declarationsOf('.jm-version__dot', null));
+        foreach (['.jm-version__dot', '.jm-pill__info'] as $dot) {
+            static::assertContains(['border', '4px solid var(--jm-gauge-info, var(--jm-primary))'], self::declarationsOf($dot, null), $dot);
+        }
     }
 
     public function testTheButtonOfTheWidthHasNoGroundAndItsMarkShowsInForcedColors(): void

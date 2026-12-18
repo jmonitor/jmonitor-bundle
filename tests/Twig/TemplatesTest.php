@@ -1325,7 +1325,7 @@ final class TemplatesTest extends TestCase
         $stack = new StackGlance(
             new ServerCard('ok'),
             [
-                new ComponentPill('php', 'PHP', 'ok', '8.4.3', path: 'stack/php'),
+                new ComponentPill('php', 'PHP', 'ok', '8.4.3', '2 info checks', path: 'stack/php', info: true),
                 new ComponentPill('mysql', 'MySQL', 'bad', hint: 'MySQL does not <b>answer</b>', path: 'stack/mysql', query: ['connection' => 'a/b é']),
                 new ComponentPill('redis', 'Redis', 'unknown', reading: true, path: 'stack/redis'),
             ],
@@ -1339,19 +1339,20 @@ final class TemplatesTest extends TestCase
         static::assertSame(['Stack', 'Click a component for its details'], [$card->filter('h2#jm-stack-components')->text(), $card->filter('.jm-pills__head .jm-card__mention')->text()]);
         static::assertSame(
             [
-                ['a', 'jm-component-php', 'jm-pill jm-pill--ok', '/host/page/stack/php?menu=3&period=1h', '/host/fragment/stack/php?menu=3&period=1h', 'php', 'ok', null],
+                ['a', 'jm-component-php', 'jm-pill jm-pill--ok', '/host/page/stack/php?menu=3&period=1h', '/host/fragment/stack/php?menu=3&period=1h', 'php', 'ok', '2 info checks'],
                 ['a', 'jm-component-mysql', 'jm-pill jm-pill--bad', '/host/page/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', '/host/fragment/stack/mysql?menu=3&period=1h&connection=a%2Fb%20%C3%A9', 'mysql', 'bad', 'MySQL does not <b>answer</b>'],
                 ['a', 'jm-component-redis', 'jm-pill jm-pill--unknown', '/host/page/stack/redis?menu=3&period=1h', '/host/fragment/stack/redis?menu=3&period=1h', 'redis', 'unknown', null],
             ],
             $card->filter('.jm-pills__list > li.jm-pills__item > .jm-pill[data-jm-component]')->each(static fn(Crawler $pill): array => [$pill->nodeName(), $pill->attr('id'), $pill->attr('class'), $pill->attr('href'), $pill->attr('data-jm-modal'), $pill->attr('data-jm-component'), $pill->attr('data-jm-verdict'), $pill->attr('title')]),
         );
         static::assertSame(
-            ['Healthy PHP 8.4.3', 'Critical MySQL MySQL does not <b>answer</b>', 'Unknown Redis Reading…'],
+            ['Healthy PHP 8.4.3 2 info checks', 'Critical MySQL MySQL does not <b>answer</b>', 'Unknown Redis Reading…'],
             $card->filter('.jm-pill[data-jm-component]')->each(static fn(Crawler $pill): string => $pill->text()),
             'the word of its tone first, what its worst check says last, both for a screen reader',
         );
         static::assertCount(0, $card->filter('.jm-pill b'));
         static::assertCount(5, $card->filter('.jm-pill > .jm-pill__dot'));
+        static::assertSame(['php'], $card->filter('.jm-pill > .jm-pill__info[aria-hidden="true"]')->each(static fn(Crawler $dot): ?string => $dot->ancestors()->first()->attr('data-jm-component')));
         static::assertSame(
             [
                 ['button', 'jm-absent-postgresql', 'jm-pill jm-pill--off', 'postgresql', null, null, 'Not detected PostgreSQL', 'jm-card__dot jm-card__dot--off jm-pill__dot'],
