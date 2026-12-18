@@ -182,14 +182,18 @@
                 continue;
             }
 
+            var far = avatar.closest('.jm-face') !== null;
+            var size = far ? 152 : 44;
+
             photo = document.createElement('img');
             photo.className = 'jm-avatar__photo';
             photo.alt = '';
-            photo.width = 44;
-            photo.height = 44;
+            photo.width = size;
+            photo.height = size;
+            photo.loading = far ? 'lazy' : 'eager';
             photo.referrerPolicy = 'no-referrer';
             photo.addEventListener('error', forgetPhoto);
-            photo.src = GRAVATAR + encodeURIComponent(hash) + '?s=44&d=404';
+            photo.src = GRAVATAR + encodeURIComponent(hash) + '?s=' + size + '&d=404';
             avatar.appendChild(photo);
         }
     }

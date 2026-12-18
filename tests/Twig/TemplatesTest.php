@@ -43,9 +43,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ComponentHead;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
@@ -665,6 +667,9 @@ final class TemplatesTest extends TestCase
             'exceptions' => $line,
             'users' => $line,
             'background' => $line,
+            'background-messages' => $line,
+            'background-tasks' => $line,
+            'background-commands' => $line,
             'preferences' => $line,
             'configuration' => $line,
             'stack' => $line,
@@ -1621,6 +1626,146 @@ final class TemplatesTest extends TestCase
         $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('requests', 'Requests'), new AwaitedDigest('background', 'Background', parts: $parts)]))))->filter('.jm-digests');
         static::assertSame('1', $awaited->attr('data-jm-cards'));
         static::assertSame(['Messages', 'Scheduled tasks'], $awaited->filter('.jm-digest--row .jm-digest__part')->each(static fn(Crawler $part): string => $part->text()));
+    }
+
+    public function testACardCarriesWhatItShowsFromAfarBesideItsTable(): void
+    {
+        $tag = static fn(?Tag $tag): Cell => Cell::tags($tag === null ? [] : [$tag]);
+        $users = new Digest('users', 'Users', 'bad', [], far: '12 users', face: new DigestFace(DigestFace::AVATARS, [
+            FaceItem::of(new Row('1', ['user' => Cell::user('ada@example.com'), 'requests' => new Cell('291'), 'problems' => $tag(new Tag('3 × 5xx', 'bad'))]), 'user', 'requests'),
+            FaceItem::of(new Row('2', ['user' => Cell::user('bob'), 'requests' => new Cell('20'), 'problems' => $tag(null)]), 'user', 'requests'),
+            new FaceItem(new Cell('Other users'), new Cell('81'), count: '+7', muted: true),
+        ]));
+        $cache = new Digest('cache', 'Cache', 'warn', [], face: new DigestFace(DigestFace::GAUGES, [
+            FaceItem::of(new Row('1', ['pool' => new Cell('cache.app', kind: 'code'), 'rate' => new Cell('80 %', data: ['share' => 80.0])]), 'pool', 'rate', detail: '758 reads'),
+            FaceItem::of(new Row('2', ['pool' => new Cell('cache.cold', kind: 'code'), 'rate' => new Cell('5 %', 'warn', data: ['share' => 5.0, 'title' => 'Low hit rate'])]), 'pool', 'rate', detail: '40 reads'),
+            FaceItem::of(new Row('3', ['pool' => new Cell('cache.idle', kind: 'code'), 'rate' => new Cell(Tile::NO_VALUE, 'zero')]), 'pool', 'rate', detail: '0 reads'),
+        ]));
+        $http = new Digest('http', 'HTTP calls', 'bad', [], face: new DigestFace(DigestFace::TILES, [
+            FaceItem::of(new Row('1', ['host' => new Cell('down.example'), 'calls' => new Cell('5'), 'problems' => $tag(new Tag('1 no answer', 'bad'))]), 'host', 'calls', 'calls', 'avg 10 ms'),
+            FaceItem::of(new Row('2', ['host' => new Cell('once.example'), 'calls' => new Cell('1'), 'problems' => $tag(null)]), 'host', 'calls', 'call', 'avg 40 ms'),
+        ]));
+        $digests = (new Crawler($this->mapScreen(['users'], Block::digests([$users, $cache, $http]))))->filter('.jm-digests');
+        $face = static fn(string $id): Crawler => $digests->filter('.jm-digest--' . $id . ' > .jm-face');
+        $items = static fn(string $id): array => $face($id)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text());
+
+        static::assertSame(['avatars', 'gauges', 'tiles'], $digests->filter('.jm-digest')->each(static fn(Crawler $card): string => (string) $card->attr('data-jm-face')));
+        static::assertSame(['jm-face jm-face--avatars', 'jm-face jm-face--gauges', 'jm-face jm-face--tiles'], [$face('users')->attr('class'), $face('cache')->attr('class'), $face('http')->attr('class')]);
+
+        static::assertSame(['A ada@example.com 291 3 × 5xx', 'B bob 20', '+7 Other users 81'], $items('users'));
+        static::assertSame(['jm-face__item jm-face__item--bad', 'jm-face__item', 'jm-face__item'], $face('users')->filter('.jm-face__item')->each(static fn(Crawler $item): string => (string) $item->attr('class')));
+        static::assertSame([1, 0, 0], $face('users')->filter('.jm-face__item')->each(static fn(Crawler $item): int => $item->filter('.jm-face__avatar > .jm-face__badge .jm-card__dot--bad')->count()), 'a problem is told by the shape of its dot and by its hidden words, not by a ring alone');
+        static::assertCount(1, $face('users')->filter('.jm-avatar[data-jm-gravatar]'));
+        static::assertSame(['+7', 'true', 'jm-face__name jm-face__name--muted'], [$face('users')->filter('.jm-avatar--rest')->text(), $face('users')->filter('.jm-avatar--rest')->attr('aria-hidden'), $face('users')->filter('.jm-face__name')->eq(2)->attr('class')]);
+
+        static::assertSame(['80 % cache.app 758 reads', '5 % Low hit rate cache.cold 40 reads', '— cache.idle 0 reads'], $items('cache'));
+        static::assertSame(['jm-face__ring jm-ring--ok', 'jm-face__ring jm-ring--warn', 'jm-face__ring jm-ring--ok'], $face('cache')->filter('svg.jm-face__ring')->each(static fn(Crawler $ring): string => (string) $ring->attr('class')));
+        static::assertSame([1, 1, 0], $face('cache')->filter('.jm-face__item')->each(static fn(Crawler $item): int => $item->filter('.jm-ring__fill')->count()), 'a pool without a read has an empty ring');
+        static::assertSame(['80 100', '5 100'], $face('cache')->filter('.jm-ring__fill')->each(static fn(Crawler $fill): string => (string) $fill->attr('stroke-dasharray')));
+        static::assertSame('jm-face__value jm-face__value--zero', $face('cache')->filter('.jm-face__value')->eq(2)->attr('class'));
+
+        static::assertSame(['down.example 5 calls 1 no answer avg 10 ms', 'once.example 1 call avg 40 ms'], $items('http'));
+        static::assertSame('jm-tag jm-tag--bad', $face('http')->filter('.jm-face__more > .jm-tag')->attr('class'));
+
+        static::assertCount(0, (new Crawler($this->mapScreen(['users'], Block::digests([new Digest('users', 'Users', 'ok', [], face: new DigestFace(DigestFace::AVATARS))]))))->filter('.jm-face'), 'a card without a row keeps its empty state');
+    }
+
+    public function testThePartsOfACardCarryTheirHeadAndTheirFace(): void
+    {
+        $at = 1_800_010_800;
+        $now = $at - 10800;
+        $task = static fn(string $name, Cell $next, ?Tag $failed = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'next' => $next, 'problems' => Cell::tags($failed === null ? [] : [$failed])]), 'name', 'next');
+        $line = static fn(string $name, Cell $value, ?Tag $tag = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'value' => $value, 'problems' => Cell::tags($tag === null ? [] : [$tag])]), 'name', 'value');
+        $parts = [
+            new CardPart('background-messages', 'Messages', null, new DigestFace(DigestFace::LINES, [
+                $line('App\\Message\\SendInvoice', new Cell('40'), new Tag('3 failed', 'bad')),
+                $line('App\\Message\\Fine', new Cell('0', 'zero')),
+            ], '134', 'handled')),
+            new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [
+                $task('App\\Task\\Nightly', Cell::late($now - 7200, $now, null, 'bad'), new Tag('5 failed', 'bad')),
+                $task('app:soon', Cell::when($at, $now)),
+                $task('app:never', new Cell(Tile::NO_VALUE, 'zero')),
+            ]), '3 tasks'),
+            new CardPart('background-commands', 'Commands', null, new DigestFace(DigestFace::LINES, [$line('app:import', new Cell('1 h ago · failed', 'bad'))]), 'last runs'),
+        ];
+        $card = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'bad', [], parts: $parts)]))))->filter('.jm-digest--row');
+        $part = static fn(int $rank): Crawler => $card->filter('.jm-digest__part')->eq($rank);
+
+        static::assertSame('3', $card->attr('data-jm-parts'));
+        static::assertSame(['lines', 'next', 'lines'], $card->filter('.jm-digest__part')->each(static fn(Crawler $part): string => (string) $part->attr('data-jm-face')));
+        static::assertSame(['Messages', 'Scheduled tasks 3 tasks', 'Commands last runs'], $card->filter('.jm-digest__part > .jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
+        static::assertSame([1, 1, 1], $card->filter('.jm-face__head')->each(static fn(Crawler $head): int => $head->filter('.jm-card__icon > svg.jm-icon')->count()));
+        static::assertSame(['3 tasks', 'last runs'], $card->filter('.jm-face__head > .jm-face__title + .jm-digest__far')->each(static fn(Crawler $far): string => $far->text()));
+
+        static::assertSame('134 handled', $part(0)->filter('.jm-face--lines > .jm-face__figure')->text());
+        static::assertSame(['SendInvoice 3 failed 40', 'Fine 0'], $part(0)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()), 'a class is read without its namespace');
+        static::assertSame(['jm-face__value', 'jm-face__value jm-face__value--zero'], $part(0)->filter('.jm-face__item .jm-face__value')->each(static fn(Crawler $value): string => (string) $value->attr('class')));
+
+        static::assertSame(['Next', 'Then'], $part(1)->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()));
+        static::assertSame('2 h late Nightly 5 failed', $part(1)->filter('.jm-face__lead')->text());
+        static::assertSame('jm-face__value jm-face__value--bad', $part(1)->filter('.jm-face__lead > .jm-face__value')->attr('class'));
+        static::assertSame(['app:soon in 3 h', 'app:never —'], $part(1)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame([(string) ($now - 7200), (string) $at], $part(1)->filter('time.jm-face__at[hidden]')->each(static fn(Crawler $time): string => (string) $time->attr('data-jm-at')), 'the hour is written in the time zone of the browser');
+        static::assertCount(0, $part(0)->filter('.jm-face__figure + .jm-face__label, .jm-face__lead'));
+
+        static::assertSame(['app:import 1 h ago · failed'], $part(2)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('jm-face__value jm-face__value--bad', $part(2)->filter('.jm-face__item .jm-face__value')->attr('class'));
+
+        $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', null, new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]))])]))))->filter('.jm-digest--row');
+        static::assertSame(['Next'], $alone->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()), 'a single task is followed by none');
+        static::assertSame(['Scheduled tasks'], $alone->filter('.jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
+
+        $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('background', 'Background', parts: array_map(static fn(CardPart $part): CardPart => new CardPart($part->id, $part->title, face: new DigestFace($part->face->kind ?? DigestFace::LINES)), $parts))]))))->filter('.jm-digest--row');
+        static::assertSame(['3', ['lines', 'next', 'lines']], [$awaited->attr('data-jm-parts'), $awaited->filter('.jm-digest__part')->each(static fn(Crawler $part): string => (string) $part->attr('data-jm-face'))]);
+        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $awaited->filter('.jm-digest__part > .jm-face__head')->each(static fn(Crawler $head): string => $head->text()));
+        static::assertCount(0, $awaited->filter('.jm-face'));
+    }
+
+    public function testTheCardsSayHowManyColumnsTheirLastRowHasFromAfar(): void
+    {
+        $curve = static fn(string $id): array => [new Digest($id, ucfirst($id), 'ok', [[DigestFigure::curved(ucfirst($id), 0, null)]]), new AwaitedDigest($id, ucfirst($id), true)];
+        $faced = static fn(string $id, string $kind): array => [new Digest($id, ucfirst($id), 'ok', [], face: new DigestFace($kind)), new AwaitedDigest($id, ucfirst($id), face: new DigestFace($kind))];
+        $row = static function (int $count): array {
+            $parts = array_map(static fn(int $rank): CardPart => new CardPart('background-' . $rank, 'Part ' . $rank, face: new DigestFace(DigestFace::LINES)), range(1, $count));
+
+            return [new Digest('background', 'Background', 'ok', [], parts: $parts), new AwaitedDigest('background', 'Background', parts: $parts)];
+        };
+        $users = $faced('users', DigestFace::AVATARS);
+        $cache = $faced('cache', DigestFace::GAUGES);
+        $http = $faced('http', DigestFace::TILES);
+        $cases = [
+            'every card' => [['4', ''], [$curve('requests'), $users, $cache, $http, $row(3)]],
+            'two parts are two columns too' => [['4', ''], [$curve('requests'), $users, $cache, $http, $row(2)]],
+            'one part' => [['3', ''], [$curve('requests'), $users, $cache, $http, $row(1)]],
+            'a short card alone takes its column' => [['4', null], [$curve('requests'), $users, $cache, $row(3)]],
+            'without users' => [['3', ''], [$curve('requests'), $cache, $http, $row(3)]],
+            'background alone' => [['2', null], [$curve('requests'), $row(3)]],
+            'the curves alone' => [['0', null], [$curve('requests'), $curve('queries')]],
+        ];
+
+        foreach ($cases as $case => [$expected, $cards]) {
+            foreach ([Block::digests(array_column($cards, 0)), Block::awaitedDigests(array_column($cards, 1))] as $block) {
+                $digests = (new Crawler($this->mapScreen(['overview'], $block)))->filter('.jm-digests');
+
+                static::assertSame($expected, [$digests->attr('data-jm-far'), $digests->attr('data-jm-short')], $case);
+            }
+        }
+    }
+
+    public function testAFaceIsEscaped(): void
+    {
+        $h = self::HOSTILE;
+        $tags = Cell::tags([new Tag($h, 'bad')]);
+        $item = static fn(Cell $name, Cell $value): FaceItem => FaceItem::of(new Row('1', ['name' => $name, 'value' => $value, 'tags' => $tags]), 'name', 'value', $h, $h);
+        $faces = array_map(
+            static fn(string $kind): DigestFace => new DigestFace($kind, [$item(new Cell($h . '\\' . $h, kind: 'code'), new Cell($h, 'warn', data: ['title' => $h])), $item(new Cell($h), new Cell($h)), new FaceItem(Cell::user($h), new Cell($h), count: $h)], $h, $h),
+            [DigestFace::AVATARS, DigestFace::GAUGES, DigestFace::TILES, DigestFace::NEXT, DigestFace::LINES],
+        );
+        $html = $this->mapScreen(['overview'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: array_map(static fn(DigestFace $face): CardPart => new CardPart('background-tasks', $h, null, $face, $h), $faces))]));
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('&"x', $html);
+        static::assertCount(5, (new Crawler($html))->filter('.jm-digest__part > .jm-face'));
     }
 
     public function testANarrowCardKeepsTheColumnItIsSortedByAmongTwoThatTakeTheSamePlace(): void

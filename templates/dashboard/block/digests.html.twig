@@ -1,5 +1,7 @@
 {% autoescape 'html' %}
-<div class="jm-digests" data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.parts is empty)|length }}">
+{% set far = block.content|filter(digest => not digest.curve) %}
+{% set short = far|filter(digest => digest.face is not null and digest.face.short)|length > 1 %}
+<div class="jm-digests" data-jm-curves="{{ block.content|filter(digest => digest.curve)|length }}" data-jm-cards="{{ block.content|filter(digest => digest.parts is empty)|length }}" data-jm-far="{{ far|length - (short ? 1 : 0) + far|filter(digest => digest.parts|length > 1)|length }}"{% if short %} data-jm-short{% endif %}>
 {% for digest in block.content %}
     {{ include('@Jmonitor/dashboard/_digest.html.twig', {digest: digest, urls: urls, screens: screens, modals: modals, period: page.period}, with_context = false) }}
 {% endfor %}

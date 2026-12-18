@@ -18,7 +18,9 @@ use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -41,6 +43,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private const OTHER_TASKS = 'Other tasks';
     private const FAILED = 'tasks.failed';
     private const LATE = 'tasks.late';
+    private const FACED = 4;
 
     /**
      * @param bool $recording     whether the runs are recorded: without it, every task would end up late
@@ -112,6 +115,11 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         return true;
     }
 
+    public function digestFace(): string
+    {
+        return DigestFace::NEXT;
+    }
+
     public function digestPart(DigestContext $context, string $card): DigestPart
     {
         $report = $context->reader->read(new ReportQuery($context->period, $context->now, Family::Task));
@@ -124,6 +132,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $sort = $context->sort($card, $columns, 'next', 'asc');
         $tasks = self::sorted($this->tasks($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
         $late = self::late($tasks);
+        $coming = \array_slice(self::sorted($tasks, 'next', 'asc'), 0, self::FACED);
 
         return new DigestPart(
             DigestTable::of(
@@ -135,6 +144,8 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             ),
             $report->rows === [] && $report->other === null && $late === 0,
             $this->tiles($report, $late),
+            new DigestFace($this->digestFace(), array_map(fn(array $task): FaceItem => FaceItem::of($this->digestRow($task, $context->now), 'name', 'next'), $coming)),
+            $tasks === [] ? null : Format::count(\count($tasks), 'task'),
         );
     }
 

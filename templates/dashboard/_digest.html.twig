@@ -1,5 +1,5 @@
 {% autoescape 'html' %}
-<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}">
+<section class="jm-card jm-digest jm-digest--{{ digest.id }}{{ digest.curve ? ' jm-digest--curve' }}{{ digest.parts is not empty ? ' jm-digest--row' }}" aria-labelledby="jm-digest-{{ digest.id }}" data-jm-verdict="{{ digest.tone }}"{% if digest.parts is not empty %} data-jm-parts="{{ digest.parts|length }}"{% endif %}{% if digest.face is not null %} data-jm-face="{{ digest.face.kind }}"{% endif %}>
     <div class="jm-card__head jm-digest__head">
         <span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: digest.id}, with_context = false) }}</span>
         <h2 class="jm-card__title" id="jm-digest-{{ digest.id }}">{{ digest.title }}</h2>
@@ -47,15 +47,24 @@
 {% if digest.table is not null %}
     {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: digest.table, card: digest.id, title: null}, with_context = false) }}
 {% endif %}
+{% if digest.face is not null and digest.face.items is not empty %}
+    {{ include('@Jmonitor/dashboard/_face.html.twig', {face: digest.face}, with_context = false) }}
+{% endif %}
 {% if digest.parts is not empty %}
     <div class="jm-digest__parts{{ digest.parts|length < 3 ? ' jm-digest__parts--two' }}">
 {% for part in digest.parts %}
-        <div class="jm-digest__part" role="group" aria-label="{{ part.title }}">
+        <div class="jm-digest__part" role="group" aria-label="{{ part.title }}"{% if part.face is not null %} data-jm-face="{{ part.face.kind }}"{% endif %}>
+{% if part.face is not null %}
+            <p class="jm-face__head"><span class="jm-card__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: part.id}, with_context = false) }}</span><span class="jm-face__title">{{ part.title }}</span>{% if part.far is not null %} <span class="jm-digest__far">{{ part.far }}</span>{% endif %}</p>
+{% endif %}
 {% if part.table is null %}
             <p class="jm-digest__part-title">{{ part.title }}</p>
             <p class="jm-digest__none">{{ digest.none }}</p>
 {% else %}
             {{ include('@Jmonitor/dashboard/_digest_table.html.twig', {table: part.table, card: part.id, title: part.title}, with_context = false) }}
+{% endif %}
+{% if part.face is not null and part.face.items is not empty %}
+            {{ include('@Jmonitor/dashboard/_face.html.twig', {face: part.face}, with_context = false) }}
 {% endif %}
         </div>
 {% endfor %}
