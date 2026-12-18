@@ -1425,15 +1425,19 @@ final class TemplatesTest extends TestCase
 
     public function testTheStackCountsWhatIsHealthyAndWhatHasNoRoomOnceReadFromAfar(): void
     {
-        $head = fn(string ...$tones): Crawler => (new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(pills: array_map(
+        $pills = static fn(string ...$tones): array => array_map(
             static fn(string $tone, int $rank): ComponentPill => new ComponentPill('c' . $rank, 'C' . $rank, $tone),
             $tones,
             array_keys($tones),
-        ))))))->filter('.jm-pills__head');
+        );
+        $head = fn(string ...$tones): Crawler => (new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(pills: $pills(...$tones))))))->filter('.jm-pills__head');
 
         static::assertSame(['2 more…', '1 healthy'], $head('bad', 'warn', 'ok', 'unknown', 'warn', 'bad')->filter('.jm-pills__beyond, .jm-pills__healthy')->each(static fn(Crawler $count): string => $count->text()));
         static::assertSame(['1 healthy'], $head('bad', 'warn', 'ok', 'unknown')->filter('.jm-pills__beyond, .jm-pills__healthy')->each(static fn(Crawler $count): string => $count->text()), 'three components that are not healthy have their room');
         static::assertCount(0, $head('bad', 'warn')->filter('.jm-pills__beyond, .jm-pills__healthy'), 'what goes well is only counted');
+
+        $noticed = new Crawler($this->mapScreen(['overview'], Block::stack(new StackGlance(pills: $pills('bad', 'warn', 'unknown'), notice: new Notice('bad', 'The cache is out of order')))));
+        static::assertSame('1 more…', $noticed->filter('.jm-pills__beyond')->text(), 'a notice takes the room of one component');
     }
 
     public function testACardSaysWhatItsHeadAddsOnceReadFromAfar(): void

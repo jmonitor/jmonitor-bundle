@@ -55,8 +55,9 @@
             <span class="jm-card__mention">Click a component for its details</span>
 {% endif %}
 {% set healthy = stack.pills|filter(pill => pill.tone == 'ok')|length %}
-{% if stack.pills|length - healthy > 3 %}
-            <span class="jm-pills__beyond">{{ stack.pills|length - healthy - 3 }} more…</span>
+{% set room = stack.notice is null ? 3 : 2 %}
+{% if stack.pills|length - healthy > room %}
+            <span class="jm-pills__beyond">{{ stack.pills|length - healthy - room }} more…</span>
 {% endif %}
 {% if healthy > 0 %}
             <span class="jm-pills__healthy">{{ healthy }} healthy</span>
