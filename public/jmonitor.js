@@ -264,7 +264,8 @@
 
         var rect = toggler.getBoundingClientRect();
         var width = document.documentElement.clientWidth;
-        var listWidth = Math.min(400, width - 32);
+        var scale = Math.max(1, parseFloat(window.getComputedStyle(list).getPropertyValue('--jm-tv-zoom')) || 1);
+        var listWidth = Math.min(400 * scale, width - 32);
 
         list.parentNode.style.setProperty('--jm-raised-top', Math.round(rect.bottom + 8) + 'px');
         list.parentNode.style.setProperty('--jm-raised-left', Math.round(Math.max(16, Math.min(rect.left, width - 16 - listWidth))) + 'px');
@@ -853,6 +854,8 @@
     var sorts = readSorts();
     var resorted = false;
     var tv = null;
+    var renderedPeriod = document.querySelector('a[data-jm-period][aria-current]');
+    var chosenPeriod = null;
 
     if (!url || !content) {
         return;
@@ -1446,6 +1449,10 @@
                 window.clearTimeout(limit);
                 inFlight = false;
 
+                if (chosenPeriod && (asked !== generation || !isCurrent(target) || !(enabled || forced))) {
+                    resorted = true;
+                }
+
                 if (resorted && content === pageContent) {
                     loadSorted();
 
@@ -1462,6 +1469,8 @@
 
                 if (asked !== generation) {
                     refresh();
+                } else {
+                    markChosenPeriod(null);
                 }
 
                 settle();
@@ -1502,19 +1511,34 @@
         button.hidden = false;
 
         button.addEventListener('click', function () {
-            if (!tv) {
-                scrolled = window.scrollY;
-                root.requestFullscreen().catch(function () {
-                    // refused by the browser: the page stays as it is
-                });
+            if (tv) {
+                document.exitFullscreen();
+
+                return;
+            }
+
+            scrolled = window.scrollY;
+            root.requestFullscreen().catch(function () {
+                // refused by the browser: the page stays as it is
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            var link = tv && !liveRefused && isPlainClick(event) ? event.target.closest('a[data-jm-period]') : null;
+
+            if (link) {
+                event.preventDefault();
+                choosePeriod(link);
             }
         });
 
         document.addEventListener('fullscreenchange', function () {
             if (document.fullscreenElement === root && !tv) {
-                enterTv();
+                enterTv(button);
+                nameTvButton(button, 'Leave TV mode');
             } else if (document.fullscreenElement !== root && tv) {
                 leaveTv();
+                nameTvButton(button, 'TV mode');
                 button.focus({ preventScroll: true });
                 window.scrollTo(0, scrolled);
             }
@@ -1529,21 +1553,81 @@
         });
     }
 
-    function enterTv() {
-        var page = document.documentElement.style;
-        var head = root.querySelector('[data-jm-tv-head]');
-        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer], [data-jm-sorts]');
+    function nameTvButton(button, name) {
+        button.setAttribute('aria-label', name);
+        button.title = name;
+    }
 
-        for (var i = 0; i < opened.length; i++) {
-            if (isOpen(opened[i])) {
-                opened[i].hidePopover();
+    // without loading the page of the link, which would leave the full screen
+    function choosePeriod(link) {
+        var address = new URL(window.location.href);
+        var selection = window.getSelection ? window.getSelection() : null;
+
+        address.searchParams.set('period', link.getAttribute('data-jm-period'));
+        window.history.replaceState(window.history.state, '', address.toString());
+        showPeriod();
+        markChosenPeriod(link);
+        markOpening(null);
+
+        if (selection) {
+            selection.removeAllRanges();
+        }
+
+        generation++;
+
+        if (enabled) {
+            refresh();
+        } else if (inFlight) {
+            resorted = true;
+        } else {
+            loadSorted();
+        }
+    }
+
+    function markChosenPeriod(link) {
+        if (chosenPeriod) {
+            chosenPeriod.removeAttribute('aria-busy');
+        }
+
+        chosenPeriod = link;
+
+        if (chosenPeriod) {
+            chosenPeriod.setAttribute('aria-busy', 'true');
+        }
+    }
+
+    function showPeriod() {
+        var period = new URL(window.location.href).searchParams.get('period');
+        var chosen = findIn(document, 'a[data-jm-period]', 'data-jm-period', period) || renderedPeriod;
+        var links = document.querySelectorAll('a[data-jm-period]');
+
+        for (var i = 0; i < links.length; i++) {
+            links[i].classList.toggle('is-active', links[i] === chosen);
+
+            if (links[i] === chosen) {
+                links[i].setAttribute('aria-current', 'true');
+            } else {
+                links[i].removeAttribute('aria-current');
             }
         }
 
+        if (dialog && chosen) {
+            var page = new URL(dialog.getAttribute('data-jm-page-url'), window.location.href);
+
+            page.searchParams.set('period', chosen.getAttribute('data-jm-period'));
+            dialog.setAttribute('data-jm-page-url', page.toString());
+        }
+    }
+
+    function enterTv(button) {
+        var page = document.documentElement.style;
+        var head = root.querySelector('[data-jm-tv-head]');
+
+        hidePopovers();
         tv = { live: enabled, overflow: page.overflow, gutter: page.scrollbarGutter, moved: [], idle: null, lock: null };
-        moveToTv(document.querySelector('[data-jm-slot="alerts"]'), head, head.querySelector('[data-jm-tv-period]'));
-        moveToTv(toggle, head, null);
-        head.inert = true;
+        moveToTv(document.querySelector('[data-jm-slot="version"]'), head);
+        moveToTv(document.querySelector('[data-jm-slot="alerts"]'), head);
+        moveToTv(button.closest('.jm-toolbar'), head);
         pageContent.inert = true;
         page.overflow = 'hidden';
         page.scrollbarGutter = 'auto';
@@ -1564,6 +1648,7 @@
 
         tv = null;
         window.clearTimeout(left.idle);
+        hidePopovers();
         left.moved.forEach(function (move) {
             move.place.replaceWith(move.element);
         });
@@ -1583,12 +1668,22 @@
         }
     }
 
-    function moveToTv(element, head, before) {
+    function hidePopovers() {
+        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer], [data-jm-sorts]');
+
+        for (var i = 0; i < opened.length; i++) {
+            if (isOpen(opened[i])) {
+                opened[i].hidePopover();
+            }
+        }
+    }
+
+    function moveToTv(element, head) {
         if (element) {
             var place = document.createComment('');
 
             element.replaceWith(place);
-            head.insertBefore(element, before);
+            head.appendChild(element);
             tv.moved.push({ element: element, place: place });
         }
     }
@@ -1623,6 +1718,10 @@
         }, function () {
             // refused by the browser: the screen follows the settings of the machine
         });
+    }
+
+    function isPlainClick(event) {
+        return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && Boolean(event.target.closest);
     }
 
     function sameAddress(a, b) {
@@ -1712,17 +1811,13 @@
                     return;
                 }
 
-                if (html === null && !tv) {
+                if (html === null) {
                     window.location.assign(address || window.location.href);
 
                     return;
                 }
 
                 markOpening(null);
-
-                if (tv) {
-                    return;
-                }
 
                 if (content === dialog) {
                     replaceContent(html);
@@ -1773,6 +1868,8 @@
             window.history.pushState({ jmModal: null }, '', address);
         }
 
+        showPeriod();
+
         if (opener) {
             opener.focus({ preventScroll: true });
         }
@@ -1815,7 +1912,7 @@
         });
 
         document.addEventListener('click', function (event) {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !event.target.closest) {
+            if (!isPlainClick(event)) {
                 return;
             }
 
@@ -1862,6 +1959,11 @@
             enabled = liveRefused || !enabled;
             liveRefused = false;
             writePreference(enabled);
+
+            if (tv) {
+                tv.live = enabled;
+            }
+
             applyLive();
         });
     }
