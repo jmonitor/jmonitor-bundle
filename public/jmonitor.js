@@ -1449,6 +1449,10 @@
                 window.clearTimeout(limit);
                 inFlight = false;
 
+                if (chosenPeriod && (asked !== generation || !isCurrent(target) || !(enabled || forced))) {
+                    resorted = true;
+                }
+
                 if (resorted && content === pageContent) {
                     loadSorted();
 

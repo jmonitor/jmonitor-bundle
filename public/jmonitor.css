@@ -4872,7 +4872,7 @@ body.jm .jm-tv {
     }
 
     .jm a.jm-tag[aria-busy="true"],
-.jm a.jm-segmented__item[aria-busy="true"] {
+    .jm a.jm-segmented__item[aria-busy="true"] {
         forced-color-adjust: none;
         border-color: CanvasText;
         background: Canvas;
