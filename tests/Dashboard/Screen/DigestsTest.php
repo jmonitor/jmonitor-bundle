@@ -479,7 +479,7 @@ final class DigestsTest extends TestCase
             ['App\\Message\\Retried', '4', null, null, '2 retried', null],
             ['App\\Message\\Fine', '90', null, null, null, null],
         ], self::faced($digest->parts[1]->face), 'a message is read by its runs');
-        static::assertSame([['App\\Task\\Nightly', '—', null, null, '5 failed', null]], self::faced($digest->parts[0]->face));
+        static::assertSame([['App\\Task\\Nightly', '—', null, 'every day', '5 failed', null]], self::faced($digest->parts[0]->face));
         static::assertSame([
             ['app:import', '1 h ago', null, null, '1 failed', null],
             ['app:export', '30 s ago', null, null, null, null],
@@ -563,10 +563,10 @@ final class DigestsTest extends TestCase
         static::assertSame(['app:far', 'app:last', 'app:later', 'app:soon', 'app:nightly'], array_column(array_map(static fn(Row $row): array => [$row->cells['name']->text], $part->table->rows ?? []), 0));
         static::assertSame([DigestFace::NEXT, '5 tasks'], [$part->face->kind, $part->far]);
         static::assertSame([
-            ['app:nightly', '1 d late', null, null, null, null],
-            ['app:soon', 'in 10 min', null, null, null, null],
-            ['app:later', 'in 30 min', null, null, null, null],
-            ['app:last', 'in 50 min', null, null, null, null],
+            ['app:nightly', '1 d late', null, 'every 1 day', null, null],
+            ['app:soon', 'in 10 min', null, 'every 1 hour', null, null],
+            ['app:later', 'in 30 min', null, 'every 1 hour', null, null],
+            ['app:last', 'in 50 min', null, 'every 1 hour', null, null],
         ], self::faced($part->face), 'the late one first, as it takes the place of the next one');
         static::assertSame('bad', $part->face->items[0]->value->tags[0]->tone ?? null);
 

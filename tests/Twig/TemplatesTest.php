@@ -670,6 +670,9 @@ final class TemplatesTest extends TestCase
             'background-messages' => $line,
             'background-tasks' => $line,
             'background-commands' => $line,
+            'clock' => $line,
+            'late' => $line,
+            'recurrence' => $line,
             'preferences' => $line,
             'configuration' => $line,
             'stack' => $line,
@@ -1733,7 +1736,7 @@ final class TemplatesTest extends TestCase
     {
         $at = 1_800_010_800;
         $now = $at - 10800;
-        $task = static fn(string $name, Cell $next, ?Tag $failed = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'next' => $next, 'problems' => Cell::tags($failed === null ? [] : [$failed])]), 'name', 'next');
+        $task = static fn(string $name, Cell $next, ?Tag $failed = null, ?string $schedule = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'next' => $next, 'problems' => Cell::tags($failed === null ? [] : [$failed])]), 'name', 'next', detail: $schedule);
         $line = static fn(string $name, Cell $value, ?Tag $tag = null): FaceItem => FaceItem::of(new Row($name, ['name' => new Cell($name, kind: 'code'), 'value' => $value, 'problems' => Cell::tags($tag === null ? [] : [$tag])]), 'name', 'value');
         $listed = self::cardTable([new Row('1', ['name' => new Cell('listed'), 'runs' => new Cell('1'), 'problems' => Cell::tags([])])]);
         $parts = [
@@ -1742,8 +1745,8 @@ final class TemplatesTest extends TestCase
                 $line('App\\Message\\Fine', new Cell('0', 'zero')),
             ], '134', 'handled'), $listed),
             new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [
-                $task('App\\Task\\Nightly', Cell::late($now - 7200, $now, null, 'bad'), new Tag('5 failed', 'bad')),
-                $task('app:soon', Cell::when($at, $now)),
+                $task('App\\Task\\Nightly', Cell::late($now - 7200, $now, null, 'bad'), new Tag('5 failed', 'bad'), 'every 1 hour'),
+                $task('app:soon', Cell::when($at, $now), new Tag('1 failed', 'bad'), '0 3 * * *'),
                 $task('app:never', new Cell(Tile::NO_VALUE, 'zero')),
             ]), $listed, '3 tasks'),
             new CardPart('background-commands', 'Commands', new DigestFace(DigestFace::LINES, [
@@ -1762,23 +1765,28 @@ final class TemplatesTest extends TestCase
         static::assertSame(['SendInvoice 3 failed 40', 'Fine 0'], $part(0)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()), 'a class is read without its namespace');
         static::assertSame(['jm-face__value', 'jm-face__value jm-face__value--zero'], $part(0)->filter('.jm-face__item .jm-face__value')->each(static fn(Crawler $value): string => (string) $value->attr('class')));
 
-        static::assertSame(['Next', 'Then'], $part(1)->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame('2 h late Nightly 5 failed', $part(1)->filter('.jm-face__lead')->text());
-        static::assertSame('jm-face__value jm-face__value--bad', $part(1)->filter('.jm-face__lead > .jm-face__value')->attr('class'));
-        static::assertSame(['app:soon in 3 h', 'app:never —'], $part(1)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
+        $labels = static fn(Crawler $card): array => $card->filter('.jm-face--next p.jm-visually-hidden')->each(static fn(Crawler $label): string => $label->text());
+        static::assertSame(['Next', 'Then'], $labels($part(1)));
+        static::assertSame('Next Nightly every 1 hour 5 failed 2 h late', $part(1)->filter('.jm-face__lead')->text());
+        static::assertSame('jm-face__lead jm-face__lead--bad', $part(1)->filter('.jm-face__lead')->attr('class'));
+        static::assertSame('jm-face__value jm-face__value--bad', $part(1)->filter('.jm-face__when > .jm-face__value')->attr('class'));
+        static::assertSame(['every 1 hour', '0 3 * * *'], $part(1)->filter('[title]:not(code)')->each(static fn(Crawler $schedule): string => (string) $schedule->attr('title')), 'a schedule is whole on hover');
+        static::assertSame(['app:soon 0 3 * * * 1 failed in 3 h', 'app:never —'], $part(1)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
         static::assertSame([(string) ($now - 7200), (string) $at], $part(1)->filter('time.jm-face__at[hidden]')->each(static fn(Crawler $time): string => (string) $time->attr('data-jm-at')), 'the hour is written in the time zone of the browser');
-        static::assertCount(0, $part(0)->filter('.jm-face__figure + .jm-face__label, .jm-face__lead'));
+        static::assertCount(0, $part(0)->filter('.jm-face__lead, .jm-face__rail'));
 
         static::assertSame(['app:import 1 h ago · failed', 'app:often 8 runs'], $part(2)->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
         static::assertSame('runs', $part(2)->filter('.jm-face__value > .jm-face__unit')->text());
         static::assertSame(['App\\Message\\SendInvoice', 'App\\Message\\Fine'], $part(0)->filter('.jm-face__name')->each(static fn(Crawler $name): string => (string) $name->attr('title')), 'whole on hover');
         static::assertSame('jm-face__value jm-face__value--bad', $part(2)->filter('.jm-face__item .jm-face__value')->attr('class'));
 
-        $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('app:soon', Cell::when($at, $now))]), $listed)])]))))->filter('.jm-digest--row');
-        static::assertSame(['Next'], $alone->filter('.jm-face__label')->each(static fn(Crawler $label): string => $label->text()), 'a single task is followed by none');
+        $alone = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('App\\Task\\Report::send', Cell::when($at, $now))]), $listed)])]))))->filter('.jm-digest--row');
+        static::assertSame(['Next'], $labels($alone), 'a single task is followed by none');
+        static::assertSame(['Report::send', 'jm-face__lead'], [$alone->filter('.jm-face__lead code')->text(), $alone->filter('.jm-face__lead')->attr('class')]);
+        static::assertCount(0, $alone->filter('.jm-face__more'), 'a task without a schedule nor a failure only has its name');
 
         $undated = (new Crawler($this->mapScreen(['background'], Block::digests([new Digest('background', 'Background', 'ok', [], parts: [new CardPart('background-tasks', 'Scheduled tasks', new DigestFace(DigestFace::NEXT, [$task('app:old', new Cell(Tile::NO_VALUE, 'zero')), $task('app:older', new Cell(Tile::NO_VALUE, 'zero'))]), $listed)])]))))->filter('.jm-digest--row');
-        static::assertCount(0, $undated->filter('.jm-face__label, .jm-face__lead'), 'without a next run, no task is the next one');
+        static::assertSame([0, []], [$undated->filter('.jm-face__lead')->count(), $labels($undated)], 'without a next run, no task is the next one');
         static::assertSame(['app:old —', 'app:older —'], $undated->filter('.jm-face__item')->each(static fn(Crawler $item): string => $item->text()));
 
         $awaited = (new Crawler($this->mapScreen(['background'], Block::awaitedDigests([new AwaitedDigest('background', 'Background', parts: array_map(static fn(CardPart $part): CardPart => new CardPart($part->id, $part->title, new DigestFace($part->face->kind)), $parts))]))))->filter('.jm-digest--row');

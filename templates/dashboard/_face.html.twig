@@ -7,19 +7,31 @@
 {% set led = lead and lead.value.tone != 'zero' %}
 {% if led %}
 {% set late = lead.value.tags|first %}
-    <p class="jm-face__label">Next</p>
-    <div class="jm-face__lead">
-        <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone }}">{{ lead.value.text }}</span>
-        <code class="jm-face__name" title="{{ lead.name.text }}">{{ lead.name.kind == 'code' ? lead.name.text|split('\\')|last : lead.name.text }}</code>
-{% if lead.value.data.at is defined %}
-        <time class="jm-face__at" datetime="{{ lead.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ lead.value.data.at }}" hidden></time>
+    <div class="jm-face__lead{{ late ? ' jm-face__lead--' ~ late.tone }}">
+        <p class="jm-visually-hidden">Next</p>
+        <div class="jm-face__what">
+            <code class="jm-face__name" title="{{ lead.name.text }}">{% for word in (lead.name.kind == 'code' ? lead.name.text|split('\\')|last : lead.name.text)|split(':') %}{% if not loop.first %}:<wbr>{% endif %}{{ word }}{% endfor %}</code>
+{% if lead.detail is not null or lead.tag is not null %}
+            <p class="jm-face__more">
+{% if lead.detail is not null %}
+                <span class="jm-face__every" title="{{ lead.detail }}">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: 'recurrence'}, with_context = false) }}<span class="jm-face__detail">{{ lead.detail }}</span></span>
 {% endif %}
 {% if lead.tag is not null %}
-        <span class="jm-tag jm-tag--{{ lead.tag.tone }}">{{ lead.tag.text }}</span>
+                <span class="jm-tag jm-tag--{{ lead.tag.tone }}">{{ lead.tag.text }}</span>
 {% endif %}
+            </p>
+{% endif %}
+        </div>
+        <p class="jm-face__when">
+            {{ include('@Jmonitor/dashboard/_icon.html.twig', {name: late ? 'late' : 'clock'}, with_context = false) }}
+            <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone }}">{{ lead.value.text }}</span>
+{% if lead.value.data.at is defined %}
+            <time class="jm-face__at" datetime="{{ lead.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ lead.value.data.at }}" hidden></time>
+{% endif %}
+        </p>
     </div>
 {% if face.items|length > 1 %}
-    <p class="jm-face__label">Then</p>
+    <p class="jm-visually-hidden">Then</p>
 {% endif %}
 {% endif %}
     <ul class="jm-face__items">
@@ -58,17 +70,26 @@
             <span class="jm-face__count"><span class="jm-face__value">{{ item.value.text }}</span> {{ item.unit }}</span>
             <span class="jm-face__more">{% if item.tag %}<span class="jm-tag jm-tag--{{ item.tag.tone }}">{{ item.tag.text }}</span> {% endif %}<span class="jm-face__detail">{{ item.detail }}</span></span>
         </li>
-{% else %}
+{% elseif face.kind == 'next' %}
 {% set late = item.value.tags|first %}
+        <li class="jm-face__item">
+            <span class="jm-face__hour">{% if item.value.data.at is defined %}<time class="jm-face__at" datetime="{{ item.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ item.value.data.at }}" hidden></time>{% endif %}</span>
+            <span class="jm-face__rail" aria-hidden="true"></span>
+            <div class="jm-face__what">
+                <code class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}" title="{{ item.name.text }}">{{ item.name.kind == 'code' ? item.name.text|split('\\')|last : item.name.text }}</code>
+{% if item.detail is not null or item.tag is not null %}
+                <span class="jm-face__more">{% if item.detail is not null %}<span class="jm-face__detail" title="{{ item.detail }}">{{ item.detail }}</span> {% endif %}{% if item.tag %}<span class="jm-tag jm-tag--{{ item.tag.tone }}">{{ item.tag.text }}</span>{% endif %}</span>
+{% endif %}
+            </div>
+            <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone : (item.value.tone == 'zero' ? ' jm-face__value--zero') }}">{{ item.value.text }}</span>
+        </li>
+{% else %}
         <li class="jm-face__item">
             <code class="jm-face__name{{ item.muted ? ' jm-face__name--muted' }}" title="{{ item.name.text }}">{{ item.name.kind == 'code' ? item.name.text|split('\\')|last : item.name.text }}</code>
 {% if item.tag %}
             <span class="jm-tag jm-tag--{{ item.tag.tone }}">{{ item.tag.text }}</span>
 {% endif %}
-{% if item.value.data.at is defined %}
-            <time class="jm-face__at" datetime="{{ item.value.data.at|date('c', 'UTC') }}" data-jm-at="{{ item.value.data.at }}" hidden></time>
-{% endif %}
-            <span class="jm-face__value{{ late ? ' jm-face__value--' ~ late.tone : (item.value.tone in ['zero', 'bad', 'warn'] ? ' jm-face__value--' ~ item.value.tone) }}">{{ item.value.text }}{% if item.unit is not null %} <span class="jm-face__unit">{{ item.unit }}</span>{% endif %}</span>
+            <span class="jm-face__value{{ item.value.tone in ['zero', 'bad', 'warn'] ? ' jm-face__value--' ~ item.value.tone }}">{{ item.value.text }}{% if item.unit is not null %} <span class="jm-face__unit">{{ item.unit }}</span>{% endif %}</span>
         </li>
 {% endif %}
 {% endfor %}
