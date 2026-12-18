@@ -861,6 +861,7 @@
     var scope = root.closest('.jm') || document;
     var dialog = scope.querySelector('dialog[data-jm-dialog]');
     var pressedOutside = false;
+    var opening = null;
 
     if (dialog && typeof dialog.showModal !== 'function') {
         dialog = null;
@@ -1224,6 +1225,7 @@
         followCurve();
         revealCurrentRows(row);
         fillSlots();
+        keepOpening();
         tellNodeChange(node);
         receivedAt = Date.now();
         if (content === pageContent) {
@@ -1662,13 +1664,26 @@
         settle();
     }
 
-    function openModal(fragment, address, hash) {
-        var current = frame();
-        var alerts = document.querySelector('[data-jm-raised]');
-
-        if (alerts && isOpen(alerts)) {
-            alerts.hidePopover();
+    function markOpening(link) {
+        if (opening) {
+            opening.removeAttribute('aria-busy');
         }
+
+        opening = link;
+
+        if (opening) {
+            opening.setAttribute('aria-busy', 'true');
+        }
+    }
+
+    function keepOpening() {
+        if (opening && !opening.isConnected) {
+            markOpening(document.getElementById(opening.id));
+        }
+    }
+
+    function openModal(fragment, address, hash, link) {
+        var current = frame();
 
         if (content === dialog && current && sameAddress(current.getAttribute('data-jm-fragment-url'), fragment)) {
             shown(fragment, address, hash);
@@ -1677,6 +1692,8 @@
         }
 
         var asked = ++generation;
+
+        markOpening(link || null);
 
         fetch(new URL(fragment, window.location.href).toString(), {
             credentials: 'same-origin',
@@ -1691,7 +1708,13 @@
                 return null;
             })
             .then(function (html) {
-                if (asked !== generation || tv) {
+                if (asked !== generation) {
+                    return;
+                }
+
+                markOpening(null);
+
+                if (tv) {
                     return;
                 }
 
@@ -1704,6 +1727,12 @@
                 if (content === dialog) {
                     replaceContent(html);
                 } else {
+                    var alerts = document.querySelector('[data-jm-raised]');
+
+                    if (alerts && isOpen(alerts)) {
+                        alerts.hidePopover();
+                    }
+
                     content = dialog;
                     dialog.innerHTML = html;
                     followCurve();
@@ -1730,6 +1759,7 @@
 
         content = pageContent;
         generation++;
+        markOpening(null);
 
         if (dialog.open) {
             dialog.close();
@@ -1797,7 +1827,10 @@
                 closeModal(dialog.getAttribute('data-jm-page-url'));
             } else if (link && (scope.contains(link) || link.closest('[data-jm-slot]'))) {
                 event.preventDefault();
-                openModal(link.getAttribute('data-jm-modal'), link.href, link.hash);
+
+                if (link !== opening) {
+                    openModal(link.getAttribute('data-jm-modal'), link.href, link.hash, link);
+                }
             }
         });
 
