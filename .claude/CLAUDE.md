@@ -210,7 +210,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - The queues are only read by `StackReaderInterface::queues()`, never by the Overview screen nor by the modal of a component.
 - `QueuesBlocks` renders the queues as one tally, whatever their state: counted under `now`, being counted, `Not counted` with its reason, or the last count under `stale`. It renders nothing when no transport is to count, and a count in progress always asks for the rest of the page.
 - A status page is read through `StatusPageFetcher`, a command run through `ProcessRunner`, never through the executor of the library.
-- `ProcessRunner` gives a command the whole environment of the process (`getenv()`): left to Symfony Process, a kernel in debug mode under `php -S` starts it without `PATH` nor `HOME`.
+- `ProcessRunner` gives a command the variables of the environment that neither `$_SERVER` nor `$_ENV` has, never the whole `getenv()`: Symfony Process drops them in debug mode under `php -S`, where the command would start without `PATH` nor `HOME`, and it alone gives `$_ENV` first and removes what a web request sets.
 - The main collector of a component carries the name of the component.
 - What a collector of the library returns is filtered before it is kept.
 - Every collector declares a lifetime (`Lifetime`) and a cost class (`CostClass`). A collector that starts a process or calls a service outside the stack over the network is `CostClass::Slow`.

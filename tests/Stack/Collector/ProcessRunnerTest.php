@@ -106,6 +106,42 @@ final class ProcessRunnerTest extends TestCase
         }
     }
 
+    public function testAVariableTheApplicationReadInAFileKeepsThatValueForTheCommand(): void
+    {
+        $code = 'echo getenv("JMONITOR_PROBE_ENV"), ",", getenv("SYMFONY_DOTENV_VARS");';
+        $runner = new ProcessRunner();
+        $previous = [];
+        foreach (['JMONITOR_PROBE_ENV', 'SYMFONY_DOTENV_VARS'] as $name) {
+            $previous[$name] = [getenv($name), $_SERVER[$name] ?? null, $_ENV[$name] ?? null];
+        }
+        // What Dotenv does where the environment is not in $_SERVER: it does not see the variable, and reads its file.
+        putenv('JMONITOR_PROBE_ENV=environment');
+        $_ENV['JMONITOR_PROBE_ENV'] = $_SERVER['JMONITOR_PROBE_ENV'] = 'file';
+        putenv('SYMFONY_DOTENV_VARS');
+        $_ENV['SYMFONY_DOTENV_VARS'] = $_SERVER['SYMFONY_DOTENV_VARS'] = 'JMONITOR_PROBE_ENV';
+
+        try {
+            self::assertSame('file,JMONITOR_PROBE_ENV', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5)['output']);
+            self::assertSame('file,JMONITOR_PROBE_ENV', $runner->runUntil([\PHP_BINARY, '-r', $code], __DIR__, 5)['output']);
+        } finally {
+            foreach ($previous as $name => [$env, $server, $loaded]) {
+                putenv($env === false ? $name : $name . '=' . $env);
+
+                if ($server === null) {
+                    unset($_SERVER[$name]);
+                } else {
+                    $_SERVER[$name] = $server;
+                }
+
+                if ($loaded === null) {
+                    unset($_ENV[$name]);
+                } else {
+                    $_ENV[$name] = $loaded;
+                }
+            }
+        }
+    }
+
     public function testTheProxyOfAWebRequestNeverReachesTheCommand(): void
     {
         $code = 'echo getenv("HTTP_PROXY");';
@@ -133,8 +169,8 @@ final class ProcessRunnerTest extends TestCase
 
     public function testNoHeaderOfAWebRequestReachesTheCommand(): void
     {
-        $headers = ['HTTP_AUTHORIZATION' => 'Bearer s3cret', 'HTTP_COOKIE' => 'PHPSESSID=s3cret'];
-        $code = 'echo getenv("HTTP_AUTHORIZATION"), ",", getenv("HTTP_COOKIE"), ",", getenv("JMONITOR_PROBE");';
+        $headers = ['HTTP_AUTHORIZATION' => 'Bearer s3cret', 'HTTP_COOKIE' => 'PHPSESSID=s3cret', 'REDIRECT_HTTP_AUTHORIZATION' => 'Bearer s3cret'];
+        $code = 'echo getenv("HTTP_AUTHORIZATION"), ",", getenv("HTTP_COOKIE"), ",", getenv("REDIRECT_HTTP_AUTHORIZATION"), ",", getenv("JMONITOR_PROBE");';
         $runner = new ProcessRunner();
         $previous = [];
         foreach ($headers as $name => $value) {
@@ -144,9 +180,9 @@ final class ProcessRunnerTest extends TestCase
         }
 
         try {
-            self::assertSame(',,1', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE' => '1'])['output']);
-            self::assertSame(',,1', $runner->runUntil([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE' => '1'])['output']);
-            self::assertSame(',,', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5, $headers)['output']);
+            self::assertSame(',,,1', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE' => '1'])['output']);
+            self::assertSame(',,,1', $runner->runUntil([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE' => '1'])['output']);
+            self::assertSame(',,,', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5, $headers)['output']);
         } finally {
             foreach ($previous as $name => [$env, $server]) {
                 putenv($env === false ? $name : $name . '=' . $env);
