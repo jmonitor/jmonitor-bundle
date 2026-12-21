@@ -79,6 +79,33 @@ final class ProcessRunnerTest extends TestCase
         self::assertSame('1,0', $runner->runUntil([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE' => '1'])['output']);
     }
 
+    public function testAVariableOfTheEnvironmentReachesTheCommandWithoutBeingInTheServerArray(): void
+    {
+        $code = 'echo getenv("JMONITOR_PROBE_ENV"), ",", getenv("SHELL_VERBOSITY");';
+        $runner = new ProcessRunner();
+        $verbosity = [getenv('SHELL_VERBOSITY'), $_SERVER['SHELL_VERBOSITY'] ?? null];
+        // What Kernel::boot() does in debug mode: under "php -S", it is then the only variable $_SERVER shares with the environment.
+        putenv('SHELL_VERBOSITY=3');
+        $_SERVER['SHELL_VERBOSITY'] = 3;
+        putenv('JMONITOR_PROBE_ENV=kept');
+        unset($_SERVER['JMONITOR_PROBE_ENV']);
+
+        try {
+            self::assertSame('kept,0', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5)['output']);
+            self::assertSame('kept,0', $runner->runUntil([\PHP_BINARY, '-r', $code], __DIR__, 5)['output']);
+            self::assertSame('given,0', $runner->run([\PHP_BINARY, '-r', $code], __DIR__, 5, ['JMONITOR_PROBE_ENV' => 'given'])['output'], 'what the caller gives wins over the environment');
+        } finally {
+            putenv('JMONITOR_PROBE_ENV');
+            putenv($verbosity[0] === false ? 'SHELL_VERBOSITY' : 'SHELL_VERBOSITY=' . $verbosity[0]);
+
+            if ($verbosity[1] === null) {
+                unset($_SERVER['SHELL_VERBOSITY']);
+            } else {
+                $_SERVER['SHELL_VERBOSITY'] = $verbosity[1];
+            }
+        }
+    }
+
     public function testTheProxyOfAWebRequestNeverReachesTheCommand(): void
     {
         $code = 'echo getenv("HTTP_PROXY");';

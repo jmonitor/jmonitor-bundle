@@ -56,13 +56,17 @@ class ProcessRunner
     }
 
     /**
+     * The whole environment is given: left to itself, Process only keeps the variables $_SERVER has too as soon as
+     * it has one, which is SHELL_VERBOSITY alone in debug mode under a server that keeps the environment out of
+     * $_SERVER. The command would then run without PATH nor HOME.
+     *
      * @param list<string>          $command
      * @param array<string, string> $env
      */
     private static function start(array $command, string $workingDirectory, int $timeout, array $env): Process
     {
         try {
-            $process = new Process($command, $workingDirectory, [...self::ENV, ...$env, ...self::withoutRequestHeaders()], null, $timeout);
+            $process = new Process($command, $workingDirectory, [...self::ENV, ...$env, ...self::withoutRequestHeaders()] + getenv(), null, $timeout);
             $process->start();
         } catch (ProcessLogicException|ProcessRuntimeException $e) {
             throw new MissingPrerequisiteException(sprintf('"%s" cannot be started: %s', $command[0] ?? '', $e->getMessage()), 0, $e);
