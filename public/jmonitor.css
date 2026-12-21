@@ -3273,9 +3273,11 @@ body.jm .jm-table-wrap {
     background: var(--jm-flat-bg);
 }
 
+.jm-face__badge > span,
 .jm-face__badge svg {
     width: 24px;
     height: 24px;
+    margin: 0;
 }
 
 .jm-face--avatars .jm-face__name {
