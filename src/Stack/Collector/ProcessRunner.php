@@ -62,13 +62,26 @@ class ProcessRunner
     private static function start(array $command, string $workingDirectory, int $timeout, array $env): Process
     {
         try {
-            $process = new Process($command, $workingDirectory, [...self::ENV, ...$env, ...self::withoutRequestHeaders()], null, $timeout);
+            $process = new Process($command, $workingDirectory, [...self::ENV, ...$env, ...self::withoutRequestHeaders()] + self::droppedByProcess(), null, $timeout);
             $process->start();
         } catch (ProcessLogicException|ProcessRuntimeException $e) {
             throw new MissingPrerequisiteException(sprintf('"%s" cannot be started: %s', $command[0] ?? '', $e->getMessage()), 0, $e);
         }
 
         return $process;
+    }
+
+    /**
+     * The variables of the environment that neither $_SERVER nor $_ENV has. Process only keeps those $_SERVER has too
+     * as soon as it has one, which is SHELL_VERBOSITY alone in debug mode under a server that keeps the environment
+     * out of $_SERVER: the command would run without PATH nor HOME. The others are left to Process, which gives
+     * $_ENV first and removes what a web request sets.
+     *
+     * @return array<string, string>
+     */
+    private static function droppedByProcess(): array
+    {
+        return array_diff_key(getenv(), $_SERVER, $_ENV);
     }
 
     /**
@@ -79,7 +92,7 @@ class ProcessRunner
         $removed = ['HTTP_PROXY' => false];
 
         foreach ([...array_keys($_SERVER), ...array_keys($_ENV), ...array_keys(getenv())] as $name) {
-            if (\is_string($name) && str_starts_with($name, 'HTTP_')) {
+            if (\is_string($name) && (str_starts_with($name, 'HTTP_') || str_starts_with($name, 'REDIRECT_HTTP_'))) {
                 $removed[$name] = false;
             }
         }
