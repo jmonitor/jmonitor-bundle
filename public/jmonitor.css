@@ -3089,11 +3089,11 @@ body.jm .jm-table-wrap {
 
 .jm [data-jm-face="avatars"] > .jm-face,
 .jm [data-jm-face="avatars"] > .jm-digest__none {
-    min-height: 308px;
+    min-height: 300px;
 }
 
 .jm [data-jm-face="avatars"] > .jm-awaited__lines {
-    height: 308px;
+    height: 300px;
 }
 
 .jm [data-jm-face="gauges"] > .jm-face,
@@ -3166,6 +3166,10 @@ body.jm .jm-table-wrap {
     justify-content: flex-start;
 }
 
+.jm-face--avatars {
+    padding-bottom: 12px;
+}
+
 .jm .jm-face__items {
     display: grid;
     margin: 0;
@@ -3219,7 +3223,7 @@ body.jm .jm-table-wrap {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 20px 12px;
+    gap: 16px 12px;
     padding-top: 8px;
 }
 
