@@ -40,6 +40,7 @@ final class ApacheReadingTest extends TestCase
             'Sending reply' => 1,
             'Keepalive' => 1,
         ], $reading->states, 'the busy states, in the order of the mod_status legend, the empty ones left out');
+        self::assertSame([3, 47], [$reading->busy(), $reading->idle()]);
         self::assertFalse($reading->hasNoIdleWorker());
         self::assertSame(52_000, $reading->requests);
         self::assertSame(1_331_200_000, $reading->bytes);
@@ -86,9 +87,23 @@ final class ApacheReadingTest extends TestCase
         self::assertSame([150, 0, 250, 400], [$reading->usedSlots, $reading->idleSlots, $reading->openSlots, $reading->slots]);
         self::assertSame(['Sending reply' => 120, 'Keepalive' => 30], $reading->states);
 
-        $stopped = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['workers' => ['busy' => 0, 'idle' => 0]] + WebServerPayloads::apache()]), self::today());
+        $stopped = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['workers' => ['busy' => 0, 'idle' => 0], 'scoreboard' => ['.' => 400]] + WebServerPayloads::apache()]), self::today());
 
         self::assertFalse($stopped->hasNoIdleWorker(), 'no worker at all is another matter');
+    }
+
+    public function testTheBusyAndIdleWorkersAreThoseOfTheScoreboardAndOfTheCountersWithoutIt(): void
+    {
+        $stopping = ['workers' => ['busy' => 4, 'idle' => 0], 'scoreboard' => ['W' => 4, 'S' => 2, 'I' => 2, '_' => 12, '.' => 380]] + WebServerPayloads::apache();
+        $reading = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => $stopping]), self::today());
+
+        self::assertSame([8, 12], [$reading->busy(), $reading->idle()], 'mod_status counts neither the workers that start or stop as busy, nor those of a process that stops as idle');
+        self::assertFalse($reading->hasNoIdleWorker(), 'the scoreboard the page draws holds idle workers');
+
+        $counted = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['workers' => ['busy' => 4, 'idle' => 0], 'scoreboard' => null] + WebServerPayloads::apache()]), self::today());
+
+        self::assertSame([4, 0], [$counted->busy(), $counted->idle()]);
+        self::assertTrue($counted->hasNoIdleWorker());
     }
 
     public function testOpenSslIsOnlyReadWhereModSslNamesIt(): void
@@ -169,6 +184,7 @@ final class ApacheReadingTest extends TestCase
             self::assertNull($reading->openssl);
             self::assertSame([null, null, null, null], [$reading->idleSlots, $reading->openSlots, $reading->requests, $reading->bytes]);
             self::assertSame([], $reading->states);
+            self::assertSame([null, null], [$reading->busy(), $reading->idle()]);
             self::assertFalse($reading->hasNoIdleWorker());
             self::assertTrue($reading->requestsPerSecond->isUnavailable());
             self::assertFalse($reading->requestsPerSecond->isPending(), 'no later sample would bring it');

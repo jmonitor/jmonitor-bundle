@@ -105,7 +105,7 @@ final class ApacheDetail implements DetailInterface
             $apache->slotsPercent !== null && $this->checks->judges('apache.workers') => new Mark('ok', self::AVAILABLE),
             default => null,
         };
-        $busy = $apache->usedSlots ?? $apache->busyWorkers;
+        $busy = $apache->busy();
         $parts = [new BigValue('Busy workers', $busy === null ? Sections::MISSING : Figures::count($busy), labelled: true, mark: $word)];
 
         if ($apache->slots !== null && $apache->slots > 0 && $apache->slotsPercent !== null) {

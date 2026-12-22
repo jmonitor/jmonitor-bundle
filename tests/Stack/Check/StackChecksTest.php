@@ -459,6 +459,10 @@ final class StackChecksTest extends TestCase
         yield 'Apache without any worker' => [Component::Apache, ['apache' => self::apacheWorkers(0, 0)], [], 'apache.idle_workers', null];
         yield 'Apache idle workers not told' => [Component::Apache, ['apache' => self::apacheWorkers(3, null)], [], 'apache.idle_workers', null];
         yield 'Apache busy workers not told' => [Component::Apache, ['apache' => self::apacheWorkers(null, 0)], [], 'apache.idle_workers', null];
+        yield 'Apache scoreboard with 1 idle slot' => [Component::Apache, ['apache' => ['scoreboard' => ['W' => 3, '_' => 1, '.' => 396]] + WebServerPayloads::apache()], [], 'apache.idle_workers', null];
+        yield 'Apache scoreboard without idle slot' => [Component::Apache, ['apache' => ['scoreboard' => ['W' => 3, '.' => 397]] + WebServerPayloads::apache()], [], 'apache.idle_workers', Severity::Info];
+        yield 'Apache scoreboard without any worker' => [Component::Apache, ['apache' => ['scoreboard' => ['.' => 400]] + WebServerPayloads::apache()], [], 'apache.idle_workers', null];
+        yield 'Apache scoreboard with idle slots its counters leave out' => [Component::Apache, ['apache' => ['scoreboard' => ['W' => 40, '_' => 12, '.' => 348], 'workers' => ['busy' => 40, 'idle' => 0]] + WebServerPayloads::apache()], [], 'apache.idle_workers', null];
 
         yield 'Nginx connections 84.9 %' => [Component::Nginx, self::nginxConnections(849), [], 'nginx.connections', null];
         yield 'Nginx connections 85 %' => [Component::Nginx, self::nginxConnections(850), [], 'nginx.connections', Severity::Warning];
@@ -641,8 +645,9 @@ final class StackChecksTest extends TestCase
 
         $health = self::checks(['apache.workers'])->health($state);
 
-        self::assertSame([], $health->findings);
+        self::assertSame(['apache.idle_workers'], array_map(static fn(Finding $finding): string => $finding->id, $health->findings), 'every slot taken leaves no idle worker either, which only informs');
         self::assertSame(Verdict::Healthy, $health->verdict(Component::Apache));
+        self::assertSame([], self::checks(['apache.workers', 'apache.idle_workers'])->health($state)->findings);
     }
 
     public function testAValueThatCouldNotBeReadAgainRaisesItsFailure(): void
@@ -1684,7 +1689,7 @@ final class StackChecksTest extends TestCase
      */
     private static function apacheWorkers(?int $busy, ?int $idle): array
     {
-        return ['workers' => array_filter(['busy' => $busy, 'idle' => $idle], static fn(?int $count): bool => $count !== null)] + WebServerPayloads::apache();
+        return ['workers' => array_filter(['busy' => $busy, 'idle' => $idle], static fn(?int $count): bool => $count !== null), 'scoreboard' => null] + WebServerPayloads::apache();
     }
 
     /**

@@ -151,6 +151,34 @@ final class ApacheDetailTest extends TestCase
         );
     }
 
+    public function testTheCardAndItsCheckCountTheSameWorkers(): void
+    {
+        $apache = ['workers' => ['busy' => 4, 'idle' => 0], 'scoreboard' => ['W' => 4, 'S' => 2, 'I' => 2, '.' => 392]] + WebServerPayloads::apache();
+        $snapshot = Snapshots::of(Component::Apache, ['apache' => $apache]);
+        $findings = self::findings($snapshot);
+
+        self::assertSame(
+            ['Busy workers' => '8 [No idle worker]', 'Slots' => 'Busy 8 | Idle 0 | Open slots 392 (info)'],
+            array_slice(self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['workers'][2], 0, 2),
+        );
+        self::assertSame(
+            'Apache has no idle worker, 8 are busy',
+            array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'apache.idle_workers'))[0]->sentence,
+            'the workers that start or stop included, as on the bar',
+        );
+
+        $apache['scoreboard']['_'] = 12;
+        $snapshot = Snapshots::of(Component::Apache, ['apache' => $apache]);
+        $findings = self::findings($snapshot);
+
+        self::assertNotContains('apache.idle_workers', array_map(static fn(Finding $finding): string => $finding->id, $findings));
+        self::assertSame(
+            ['Busy workers' => '8 [Available capacity]', 'Slots' => 'Busy 8 | Idle 12 | Open slots 392 (ok)'],
+            array_slice(self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW))['workers'][2], 0, 2),
+            'no word says that no worker is idle above a bar that shows some',
+        );
+    }
+
     public function testSlotsLeftOutOfTheChecksAreNotSaidToBeFine(): void
     {
         $snapshot = Snapshots::of(Component::Apache, ['apache' => WebServerPayloads::apache()]);

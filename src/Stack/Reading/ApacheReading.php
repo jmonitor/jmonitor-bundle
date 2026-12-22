@@ -62,11 +62,28 @@ final readonly class ApacheReading
     ) {}
 
     /**
+     * The workers at work: the used slots of the scoreboard, else what mod_status counts as busy. The two differ while
+     * workers start or stop, and a page that shows the scoreboard counts on it alone.
+     */
+    public function busy(): ?int
+    {
+        return $this->usedSlots ?? $this->busyWorkers;
+    }
+
+    /**
+     * The workers waiting for a connection, counted as the busy ones are.
+     */
+    public function idle(): ?int
+    {
+        return $this->slots === null ? $this->idleWorkers : $this->idleSlots;
+    }
+
+    /**
      * Whether every started worker is busy: a new request waits for one, or for Apache to start more.
      */
     public function hasNoIdleWorker(): bool
     {
-        return $this->idleWorkers === 0 && $this->busyWorkers !== null && $this->busyWorkers >= 1;
+        return $this->idle() === 0 && $this->busy() !== null && $this->busy() >= 1;
     }
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self

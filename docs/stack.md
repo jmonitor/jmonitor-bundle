@@ -152,7 +152,7 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `frankenphp.worker_queue` | requests are waiting for a worker of a worker script |
 | `frankenphp.worker_crashes` | a worker crashed between two readings (`Info` when only since FrankenPHP started) |
 | `apache.workers` | 90% or more of the slots of the scoreboard are taken (`Critical` at 100%); the scoreboard can hold more slots than `MaxRequestWorkers` |
-| `apache.idle_workers` | no worker is idle (`Info`) |
+| `apache.idle_workers` | no worker is idle while some are busy (`Info`), counted on the scoreboard, or on the counters of `mod_status` without it |
 | `nginx.connections` | open connections reach 85% of `worker_processes` × `worker_connections` (`Critical` from 95%); needs the settings from `nginx -T` |
 | `nginx.refused` | Nginx refused connections between two readings (`Info` when only since it started) |
 | `mysql.connections` | the server holds 80% of its `max_connections` or more (`Critical` from 95%) |
