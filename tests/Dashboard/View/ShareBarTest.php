@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Dashboard\View;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
 use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
 use PHPUnit\Framework\TestCase;
 
 final class ShareBarTest extends TestCase
@@ -38,12 +39,28 @@ final class ShareBarTest extends TestCase
         self::assertSame((float) ShareBar::WIDTH, array_sum(array_column($segments, 'width')));
     }
 
-    private static function bar(int $used, int $spare, int $free): ShareBar
+    public function testATickEndsWhereItsCountDoes(): void
+    {
+        self::assertNull(self::bar(150, 50, 200)->tickAt(), 'no tick is asked for');
+        self::assertSame(297.0, self::bar(150, 50, 200, 300)->tickAt(), 'three quarters of the bar, less its own width');
+        self::assertSame(147.0, self::bar(150, 50, 200, 150)->tickAt(), 'on the end of the part it equals');
+    }
+
+    public function testATickStaysOnTheBar(): void
+    {
+        self::assertSame(397.0, self::bar(150, 50, 200, 400)->tickAt());
+        self::assertSame(397.0, self::bar(150, 50, 200, 401)->tickAt(), 'a count past the whole is drawn at its end');
+        self::assertSame(5.0, self::bar(3, 47, 9_950, 4)->tickAt(), 'never before the end of a part kept visible');
+        self::assertNull(self::bar(150, 50, 200, 0)->tickAt());
+        self::assertNull(self::bar(0, 0, 0, 3)->tickAt(), 'nothing is drawn without a whole');
+    }
+
+    private static function bar(int $used, int $spare, int $free, ?int $tick = null): ShareBar
     {
         return new ShareBar('Slots', [
             new SharePart('used', 'Busy', $used, (string) $used),
             new SharePart('spare', 'Idle', $spare, (string) $spare),
             new SharePart('free', 'Open slots', $free, (string) $free),
-        ], 'info');
+        ], 'info', tick: $tick === null ? null : new ShareTick('Peak', $tick, (string) $tick));
     }
 }

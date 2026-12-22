@@ -61,6 +61,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
 use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
@@ -778,13 +779,13 @@ final class TemplatesTest extends TestCase
         $parts = [
             new Gauge($h, $h, 42.0, 'warn', $h, $h, $h),
             new Gauge($h, Tile::NO_VALUE, null, 'info', hint: $h),
-            new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h), new Figure($h, $h, mark: $mark, link: $h)], $h, true),
+            new FigureList([new Figure($h, $h, $h, $mark, setting: true, badge: 'ok'), new Figure($h, hint: $h), new Figure($h, $h, mark: $mark, link: $h), new Figure($h, $h, detail: $h)], $h, true),
             new BigValue($h, $h, $h),
             new BigValue($h, $h, labelled: true, mark: $mark, hint: $h),
             new BigValue($h, Tile::NO_VALUE, labelled: true, hint: $h),
             new NameList([$h, $h], true),
             new NameList([$h], inline: true),
-            new ShareBar($h, [new SharePart('used', $h, 3, $h, $h), new SharePart('free', $h, 0, $h)], 'warn', $h),
+            new ShareBar($h, [new SharePart('used', $h, 3, $h, $h), new SharePart('free', $h, 0, $h)], 'warn', $h, new ShareTick($h, 2, $h, $h, $mark)),
         ];
         yield 'detail row' => [Block::detailRow(new DetailRow([
             new DetailColumn([new DetailCard($h, $h, [new DetailZone($parts)], badges: [new ValueBadge($h, 'ok', $h), new ValueBadge($h)], age: new BoxAge($h, 'warn', $h))], 2),
@@ -2541,6 +2542,51 @@ final class TemplatesTest extends TestCase
             ['jm-dbar__part jm-dbar__part--used', 'jm-dbar__part jm-dbar__part--spare', 'jm-dbar__part jm-dbar__part--free'],
             $drawn->filter('li.jm-dbar__share > svg.jm-dbar__swatch[aria-hidden="true"] > rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('class')),
         );
+    }
+
+    public function testATickOfAShareBarIsDrawnOverItsPartsAndNamedBeforeWhatIsFree(): void
+    {
+        $bar = new ShareBar('Connections', [
+            new SharePart('used', 'Open', 30, '30'),
+            new SharePart('free', 'Limit', 70, '100', 'max_connections'),
+        ], 'ok', tick: new ShareTick('Peak', 100, '100', 'since the server started', new Mark('warn', 'Limit reached')));
+        $crawler = new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('connections', 'Connections', [new DetailZone([$bar])])]))));
+        $drawn = $crawler->filter('#jm-detail-connections .jm-dbar');
+
+        static::assertSame(
+            [['jm-dbar__part jm-dbar__part--used', '0', '120'], ['jm-dbar__part jm-dbar__part--free', '120', '280'], ['jm-dbar__tick', '397', '3']],
+            $drawn->filter('svg.jm-dbar__bar > rect')->each(static fn(Crawler $rect): array => [$rect->attr('class'), $rect->attr('x'), $rect->attr('width')]),
+        );
+        static::assertSame(
+            [['Open', '30', null, 'Open 30'], ['Peak', '100', 'since the server started', 'Peak 100 Limit reached'], ['Limit', '100', 'max_connections', 'Limit 100']],
+            $drawn->filter('ul.jm-dbar__legend > li.jm-dbar__share')->each(static fn(Crawler $share): array => [$share->attr('data-jm-figure'), $share->attr('data-jm-value'), $share->attr('title'), $share->text()]),
+        );
+        static::assertSame(['jm-tag jm-tag--warn'], $drawn->filter('li[data-jm-figure="Peak"] > span.jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        static::assertSame(
+            ['jm-dbar__part jm-dbar__part--used', 'jm-dbar__tick', 'jm-dbar__part jm-dbar__part--free'],
+            $drawn->filter('li.jm-dbar__share > svg.jm-dbar__swatch[aria-hidden="true"] > rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('class')),
+            'a tick has a shape of its own in the legend',
+        );
+
+        $last = new ShareBar('Statements', [new SharePart('used', 'Reads', 9, '9'), new SharePart('spare', 'Writes', 1, '1')], 'info', tick: new ShareTick('Peak', 0, '0'));
+        $crawler = new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('queries', 'Queries', [new DetailZone([$last])])]))));
+
+        static::assertCount(0, $crawler->filter('svg.jm-dbar__bar > rect.jm-dbar__tick'), 'a tick that counts none is not drawn');
+        static::assertSame(['Reads', 'Writes', 'Peak'], $crawler->filter('li.jm-dbar__share')->each(static fn(Crawler $share): string => (string) $share->attr('data-jm-figure')), 'and is named last where nothing is free');
+    }
+
+    public function testWhatAFigureIsMadeOfIsWrittenBesideItsValueAndLeftOutOfIt(): void
+    {
+        $list = new FigureList([
+            new Figure('Table lock waits', '12.5 %', 'over the last 60 s', new Mark('warn', 'Lock contention'), detail: '25 / 200'),
+            new Figure('Slow queries', '0'),
+        ]);
+        $crawler = new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('queries', 'Queries', [new DetailZone([$list])])]))));
+        $figure = $crawler->filter('#jm-detail-queries [data-jm-figure="Table lock waits"]');
+
+        static::assertSame(['12.5 %', '12.5 % 25 / 200 Lock contention'], [$figure->attr('data-jm-value'), $figure->filter('dd.jm-dlist__value')->text()]);
+        static::assertSame(['25 / 200'], $figure->filter('dd > span.jm-dlist__detail')->each(static fn(Crawler $detail): string => $detail->text()));
+        static::assertCount(0, $crawler->filter('[data-jm-figure="Slow queries"] .jm-dlist__detail'));
     }
 
     public function testWithoutACheckOfTheComponentTheCardSaysThatNoProblemIsDetectedAndThatItCanBeWrong(): void

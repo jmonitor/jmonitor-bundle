@@ -28,18 +28,29 @@ final class MysqlDetailTest extends TestCase
 {
     use DescribesSections;
 
-    private const ROWS = ['cards: version, settings, information', 'cards: traffic', 'cards: innodb', 'cards: efficiency'];
+    private const FIRST = 'cards: version, information, config, uptime';
+    private const REST = ['cards: connections', 'cards: queries', 'cards: innodb'];
 
-    public function testAServerShowsItsVersionSettingsTrafficEngineDatabaseAndSlowestQueries(): void
+    public function testAServerShowsItsVersionUptimeDatabaseConnectionsQueriesBufferPoolAndSlowestQueries(): void
     {
         $snapshot = self::snapshot();
 
         $sections = self::detail()->sections(self::connection($snapshot, new Server('db.internal:3306', 'db.internal:3306')), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertSame([...self::ROWS, 'cards: database', 'Slowest queries'], self::titles($sections));
+        self::assertSame([...self::rows(), 'Slowest queries'], self::titles($sections));
         self::assertSame([
-            'version' => ['Version', ['Active support {ok}'], ['Version' => '8.4.0 (MySQL Community Server - GPL)']],
-            'settings' => ['Settings', [], [
+            'version' => ['Version', ['Active support {ok}'], [
+                'Version' => '8.4.0 (MySQL Community Server - GPL)',
+                'Active support' => 'until 31 Dec 2026',
+                'Security fixes' => 'until 31 Dec 2028',
+            ]],
+            'information' => ['MySQL information', [], [
+                'Address' => 'db.internal:3306',
+                'Server time' => '9 Oct 2025, 08:53 UTC',
+                'Time zone' => 'SYSTEM',
+                'System time zone' => 'UTC',
+            ]],
+            'config' => ['Config', [], [
                 'innodb_buffer_pool_size' => '128 MB',
                 'tmp_table_size' => '16 MB',
                 'max_heap_table_size' => '16 MB',
@@ -55,48 +66,55 @@ final class MysqlDetailTest extends TestCase
                 'character_set_server' => 'utf8mb4',
                 'collation_server' => 'utf8mb4_0900_ai_ci',
             ]],
-            'information' => ['MySQL information', [], [
-                'Address' => 'db.internal:3306',
-                'Server time' => '2025-10-09 08:53 UTC',
-                'Time zone' => 'SYSTEM',
-                'System time zone' => 'UTC',
-                'Uptime' => '1 d',
-            ]],
-            'traffic' => ['Traffic and pressure', [], [
-                'Connection usage' => '30 % (ok, Available capacity, 30 / 100)',
+            'uptime' => ['Uptime', [], ['Uptime' => '1 d', 'Started' => '27 May, 20:26 UTC']],
+            'database' => ['Database · shop', [], ['Size' => '60 MB', 'Data' => '50 MB', 'Indexes' => '10 MB']],
+            'connections' => ['Connections', [], [
+                'Connection usage' => '30 % [Available capacity]',
+                'Connections' => 'Open 30 | Limit 100 (ok) ¦ Peak 45',
                 'Running' => '3',
-                'Peak' => '45 / 100',
-                'Aborted' => '2',
-                'Queries' => '—',
-                'Count' => '12 {warn}',
-                'slow_query_log' => 'on {ok}',
-                'long_query_time' => '1 s',
+                'Failed attempts' => '2',
+                'Dropped clients' => '1',
+                'Thread cache misses' => '0.6 % (7 / 1,100)',
             ]],
-            'innodb' => ['InnoDB engine', [], [
-                'Buffer pool usage' => '87.5 % (info)',
-                'Buffer pool hit rate' => '99 % (ok, Optimal)',
+            'queries' => ['Queries', [], [
+                'Queries per second' => '—',
+                'Statements' => 'Reads 900 | Writes 200 (info)',
+                'Insert' => '120',
+                'Update' => '60',
+                'Delete' => '20',
+                'Slow queries' => '12 {warn}',
+                'Temporary tables on disk' => '13.3 % (20 / 150)',
+                'Table lock waits' => '0.2 % (3 / 1,100)',
+            ]],
+            'innodb' => ['InnoDB buffer pool', [], [
+                'Buffer pool usage' => '87.5 %',
+                'Buffer pool' => 'Data 112 MB | Free 16 MB (info)',
+                'Hit rate' => '99 % [Optimal]',
                 'Reads' => '—',
                 'Writes' => '—',
+                'Read' => '9 MB',
+                'Written' => '3 MB',
             ]],
-            'efficiency' => ['Efficiency and friction', [], [
-                'Temporary tables on disk' => '13.3 % (ok, Mostly in memory, 20 / 150)',
-                'Table lock waits' => '0.2 % (info, 3 / 1,100)',
-                'Thread cache misses' => '0.6 % (info, 7 / 1,100)',
-            ]],
-            'database' => ['Database · shop', [], ['Data' => '50 MB', 'Indexes' => '10 MB', 'Total' => '60 MB']],
         ], self::plain(self::cards($sections)));
 
         $hints = self::plain(self::cardHints($sections));
-        self::assertSame('at the next refresh', $hints['traffic / Queries']);
-        self::assertSame('since the server started', $hints['traffic / Peak']);
-        self::assertSame('longer than 1 s, since the server started', $hints['traffic / Count']);
-        self::assertSame('since the server started', $hints['innodb / Buffer pool hit rate']);
-        self::assertSame('since the server started', $hints['efficiency / Temporary tables on disk']);
-        self::assertSame('threads created for new connections since the server started', $hints['efficiency / Thread cache misses']);
-        self::assertSame([2, 3, 3], array_map(static fn(DetailCard $card): int => $card->weight, array_slice(self::detailCards($sections), 0, 3)));
-        self::assertSame([false, true, true], array_map(static fn(DetailCard $card): bool => $card->bounded, array_slice(self::detailCards($sections), 0, 3)), 'the settings and the information scroll');
+        self::assertSame('at the next refresh', $hints['queries / Queries per second']);
+        self::assertSame(['since the server started', 'max_connections'], [$hints['connections / Connections / Peak'], $hints['connections / Connections / Limit']]);
+        self::assertSame('threads at work, those the server runs for itself included', $hints['connections / Running']);
+        self::assertSame('connections a client left without closing since the server started', $hints['connections / Dropped clients']);
+        self::assertSame('threads created for new connections since the server started', $hints['connections / Thread cache misses']);
+        self::assertSame('SELECT statements since the server started', $hints['queries / Statements / Reads']);
+        self::assertSame('longer than 1 s, since the server started', $hints['queries / Slow queries']);
+        self::assertSame('since the server started', $hints['queries / Temporary tables on disk']);
+        self::assertSame('since the server started', $hints['innodb / Hit rate']);
+        self::assertSame('of the 128 MB of innodb_buffer_pool_size', $hints['innodb / Buffer pool']);
+        self::assertSame(
+            ['information', 'config'],
+            array_values(array_map(static fn(DetailCard $card): string => $card->key, array_filter(self::detailCards($sections), static fn(DetailCard $card): bool => $card->aside))),
+            'the settings stand beside the rest, with the checks',
+        );
 
-        $table = $sections[5];
+        $table = $sections[4];
         self::assertInstanceOf(Table::class, $table);
         self::assertSame(['the slowest on average since the server started', true], [$table->hint, $table->titled], 'its hint is read on hover of its title');
         self::assertSame(['query', 'executions', 'average', 'max', 'total'], array_map(static fn(Column $column): string => $column->id, $table->columns));
@@ -117,24 +135,23 @@ final class MysqlDetailTest extends TestCase
         $cards = self::plain(self::cards($sections));
         $hints = self::plain(self::cardHints($sections));
 
-        self::assertSame('10.0 q/s', $cards['traffic'][2]['Queries']);
-        self::assertSame(['99 % (ok, Optimal)', '2.0 reads/s', '1.0 writes/s'], [$cards['innodb'][2]['Buffer pool hit rate'], $cards['innodb'][2]['Reads'], $cards['innodb'][2]['Writes']]);
-        self::assertSame('1.4 % (ok, Minimal contention, 3 / 203)', $cards['efficiency'][2]['Table lock waits'], 'enough locks between the samples: its check judges it');
-        self::assertSame('over the last 60 s', $hints['traffic / Queries']);
-        self::assertSame('over the last 60 s', $hints['innodb / Buffer pool hit rate']);
-        self::assertSame('over the last 60 s', $hints['efficiency / Table lock waits']);
+        self::assertSame('10.0 q/s', $cards['queries'][2]['Queries per second']);
+        self::assertSame(['99 % [Optimal]', '2.0 reads/s', '1.0 writes/s'], [$cards['innodb'][2]['Hit rate'], $cards['innodb'][2]['Reads'], $cards['innodb'][2]['Writes']]);
+        self::assertSame('1.4 % (3 / 203)', $cards['queries'][2]['Table lock waits'], 'a share its check lets pass carries no word');
+        self::assertSame('over the last 60 s', $hints['queries / Queries per second']);
+        self::assertSame('over the last 60 s', $hints['innodb / Hit rate']);
+        self::assertSame('over the last 60 s', $hints['queries / Table lock waits']);
     }
 
-    public function testAGaugeWhoseCheckIsIgnoredIsOnlyAnInformation(): void
+    public function testAValueWhoseCheckIsIgnoredCarriesNoWord(): void
     {
         $snapshot = self::snapshot();
         $checks = new StackChecks(['mysql.connections', 'mysql.buffer_pool_hit_rate'], false, new MockClock('@' . Snapshots::NOW));
 
         $cards = self::plain(self::cards((new MysqlDetail($checks))->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
-        self::assertSame('30 % (info, 30 / 100)', $cards['traffic'][2]['Connection usage']);
-        self::assertSame('99 % (info)', $cards['innodb'][2]['Buffer pool hit rate']);
-        self::assertSame('13.3 % (ok, Mostly in memory, 20 / 150)', $cards['efficiency'][2]['Temporary tables on disk']);
+        self::assertSame(['30 %', 'Open 30 | Limit 100 (info) ¦ Peak 45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Connections']]);
+        self::assertSame('99 %', $cards['innodb'][2]['Hit rate']);
     }
 
     public function testARateSinceTheStartOfAServerJustStartedIsNotJudged(): void
@@ -143,8 +160,8 @@ final class MysqlDetailTest extends TestCase
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
-        self::assertSame('99 % (info)', $cards['innodb'][2]['Buffer pool hit rate']);
-        self::assertSame('13.3 % (info, 20 / 150)', $cards['efficiency'][2]['Temporary tables on disk']);
+        self::assertSame('99 %', $cards['innodb'][2]['Hit rate']);
+        self::assertSame('13.3 % (20 / 150)', $cards['queries'][2]['Temporary tables on disk']);
     }
 
     public function testMoreReadsFromTheDiskThanRequestsShowNoHitRate(): void
@@ -155,12 +172,12 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
 
-        self::assertSame('— (info)', self::plain(self::cards($sections))['innodb'][2]['Buffer pool hit rate']);
-        self::assertSame('too few reads yet', self::cardHints($sections)['innodb / Buffer pool hit rate']);
+        self::assertSame('—', self::plain(self::cards($sections))['innodb'][2]['Hit rate']);
+        self::assertSame('too few reads yet', self::cardHints($sections)['innodb / Hit rate']);
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'mysql.buffer_pool_hit_rate'));
     }
 
-    public function testCountersTooLowSinceTheServerStartedLeaveTheirGaugesUnjudged(): void
+    public function testCountersTooLowSinceTheServerStartedLeaveTheirSharesUnjudged(): void
     {
         $status = ['Innodb_buffer_pool_read_requests' => '232', 'Innodb_buffer_pool_reads' => '152', 'Created_tmp_tables' => '5', 'Created_tmp_disk_tables' => '2'] + DatabasePayloads::mysqlStatus();
         $snapshot = self::snapshot(['mysql' => $status]);
@@ -169,22 +186,23 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame('34.4 % (info)', $cards['innodb'][2]['Buffer pool hit rate']);
-        self::assertSame('40 % (info, 2 / 5)', $cards['efficiency'][2]['Temporary tables on disk']);
-        self::assertSame('since the server started', self::cardHints($sections)['innodb / Buffer pool hit rate']);
+        self::assertSame('34.4 %', $cards['innodb'][2]['Hit rate']);
+        self::assertSame('40 % (2 / 5)', $cards['queries'][2]['Temporary tables on disk']);
+        self::assertSame('since the server started', self::cardHints($sections)['innodb / Hit rate']);
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => in_array($finding->id, ['mysql.buffer_pool_hit_rate', 'mysql.disk_temporary_tables'], true)));
     }
 
-    public function testARaisedCheckGivesItsToneToItsGauge(): void
+    public function testARaisedCheckGivesItsToneAndItsWordToItsValue(): void
     {
         $status = ['Threads_connected' => '96', 'Innodb_buffer_pool_reads' => '220000', 'Created_tmp_disk_tables' => '60'] + DatabasePayloads::mysqlStatus();
         $snapshot = self::snapshot(['mysql' => $status]);
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)));
 
-        self::assertSame('96 % (bad, Connection limit risk, 96 / 100)', $cards['traffic'][2]['Connection usage']);
-        self::assertSame('80 % (warn, Suboptimal)', $cards['innodb'][2]['Buffer pool hit rate']);
-        self::assertSame('40 % (warn, Disk-heavy queries, 60 / 150)', $cards['efficiency'][2]['Temporary tables on disk']);
+        self::assertSame(['96 % [Connection limit risk]', 'Open 96 | Limit 100 (bad) ¦ Peak 45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Connections']]);
+        self::assertSame('80 % [Suboptimal]', $cards['innodb'][2]['Hit rate']);
+        self::assertSame('40 % (60 / 150) [Disk-heavy queries]', $cards['queries'][2]['Temporary tables on disk']);
+        self::assertSame('0.2 % (3 / 1,100)', $cards['queries'][2]['Table lock waits'], 'the share beside it keeps none');
     }
 
     public function testASlowQueryLogThatIsOffAndNoSlowQueryWearTheirBadges(): void
@@ -196,8 +214,8 @@ final class MysqlDetailTest extends TestCase
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
-        self::assertSame(['0 {ok}', 'off {warn}'], [$cards['traffic'][2]['Count'], $cards['traffic'][2]['slow_query_log']]);
-        self::assertSame(['off {warn}', 'off'], [$cards['settings'][2]['slow_query_log'], $cards['settings'][2]['log_bin']]);
+        self::assertSame('0 {ok}', $cards['queries'][2]['Slow queries']);
+        self::assertSame(['off {warn}', 'off'], [$cards['config'][2]['slow_query_log'], $cards['config'][2]['log_bin']]);
     }
 
     public function testAnEndedVersionSaysSoOnItsCardAndInItsCheck(): void
@@ -209,7 +227,7 @@ final class MysqlDetailTest extends TestCase
         $card = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW)))['version'];
 
         self::assertContains('mysql.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '8.1.0 (MySQL Community Server - GPL)']], $card);
+        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '8.1.0 (MySQL Community Server - GPL)', 'Active support' => 'ended 25 Nov 2023', 'Security fixes' => 'ended 31 Dec 2025']], $card);
     }
 
     public function testMariadbNamesItsCardsAndHasNoCachedSizes(): void
@@ -232,9 +250,10 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection(self::snapshot(['mysql.variables' => $variables])), [], Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame(['— (info, 30)', '45'], [$cards['traffic'][2]['Connection usage'], $cards['traffic'][2]['Peak']]);
-        self::assertSame('connection limit unknown', self::cardHints($sections)['traffic / Connection usage']);
-        self::assertSame('—', $cards['settings'][2]['max_connections']);
+        self::assertSame(['—', '30', '45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Open'], $cards['connections'][2]['Peak']]);
+        self::assertArrayNotHasKey('Connections', $cards['connections'][2], 'no bar without its whole');
+        self::assertSame('connection limit unknown', self::cardHints($sections)['connections / Connection usage']);
+        self::assertSame('—', $cards['config'][2]['max_connections']);
     }
 
     public function testAConnectionWithoutDatabaseHasNoDatabaseCard(): void
@@ -243,7 +262,7 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(new InstanceState('main', null, null, $snapshot), [], Snapshots::NOW);
 
-        self::assertSame(self::ROWS, self::titles($sections));
+        self::assertSame(self::rows(false), self::titles($sections));
         self::assertArrayNotHasKey('Address', self::cards($sections)['information'][2], 'an address is only told when it is known');
     }
 
@@ -251,8 +270,8 @@ final class MysqlDetailTest extends TestCase
     {
         $snapshot = self::snapshot(states: ['mysql.sizes' => ResultState::Pending, 'mysql.slow_queries' => ResultState::Busy]);
 
-        self::assertSame([...self::ROWS, 'reading', 'reading'], self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)), 'one per collector: the screen keeps a single one');
-        self::assertSame(self::ROWS, self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW, false)));
+        self::assertSame([...self::rows(false), 'reading', 'reading'], self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)), 'one per collector: the screen keeps a single one');
+        self::assertSame(self::rows(false), self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW, false)));
     }
 
     public function testWithoutPerformanceSchemaTheTableIsLeftOutAndItsCheckSaysWhy(): void
@@ -263,7 +282,7 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW);
 
-        self::assertSame([...self::ROWS, 'cards: database'], self::titles($sections), 'neither table nor notice');
+        self::assertSame(self::rows(), self::titles($sections), 'neither table nor notice');
         self::assertSame(
             [['mysql.slow_queries.failed', 'Info', 'The slowest queries could not be read', $reason]],
             array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], $findings),
@@ -274,7 +293,7 @@ final class MysqlDetailTest extends TestCase
     {
         $snapshot = self::snapshot(['mysql.slow_queries' => ['queries' => []]]);
 
-        self::assertSame([...self::ROWS, 'cards: database'], self::titles(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)));
+        self::assertSame(self::rows(), self::titles(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)));
     }
 
     public function testTheCachedSizesSaySoOnHoverOfTheirFigures(): void
@@ -283,7 +302,7 @@ final class MysqlDetailTest extends TestCase
 
         self::assertSame(
             ['as cached by MySQL, up to a day old', 'as cached by MySQL, up to a day old', 'as cached by MySQL, up to a day old'],
-            [$hints['database / Data'], $hints['database / Indexes'], $hints['database / Total']],
+            [$hints['database / Size'], $hints['database / Data'], $hints['database / Indexes']],
         );
     }
 
@@ -293,7 +312,7 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['cards: traffic', 'cards: innodb', 'cards: efficiency', 'cards: database', 'Slowest queries'], self::titles($sections), 'the cards of the settings are left out, without a notice');
+        self::assertSame(['cards: uptime, database', ...self::REST, 'Slowest queries'], self::titles($sections), 'the cards of the settings are left out, without a notice');
         self::assertSame(
             ['mysql.variables.failed', 'Info', 'The MySQL settings could not be read', Snapshots::FAILURE],
             array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], self::findings($snapshot))[0],
@@ -325,7 +344,7 @@ final class MysqlDetailTest extends TestCase
         self::assertSame(['mysql.failed' => 'Nothing answers.'], $causes($dead), 'the main check tells it once');
         self::assertSame([], self::detail()->sections(self::connection($denied), [], Snapshots::NOW));
         self::assertSame(['mysql.failed' => 'Nothing answers.', 'mysql.slow_queries.failed' => 'Access denied.'], $causes($denied));
-        self::assertSame([...self::ROWS, 'Slowest queries'], self::titles(self::detail()->sections(self::connection($answering), [], Snapshots::NOW)), 'the server answers: only the sizes cannot be read');
+        self::assertSame([...self::rows(false), 'Slowest queries'], self::titles(self::detail()->sections(self::connection($answering), [], Snapshots::NOW)), 'the server answers: only the sizes cannot be read');
         self::assertSame(['mysql.sizes.failed' => 'Nothing answers.'], $causes($answering));
     }
 
@@ -342,7 +361,7 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($dead), [], Snapshots::NOW);
 
-        self::assertSame(self::ROWS, self::titles($sections));
+        self::assertSame(self::rows(false), self::titles($sections));
         self::assertSame([], self::ages($sections), 'the settings are as old as their server: nothing says it twice');
     }
 
@@ -353,29 +372,29 @@ final class MysqlDetailTest extends TestCase
             new CollectorResult('mysql', DatabasePayloads::mysqlStatus(), ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable),
         ])), [], Snapshots::NOW);
 
-        self::assertSame('at the next refresh', self::cardHints($answering)['traffic / Queries']);
-        self::assertNull(self::cardHints($dead)['traffic / Queries']);
-        self::assertSame('since the server started', self::cardHints($dead)['innodb / Buffer pool hit rate'], 'a rate since the start is still read');
+        self::assertSame('at the next refresh', self::cardHints($answering)['queries / Queries per second']);
+        self::assertNull(self::cardHints($dead)['queries / Queries per second']);
+        self::assertSame('since the server started', self::cardHints($dead)['innodb / Hit rate'], 'a rate since the start is still read');
     }
 
     public function testAnOutdatedTableSaysItsAgeLikeACardUnlessItIsAsOldAsItsServer(): void
     {
         $outdated = self::snapshot(states: ['mysql.slow_queries' => ResultState::Stale]);
-        $table = self::detail()->sections(self::connection($outdated), [], Snapshots::NOW)[5];
+        $table = self::detail()->sections(self::connection($outdated), [], Snapshots::NOW)[4];
 
         self::assertInstanceOf(Table::class, $table);
         self::assertNotNull($table->age);
         self::assertSame(['read ' . self::nb('1 h') . ' ago', null, null], [$table->age->text, $table->age->tone, $table->age->reason]);
         self::assertSame('the slowest on average since the server started', $table->hint, 'the rest of the table is kept');
 
-        $fresh = self::detail()->sections(self::connection(self::snapshot()), [], Snapshots::NOW)[5];
+        $fresh = self::detail()->sections(self::connection(self::snapshot()), [], Snapshots::NOW)[4];
 
         self::assertInstanceOf(Table::class, $fresh);
         self::assertNull($fresh->age);
 
         $stale = static fn(string $name, array $data): CollectorResult => new CollectorResult($name, $data, ResultState::Stale, 'Nothing answers.', Snapshots::NOW - 600, expiresAt: Snapshots::NOW + 300, failure: FailureKind::Unreachable);
         $dead = self::snapshot(results: [$stale('mysql', DatabasePayloads::mysqlStatus()), $stale('mysql.slow_queries', DatabasePayloads::mysqlSlowQueries())]);
-        $withItsServer = self::detail()->sections(self::connection($dead), [], Snapshots::NOW)[5];
+        $withItsServer = self::detail()->sections(self::connection($dead), [], Snapshots::NOW)[4];
 
         self::assertInstanceOf(Table::class, $withItsServer);
         self::assertNull($withItsServer->age, 'the head of the page says the age of the server once');
@@ -392,8 +411,8 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($dead), [], Snapshots::NOW);
         $age = ['read ' . self::nb('10 min') . ' ago', 'warn', 'Could not be read again: Access denied. (next try in ' . self::nb('5 min') . ')'];
 
-        self::assertSame(self::ROWS, array_slice(self::titles($sections), 0, 4));
-        self::assertSame(['version' => $age, 'settings' => $age, 'information' => $age], self::ages($sections));
+        self::assertSame(self::rows(), array_slice(self::titles($sections), 0, 4));
+        self::assertSame(['version' => $age, 'information' => $age, 'config' => $age], self::ages($sections), 'the uptime and the database beside them were read with their server');
     }
 
     public function testTheServerTimeOfOlderSettingsRunsOnSinceTheyWereRead(): void
@@ -404,7 +423,7 @@ final class MysqlDetailTest extends TestCase
 
         $information = self::plain(self::cards(self::detail()->sections(self::connection($settings), [], Snapshots::NOW)))['information'][2];
 
-        self::assertSame('2025-10-09 09:03 UTC', $information['Server time']);
+        self::assertSame('9 Oct 2025, 09:03 UTC', $information['Server time'], 'with its year, which is not the current one');
     }
 
     public function testWhatIsShownIsEscapedByTheTemplatesNotHere(): void
@@ -415,9 +434,52 @@ final class MysqlDetailTest extends TestCase
         $sections = self::detail()->sections(new InstanceState('main', '"><b>', null, $snapshot), [], Snapshots::NOW);
 
         self::assertSame('Database · "><b>', self::cards($sections)['database'][0]);
-        $table = $sections[5];
+        $table = $sections[4];
         self::assertInstanceOf(Table::class, $table);
         self::assertSame('<script>alert(1)</script>', $table->rows[0]->cells['query']->text);
+    }
+
+    public function testAPeakThatReachedTheLimitSaysSo(): void
+    {
+        $bar = static function (int $peak): array {
+            $snapshot = self::snapshot(['mysql' => ['Max_used_connections' => (string) $peak] + DatabasePayloads::mysqlStatus()]);
+            $sections = self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW);
+
+            return [self::plain(self::cards($sections))['connections'][2]['Connections'], self::cardHints($sections)['connections / Connections / Peak']];
+        };
+        $compared = 'since the server started, against max_connections as it is set now';
+
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 99', 'since the server started'], $bar(99));
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 100 [Limit reached]', $compared], $bar(100), 'the limit may have been another one when the peak was reached');
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 101 [Limit reached]', $compared], $bar(101), 'an administrator still gets in at the limit');
+    }
+
+    public function testWhatTheServerDoesNotCountLeavesItsBarOut(): void
+    {
+        $status = DatabasePayloads::mysqlStatus();
+        unset($status['Com_update'], $status['Innodb_buffer_pool_bytes_data'], $status['Max_used_connections']);
+
+        $cards = self::plain(self::cards(self::detail()->sections(self::connection(self::snapshot(['mysql' => $status])), [], Snapshots::NOW)));
+
+        self::assertSame(['Queries per second', 'Slow queries', 'Temporary tables on disk', 'Table lock waits'], array_keys($cards['queries'][2]), 'no statements without each of their counts');
+        self::assertSame(['Buffer pool usage', 'Hit rate', 'Reads', 'Writes', 'Read', 'Written'], array_keys($cards['innodb'][2]));
+        self::assertSame('Open 30 | Limit 100 (ok)', $cards['connections'][2]['Connections'], 'a bar without its tick');
+    }
+
+    public function testACardOfTheFirstRowKeepsTheAgeOfItsOwnRead(): void
+    {
+        $sections = self::detail()->sections(self::connection(self::snapshot(states: ['mysql.sizes' => ResultState::Stale])), [], Snapshots::NOW);
+
+        self::assertSame(self::rows(), array_slice(self::titles($sections), 0, 4));
+        self::assertSame(['database'], array_keys(self::ages($sections)));
+    }
+
+    /**
+     * @return list<string> the rows of cards, the database beside the version and the uptime once its size is read
+     */
+    private static function rows(bool $database = true): array
+    {
+        return [self::FIRST . ($database ? ', database' : ''), ...self::REST];
     }
 
     private static function detail(): MysqlDetail

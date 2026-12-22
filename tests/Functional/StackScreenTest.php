@@ -642,7 +642,7 @@ final class StackScreenTest extends WebTestCase
         $modal = $crawler->filter('dialog#jm-modal[open]');
         static::assertCount(1, $crawler->filter('[data-jm-component="mysql.reports"]'));
         static::assertSame(
-            ['Version', 'Settings', $product . ' information', 'Traffic and pressure', 'InnoDB engine', 'Efficiency and friction', 'Database · ' . $database],
+            [$product . ' information', 'Config', 'Version', 'Uptime', 'Database · ' . $database, 'Connections', 'Queries', 'InnoDB buffer pool'],
             $modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')),
         );
         static::assertCount(0, $modal->filter('.jm-fbox'));
@@ -652,8 +652,10 @@ final class StackScreenTest extends WebTestCase
         static::assertMatchesRegularExpression('/^read /', $notes[0]);
         static::assertMatchesRegularExpression('/^\d+\.\d+/', (string) $modal->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 3306), $modal->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
-        static::assertMatchesRegularExpression('#^\d+\x{00A0}/\x{00A0}\d+$#u', $modal->filter('#jm-detail-traffic figure[data-jm-figure="Connection usage"] .jm-dgauge__detail')->text('', false));
-        static::assertCount(1, $modal->filter('#jm-detail-traffic figure[data-jm-figure="Connection usage"] .jm-dgauge__fill'));
+        static::assertMatchesRegularExpression('#^\d+(\.\d)?\x{00A0}%$#u', (string) $modal->filter('#jm-detail-connections [data-jm-figure="Connection usage"]')->attr('data-jm-value'));
+        static::assertSame(['Open', 'Peak', 'Limit'], $modal->filter('#jm-detail-connections .jm-dbar[data-jm-figure="Connections"] li.jm-dbar__share')->each(static fn(Crawler $share): string => (string) $share->attr('data-jm-figure')));
+        static::assertCount(1, $modal->filter('#jm-detail-connections svg.jm-dbar__bar > rect.jm-dbar__tick'));
+        static::assertCount(2, $modal->filter('.jm-modal__aside > section.jm-dcard'), 'the information and the settings stand beside the rest');
         static::assertCount(0, $modal->filter('.jm-state, .jm-notice'), 'neither an empty state nor a notice stands for the slowest queries');
 
         $selector = $modal->filter('.jm-modal__body > .jm-modal__nav [data-jm-instances]');

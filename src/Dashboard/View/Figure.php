@@ -16,6 +16,7 @@ final class Figure
      * @param ?string $link    the address its mark leads to, out of the page
      * @param ?string $recommended the value advised for it, written beside its own in a list that compares them
      * @param bool    $path    its value is a path, which breaks after a slash, and elsewhere only when a name alone is too long
+     * @param ?string $detail  what its value is made of, written smaller beside it, such as the counts behind a share
      */
     public function __construct(
         public readonly string $label,
@@ -28,6 +29,7 @@ final class Figure
         public readonly ?string $link = null,
         public readonly ?string $recommended = null,
         public readonly bool $path = false,
+        public readonly ?string $detail = null,
     ) {}
 
     public function isMissing(): bool

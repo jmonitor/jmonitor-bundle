@@ -463,7 +463,7 @@ printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/mysql?connection=rep
 detail_of "$detail" mysql.reports 'MySQL · reports'
 flat "$head" | grep -q '<input type="hidden" name="connection" value="reports">' || fail "\"Read again now\" of the modal of reports does not name its connection: $head"
 database="$(box "$detail" 'Database · jmonitor')"
-for size in Data Indexes Total; do
+for size in Size Data Indexes; do
     printf '%s\n' "$database" | grep -q "data-jm-figure=\"$size\" data-jm-value=" || fail "the Database card of the modal of MySQL of reports has no $size figure: $database"
 done
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack/mysql?connection=reports")" || fail "GET /admin/jmonitor/stack/mysql?connection=reports failed"
@@ -530,7 +530,7 @@ printf '%s\n' "$failure" | grep -q 'data-jm-severity="bad"' || fail "the card of
 printf '%s\n' "$failure" | grep -Eq '>Critical ?<' || fail "the card of mysql.failed in the modal of MySQL does not say Critical: $failure"
 printf '%s\n' "$failure" | grep -q '>MySQL cannot be reached<' || fail "the card of mysql.failed in the modal of MySQL does not say that MySQL cannot be reached: $failure"
 in_view "$failure" | grep -q 'SQLSTATE' || fail "the card of mysql.failed in the modal of MySQL does not show the error of the driver in view: $(in_view "$failure")"
-figure "$(box "$detail" 'Traffic and pressure')" 'Connection usage' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Traffic and pressure card of the modal of MySQL does not keep the connections it last read with a stopped server: $(box "$detail" 'Traffic and pressure')"
+figure "$(box "$detail" 'Connections')" 'Connection usage' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Connections card of the modal of MySQL does not keep the connections it last read with a stopped server: $(box "$detail" 'Connections')"
 hit /teapot 418
 expect_page /jmonitor/requests 'data-jm-route="GET app_teapot"[^>]*data-jm-requests="1"' 'the Requests screen did not list 1 "GET app_teapot" after the stopped MySQL server'
 printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requests="30"' || fail 'the Requests screen does not count 30 requests for "GET app_hello" after the stopped MySQL server'

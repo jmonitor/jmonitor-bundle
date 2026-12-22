@@ -27,7 +27,7 @@
 {% for figure in part.figures %}
         <div class="jm-dlist__figure{{ figure.muted ? ' jm-dlist__figure--zero' }}{{ figure.cut ? ' jm-dlist__figure--cut' }}{{ figure.path ? ' jm-dlist__figure--path' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
             <dt class="jm-dlist__label{{ figure.setting ? ' jm-dlist__label--setting' }}">{% if figure.setting %}{% for dotted in figure.label|split('.') %}{% for word in dotted|split('_') %}{{ word }}{% if not loop.last %}_<wbr>{% endif %}{% endfor %}{% if not loop.last %}.<wbr>{% endif %}{% endfor %}{% else %}{{ figure.label }}{% endif %}</dt>
-            <dd class="jm-dlist__value"{% if figure.cut %} title="{{ figure.value }}"{% endif %}>{% if figure.badge is not null %}<span class="jm-tag{{ figure.badge != 'neutral' ? ' jm-tag--' ~ figure.badge }}">{{ figure.value }}</span>{% elseif figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% elseif figure.path %}{% for part in figure.value|split('/') %}{{ part }}{% if not loop.last %}/<wbr>{% endif %}{% endfor %}{% else %}{{ figure.value }}{% endif %}{% if figure.mark is not null %} {% if figure.link is not null %}<a class="jm-tag jm-tag--{{ figure.mark.tone }}" href="{{ figure.link }}" rel="noreferrer">{{ figure.mark.label }}</a>{% else %}<span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}{% endif %}</dd>
+            <dd class="jm-dlist__value"{% if figure.cut %} title="{{ figure.value }}"{% endif %}>{% if figure.badge is not null %}<span class="jm-tag{{ figure.badge != 'neutral' ? ' jm-tag--' ~ figure.badge }}">{{ figure.value }}</span>{% elseif figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% elseif figure.path %}{% for part in figure.value|split('/') %}{{ part }}{% if not loop.last %}/<wbr>{% endif %}{% endfor %}{% else %}{{ figure.value }}{% endif %}{% if figure.detail is not null %} <span class="jm-dlist__detail">{{ figure.detail }}</span>{% endif %}{% if figure.mark is not null %} {% if figure.link is not null %}<a class="jm-tag jm-tag--{{ figure.mark.tone }}" href="{{ figure.link }}" rel="noreferrer">{{ figure.mark.label }}</a>{% else %}<span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}{% endif %}</dd>
 {% if part.compared %}
             <dd class="jm-dlist__advised"><span class="jm-visually-hidden">Recommended: </span>{{ figure.recommended ?? constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Tile::NO_VALUE') }}</dd>
 {% endif %}
@@ -41,10 +41,18 @@
 {%- for segment in part.segments -%}
         <rect class="jm-dbar__part jm-dbar__part--{{ segment.kind }}" x="{{ segment.x }}" width="{{ segment.width }}" height="10"/>
 {%- endfor -%}
+{%- if part.tickAt is not null -%}
+        <rect class="jm-dbar__tick" x="{{ part.tickAt }}" width="{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\ShareBar::TICK_WIDTH') }}" height="10"/>
+{%- endif -%}
     </svg>
     <ul class="jm-dbar__legend">
-{% for share in part.parts %}
+{% for free in [false, true] %}
+{% if free and part.tick is not null %}
+        <li class="jm-dbar__share" data-jm-figure="{{ part.tick.label }}" data-jm-value="{{ part.tick.value }}"{% if part.tick.hint is not null %} title="{{ part.tick.hint }}"{% endif %}><svg class="jm-dbar__swatch" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><rect class="jm-dbar__tick" x="2.5" width="3" height="8"/></svg>{{ part.tick.label }} <span class="jm-dbar__count">{{ part.tick.value }}</span>{% if part.tick.mark is not null %} <span class="jm-tag jm-tag--{{ part.tick.mark.tone }}">{{ part.tick.mark.label }}</span>{% endif %}</li>
+{% endif %}
+{% for share in part.parts|filter(share => (share.kind == 'free') == free) %}
         <li class="jm-dbar__share" data-jm-figure="{{ share.label }}" data-jm-value="{{ share.value }}"{% if share.hint is not null %} title="{{ share.hint }}"{% endif %}><svg class="jm-dbar__swatch" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><rect class="jm-dbar__part jm-dbar__part--{{ share.kind }}" width="8" height="8" rx="2"/></svg>{{ share.label }} <span class="jm-dbar__count">{{ share.value }}</span></li>
+{% endfor %}
 {% endfor %}
     </ul>
 </div>
