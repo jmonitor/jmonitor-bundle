@@ -305,7 +305,7 @@ final class ComponentScreenTest extends TestCase
         $state = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $mysql)]]);
         $blocks = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame(['traffic', 'innodb', 'efficiency'], self::cardKeys($blocks));
+        self::assertSame(['uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks));
         self::assertSame(
             ['More figures'],
             array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)),
@@ -391,7 +391,7 @@ final class ComponentScreenTest extends TestCase
         self::assertNotNull($table->age);
         self::assertSame(["read 2\u{00A0}min ago", 'warn', "Could not be read again: Access denied. (next try in 8\u{00A0}min)"], [$table->age->text, $table->age->tone, $table->age->reason]);
         self::assertSame(['read just now'], self::head($blocks)->notes, 'the main value is fresh');
-        self::assertSame([null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)));
+        self::assertSame([null, null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)));
     }
 
     public function testAServerThatCannotBeReachedShowsItsHeadAndTheCardOfItsCheck(): void
@@ -432,8 +432,8 @@ final class ComponentScreenTest extends TestCase
             [['mysql.failed', 'MySQL cannot be reached', $refused, "read 2\u{00A0}min ago"]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->title, $check->cause, $check->age], self::checks($blocks)),
         );
-        self::assertSame(['version', 'settings', 'information', 'traffic', 'innodb', 'efficiency'], self::cardKeys($blocks), 'the last values read');
-        self::assertSame([null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)), 'the head says their age once');
+        self::assertSame(['version', 'information', 'config', 'uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks), 'the last values read');
+        self::assertSame([null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)), 'the head says their age once');
     }
 
     public function testALocalComponentThatFailsOrAnInstanceInErrorShowsItsHeadAndTheCardOfItsCheck(): void
@@ -587,7 +587,7 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen($reader, Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame(['traffic', 'innodb', 'efficiency'], self::cardKeys($blocks));
+        self::assertSame(['uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks));
         self::assertSame('db1:3306', self::head($blocks)->address);
     }
 

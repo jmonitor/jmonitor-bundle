@@ -58,6 +58,10 @@ final class MysqlReadingTest extends TestCase
         self::assertSame(87.5, $reading->bufferPoolUsedPercent, '7 168 pages used out of 8 192');
         self::assertSame(5.0, $reading->innodbReadsPerSecond->value);
         self::assertSame(2.0, $reading->innodbWritesPerSecond->value);
+        self::assertSame([117_440_512, 16_777_216], [$reading->bufferPoolData, $reading->bufferPoolFree], '1 024 free pages of 16 KB');
+        self::assertSame([9_437_184, 3_145_728], [$reading->innodbBytesRead, $reading->innodbBytesWritten]);
+        self::assertSame([900, 120, 60, 20], [$reading->selects, $reading->inserts, $reading->updates, $reading->deletes]);
+        self::assertSame([2, 1], [$reading->abortedConnects, $reading->abortedClients]);
 
         self::assertSame(20.0, $reading->diskTemporaryTables->value, '20 on disk out of 100');
         self::assertSame(RateSource::Delta, $reading->diskTemporaryTables->source);
@@ -228,6 +232,19 @@ final class MysqlReadingTest extends TestCase
         self::assertSame(67.33, $window->diskTemporaryTables->value);
     }
 
+    public function testTheFreeRoomOfTheBufferPoolNeedsItsPagesAndTheirSize(): void
+    {
+        $free = static fn(array $status): ?int => MysqlReading::of(self::snapshot(extra: ['mysql' => $status + DatabasePayloads::mysqlStatus()]), self::today())->bufferPoolFree;
+        $without = DatabasePayloads::mysqlStatus();
+        unset($without['Innodb_page_size']);
+
+        self::assertSame(0, $free(['Innodb_buffer_pool_pages_free' => '0']));
+        self::assertNull($free(['Innodb_page_size' => '0']));
+        self::assertNull($free(['Innodb_buffer_pool_pages_free' => '-1']));
+        self::assertNull($free(['Innodb_buffer_pool_pages_free' => (string) \PHP_INT_MAX]), 'more bytes than an integer holds');
+        self::assertNull(MysqlReading::of(self::snapshot(extra: ['mysql' => $without]), self::today())->bufferPoolFree);
+    }
+
     public function testTheSizesOfMysqlEightAreCached(): void
     {
         $cached = static fn(string $version): bool => MysqlReading::of(self::snapshot(['version' => $version]), self::today())->sizesCached;
@@ -277,6 +294,8 @@ final class MysqlReadingTest extends TestCase
         self::assertNull($reading->slowQueryLog);
         self::assertNull($reading->longQueryTime);
         self::assertNull($reading->slowQueriesSinceStart);
+        self::assertSame([null, null, null, null], [$reading->selects, $reading->inserts, $reading->updates, $reading->deletes]);
+        self::assertSame([null, null, null, null], [$reading->abortedClients, $reading->bufferPoolFree, $reading->innodbBytesRead, $reading->innodbBytesWritten]);
     }
 
     /**

@@ -37,6 +37,11 @@ final readonly class MysqlReading
      * @param ?int                  $abortedConnects     the failed connection attempts since the server started
      * @param ?int                  $threadsCreated      since the server started, for connections the thread cache could not serve
      * @param ?int                  $connectionAttempts  since the server started, failed ones included
+     * @param ?int                  $abortedClients      the connections a client left without closing, since the server started
+     * @param ?int                  $selects             the SELECT statements run since the server started, as the three that follow
+     * @param ?int                  $bufferPoolFree      the bytes of the buffer pool that hold nothing
+     * @param ?int                  $innodbBytesRead     from the data files, since the server started
+     * @param ?int                  $innodbBytesWritten  to the data files, since the server started
      */
     private function __construct(
         public ?string $product,
@@ -74,6 +79,14 @@ final readonly class MysqlReading
         public ?int $abortedConnects,
         public ?int $threadsCreated,
         public ?int $connectionAttempts,
+        public ?int $abortedClients,
+        public ?int $selects,
+        public ?int $inserts,
+        public ?int $updates,
+        public ?int $deletes,
+        public ?int $bufferPoolFree,
+        public ?int $innodbBytesRead,
+        public ?int $innodbBytesWritten,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -97,6 +110,7 @@ final readonly class MysqlReading
         $maxConnections = Values::int($variables['max_connections'] ?? null);
         $pagesTotal = Values::int($status['Innodb_buffer_pool_pages_total'] ?? null);
         $pagesFree = Values::int($status['Innodb_buffer_pool_pages_free'] ?? null);
+        $pageSize = Values::int($status['Innodb_page_size'] ?? null);
 
         $readRequests = Values::int($status['Innodb_buffer_pool_read_requests'] ?? null);
         $diskReads = Values::int($status['Innodb_buffer_pool_reads'] ?? null);
@@ -150,6 +164,14 @@ final readonly class MysqlReading
             Values::int($status['Aborted_connects'] ?? null),
             Values::int($status['Threads_created'] ?? null),
             Values::int($status['Connections'] ?? null),
+            Values::int($status['Aborted_clients'] ?? null),
+            Values::int($status['Com_select'] ?? null),
+            Values::int($status['Com_insert'] ?? null),
+            Values::int($status['Com_update'] ?? null),
+            Values::int($status['Com_delete'] ?? null),
+            $pagesFree === null || $pageSize === null || $pagesFree < 0 || $pageSize <= 0 ? null : Values::int($pagesFree * $pageSize),
+            Values::int($status['Innodb_data_read'] ?? null),
+            Values::int($status['Innodb_data_written'] ?? null),
         );
     }
 
