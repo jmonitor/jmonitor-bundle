@@ -348,8 +348,8 @@ detail_of() {
     if printf '%s\n' "$1" | grep -Eq 'Worth a look|Nothing to flag'; then
         fail "the modal of $3 shows a \"Worth a look\" block or \"Nothing to flag\""
     fi
-    if printf '%s\n' "$1" | grep '>Healthy<' | grep -v 'jm-visually-hidden' | grep -vq 'jm-dgauge__word'; then
-        fail "the modal of $3 shows the word Healthy elsewhere than under a gauge"
+    if printf '%s\n' "$1" | grep '>Healthy<' | grep -v 'jm-visually-hidden' | grep -Evq 'jm-dgauge__word|jm-dcard__word'; then
+        fail "the modal of $3 shows the word Healthy elsewhere than under a gauge or in the head of its card"
     fi
     verdict="$(printf '%s\n' "$head" | sed -n 's/.*data-jm-verdict="\([a-z]*\)".*/\1/p')"
     serious="$(printf '%s\n' "$1" | grep -Ec 'data-jm-check="[^"]*" data-jm-severity="(bad|warn)"' || true)"

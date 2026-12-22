@@ -17,8 +17,9 @@ final class Gauge
      * @param ?string                  $word    what its tone means, under a judged gauge
      * @param ?string                  $detail  such as "55 MB / 128 MB"
      * @param ?string                  $hint    read on hover
-     * @param bool                     $titled  its card names it: its label is only read by a screen reader
-     * @param ?Series                  $curve   its average in each bucket of the period, drawn in place of its share
+     * @param bool                     $titled  its card names it: its label is only read by a screen reader, its word
+     *                                          stands in the head of the card and its curve at its foot
+     * @param ?Series                  $curve   its average in each bucket of the period, drawn by the card that names it
      */
     public function __construct(
         public readonly string $label,
