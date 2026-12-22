@@ -446,9 +446,9 @@ slow_loops=
 titled "$page" PHP || fail "the address of PHP does not open its modal over the page"
 [ "$(components_of "$page" | tr ' ' '\n' | grep -c '^php$')" = 2 ] || fail "the address of PHP does not show the page, with its PHP pill, behind its modal: $(components_of "$page")"
 detail_of "$detail" php PHP
-[ "$(figure "$(box "$detail" 'Version')" Version)" = "$php_version" ] || fail "the version card of the modal of PHP does not show the version $php_version of its pill: $(box "$detail" 'Version')"
+[ "$(figure "$(box "$detail" 'Runtime')" Version)" = "$php_version" ] || fail "the runtime card of the modal of PHP does not show the version $php_version of its pill: $(box "$detail" 'Runtime')"
 if printf '%s\n' "$head" | grep -q ">$php_version<" || [ "$(printf '%s\n' "$detail" | grep -c "data-jm-value=\"$php_version\"")" != 1 ]; then
-    fail "the modal of PHP shows its version elsewhere than in its version card"
+    fail "the modal of PHP shows its version elsewhere than in its runtime card"
 fi
 fpm="$(box "$detail" PHP-FPM)"
 [ "$(figure "$fpm" Pool)" = www ] || fail "the PHP-FPM box of the modal of PHP does not name the pool www: $fpm"

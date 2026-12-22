@@ -4031,6 +4031,10 @@ body.jm .jm-table-wrap {
     align-self: flex-start;
 }
 
+.jm-drow > .jm-dcard--narrow {
+    flex: 0 1 440px;
+}
+
 .jm-dcolumn {
     display: flex;
     flex-direction: column;

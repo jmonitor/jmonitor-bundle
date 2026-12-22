@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\BoxAge;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
@@ -130,13 +131,10 @@ final class Sections
             return null;
         }
 
-        $today = gmdate('Y-m-d', $now);
         $lines = [];
 
-        foreach (['Active support' => $dates[0], 'Security fixes' => $dates[1]] as $what => $day) {
-            if ($day !== null) {
-                $lines[] = sprintf('%s %s %s', $what, $day < $today ? 'ended' : 'until', gmdate('j M Y', (int) strtotime($day . ' UTC')));
-            }
+        foreach (self::supportDates($dates, $now) as $what => $day) {
+            $lines[] = $what . ' ' . $day;
         }
 
         $hint = $lines === [] ? null : implode(', ', $lines);
@@ -146,6 +144,43 @@ final class Sections
             SupportStatus::SecurityOnly => new ValueBadge('Security fixes only', 'warn', $hint),
             SupportStatus::Ended => new ValueBadge('End of life', 'bad', $hint),
         };
+    }
+
+    /**
+     * The dates of the support of a version, in view: one figure per date that is known.
+     *
+     * @param array{?string, ?string} $dates the end of the active support, then of the security fixes
+     *
+     * @return list<Figure>
+     */
+    public static function supportFigures(array $dates, int $now): array
+    {
+        $figures = [];
+
+        foreach (self::supportDates($dates, $now) as $what => $day) {
+            $figures[] = new Figure($what, $day);
+        }
+
+        return $figures;
+    }
+
+    /**
+     * @param array{?string, ?string} $dates
+     *
+     * @return array<string, string> such as "until 31 Dec 2026", by what ends
+     */
+    private static function supportDates(array $dates, int $now): array
+    {
+        $today = gmdate('Y-m-d', $now);
+        $days = [];
+
+        foreach (['Active support' => $dates[0], 'Security fixes' => $dates[1]] as $what => $day) {
+            if ($day !== null) {
+                $days[$what] = sprintf('%s %s', $day < $today ? 'ended' : 'until', gmdate('j M Y', (int) strtotime($day . ' UTC')));
+            }
+        }
+
+        return $days;
     }
 
     /**
