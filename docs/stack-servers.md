@@ -50,6 +50,8 @@ Its version and settings (`worker_processes`, `worker_connections`, `keepalive_t
 
 - Without the `nginx` command there, as when Nginx and PHP-FPM run in two containers, the version comes from the `SERVER_SOFTWARE` that Nginx passes, unless `server_tokens off` hides it.
 - `nginx -T` only gives the settings when PHP is allowed to run it, as root in practice. Without them, the connection limit is unknown and the `nginx.connections` check cannot run.
+- Only the directives written outside the `server` blocks are read: a value set for one site does not show.
+- A directive that is not written there shows the default of Nginx, which the detail says on hover, even when a `server` block sets it: without `worker_processes` and `worker_connections`, the connection limit is 1 × 512. `user`, `access_log` and `error_log` show nothing then: their default depends on how Nginx was built.
 
 ### FrankenPHP
 

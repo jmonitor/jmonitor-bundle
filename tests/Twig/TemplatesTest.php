@@ -2762,6 +2762,19 @@ final class TemplatesTest extends TestCase
         static::assertSame([$address, null], $figures->filter('.jm-dlist__value')->each(static fn(Crawler $value): ?string => $value->attr('title')));
     }
 
+    public function testAPathBreaksAfterASlashAndKeepsItsLabelWhole(): void
+    {
+        $html = $this->mapScreen(['stack'], Block::detailRow(new DetailRow([new DetailCard('config', 'Config', [new DetailZone([new FigureList([
+            new Figure('access_log', '/var/log/<nginx>/access.log', setting: true, path: true),
+            new Figure('user', 'www-data', setting: true),
+        ])])])])));
+        $figures = (new Crawler($html))->filter('.jm-dlist__figure');
+
+        static::assertSame(['jm-dlist__figure jm-dlist__figure--path', 'jm-dlist__figure'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+        static::assertStringContainsString('<dd class="jm-dlist__value">/<wbr>var/<wbr>log/<wbr>&lt;nginx&gt;/<wbr>access.log</dd>', $html);
+        static::assertSame('/var/log/<nginx>/access.log', $figures->first()->attr('data-jm-value'));
+    }
+
     private static function part(string $id, string $title, int $rows): Block
     {
         $table = new Table($id === 'cache' ? 'pools' : 'hosts', 'Rows', [new Column('name', 'Name', false, 'name'), new Column('reads', 'Reads', sort: 'reads')], array_map(

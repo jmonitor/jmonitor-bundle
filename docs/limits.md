@@ -33,6 +33,8 @@ A query whose text cannot be read with certainty is counted on the `Other querie
 
 - Redis Cluster, Sentinel and the DSN with several hosts are not read: see [Redis and Valkey](stack-servers.md#redis-and-valkey).
 - A web server other than FrankenPHP, Apache and Nginx is not recognised, such as Caddy in front of PHP-FPM.
+- Of the Nginx configuration, only the directives written outside the `server` blocks are read: see [Nginx](stack-servers.md#nginx).
+- A path of `access_log` or `error_log` of Nginx that holds a space is cut at the space.
 - A database that stops answering on a connection your application already holds open, or on a persistent one, keeps a display waiting without a bound of the screen: see [A server that does not answer](stack-servers.md#a-server-that-does-not-answer).
 - Under the worker mode of FrankenPHP, a connection of the `redis` extension that lost its server does not open again: `cache.app`, and the cache of the stack with it, stays out of order until the worker restarts.
 - Behind a proxy that adds no relay header, a visitor can hide their requests to addresses that do not exist, by sending the header of the status page probe: see [A status page that cannot be read](stack-servers.md#a-status-page-that-cannot-be-read).

@@ -61,6 +61,30 @@ final class WebServerPayloads
     }
 
     /**
+     * What NginxConfigCollector keeps of the configuration the official Docker image of Nginx ships, which leaves
+     * most directives to their default.
+     *
+     * @return array{version: ?string, cpu_count: ?int, config: array<string, mixed>}
+     */
+    public static function nginxStockConfig(string $version = '1.26.2'): array
+    {
+        $config = self::nginxConfigWithoutSettings();
+        $config['version'] = $version;
+        $config['config'] = [
+            'config_path' => '/etc/nginx/nginx.conf',
+            'user' => 'nginx',
+            'worker_processes' => 'auto',
+            'worker_connections' => 1_024,
+            'access_log' => '/var/log/nginx/access.log main',
+            'error_log' => '/var/log/nginx/error.log notice',
+            'sendfile' => 'on',
+            'keepalive_timeout' => 65,
+        ] + $config['config'];
+
+        return $config;
+    }
+
+    /**
      * What NginxConfigCollector keeps when "nginx -T" prints nothing, as it does when PHP does not run as root.
      *
      * @return array{version: ?string, cpu_count: ?int, config: array<string, mixed>}

@@ -248,7 +248,7 @@ final class Sections
 
     public static function fraction(int $part, int $total): string
     {
-        return $part . self::NBSP . '/' . self::NBSP . $total;
+        return Figures::count($part) . self::NBSP . '/' . self::NBSP . Figures::count($total);
     }
 
     public static function decimal(float $value, int $decimals): string

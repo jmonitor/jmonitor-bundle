@@ -476,7 +476,7 @@ final class StackScreenTest extends WebTestCase
     {
         yield 'FrankenPHP' => ['frankenphp', 'FrankenPHP', [], 'http://localhost:2019/metrics', 'Workers'];
         yield 'Apache' => ['apache', 'Apache', [], 'http://localhost/server-status?auto', 'Scoreboard'];
-        yield 'Nginx' => ['nginx', 'Nginx', self::NGINX, 'http://localhost/nginx_status', 'Config: core & system'];
+        yield 'Nginx' => ['nginx', 'Nginx', self::NGINX, 'http://localhost/nginx_status', 'Config'];
     }
 
     /**

@@ -87,11 +87,11 @@ final class ApacheDetailTest extends TestCase
         $blocks = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
         self::assertSame([
-            'Busy workers' => self::nb('100 %') . ' (info, ' . self::nb('2251 / 2251') . ')',
-            'Used slots' => self::nb('90 %') . ' (warn, High load, ' . self::nb('2251 / 2500') . ')',
+            'Busy workers' => self::nb('100 %') . ' (info, ' . self::nb('2,251 / 2,251') . ')',
+            'Used slots' => self::nb('90 %') . ' (warn, High load, ' . self::nb('2,251 / 2,500') . ')',
         ], self::cards($blocks)['workers'][2]);
         self::assertSame(
-            'Apache workers take ' . self::nb('90 %') . ' of the slots (2251 of 2500)',
+            'Apache workers take ' . self::nb('90 %') . ' of the slots (2,251 of 2,500)',
             array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'apache.workers'))[0]->sentence,
         );
     }
