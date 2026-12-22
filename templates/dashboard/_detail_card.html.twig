@@ -1,5 +1,7 @@
 {% autoescape 'html' %}
 {% set id = 'jm-detail-' ~ card.key %}
+{% set named = card.zones|reduce((gauges, zone) => gauges|merge(zone.parts|filter(part => part.percent is defined and part.titled)), []) %}
+{% set words = named|filter(gauge => gauge.word is not null) %}
 <section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}" id="{{ id }}" aria-label="{{ card.title }}">
 {% if card.tabs is not empty %}
     <div class="jm-card__head jm-dcard__head jm-dcard__head--tabs">
@@ -22,11 +24,14 @@
 {% else %}
     <div class="jm-card__head jm-dcard__head">
         <{{ in_modal ? 'h3' : 'h2' }} class="jm-card__title">{{ card.title }}</{{ in_modal ? 'h3' : 'h2' }}>
-{% if card.badges is not empty %}
+{% if card.badges is not empty or words is not empty %}
         <span class="jm-dcard__badges">
 {% for badge in card.badges %}
             <span class="jm-tag{{ badge.tone is not null ? ' jm-tag--' ~ badge.tone }}"{% if badge.hint is not null %} title="{{ badge.hint }}"{% endif %}>{{ badge.text }}</span>{% if badge.hint is not null %}<span class="jm-visually-hidden"> {{ badge.hint }}</span>{% endif %}
 
+{% endfor %}
+{% for gauge in words %}
+            <span class="jm-tag jm-tag--{{ gauge.tone }} jm-dcard__word">{{ gauge.word }}</span>
 {% endfor %}
         </span>
 {% endif %}
@@ -51,6 +56,9 @@
 {% endfor %}
         </div>
 {% endif %}
+{% for gauge in named|filter(gauge => gauge.curve is not null) %}
+        <div class="jm-dcard__curve">{{ jmonitor_curve(gauge.curve, gauge.label, 'percent', gauge.tone) }}</div>
+{% endfor %}
     </div>
 {% endif %}
 {% endif %}

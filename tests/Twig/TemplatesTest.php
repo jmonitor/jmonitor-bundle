@@ -1316,16 +1316,21 @@ final class TemplatesTest extends TestCase
         static::assertSame([[1, 1], [0, 1]], $card->filter('.jm-srv__gauge')->each(static fn(Crawler $gauge): array => [$gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('svg.jm-ring')->count()]));
         static::assertSame([['1765000000', '60']], $card->filter('.jm-curve')->each(static fn(Crawler $curve): array => [(string) $curve->attr('data-jm-curve-last'), (string) $curve->attr('data-jm-curve-step')]), 'the curve tells the time of its buckets');
 
-        $detail = new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok', 'Healthy', '4 cores', titled: true, curve: new Series([null, 10.0, 20.0], 1_765_000_000, 1440))])]);
-        $gauge = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('figure.jm-dgauge');
+        $detail = new DetailCard('cpu', 'CPU', [new DetailZone([new Gauge('CPU', '20 %', 20.0, 'ok', 'Healthy', titled: true, curve: new Series([null, 10.0, 20.0], 1_765_000_000, 1440)), new FigureList([new Figure('Cores', '4')])])]);
+        $card = (new Crawler($this->screen(Block::detailRow(new DetailRow([$detail])))))->filter('#jm-detail-cpu');
+        $gauge = $card->filter('figure.jm-dgauge');
 
-        static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--curve', $gauge->attr('class'));
-        static::assertSame([0, 1, '20 %', '4 cores'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__detail')->text()]);
-        static::assertSame('1440', $gauge->filter('.jm-curve')->attr('data-jm-curve-step'));
-        static::assertSame(['20 %', 'jm-ring jm-ring--ok'], [$gauge->filter('.jm-dgauge__reading > .jm-dgauge__value')->text(), $gauge->filter('.jm-dgauge__reading > svg.jm-ring')->attr('class')], 'the ring stands beside the value');
+        static::assertSame('jm-dgauge jm-dgauge--ok jm-dgauge--titled', $gauge->attr('class'));
+        static::assertSame([1, 0, 0, '20 %'], [$gauge->filter('.jm-dgauge__arc')->count(), $gauge->filter('svg.jm-sparkline')->count(), $gauge->filter('.jm-tag')->count(), $gauge->filter('.jm-dgauge__value')->text()], 'the gauge keeps its arc, and leaves its word and its curve to its card');
+        static::assertSame(['jm-tag jm-tag--ok jm-dcard__word', 'Healthy'], [$card->filter('.jm-dcard__head .jm-dcard__badges > .jm-tag')->attr('class'), $card->filter('.jm-dcard__head .jm-dcard__badges > .jm-tag')->text()], 'its word stands in the head of the card');
+        static::assertSame(['CPU over the period, peak 20' . "\u{a0}" . '%', '1440'], [$card->filter('.jm-dcard__body > .jm-dcard__curve svg.jm-sparkline')->attr('aria-label'), $card->filter('.jm-dcard__body > .jm-dcard__curve > .jm-curve')->attr('data-jm-curve-step')], 'its curve stands at the foot of the card');
+        static::assertSame(['jm-dzone', 'jm-dcard__curve'], $card->filter('.jm-dcard__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), 'after its figures');
 
-        $arc = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('cpu', 'CPU usage', [new DetailZone([new Gauge('CPU usage', '20 %', 20.0, 'ok')])])])))))->filter('figure.jm-dgauge');
-        static::assertSame([1, 0, 0], [$arc->filter('.jm-dgauge__arc')->count(), $arc->filter('.jm-ring')->count(), $arc->filter('.jm-dgauge__reading')->count()], 'without a curve, the arc holds the value');
+        $bare = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('cpu', 'CPU', [new DetailZone([new Gauge('CPU', '20 %', 20.0, 'info', titled: true)])])])))))->filter('#jm-detail-cpu');
+        static::assertSame([1, 0, 0], [$bare->filter('.jm-dgauge__arc')->count(), $bare->filter('.jm-dcard__badges')->count(), $bare->filter('.jm-dcard__curve')->count()], 'without a word nor a curve, the card has neither');
+
+        $untitled = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('pool', 'Engine', [new DetailZone([new Gauge('Buffer pool usage', '20 %', 20.0, 'ok', 'Healthy', curve: new Series([10.0], 1_765_000_000, 60))])])])))))->filter('#jm-detail-pool');
+        static::assertSame([1, 0, 0, 'Healthy'], [$untitled->filter('.jm-dgauge__arc')->count(), $untitled->filter('.jm-dcard__badges')->count(), $untitled->filter('.jm-dcard__curve')->count(), $untitled->filter('figure.jm-dgauge > .jm-dgauge__word')->text()], 'a gauge its card does not name keeps its word under it');
     }
 
     public function testAServerNeverReadOrInErrorSaysSoInPlaceOfItsGaugesAndIsOnlyALinkWhileItsScreenIsAvailable(): void
