@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
@@ -54,16 +55,19 @@ final class PhpDetail implements DetailInterface
 
             $dates = EndOfLife::dates($snapshot->data('eol.php'), $php->version);
             $support = Sections::support($php->support, $dates, $now);
+            $supported = Sections::supportFigures($dates, $now);
 
             return [
                 new DetailRow([
-                    new DetailCard(DetailCard::VERSION, 'Runtime', [new DetailZone([new FigureList([
-                        new Figure('Version', Sections::value($php->version)),
-                        new Figure('Execution mode', Sections::value($php->sapi)),
-                        ...Sections::supportFigures($dates, $now),
-                    ])])], badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)], aside: true),
-                    new DetailCard('config', 'Config', [new DetailZone([new FigureList($this->config($php, $data, $findings))])], aside: true),
+                    new DetailCard(
+                        DetailCard::VERSION,
+                        'Version',
+                        [new DetailZone([new BigValue('Version', Sections::value($php->version)), ...($supported === [] ? [] : [new FigureList($supported)])])],
+                        badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)],
+                    ),
+                    new DetailCard('mode', 'Execution mode', [new DetailZone([new BigValue('Execution mode', Sections::value($php->sapi))])]),
                 ]),
+                new DetailRow([new DetailCard('config', 'Config', [new DetailZone([new FigureList($this->config($php, $data, $findings))])], aside: true)]),
                 new DetailRow([$this->opcache($php, $data, $findings, $snapshot)]),
                 ...($php->apcuEnabled ? [new DetailRow([$this->apcu($php, $data, $findings, $snapshot)])] : []),
                 ...($php->fpm ? [new DetailRow([self::fpm($php, $findings, $snapshot)])] : []),
