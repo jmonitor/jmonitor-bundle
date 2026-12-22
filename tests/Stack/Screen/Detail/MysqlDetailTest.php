@@ -441,15 +441,17 @@ final class MysqlDetailTest extends TestCase
 
     public function testAPeakThatReachedTheLimitSaysSo(): void
     {
-        $bar = static function (int $peak): string {
+        $bar = static function (int $peak): array {
             $snapshot = self::snapshot(['mysql' => ['Max_used_connections' => (string) $peak] + DatabasePayloads::mysqlStatus()]);
+            $sections = self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-            return self::plain(self::cards(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)))['connections'][2]['Connections'];
+            return [self::plain(self::cards($sections))['connections'][2]['Connections'], self::cardHints($sections)['connections / Connections / Peak']];
         };
+        $compared = 'since the server started, against max_connections as it is set now';
 
-        self::assertSame('Open 30 | Limit 100 (ok) ¦ Peak 99', $bar(99));
-        self::assertSame('Open 30 | Limit 100 (ok) ¦ Peak 100 [Limit reached]', $bar(100));
-        self::assertSame('Open 30 | Limit 100 (ok) ¦ Peak 101 [Limit reached]', $bar(101), 'an administrator still gets in at the limit');
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 99', 'since the server started'], $bar(99));
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 100 [Limit reached]', $compared], $bar(100), 'the limit may have been another one when the peak was reached');
+        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 101 [Limit reached]', $compared], $bar(101), 'an administrator still gets in at the limit');
     }
 
     public function testWhatTheServerDoesNotCountLeavesItsBarOut(): void

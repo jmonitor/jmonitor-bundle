@@ -264,7 +264,12 @@ final class MysqlDetail implements DetailInterface
                 new SharePart('free', 'Limit', max(0, $limit - $open), Figures::count($limit), 'max_connections'),
             ],
             $word === null ? 'info' : $word->tone,
-            tick: $peak === null ? null : new ShareTick('Peak', $peak, Figures::count($peak), self::SINCE_START, $peak >= $limit ? new Mark('warn', 'Limit reached') : null),
+            tick: match (true) {
+                $peak === null => null,
+                // The limit is the one set now: the server does not say what it was when the peak was reached.
+                $peak >= $limit => new ShareTick('Peak', $peak, Figures::count($peak), self::SINCE_START . ', against max_connections as it is set now', new Mark('warn', 'Limit reached')),
+                default => new ShareTick('Peak', $peak, Figures::count($peak), self::SINCE_START),
+            },
         )];
     }
 
