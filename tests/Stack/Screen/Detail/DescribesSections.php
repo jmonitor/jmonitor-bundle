@@ -92,8 +92,10 @@ trait DescribesSections
 
     /**
      * Each card of the rows, by its key, in their order: its title, the words of its head and its values. A gauge is
-     * written "value (tone, word, detail)", a share bar "label count | label count (tone)", a value in a badge "value {tone}", a marked value "value [mark]", a value beside the recommended one "value → recommended", the names
-     * of a list or of a tab as a list.
+     * written "value (tone, word, detail)", a share bar "label count | label count (tone)", followed by its tick as
+     * " ¦ label count [mark]", a value in a badge "value {tone}", a value with what it is made of "value (detail)", a
+     * marked value "value [mark]", a value beside the recommended one "value → recommended", the names of a list or
+     * of a tab as a list.
      *
      * @param list<mixed> $sections
      *
@@ -142,7 +144,7 @@ trait DescribesSections
                 } elseif ($part instanceof ShareBar) {
                     $hints[$card->key . ' / ' . $part->label] = $part->hint;
 
-                    foreach ($part->parts as $share) {
+                    foreach ([...$part->parts, ...($part->tick === null ? [] : [$part->tick])] as $share) {
                         $hints[$card->key . ' / ' . $part->label . ' / ' . $share->label] = $share->hint;
                     }
                 } elseif ($part instanceof FigureList) {
@@ -188,10 +190,11 @@ trait DescribesSections
                 $values[$part->label] = sprintf('%s (%s)', $part->value, implode(', ', array_filter([$part->tone, $part->word, $part->detail], static fn(?string $text): bool => $text !== null)));
             } elseif ($part instanceof FigureList) {
                 foreach ($part->figures as $figure) {
-                    $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']') . ($figure->recommended === null ? '' : ' → ' . $figure->recommended);
+                    $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->detail === null ? '' : ' (' . $figure->detail . ')') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']') . ($figure->recommended === null ? '' : ' → ' . $figure->recommended);
                 }
             } elseif ($part instanceof ShareBar) {
-                $values[$part->label] = implode(' | ', array_map(static fn(SharePart $share): string => $share->label . ' ' . $share->value, $part->parts)) . ' (' . $part->tone . ')';
+                $values[$part->label] = implode(' | ', array_map(static fn(SharePart $share): string => $share->label . ' ' . $share->value, $part->parts)) . ' (' . $part->tone . ')'
+                    . ($part->tick === null ? '' : ' ¦ ' . $part->tick->label . ' ' . $part->tick->value . ($part->tick->mark === null ? '' : ' [' . $part->tick->mark->label . ']'));
             } elseif ($part instanceof DetailNote) {
                 $values['note'] = $part->cause === null ? $part->text : $part->cause . ' / ' . $part->text;
             } elseif ($part instanceof BigValue) {

@@ -4173,6 +4173,11 @@ body.jm .jm-table-wrap {
     align-content: flex-start;
 }
 
+/* A bar stays under the value it draws, in a zone a taller one stretches. */
+.jm-dzone:has(> .jm-bigvalue + .jm-dbar) {
+    align-content: center;
+}
+
 .jm-dzones > .jm-dzone + .jm-dzone {
     margin-top: 12px;
     padding-top: 12px;
@@ -4368,6 +4373,10 @@ body.jm .jm-table-wrap {
     fill: var(--jm-gauge-track, var(--jm-surface-strong));
 }
 
+.jm-dbar__tick {
+    fill: var(--jm-text-strong);
+}
+
 .jm .jm-dbar__legend {
     display: flex;
     flex-wrap: wrap;
@@ -4492,6 +4501,12 @@ body.jm .jm-table-wrap {
     overflow-wrap: anywhere;
 }
 
+/* In a plain line, the name of a setting breaks before its value does. */
+.jm .jm-dlist:not(.jm-dlist--compared, .jm-dlist--tiles) .jm-dlist__figure:not(.jm-dlist__figure--cut, .jm-dlist__figure--path) > .jm-dlist__label--setting + .jm-dlist__value {
+    flex-shrink: 0;
+    max-width: 60%;
+}
+
 .jm-dlist--compared {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -4510,6 +4525,11 @@ body.jm .jm-table-wrap {
 .jm-dlist--compared .jm-dlist__head,
 .jm .jm-dlist__advised {
     text-align: right;
+}
+
+.jm-dlist__detail {
+    color: var(--jm-muted);
+    font-size: 12px;
 }
 
 .jm .jm-dlist__advised {
@@ -4891,6 +4911,11 @@ body.jm .jm-table-wrap {
 
     .jm-modal__frame--wide > .jm-modal__body--split > .jm-modal__aside {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr));
+    }
+
+    /* A card of several zones takes the whole row, where they stand side by side. */
+    .jm-modal__frame--wide > .jm-modal__body--split > .jm-modal__aside > .jm-dcard:has(.jm-dzone + .jm-dzone) {
+        grid-column: 1 / -1;
     }
 }
 
@@ -5831,6 +5856,10 @@ body.jm .jm-tv {
 
     .jm-dbar .jm-dbar__part--free {
         fill: Canvas;
+    }
+
+    .jm-dbar .jm-dbar__tick {
+        fill: CanvasText;
     }
 
     .jm-bar__rail {

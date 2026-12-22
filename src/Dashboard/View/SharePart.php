@@ -10,8 +10,8 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class SharePart
 {
     /**
-     * @param 'used'|'spare'|'free' $kind  used takes the tone of the bar, spare is ready and not used, free is the rest
-     * @param string                $value its count, as it is written
+     * @param 'used'|'spare'|'free' $kind  used takes the tone of the bar, spare is a second share, such as what is ready and not used, free is the rest
+     * @param string                $value what its legend counts, as it is written
      * @param ?string               $hint  read on hover
      */
     public function __construct(
