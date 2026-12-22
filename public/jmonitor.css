@@ -3264,21 +3264,24 @@ body.jm .jm-table-wrap {
 
 .jm-face__badge {
     position: absolute;
-    top: -6px;
-    right: -6px;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: var(--jm-flat-bg);
+    top: -4px;
+    right: -4px;
+    display: flex;
 }
 
 .jm-face__badge > span,
 .jm-face__badge svg {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     margin: 0;
+}
+
+.jm-face__badge svg {
+    overflow: visible;
+    stroke: var(--jm-flat-bg);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    paint-order: stroke;
 }
 
 .jm-face--avatars .jm-face__name {
@@ -5966,6 +5969,10 @@ body.jm .jm-tv {
     .jm-card__dot {
         forced-color-adjust: none;
         color: CanvasText;
+    }
+
+    .jm-face__badge svg {
+        stroke: Canvas;
     }
 
     .jm a.jm-tag[aria-busy="true"],

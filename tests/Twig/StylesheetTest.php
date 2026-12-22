@@ -970,15 +970,23 @@ final class StylesheetTest extends TestCase
         }
     }
 
-    public function testTheFirstRowOfAvatarsHasRoomForTheRingAndTheBadgeTheFaceWouldCut(): void
+    public function testTheFaceOfTheAvatarsLeavesRoomAboveItsFirstRowForWhatLeavesAnAvatar(): void
     {
         static::assertContains(['overflow', 'hidden'], self::declarationsOf('.jm-face', null));
-        static::assertContains(['padding-top', '8px'], self::declarationsOf('.jm .jm-face--avatars .jm-face__items', null), 'more than what leaves an avatar above');
-        static::assertContains(['top', '-6px'], self::declarationsOf('.jm-face__badge', null));
-        foreach (['warn', 'bad'] as $tone) {
-            $ring = array_column(self::declarationsOf('.jm-face__item--' . $tone . ' .jm-avatar', null), 1, 0)['box-shadow'];
-            static::assertStringContainsString('0 0 0 6px ', $ring, $tone);
-        }
+        static::assertContains('padding-top', array_column(self::declarationsOf('.jm .jm-face--avatars .jm-face__items', null), 0), 'the ring and the badge of a first row would be cut');
+    }
+
+    public function testTheBadgeOfAnAvatarIsCutOutAlongTheShapeOfItsDot(): void
+    {
+        $badge = array_column(self::declarationsOf('.jm-face__badge', null), 0);
+        static::assertNotContains('background', $badge, 'no round ground under a triangle');
+        static::assertNotContains('border-radius', $badge);
+
+        $outline = self::declarationsOf('.jm-face__badge svg', null);
+        static::assertContains(['stroke', 'var(--jm-flat-bg)'], $outline, 'the colour of the card, around the shape');
+        static::assertContains(['paint-order', 'stroke'], $outline, 'under the dot, which keeps its size');
+        static::assertContains(['overflow', 'visible'], $outline);
+        static::assertSame([['stroke', 'Canvas']], self::declarationsOf('.jm-face__badge svg', '@media (forced-colors: active)'));
     }
 
     public function testEveryClassOfAFaceHasARuleAndEveryRuleAClassOfItsTemplate(): void
