@@ -187,8 +187,9 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     }
 
     /**
-     * The checks, the notices, the rows of cards, then one box that says what is still being read, then the tables;
-     * while the head says so itself, neither card, box nor table is rendered.
+     * The checks, the notices, then the rows of cards and the tables in the order they come, a table standing under
+     * the card it details; one box says what is still being read, after the last row of cards. While the head says
+     * so itself, neither card, box nor table is rendered.
      *
      * @param list<FigureBox|Notice|Table|DetailRow> $sections
      * @param list<Block>                            $checks   the checks of the instance and why it could not be read
@@ -197,16 +198,18 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
      */
     private static function sections(array $sections, ComponentCard $card, array $checks): array
     {
-        $notices = $rows = $tables = [];
+        $notices = $body = [];
         $awaited = false;
+        $afterRows = 0;
 
         foreach ($sections as $section) {
             if ($section instanceof Notice) {
                 $notices[] = Block::notice($section);
             } elseif ($section instanceof Table) {
-                $tables[] = Block::table($section);
+                $body[] = Block::table($section);
             } elseif ($section instanceof DetailRow) {
-                $rows[] = Block::detailRow($section);
+                $body[] = Block::detailRow($section);
+                $afterRows = count($body);
             } else {
                 $awaited = true;
             }
@@ -216,13 +219,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             return [...$checks, ...$notices];
         }
 
-        return [
-            ...$checks,
-            ...$notices,
-            ...$rows,
-            ...($awaited ? [Block::figureBoxes([FigureBox::beingRead(Sections::MORE)])] : []),
-            ...$tables,
-        ];
+        if ($awaited) {
+            array_splice($body, $afterRows, 0, [Block::figureBoxes([FigureBox::beingRead(Sections::MORE)])]);
+        }
+
+        return [...$checks, ...$notices, ...$body];
     }
 
     /**

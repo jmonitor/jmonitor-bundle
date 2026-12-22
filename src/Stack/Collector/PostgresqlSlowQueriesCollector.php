@@ -26,7 +26,7 @@ final readonly class PostgresqlSlowQueriesCollector implements CollectorInterfac
     private const HIDDEN = '<insufficient privilege>';
 
     /** The queries of the collectors of the stack; a text cut short may only show the name of a column. */
-    private const OWN = ['pg_stat_', 'pg_database_size', 'pg_total_relation_size', 'pg_indexes_size', 'pg_settings', 'pg_blocking_pids', 'blocked_query_sample'];
+    private const OWN = ['pg_stat_', 'pg_database_size', 'pg_total_relation_size', 'pg_indexes_size', 'pg_settings', 'pg_blocking_pids', 'blocked_query_sample', 'pg_postmaster_start_time'];
 
     public function __construct(
         private DatabaseAdapterInterface $db,

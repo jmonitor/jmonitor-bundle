@@ -117,9 +117,9 @@ Every Doctrine DBAL connection whose driver is PostgreSQL (`pdo_pgsql`, `pgsql`,
 
 | What | How often | Where |
 |---|---|---|
-| The statistics of the database (`pg_stat_database`), its sessions (`pg_stat_activity`) and the connections of the server | at most once every 10 seconds for each connection, shared by all your web servers through the cache | cards and details |
+| The statistics of the database (`pg_stat_database`), its sessions (`pg_stat_activity`), the connections of the server, when it started and its clock | at most once every 10 seconds for each connection, shared by all your web servers through the cache | cards and details |
 | The settings of the server (`pg_settings`): version, `max_connections`, `shared_buffers`, `autovacuum`… | once an hour for each connection | cards and details |
-| The rows and sizes of the tables of the schema (`pg_stat_user_tables`), and the size of the database | once a minute for each connection | checks and details |
+| The rows, the scans and the sizes of the tables of the schema (`pg_stat_user_tables`), and the size of the database | once a minute for each connection | checks and details |
 | The slowest statements of the database (`pg_stat_statements`) | once a minute for each connection | detail only |
 
 The tables counted are those of one schema, `public` by default, set with `stack.postgresql.schema` for every connection. The size of the database covers all its schemas.

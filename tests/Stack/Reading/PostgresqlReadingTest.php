@@ -77,6 +77,10 @@ final class PostgresqlReadingTest extends TestCase
         self::assertSame(83_886_080, $reading->databaseSize);
         self::assertSame(62_914_560, $reading->tablesSize);
         self::assertSame(20_971_520, $reading->indexesSize);
+        self::assertSame(41_943_040, $reading->dataSize, 'the tables without their indexes');
+        self::assertSame([90_000, 90_300], [$reading->indexScans, $reading->scans]);
+        self::assertSame(90_000 / 90_300 * 100, $reading->indexScansPercent);
+        self::assertSame([DatabasePayloads::POSTGRESQL_STARTED, DatabasePayloads::POSTGRESQL_TIME], [$reading->startedAt, $reading->serverTime]);
 
         self::assertSame(1, $reading->idleInTransaction);
         self::assertSame(340, $reading->oldestIdleInTransaction);
@@ -129,6 +133,8 @@ final class PostgresqlReadingTest extends TestCase
                     ],
                     'server_connections' => [37],
                     'hidden_sessions' => 'some',
+                    'started_at' => 'yesterday',
+                    'server_time' => [1],
                 ],
                 'postgresql.settings' => ['server_version' => ['17.2'], 'max_connections' => 'lots', 'autovacuum' => 'maybe', 'work_mem' => [1]],
                 'postgresql.database' => ['schema' => [], 'db_size' => 'big', 'tables' => 'none'],
@@ -287,6 +293,18 @@ final class PostgresqlReadingTest extends TestCase
         self::assertSame(7, $reading->databaseConnections);
     }
 
+    public function testTablesNeverScannedHaveNoShareOfIndexScans(): void
+    {
+        $database = DatabasePayloads::postgresqlDatabase();
+        $database['tables'] = ['seq_scans' => 0, 'idx_scans' => 0] + $database['tables'];
+        $never = PostgresqlReading::of(self::snapshot(extra: ['postgresql.database' => $database]), self::today());
+        unset($database['tables']['seq_scans']);
+        $unknown = PostgresqlReading::of(self::snapshot(extra: ['postgresql.database' => $database]), self::today());
+
+        self::assertSame([0, 0, null], [$never->indexScans, $never->scans, $never->indexScansPercent]);
+        self::assertSame([null, null, null], [$unknown->indexScans, $unknown->scans, $unknown->indexScansPercent], 'no share of a total it cannot make');
+    }
+
     public function testTheHiddenStatementsAreCounted(): void
     {
         $reading = PostgresqlReading::of(self::snapshot(extra: ['postgresql.slow_queries' => ['queries' => [], 'hidden' => 3]]), self::today());
@@ -326,6 +344,12 @@ final class PostgresqlReadingTest extends TestCase
         self::assertNull($reading->databaseSize);
         self::assertNull($reading->tablesSize);
         self::assertNull($reading->indexesSize);
+        self::assertNull($reading->dataSize);
+        self::assertNull($reading->indexScans);
+        self::assertNull($reading->scans);
+        self::assertNull($reading->indexScansPercent);
+        self::assertNull($reading->startedAt);
+        self::assertNull($reading->serverTime);
         self::assertNull($reading->idleInTransaction);
         self::assertNull($reading->oldestIdleInTransaction);
         self::assertNull($reading->oldestTransaction);

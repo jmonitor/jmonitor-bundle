@@ -208,7 +208,7 @@ final class MysqlDetail implements DetailInterface
                     'Hit rate',
                     $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
                     labelled: true,
-                    mark: self::word(
+                    mark: Sections::word(
                         Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
                         $hitRate->value !== null && $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
                         ['Optimal', 'Suboptimal', 'Suboptimal'],
@@ -241,7 +241,7 @@ final class MysqlDetail implements DetailInterface
         $open = $mysql->connections;
         $limit = $mysql->maxConnections;
         $peak = $mysql->maxUsedConnections;
-        $word = self::word(Sections::mark($findings, 'mysql.connections'), $mysql->connectionsPercent !== null && $this->checks->judges('mysql.connections'), self::CONNECTION_WORDS);
+        $word = Sections::word(Sections::mark($findings, 'mysql.connections'), $mysql->connectionsPercent !== null && $this->checks->judges('mysql.connections'), self::CONNECTION_WORDS);
         $usage = new BigValue(
             'Connection usage',
             $mysql->connectionsPercent === null ? Sections::MISSING : Figures::percent($mysql->connectionsPercent),
@@ -365,23 +365,6 @@ final class MysqlDetail implements DetailInterface
             pluralNoun: 'queries',
             hint: 'the slowest on average ' . self::SINCE_START,
         )];
-    }
-
-    /**
-     * The word of a value a check judges: what it means while the check lets it pass, and once it is raised.
-     *
-     * @param ?Mark                         $raised the severity of the check, when it is raised
-     * @param bool                          $passes whether a check judges the value it has
-     * @param array{string, string, string} $words  when it passes, when it warns and when it is critical
-     */
-    private static function word(?Mark $raised, bool $passes, array $words): ?Mark
-    {
-        return match (true) {
-            $raised?->tone === 'bad' => new Mark('bad', $words[2]),
-            $raised?->tone === 'warn' => new Mark('warn', $words[1]),
-            $raised === null && $passes => new Mark('ok', $words[0]),
-            default => null,
-        };
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -33,7 +34,8 @@ final class PostgresqlDetailTest extends TestCase
 {
     use DescribesSections;
 
-    private const SECTIONS = ['cards: version, shared-buffers, settings, information', 'cards: activity', 'cards: cache', 'cards: sessions', 'Blocked sessions', 'cards: tables', 'Slowest queries'];
+    private const FIRST = 'cards: version, information, config, uptime, database';
+    private const SECTIONS = [self::FIRST, 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache, tables', 'Slowest queries'];
     private const LIMITED = 'notice: This role cannot read the sessions of other roles';
 
     public function testADatabaseShowsItsSectionsInOrder(): void
@@ -44,13 +46,14 @@ final class PostgresqlDetailTest extends TestCase
 
         self::assertSame(self::SECTIONS, self::titles($sections));
         self::assertSame([
-            'version' => ['Version', ['Active support {ok}'], ['Version' => '17.2']],
-            'shared-buffers' => ['Shared buffers', [], ['shared_buffers' => '128 MB']],
-            'settings' => ['Settings', [], [
-                'max_connections' => '100',
+            'version' => ['Version', ['Active support {ok}'], ['Version' => '17.2', 'Active support' => 'until 8 Nov 2029', 'Security fixes' => 'until 8 Nov 2029']],
+            'information' => ['PostgreSQL information', [], ['Address' => 'db1:5432', 'Server time' => '28 May, 20:26 UTC', 'Time zone' => 'Etc/UTC']],
+            'config' => ['Config', [], [
+                'shared_buffers' => '128 MB',
                 'effective_cache_size' => '4 GB',
                 'work_mem' => '4 MB',
                 'maintenance_work_mem' => '64 MB',
+                'max_connections' => '100',
                 'wal_level' => 'replica',
                 'max_wal_size' => '1 GB',
                 'checkpoint_completion_target' => '0.9',
@@ -61,61 +64,64 @@ final class PostgresqlDetailTest extends TestCase
                 'track_counts' => 'on {ok}',
                 'log_min_duration_statement' => '1,000 ms',
             ]],
-            'information' => ['PostgreSQL information', [], ['Address' => 'db1:5432', 'Time zone' => 'Etc/UTC', 'Hidden sessions' => '0 {ok}']],
-            'activity' => ['Connections and activity', [], [
-                'Connection usage' => '37 % (ok, Available capacity, 37 / 100)',
-                'This database' => '7',
+            'uptime' => ['Uptime', [], ['Uptime' => '3 d 2 h', 'Started' => '25 May, 18:26 UTC']],
+            'database' => ['Database · shop', [], ['Size' => '80 MB', 'Data' => '40 MB', 'Indexes' => '20 MB']],
+            'connections' => ['Connections', [], [
+                'Connection usage' => '37 % [Available capacity]',
+                'Connections' => 'This database 7 | Other databases 30 | Limit 100 (ok)',
                 'Active' => '2',
-                'Transactions' => '—',
-                'Rollbacks' => '0.1 % (info, 120 / 125,120)',
+                'Idle' => '4',
+                'Idle in a transaction' => '1 (oldest 5 min 40 s) [Warning]',
+                'Blocked sessions' => '1 (longest 45 s) [Warning]',
+                'Oldest transaction' => '5 min 40 s',
+                'Hidden sessions' => '0',
             ]],
-            'cache' => ['Cache and I/O', [], [
-                'Cache hit rate' => '99 % (ok, Optimal, 4,000 misses)',
-                'Disk reads' => '—',
-                'Written' => '—',
+            'transactions' => ['Transactions', [], [
+                'Transactions per second' => '—',
+                'Rows written' => '—',
+                'Rollbacks' => '0.1 % (120 / 125,120)',
                 'Inserted' => '5,000',
                 'Updated' => '2,500',
                 'Deleted' => '300',
-                'Temporary files' => '3 {warn}',
-                'Temporary bytes' => '6 MB',
+                'Temporary files' => '3 {warn} (6 MB)',
                 'Deadlocks' => '1 {bad}',
             ]],
-            'sessions' => ['Sessions and locks', [], [
-                'Blocked sessions' => '1 [Warning]',
-                'Oldest transaction' => '5 min 40 s',
-                'Idle in a transaction' => '1 [Warning]',
-            ]],
-            'tables' => ['Tables', [], [
-                'Schema' => 'public',
+            'cache' => ['Shared buffers', [], ['Hit rate' => '99 % [Optimal]', 'Misses' => '4,000', 'Disk reads' => '—']],
+            'tables' => ['Tables · public', [], [
                 'Tables' => '12',
-                'Dead rows' => '1.5 %',
-                'Database size' => '80 MB',
-                'Table size' => '60 MB',
-                'Index size' => '20 MB',
+                'Dead rows' => '1.5 % (4,000 / 254,000)',
+                'Index scans' => '99.6 % (90,000 / 90,300)',
             ]],
         ], self::plain(self::cards($sections)));
 
         $hints = self::plain(self::cardHints($sections));
-        self::assertSame('every database of the server', $hints['activity / Connection usage']);
-        self::assertSame('2 active · 4 idle · 1 idle in transaction', $hints['activity / This database']);
-        self::assertSame('at the next refresh', $hints['activity / Transactions']);
-        self::assertSame('since the statistics were reset', $hints['activity / Rollbacks']);
-        self::assertSame('at the next refresh', $hints['cache / Written']);
-        self::assertSame('since the statistics were reset', $hints['cache / Cache hit rate']);
-        self::assertSame('since the statistics were reset', $hints['cache / Deadlocks']);
-        self::assertSame('the longest for 45 s', $hints['sessions / Blocked sessions']);
-        self::assertSame('the oldest for 5 min 40 s', $hints['sessions / Idle in a transaction']);
-        self::assertSame('4,000 of 254,000 rows', $hints['tables / Dead rows']);
-        self::assertSame('every schema of shop', $hints['tables / Database size']);
-        self::assertSame('indexes included', $hints['tables / Table size']);
+        self::assertSame(['every database of the server', 'every database of the server'], [$hints['connections / Connection usage'], $hints['connections / Connections']]);
+        self::assertSame(['2 active · 4 idle · 1 idle in transaction', 'max_connections'], [$hints['connections / Connections / This database'], $hints['connections / Connections / Limit']]);
+        self::assertSame('at the next refresh', $hints['transactions / Transactions per second']);
+        self::assertSame('at the next refresh', $hints['transactions / Rows written']);
+        self::assertSame('since the statistics were reset', $hints['transactions / Rollbacks']);
+        self::assertSame('since the statistics were reset', $hints['transactions / Deadlocks']);
+        self::assertSame('written by the sorts and the joins that did not fit in work_mem, since the statistics were reset', $hints['transactions / Temporary files']);
+        self::assertSame('since the statistics were reset', $hints['cache / Hit rate']);
+        self::assertSame('blocks read from outside shared_buffers since the statistics were reset', $hints['cache / Misses']);
+        self::assertSame('the longest for 45 s', $hints['connections / Blocked sessions']);
+        self::assertSame('the oldest for 5 min 40 s', $hints['connections / Idle in a transaction']);
+        self::assertSame('scans of the tables that went through an index, since the statistics were reset', $hints['tables / Index scans']);
+        self::assertSame('every schema included', $hints['database / Size']);
+        self::assertSame('the tables of the schema, without their indexes', $hints['database / Data']);
+        self::assertSame(
+            ['information', 'config'],
+            array_values(array_map(static fn(DetailCard $card): string => $card->key, array_filter(self::detailCards($sections), static fn(DetailCard $card): bool => $card->aside))),
+            'the settings stand beside the rest, with the checks',
+        );
 
-        $blocked = $sections[4];
+        $blocked = $sections[2];
         self::assertInstanceOf(Table::class, $blocked);
         self::assertSame(['Session', 'Waiting for', 'Blocked by', 'State of the blocker'], array_map(static fn(Column $column): string => $column->label, $blocked->columns));
         self::assertSame([true, null], [$blocked->titled, $blocked->hint]);
         self::assertSame(['4242 | 45 s | 4100 | idle in transaction'], self::plain(self::describe([$blocked])[0][2]));
 
-        $slowest = $sections[6];
+        $slowest = $sections[5];
         self::assertInstanceOf(Table::class, $slowest);
         self::assertSame(['the slowest on average since the statistics were reset', true], [$slowest->hint, $slowest->titled], 'its hint is read on hover of its title');
         self::assertSame(['Query', 'Runs', 'Average', 'Max', 'Total'], array_map(static fn(Column $column): string => $column->label, $slowest->columns));
@@ -138,14 +144,15 @@ final class PostgresqlDetailTest extends TestCase
         $cards = self::plain(self::cards($sections));
         $hints = self::plain(self::cardHints($sections));
 
-        self::assertSame(['12.0 tx/s', '16.6 % (warn, High rollback rate, 120 / 720)'], [$cards['activity'][2]['Transactions'], $cards['activity'][2]['Rollbacks']]);
-        self::assertSame(['99.8 % (ok, Optimal, 120 misses)', '2.0 blocks/s', '20.0 rows/s'], [$cards['cache'][2]['Cache hit rate'], $cards['cache'][2]['Disk reads'], $cards['cache'][2]['Written']]);
-        foreach (['activity / Transactions', 'activity / Rollbacks', 'cache / Written', 'cache / Cache hit rate', 'cache / Disk reads'] as $key) {
+        self::assertSame(['12.0 tx/s', '16.6 % (120 / 720) [High rollback rate]', '20.0 rows/s'], [$cards['transactions'][2]['Transactions per second'], $cards['transactions'][2]['Rollbacks'], $cards['transactions'][2]['Rows written']]);
+        self::assertSame(['99.8 % [Optimal]', '120', '2.0 blocks/s'], [$cards['cache'][2]['Hit rate'], $cards['cache'][2]['Misses'], $cards['cache'][2]['Disk reads']]);
+        foreach (['transactions / Transactions per second', 'transactions / Rollbacks', 'transactions / Rows written', 'cache / Hit rate', 'cache / Disk reads'] as $key) {
             self::assertSame('over the last 60 s', $hints[$key], $key);
         }
+        self::assertSame('blocks read from outside shared_buffers over the last 60 s', $hints['cache / Misses']);
     }
 
-    public function testAGaugeWhoseCheckIsIgnoredIsOnlyAnInformation(): void
+    public function testAValueWhoseCheckIsIgnoredCarriesNoWord(): void
     {
         $previous = ['database_stats' => ['xact_commit' => 124_400, 'xact_rollback' => 0, 'blks_hit' => 336_000, 'blks_read' => 3_880]];
         $snapshot = self::snapshot(deltas: ['postgresql' => Snapshots::delta($previous, DatabasePayloads::postgresqlActivity())]);
@@ -153,9 +160,9 @@ final class PostgresqlDetailTest extends TestCase
 
         $cards = self::plain(self::cards((new PostgresqlDetail($checks))->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
-        self::assertSame('16.6 % (info, 120 / 720)', $cards['activity'][2]['Rollbacks']);
-        self::assertSame('99.8 % (info, 120 misses)', $cards['cache'][2]['Cache hit rate']);
-        self::assertSame(['on {neutral}', 'on {neutral}'], [$cards['settings'][2]['autovacuum'], $cards['settings'][2]['track_counts']]);
+        self::assertSame('16.6 % (120 / 720)', $cards['transactions'][2]['Rollbacks']);
+        self::assertSame('99.8 %', $cards['cache'][2]['Hit rate']);
+        self::assertSame(['on {neutral}', 'on {neutral}'], [$cards['config'][2]['autovacuum'], $cards['config'][2]['track_counts']]);
     }
 
     public function testADurationIsWrittenAsTheSentenceOfItsCheck(): void
@@ -166,11 +173,11 @@ final class PostgresqlDetailTest extends TestCase
 
         $hints = self::cardHints(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW));
 
-        self::assertStringEndsWith(substr((string) $hints['sessions / Idle in a transaction'], strlen('the oldest ')), $sentences['postgresql.idle_in_transaction']);
-        self::assertStringEndsWith(substr((string) $hints['sessions / Blocked sessions'], strlen('the longest ')), $sentences['postgresql.blocked_sessions']);
+        self::assertStringEndsWith(substr((string) $hints['connections / Idle in a transaction'], strlen('the oldest ')), $sentences['postgresql.idle_in_transaction']);
+        self::assertStringEndsWith(substr((string) $hints['connections / Blocked sessions'], strlen('the longest ')), $sentences['postgresql.blocked_sessions']);
     }
 
-    public function testARaisedCheckGivesItsToneToItsGaugeAndItsMarkToItsFigure(): void
+    public function testARaisedCheckGivesItsToneToItsBarAndItsMarkToItsFigure(): void
     {
         $activity = ['server_connections' => 96] + DatabasePayloads::postgresqlActivity();
         $database = DatabasePayloads::postgresqlDatabase();
@@ -184,11 +191,12 @@ final class PostgresqlDetailTest extends TestCase
         $findings = self::findings($snapshot);
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW)));
 
-        self::assertSame('96 % (bad, Connection limit risk, 96 / 100)', $cards['activity'][2]['Connection usage']);
-        self::assertSame('30 % [Warning]', $cards['tables'][2]['Dead rows']);
-        self::assertSame(['off [Critical]', 'on {ok}'], [$cards['settings'][2]['autovacuum'], $cards['settings'][2]['track_counts']]);
+        self::assertSame('96 % [Connection limit risk]', $cards['connections'][2]['Connection usage']);
+        self::assertSame('This database 7 | Other databases 89 | Limit 100 (bad)', $cards['connections'][2]['Connections']);
+        self::assertSame('30 % (30,000 / 100,000) [Warning]', $cards['tables'][2]['Dead rows']);
+        self::assertSame(['off [Critical]', 'on {ok}'], [$cards['config'][2]['autovacuum'], $cards['config'][2]['track_counts']]);
         self::assertContains('postgresql.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
-        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '13.18 (Debian 13.18-1.pgdg120+1)']], $cards['version']);
+        self::assertSame(['Version', ['End of life {bad}'], ['Version' => '13.18 (Debian 13.18-1.pgdg120+1)', 'Active support' => 'ended 13 Nov 2025', 'Security fixes' => 'ended 13 Nov 2025']], $cards['version']);
     }
 
     public function testConnectionsWithoutAKnownLimitShowTheirCountWithoutAShare(): void
@@ -197,8 +205,12 @@ final class PostgresqlDetailTest extends TestCase
         unset($settings['max_connections']);
         $sections = self::detail()->sections(self::connection(self::snapshot(['postgresql.settings' => $settings])), [], Snapshots::NOW);
 
-        self::assertSame('— (info, 37)', self::plain(self::cards($sections))['activity'][2]['Connection usage']);
-        self::assertSame('every database of the server, connection limit unknown', self::cardHints($sections)['activity / Connection usage']);
+        $connections = self::plain(self::cards($sections))['connections'][2];
+
+        self::assertSame(['—', '37', '7'], [$connections['Connection usage'], $connections['Open'], $connections['This database']]);
+        self::assertArrayNotHasKey('Connections', $connections, 'no bar without a limit');
+        self::assertSame('every database of the server, connection limit unknown', self::cardHints($sections)['connections / Connection usage']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction', self::plain(self::cardHints($sections))['connections / This database']);
     }
 
     public function testALogOfEveryStatementOrOfNoneIsWrittenAsSuch(): void
@@ -206,8 +218,8 @@ final class PostgresqlDetailTest extends TestCase
         $off = self::plain(self::cards(self::detail()->sections(self::connection(self::snapshot(['postgresql.settings' => ['log_min_duration_statement' => '-1'] + DatabasePayloads::postgresqlSettings()])), [], Snapshots::NOW)));
         $all = self::plain(self::cards(self::detail()->sections(self::connection(self::snapshot(['postgresql.settings' => ['log_min_duration_statement' => '0'] + DatabasePayloads::postgresqlSettings()])), [], Snapshots::NOW)));
 
-        self::assertSame('off {warn}', $off['settings'][2]['log_min_duration_statement']);
-        self::assertSame('0 ms', $all['settings'][2]['log_min_duration_statement']);
+        self::assertSame('off {warn}', $off['config'][2]['log_min_duration_statement']);
+        self::assertSame('0 ms', $all['config'][2]['log_min_duration_statement']);
     }
 
     public function testTheBlockedSessionsTableHoldsNoQueryText(): void
@@ -224,7 +236,7 @@ final class PostgresqlDetailTest extends TestCase
         $snapshot = self::snapshot(['postgresql' => $activity]);
 
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
-        $table = $sections[4];
+        $table = $sections[2];
 
         self::assertInstanceOf(Table::class, $table);
         self::assertSame(['pid', 'wait', 'blocking_pid', 'blocking_state'], array_map(static fn(Column $column): string => $column->id, $table->columns));
@@ -242,8 +254,8 @@ final class PostgresqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertSame('1 [Warning]', self::cards($sections)['sessions'][2]['Blocked sessions']);
-        self::assertCount(2, self::describe([$sections[4]])[0][2], 'a row for each session it waits for');
+        self::assertSame('1 (longest 45 s) [Warning]', self::plain(self::cards($sections))['connections'][2]['Blocked sessions']);
+        self::assertCount(2, self::describe([$sections[2]])[0][2], 'a row for each session it waits for');
     }
 
     public function testWithoutBlockedSessionTheTableIsNotRendered(): void
@@ -258,11 +270,11 @@ final class PostgresqlDetailTest extends TestCase
         $withoutTable = array_values(array_diff(self::SECTIONS, ['Blocked sessions']));
 
         self::assertSame($withoutTable, self::titles($empty));
-        self::assertSame('0', self::cards($empty)['sessions'][2]['Blocked sessions']);
-        self::assertSame([...array_slice($withoutTable, 0, 3), self::LIMITED, ...array_slice($withoutTable, 3)], self::titles($unseen));
+        self::assertSame('0', self::cards($empty)['connections'][2]['Blocked sessions']);
+        self::assertSame([self::FIRST, self::LIMITED, ...array_slice($withoutTable, 1)], self::titles($unseen));
     }
 
-    public function testALimitedRoleIsToldAboveTheSessions(): void
+    public function testALimitedRoleIsToldAboveTheConnections(): void
     {
         $activity = DatabasePayloads::postgresqlActivity();
         $activity['connections']['unknown'] = 4;
@@ -272,16 +284,20 @@ final class PostgresqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame([...array_slice(self::SECTIONS, 0, 3), self::LIMITED, ...array_slice(self::SECTIONS, 3)], self::titles($sections));
+        self::assertSame([self::FIRST, self::LIMITED, ...array_slice(self::SECTIONS, 1)], self::titles($sections));
         self::assertSame(
             ['notice', 'info', 'This role cannot read the sessions of other roles', 'PostgreSQL counts the 4 sessions of other roles in this database, but hides their state, their transaction and their waits from it: the oldest transaction, the sessions idle in a transaction and the waits below only cover the sessions it can read. Grant it the pg_monitor role to see them all.'],
-            self::describe([$sections[3]])[0],
+            self::describe([$sections[1]])[0],
         );
-        self::assertSame(['Blocked sessions' => '1 [Warning]', 'Oldest transaction' => '5 min 40 s', 'Idle in a transaction' => '1 [Warning]'], $cards['sessions'][2], 'the checks are judged on the sessions it can read');
-        self::assertSame('4 [Info]', $cards['information'][2]['Hidden sessions'], 'its check marks the hidden sessions');
+        self::assertSame(
+            ['1 (longest 45 s) [Warning]', '5 min 40 s', '1 (oldest 5 min 40 s) [Warning]'],
+            [$cards['connections'][2]['Blocked sessions'], $cards['connections'][2]['Oldest transaction'], $cards['connections'][2]['Idle in a transaction']],
+            'the checks are judged on the sessions it can read',
+        );
+        self::assertSame('4 [Info]', $cards['connections'][2]['Hidden sessions'], 'its check marks the hidden sessions');
 
         $activity['hidden_sessions'] = 1;
-        $one = self::describe([self::detail()->sections(self::connection(self::snapshot(['postgresql' => $activity])), [], Snapshots::NOW)[3]])[0];
+        $one = self::describe([self::detail()->sections(self::connection(self::snapshot(['postgresql' => $activity])), [], Snapshots::NOW)[1]])[0];
 
         self::assertStringStartsWith('PostgreSQL counts the 1 session of another role in this database, but hides its state, its transaction and its waits from it:', $one[3]);
         self::assertNotContains(self::LIMITED, self::titles(self::detail()->sections(self::connection(self::snapshot()), [], Snapshots::NOW)));
@@ -297,23 +313,23 @@ final class PostgresqlDetailTest extends TestCase
         $limited = self::plain(self::cardHints(self::detail()->sections(self::connection(self::snapshot(['postgresql' => $activity])), [], Snapshots::NOW)));
         $full = self::plain(self::cardHints(self::detail()->sections(self::connection(self::snapshot()), [], Snapshots::NOW)));
 
-        self::assertSame('among the sessions this role can read', $limited['sessions / Oldest transaction']);
-        self::assertSame('the oldest for 5 min 40 s, among the sessions this role can read', $limited['sessions / Idle in a transaction']);
-        self::assertSame('the longest for 45 s, among the sessions this role can read', $limited['sessions / Blocked sessions']);
-        self::assertSame('2 active · 4 idle · 1 idle in transaction · 4 unknown to this role', $limited['activity / This database']);
-        self::assertSame('among the sessions this role can read', $limited['activity / Active']);
+        self::assertSame('among the sessions this role can read', $limited['connections / Oldest transaction']);
+        self::assertSame('the oldest for 5 min 40 s, among the sessions this role can read', $limited['connections / Idle in a transaction']);
+        self::assertSame('the longest for 45 s, among the sessions this role can read', $limited['connections / Blocked sessions']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction · 4 unknown to this role', $limited['connections / Connections / This database']);
+        self::assertSame(['among the sessions this role can read', 'among the sessions this role can read'], [$limited['connections / Active'], $limited['connections / Idle']]);
 
-        self::assertNull($full['sessions / Oldest transaction']);
-        self::assertSame('the oldest for 5 min 40 s', $full['sessions / Idle in a transaction']);
-        self::assertSame('the longest for 45 s', $full['sessions / Blocked sessions']);
-        self::assertSame('2 active · 4 idle · 1 idle in transaction', $full['activity / This database']);
-        self::assertNull($full['activity / Active']);
+        self::assertNull($full['connections / Oldest transaction']);
+        self::assertSame('the oldest for 5 min 40 s', $full['connections / Idle in a transaction']);
+        self::assertSame('the longest for 45 s', $full['connections / Blocked sessions']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction', $full['connections / Connections / This database']);
+        self::assertNull($full['connections / Active']);
 
         $activity['sessions']['oldest_idle_in_transaction_seconds'] = null;
         $activity['sessions']['idle_in_transaction_count'] = 0;
         $none = self::cardHints(self::detail()->sections(self::connection(self::snapshot(['postgresql' => $activity])), [], Snapshots::NOW));
 
-        self::assertSame('among the sessions this role can read', $none['sessions / Idle in a transaction']);
+        self::assertSame('among the sessions this role can read', $none['connections / Idle in a transaction']);
     }
 
     public function testDeadRowsOfAnEmptySchemaHaveNoCount(): void
@@ -325,6 +341,7 @@ final class PostgresqlDetailTest extends TestCase
 
         self::assertSame('—', self::cards($sections)['tables'][2]['Dead rows']);
         self::assertNull(self::cardHints($sections)['tables / Dead rows']);
+        self::assertSame('99.6 % (90,000 / 90,300)', self::plain(self::cards($sections))['tables'][2]['Index scans']);
     }
 
     public function testWithoutTheExtensionTheSlowestQueriesAreLeftOutAndTheirCheckSaysWhy(): void
@@ -334,7 +351,7 @@ final class PostgresqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(array_slice(self::SECTIONS, 0, 6), self::titles($sections), 'neither table nor notice');
+        self::assertSame(array_slice(self::SECTIONS, 0, 5), self::titles($sections), 'neither table nor notice');
         self::assertSame(
             ['The slowest queries could not be read', $reason],
             array_column(array_map(static fn(Finding $finding): array => [$finding->id, [$finding->headline, $finding->cause]], self::findings($snapshot)), 1, 0)['postgresql.slow_queries.failed'],
@@ -345,14 +362,14 @@ final class PostgresqlDetailTest extends TestCase
     {
         $snapshot = self::snapshot(['postgresql.slow_queries' => ['queries' => [], 'hidden' => 0]]);
 
-        self::assertSame(array_slice(self::SECTIONS, 0, 6), self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
+        self::assertSame(array_slice(self::SECTIONS, 0, 5), self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
     }
 
     public function testStatementsHiddenFromTheRoleAreToldByANoticeInsteadOfAnEmptyList(): void
     {
         $hidden = self::snapshot(['postgresql.slow_queries' => ['queries' => [], 'hidden' => 3]]);
 
-        $last = self::detail()->sections(self::connection($hidden), [], Snapshots::NOW)[6];
+        $last = self::detail()->sections(self::connection($hidden), [], Snapshots::NOW)[5];
 
         self::assertInstanceOf(Notice::class, $last);
         self::assertSame(['info', 'This role cannot see the statements of the other roles'], [$last->tone, $last->title]);
@@ -361,20 +378,20 @@ final class PostgresqlDetailTest extends TestCase
         self::assertStringContainsString('pg_monitor', $last->text);
         self::assertStringStartsWith('3 of the slowest statements read belong to other roles and are hidden from this role, as pg_stat_statements', $last->text);
 
-        $one = self::detail()->sections(self::connection(self::snapshot(['postgresql.slow_queries' => ['queries' => [], 'hidden' => 1]])), [], Snapshots::NOW)[6];
+        $one = self::detail()->sections(self::connection(self::snapshot(['postgresql.slow_queries' => ['queries' => [], 'hidden' => 1]])), [], Snapshots::NOW)[5];
 
         self::assertInstanceOf(Notice::class, $one);
         self::assertStringStartsWith('1 of the slowest statements read belongs to another role and is hidden from this role, as pg_stat_statements', $one->text);
 
         $some = self::snapshot(['postgresql.slow_queries' => ['hidden' => 2] + DatabasePayloads::postgresqlSlowQueries()]);
-        $table = self::detail()->sections(self::connection($some), [], Snapshots::NOW)[6];
+        $table = self::detail()->sections(self::connection($some), [], Snapshots::NOW)[5];
 
         self::assertInstanceOf(Table::class, $table);
         self::assertCount(1, $table->rows);
         self::assertSame('the slowest on average since the statistics were reset; 2 of the slowest statements read are hidden from this role', $table->hint);
 
         $oneOfSome = self::snapshot(['postgresql.slow_queries' => ['hidden' => 1] + DatabasePayloads::postgresqlSlowQueries()]);
-        $table = self::detail()->sections(self::connection($oneOfSome), [], Snapshots::NOW)[6];
+        $table = self::detail()->sections(self::connection($oneOfSome), [], Snapshots::NOW)[5];
 
         self::assertInstanceOf(Table::class, $table);
         self::assertSame('the slowest on average since the statistics were reset; 1 of the slowest statements read is hidden from this role', $table->hint);
@@ -384,8 +401,10 @@ final class PostgresqlDetailTest extends TestCase
     {
         $snapshot = self::snapshot(states: ['postgresql.database' => ResultState::Pending, 'postgresql.slow_queries' => ResultState::Busy]);
 
-        self::assertSame([...array_slice(self::SECTIONS, 0, 5), 'reading', 'reading'], self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
-        self::assertSame(array_slice(self::SECTIONS, 0, 5), self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW, false)));
+        $waiting = ['cards: version, information, config, uptime', 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache'];
+
+        self::assertSame([...$waiting, 'reading', 'reading'], self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
+        self::assertSame($waiting, self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW, false)));
     }
 
     public function testAnUnreadableSectionLeavesTheRestAndItsReasonToItsCheck(): void
@@ -395,7 +414,7 @@ final class PostgresqlDetailTest extends TestCase
         $titles = self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW));
         $failures = array_values(array_filter(self::findings($snapshot), static fn(Finding $finding): bool => str_ends_with($finding->id, '.failed')));
 
-        self::assertSame(['cards: activity', 'cards: cache', 'cards: sessions', 'Blocked sessions', 'Slowest queries'], $titles, 'neither card nor notice');
+        self::assertSame(['cards: uptime', 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache', 'Slowest queries'], $titles, 'neither card nor notice');
         self::assertSame(
             [
                 ['postgresql.database.failed', 'Info', 'The tables of the database could not be read', Snapshots::FAILURE],
@@ -412,7 +431,8 @@ final class PostgresqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
 
         self::assertSame(self::SECTIONS, self::titles($sections));
-        self::assertSame(['tables' => ['read ' . self::nb('1 h') . ' ago', null, null]], self::ages($sections));
+        $age = ['read ' . self::nb('1 h') . ' ago', null, null];
+        self::assertSame(['database' => $age, 'tables' => $age], self::ages($sections), 'each card of that read, in the row it shares');
     }
 
     public function testItsCountsAreWrittenLikeThoseOfATable(): void
@@ -436,15 +456,16 @@ final class PostgresqlDetailTest extends TestCase
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
         $hints = self::plain(self::cardHints($sections));
-        $notice = $sections[3];
-        $slowest = $sections[7];
+        $notice = $sections[1];
+        $slowest = $sections[6];
 
-        self::assertSame('51.2 % (ok, Available capacity, 1,024 / 2,000)', $cards['activity'][2]['Connection usage']);
-        self::assertSame('1,200 active · 1,500 unknown to this role', $hints['activity / This database']);
-        self::assertSame(['2,700', '1,200'], [$cards['activity'][2]['This database'], $cards['activity'][2]['Active']]);
-        self::assertSame('12,345 {warn}', $cards['cache'][2]['Temporary files']);
-        self::assertSame(['2,000', '1,500'], [$cards['settings'][2]['max_connections'], $cards['information'][2]['Hidden sessions']]);
-        self::assertSame('1,793 of 221,429 rows', $hints['tables / Dead rows']);
+        self::assertSame('51.2 % [Available capacity]', $cards['connections'][2]['Connection usage']);
+        self::assertSame('This database 2,700 | Other databases 0 | Limit 2,000 (ok)', $cards['connections'][2]['Connections'], 'a database never holds more than its server');
+        self::assertSame('1,200 active · 1,500 unknown to this role', $hints['connections / Connections / This database']);
+        self::assertSame('1,200', $cards['connections'][2]['Active']);
+        self::assertSame('12,345 {warn} (6 MB)', $cards['transactions'][2]['Temporary files']);
+        self::assertSame(['2,000', '1,500'], [$cards['config'][2]['max_connections'], $cards['connections'][2]['Hidden sessions']]);
+        self::assertSame('0.8 % (1,793 / 221,429)', $cards['tables'][2]['Dead rows']);
         self::assertInstanceOf(Notice::class, $notice);
         self::assertStringStartsWith('PostgreSQL counts the 1,500 sessions of other roles in this database', $notice->text);
         self::assertInstanceOf(Table::class, $slowest);
@@ -459,10 +480,10 @@ final class PostgresqlDetailTest extends TestCase
 
         $hints = self::cardHints(self::detail()->sections(self::connection($dead), [], Snapshots::NOW));
 
-        self::assertNull($hints['activity / Transactions']);
-        self::assertNull($hints['cache / Written']);
+        self::assertNull($hints['transactions / Transactions per second']);
+        self::assertNull($hints['transactions / Rows written']);
         self::assertNull($hints['cache / Disk reads']);
-        self::assertSame('since the statistics were reset', $hints['cache / Cache hit rate']);
+        self::assertSame('since the statistics were reset', $hints['cache / Hit rate']);
     }
 
     public function testAnUnreachableServerIsLeftToItsCheckAndToTheHeadOfThePage(): void
@@ -486,7 +507,7 @@ final class PostgresqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($read), [], Snapshots::NOW);
 
-        self::assertSame(array_slice(self::SECTIONS, 0, 6), self::titles($sections));
+        self::assertSame(array_slice(self::SECTIONS, 0, 5), self::titles($sections));
         self::assertSame([], self::ages($sections), 'what is as old as its server says nothing of its own');
         self::assertSame(
             [['postgresql.failed', 'Critical', 'Nothing answers on db1:5432.']],
@@ -516,7 +537,8 @@ final class PostgresqlDetailTest extends TestCase
         self::assertStringContainsString('&lt;u&gt;zone&lt;/u&gt;', $html);
         self::assertStringContainsString('&lt;i&gt;idle&lt;/i&gt;', $html);
         self::assertStringContainsString('&lt;s&gt;build&lt;/s&gt;', $html);
-        self::assertStringContainsString('every schema of &quot;&gt;&lt;img src=x&gt;', $html);
+        self::assertStringContainsString('Database · &quot;&gt;&lt;img src=x&gt;', $html);
+        self::assertStringContainsString('Tables · &lt;b&gt;schema&lt;/b&gt;', $html);
     }
 
     /**
