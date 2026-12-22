@@ -59,6 +59,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Reference;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
@@ -782,6 +784,7 @@ final class TemplatesTest extends TestCase
             new BigValue($h, Tile::NO_VALUE, labelled: true, hint: $h),
             new NameList([$h, $h], true),
             new NameList([$h], inline: true),
+            new ShareBar($h, [new SharePart('used', $h, 3, $h, $h), new SharePart('free', $h, 0, $h)], 'warn', $h),
         ];
         yield 'detail row' => [Block::detailRow(new DetailRow([
             new DetailColumn([new DetailCard($h, $h, [new DetailZone($parts)], badges: [new ValueBadge($h, 'ok', $h), new ValueBadge($h)], age: new BoxAge($h, 'warn', $h))], 2),
@@ -2511,13 +2514,57 @@ final class TemplatesTest extends TestCase
         static::assertSame('postgresql.' . $name, $crawler->filter('.jm-chead')->attr('data-jm-component'));
     }
 
-    public function testNothingIsRenderedWithoutACheckOfTheComponent(): void
+    public function testAShareBarDrawsItsPartsAndNamesEachWithItsCountUnderIt(): void
     {
-        static::assertSame('', trim($this->render('block/component_checks.html.twig', ['block' => Block::componentChecks([])])));
+        $bar = new ShareBar('Slots', [
+            new SharePart('used', 'Busy', 150, '150'),
+            new SharePart('spare', 'Idle', 0, '0', 'waiting for a connection'),
+            new SharePart('free', 'Open slots', 250, '250'),
+        ], 'info', '37.5 % of the 400 slots');
+        $html = $this->screen(Block::detailRow(new DetailRow([new DetailCard('workers', 'Workers', [new DetailZone([$bar])])])));
+        $crawler = new Crawler($html);
+        $drawn = $crawler->filter('#jm-detail-workers .jm-dbar');
 
+        static::assertSame(['jm-dbar jm-dbar--info', 'Slots', '37.5 % of the 400 slots'], [$drawn->attr('class'), $drawn->attr('data-jm-figure'), $drawn->attr('title')]);
+        static::assertStringContainsString('<svg class="jm-dbar__bar" viewBox="0 0 400 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">', $html);
+        static::assertSame(
+            [['jm-dbar__part jm-dbar__part--used', '0', '150'], ['jm-dbar__part jm-dbar__part--free', '150', '250']],
+            $drawn->filter('svg.jm-dbar__bar > rect')->each(static fn(Crawler $rect): array => [$rect->attr('class'), $rect->attr('x'), $rect->attr('width')]),
+            'a part that counts none is not drawn',
+        );
+        static::assertSame(
+            [['Busy', '150', null, 'Busy 150'], ['Idle', '0', 'waiting for a connection', 'Idle 0'], ['Open slots', '250', null, 'Open slots 250']],
+            $drawn->filter('ul.jm-dbar__legend > li.jm-dbar__share')->each(static fn(Crawler $share): array => [$share->attr('data-jm-figure'), $share->attr('data-jm-value'), $share->attr('title'), $share->text()]),
+            'and keeps its line under the bar',
+        );
+        static::assertSame(
+            ['jm-dbar__part jm-dbar__part--used', 'jm-dbar__part jm-dbar__part--spare', 'jm-dbar__part jm-dbar__part--free'],
+            $drawn->filter('li.jm-dbar__share > svg.jm-dbar__swatch[aria-hidden="true"] > rect')->each(static fn(Crawler $rect): string => (string) $rect->attr('class')),
+        );
+    }
+
+    public function testWithoutACheckOfTheComponentTheCardSaysThatNoProblemIsDetectedAndThatItCanBeWrong(): void
+    {
         $crawler = new Crawler($this->screen(Block::componentChecks([])));
-        static::assertCount(0, $crawler->filter('.jm-cchecks, .jm-ccheck, ul, [data-jm-check]'));
-        static::assertCount(1, $crawler->filter('.jm-screen > .jm-heading'));
+        $card = $crawler->filter('.jm-screen > section.jm-cchecks[aria-label="Checks"] > div.jm-card');
+
+        static::assertCount(1, $card);
+        static::assertCount(0, $crawler->filter('details, summary, [data-jm-check], [data-jm-severity], .jm-tag'), 'nothing to fold, and no check to count');
+        static::assertSame('Checks', $card->filter('#jm-checks > h2.jm-card__title')->text());
+        static::assertSame(['No problem detected'], $card->filter('li.jm-ccheck .jm-ccheck__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $card->filter('li.jm-ccheck > .jm-card__dot--ok[aria-hidden="true"] svg'), 'the title says what the dot shows');
+        static::assertSame(['JMonitor only judges what it reads, and it can be wrong.'], $card->filter('li.jm-ccheck p.jm-ccheck__text')->each(static fn(Crawler $text): string => $text->text()));
+    }
+
+    public function testWhileAValueIsStillReadTheCardOfTheChecksDoesNotSayThatNoProblemIsDetected(): void
+    {
+        $crawler = new Crawler($this->screen(Block::componentChecks([])->withReading()));
+        $card = $crawler->filter('.jm-screen > section.jm-cchecks > div.jm-card');
+
+        static::assertSame('Checks', $card->filter('#jm-checks > h2.jm-card__title')->text());
+        static::assertSame(['Some values are still being read.'], $card->filter('.jm-card__body > p.jm-ccheck__text')->each(static fn(Crawler $text): string => $text->text()));
+        static::assertCount(0, $crawler->filter('.jm-ccheck, .jm-card__dot, ul'));
+        static::assertStringNotContainsString('No problem detected', $crawler->text());
     }
 
     public function testTheFoldedChecksCountOnlyTheSeveritiesTheyHold(): void

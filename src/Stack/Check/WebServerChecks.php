@@ -32,11 +32,11 @@ final class WebServerChecks
             );
         }
 
-        if ($apache->idleWorkers === 0 && $apache->busyWorkers !== null && $apache->busyWorkers >= 1) {
+        if ($apache->hasNoIdleWorker()) {
             $findings[] = $raise(
                 'apache.idle_workers',
                 Severity::Info,
-                sprintf('Apache has no idle worker, %s', $apache->busyWorkers === 1 ? '1 is busy' : $apache->busyWorkers . ' are busy'),
+                sprintf('Apache has no idle worker, %s', $apache->busy() === 1 ? '1 is busy' : Figures::count((int) $apache->busy()) . ' are busy'),
                 'New requests wait for a worker to be free, or for Apache to start more, up to MaxRequestWorkers. If it lasts, raise MaxRequestWorkers as far as the memory allows it, or find the slow requests that hold the workers.',
                 'apache',
             );

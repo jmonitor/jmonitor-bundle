@@ -319,6 +319,27 @@ final class ModalTemplateTest extends TestCase
         static::assertCount(0, $modal->filter('.jm-mchecks'), 'no card of the checks of the application');
     }
 
+    public function testAComponentWithoutACheckKeepsItsCardOfTheChecksBesideItsOtherCards(): void
+    {
+        $blocks = static fn(Block $checks): array => [
+            Block::componentHead(new ComponentHead('apache', 'Apache', 'ok')),
+            $checks,
+            Block::detailRow(new DetailRow([self::card('version'), self::card('workers')])),
+        ];
+        $body = $this->component($blocks(Block::componentChecks([])))->filter('.jm-modal__body');
+
+        static::assertSame('jm-modal__body jm-modal__body--split', $body->attr('class'));
+        static::assertSame(['Checks'], $body->filter('.jm-modal__aside h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame('No problem detected', $body->filter('.jm-modal__aside .jm-cchecks .jm-ccheck__title')->text());
+        static::assertSame('JMonitor only judges what it reads, and it can be wrong.', $body->filter('.jm-modal__aside .jm-cchecks .jm-ccheck__text')->text());
+        static::assertCount(0, $body->filter('[data-jm-check]'));
+        static::assertSame(['Version', 'Workers'], $body->filter('.jm-modal__main h3')->each(static fn(Crawler $title): string => $title->text()));
+
+        $waiting = $this->component($blocks(Block::componentChecks([])->withReading()))->filter('.jm-modal__aside .jm-cchecks');
+
+        static::assertSame('Checks Some values are still being read.', $waiting->text(), 'no problem is not said before every value is read');
+    }
+
     private static function card(string $key, bool $aside = false): DetailCard
     {
         return new DetailCard($key, ucfirst($key), [new DetailZone([new BigValue(ucfirst($key), '1')])], aside: $aside);

@@ -19,6 +19,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
@@ -90,7 +92,7 @@ trait DescribesSections
 
     /**
      * Each card of the rows, by its key, in their order: its title, the words of its head and its values. A gauge is
-     * written "value (tone, word, detail)", a value in a badge "value {tone}", a marked value "value [mark]", a value beside the recommended one "value → recommended", the names
+     * written "value (tone, word, detail)", a share bar "label count | label count (tone)", a value in a badge "value {tone}", a marked value "value [mark]", a value beside the recommended one "value → recommended", the names
      * of a list or of a tab as a list.
      *
      * @param list<mixed> $sections
@@ -137,6 +139,12 @@ trait DescribesSections
             foreach ($parts as $part) {
                 if ($part instanceof Gauge || $part instanceof BigValue) {
                     $hints[$card->key . ' / ' . $part->label] = $part->hint;
+                } elseif ($part instanceof ShareBar) {
+                    $hints[$card->key . ' / ' . $part->label] = $part->hint;
+
+                    foreach ($part->parts as $share) {
+                        $hints[$card->key . ' / ' . $part->label . ' / ' . $share->label] = $share->hint;
+                    }
                 } elseif ($part instanceof FigureList) {
                     foreach ($part->figures as $figure) {
                         $hints[$card->key . ' / ' . $figure->label] = $figure->hint;
@@ -167,7 +175,7 @@ trait DescribesSections
     }
 
     /**
-     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote> $parts
+     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote|ShareBar> $parts
      *
      * @return array<string, string|list<string>>
      */
@@ -182,6 +190,8 @@ trait DescribesSections
                 foreach ($part->figures as $figure) {
                     $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']') . ($figure->recommended === null ? '' : ' → ' . $figure->recommended);
                 }
+            } elseif ($part instanceof ShareBar) {
+                $values[$part->label] = implode(' | ', array_map(static fn(SharePart $share): string => $share->label . ' ' . $share->value, $part->parts)) . ' (' . $part->tone . ')';
             } elseif ($part instanceof DetailNote) {
                 $values['note'] = $part->cause === null ? $part->text : $part->cause . ' / ' . $part->text;
             } elseif ($part instanceof BigValue) {

@@ -24,21 +24,26 @@ final class ApacheReadingTest extends TestCase
         ]), self::today());
 
         self::assertSame('2.4.62', $reading->version);
+        self::assertSame('3.0.15', $reading->openssl);
         self::assertSame(SupportStatus::Active, $reading->support);
         self::assertSame('event', $reading->mpm);
         self::assertSame(1_040_619, $reading->uptime);
         self::assertSame(3, $reading->busyWorkers);
         self::assertSame(47, $reading->idleWorkers);
         self::assertSame(3, $reading->usedSlots, 'neither waiting for a connection nor open');
+        self::assertSame(47, $reading->idleSlots);
+        self::assertSame(350, $reading->openSlots);
         self::assertSame(400, $reading->slots);
         self::assertSame(0.75, $reading->slotsPercent);
         self::assertSame([
-            'Waiting for connection' => 47,
             'Reading request' => 1,
             'Sending reply' => 1,
             'Keepalive' => 1,
-            'Open slot' => 350,
-        ], $reading->scoreboard, 'in the order of the mod_status legend, the empty states left out');
+        ], $reading->states, 'the busy states, in the order of the mod_status legend, the empty ones left out');
+        self::assertSame([3, 47], [$reading->busy(), $reading->idle()]);
+        self::assertFalse($reading->hasNoIdleWorker());
+        self::assertSame(52_000, $reading->requests);
+        self::assertSame(1_331_200_000, $reading->bytes);
 
         self::assertTrue($reading->requestsPerSecond->isPending());
         self::assertTrue($reading->bytesPerSecond->isPending());
@@ -71,6 +76,43 @@ final class ApacheReadingTest extends TestCase
         self::assertSame(0.000734, $reading->secondsPerRequest->value, 'the page gives it in milliseconds');
         self::assertSame(RateSource::SinceStart, $reading->secondsPerRequest->source);
         self::assertSame('since Apache started', $reading->secondsPerRequest->hint());
+    }
+
+    public function testEveryStartedWorkerBusyLeavesNoIdleWorker(): void
+    {
+        $busy = ['workers' => ['busy' => 150, 'idle' => 0], 'scoreboard' => ['W' => 120, 'K' => 30, '.' => 250]] + WebServerPayloads::apache();
+        $reading = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => $busy]), self::today());
+
+        self::assertTrue($reading->hasNoIdleWorker());
+        self::assertSame([150, 0, 250, 400], [$reading->usedSlots, $reading->idleSlots, $reading->openSlots, $reading->slots]);
+        self::assertSame(['Sending reply' => 120, 'Keepalive' => 30], $reading->states);
+
+        $stopped = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['workers' => ['busy' => 0, 'idle' => 0], 'scoreboard' => ['.' => 400]] + WebServerPayloads::apache()]), self::today());
+
+        self::assertFalse($stopped->hasNoIdleWorker(), 'no worker at all is another matter');
+    }
+
+    public function testTheBusyAndIdleWorkersAreThoseOfTheScoreboardAndOfTheCountersWithoutIt(): void
+    {
+        $stopping = ['workers' => ['busy' => 4, 'idle' => 0], 'scoreboard' => ['W' => 4, 'S' => 2, 'I' => 2, '_' => 12, '.' => 380]] + WebServerPayloads::apache();
+        $reading = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => $stopping]), self::today());
+
+        self::assertSame([8, 12], [$reading->busy(), $reading->idle()], 'mod_status counts neither the workers that start or stop as busy, nor those of a process that stops as idle');
+        self::assertFalse($reading->hasNoIdleWorker(), 'the scoreboard the page draws holds idle workers');
+
+        $counted = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['workers' => ['busy' => 4, 'idle' => 0], 'scoreboard' => null] + WebServerPayloads::apache()]), self::today());
+
+        self::assertSame([4, 0], [$counted->busy(), $counted->idle()]);
+        self::assertTrue($counted->hasNoIdleWorker());
+    }
+
+    public function testOpenSslIsOnlyReadWhereModSslNamesIt(): void
+    {
+        foreach (['Apache/2.4.62 (Debian)' => null, 'Apache' => null, 'Apache/2.4.58 (Unix) OpenSSL/1.1.1w-fips PHP/8.4.2' => '1.1.1w-fips', 'Apache/2.4.62 OpenSSL/<b>' => null] as $server => $openssl) {
+            $reading = ApacheReading::of(Snapshots::of(Component::Apache, ['apache' => ['server_version' => $server] + WebServerPayloads::apache()]), self::today());
+
+            self::assertSame($openssl, $reading->openssl, $server);
+        }
     }
 
     public function testAHiddenVersionHasNoSupportStatus(): void
@@ -139,7 +181,11 @@ final class ApacheReadingTest extends TestCase
             self::assertNull($reading->usedSlots);
             self::assertNull($reading->slots);
             self::assertNull($reading->slotsPercent);
-            self::assertSame([], $reading->scoreboard);
+            self::assertNull($reading->openssl);
+            self::assertSame([null, null, null, null], [$reading->idleSlots, $reading->openSlots, $reading->requests, $reading->bytes]);
+            self::assertSame([], $reading->states);
+            self::assertSame([null, null], [$reading->busy(), $reading->idle()]);
+            self::assertFalse($reading->hasNoIdleWorker());
             self::assertTrue($reading->requestsPerSecond->isUnavailable());
             self::assertFalse($reading->requestsPerSecond->isPending(), 'no later sample would bring it');
             self::assertTrue($reading->bytesPerSecond->isUnavailable());
@@ -179,7 +225,9 @@ final class ApacheReadingTest extends TestCase
         self::assertNull($reading->usedSlots);
         self::assertNull($reading->slots);
         self::assertNull($reading->slotsPercent);
-        self::assertSame([], $reading->scoreboard);
+        self::assertSame([null, null, null, null], [$reading->idleSlots, $reading->openSlots, $reading->requests, $reading->bytes]);
+        self::assertSame([], $reading->states);
+        self::assertFalse($reading->hasNoIdleWorker());
         self::assertTrue($reading->requestsPerSecond->isUnavailable());
         self::assertTrue($reading->bytesPerRequest->isUnavailable());
         self::assertTrue($reading->secondsPerRequest->isUnavailable());

@@ -35,6 +35,8 @@ final class Modal
      * @param ?InstanceNav          $instances the instances of that component, under the head
      * @param list<ComponentCheck>  $findings  the checks of that component, each with its explanation
      * @param list<DetailCard>      $cards     the cards of that component that stand aside
+     * @param bool                  $checked   whether that component told its checks, were it that none is raised
+     * @param bool                  $checking  whether those checks still wait for a value being read
      */
     private function __construct(
         public readonly array $checks,
@@ -46,6 +48,8 @@ final class Modal
         public readonly ?InstanceNav $instances = null,
         public readonly array $findings = [],
         public readonly array $cards = [],
+        public readonly bool $checked = false,
+        public readonly bool $checking = false,
     ) {}
 
     public static function of(Page $page): self
@@ -60,6 +64,8 @@ final class Modal
         $instances = null;
         $findings = [];
         $cards = [];
+        $checked = false;
+        $checking = false;
 
         foreach ($page->blocks as $block) {
             if ($first === null && $block->content instanceof Table) {
@@ -87,6 +93,8 @@ final class Modal
                     /** @var list<ComponentCheck> $content */
                     $content = $block->content;
                     array_push($findings, ...$content);
+                    $checked = true;
+                    $checking = $checking || $block->reading;
 
                     continue;
                 }
@@ -155,7 +163,7 @@ final class Modal
             }
         }
 
-        return new self($checks, $totals, $tallies, $main, $wide || $head !== null, $head, $instances, $findings, $cards);
+        return new self($checks, $totals, $tallies, $main, $wide || $head !== null, $head, $instances, $findings, $cards, $checked, $checking);
     }
 
     /** @return 'ok'|'warn'|'bad'|'unknown' the tone of the worst check it tells, or the one of its component */
@@ -166,7 +174,7 @@ final class Modal
 
     public function hasAside(): bool
     {
-        return $this->checks !== [] || $this->totals !== [] || $this->tallies !== [] || $this->findings !== [] || $this->cards !== [];
+        return $this->checks !== [] || $this->totals !== [] || $this->tallies !== [] || $this->checked || $this->cards !== [];
     }
 
     /**

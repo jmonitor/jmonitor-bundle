@@ -475,7 +475,7 @@ final class StackScreenTest extends WebTestCase
     public static function webServers(): iterable
     {
         yield 'FrankenPHP' => ['frankenphp', 'FrankenPHP', [], 'http://localhost:2019/metrics', 'Workers'];
-        yield 'Apache' => ['apache', 'Apache', [], 'http://localhost/server-status?auto', 'Scoreboard'];
+        yield 'Apache' => ['apache', 'Apache', [], 'http://localhost/server-status?auto', 'Workers'];
         yield 'Nginx' => ['nginx', 'Nginx', self::NGINX, 'http://localhost/nginx_status', 'Config'];
     }
 

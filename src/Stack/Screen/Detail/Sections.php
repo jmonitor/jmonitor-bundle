@@ -271,6 +271,14 @@ final class Sections
     }
 
     /**
+     * A moment in UTC, such as "22 Dec, 19:29 UTC", with its year when it is not the current one.
+     */
+    public static function moment(int $at, int $now): string
+    {
+        return self::unbroken(gmdate(gmdate('Y', $at) === gmdate('Y', $now) ? 'j M, H:i' : 'j M Y, H:i', $at) . ' UTC');
+    }
+
+    /**
      * Keeps a number with its unit.
      */
     public static function unbroken(string $text): string

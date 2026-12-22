@@ -6,7 +6,7 @@ What each server needs before it can be read, a status page or a privilege, is i
 
 ## What it shows
 
-The server, with its processor, its memory and its disk, then one name per component, in the state of the worst of its servers or connections: it tells its worst critical or warning check on hover, or its `Info` checks, by a blue dot, when it is healthy, and opens the detail of its component over the page: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings. A component with several servers or connections opens on the worst one, and its detail leads to the others. `/jmonitor/stack` is the page itself.
+The server, with its processor, its memory and its disk, then one name per component, in the state of the worst of its servers or connections: it tells its worst critical or warning check on hover, or its `Info` checks, by a blue dot, when it is healthy, and opens the detail of its component over the page: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings. When none is raised, it says that no problem is detected: this only covers the checks listed [below](#checks), on what the bundle could read. A component with several servers or connections opens on the worst one, and its detail leads to the others. `/jmonitor/stack` is the page itself.
 
 ![The detail of a Redis server](images/stack-redis.png)
 
@@ -152,7 +152,7 @@ To silence a check, add its identifier to `ignore_checks`: it is no longer shown
 | `frankenphp.worker_queue` | requests are waiting for a worker of a worker script |
 | `frankenphp.worker_crashes` | a worker crashed between two readings (`Info` when only since FrankenPHP started) |
 | `apache.workers` | 90% or more of the slots of the scoreboard are taken (`Critical` at 100%); the scoreboard can hold more slots than `MaxRequestWorkers` |
-| `apache.idle_workers` | no worker is idle (`Info`) |
+| `apache.idle_workers` | no worker is idle while some are busy (`Info`), counted on the scoreboard, or on the counters of `mod_status` without it |
 | `nginx.connections` | open connections reach 85% of `worker_processes` × `worker_connections` (`Critical` from 95%); needs the settings from `nginx -T` |
 | `nginx.refused` | Nginx refused connections between two readings (`Info` when only since it started) |
 | `mysql.connections` | the server holds 80% of its `max_connections` or more (`Critical` from 95%) |

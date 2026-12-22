@@ -142,10 +142,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         $sections = $this->detail($request, $state->node)->sections($instance, $findings, $now, $reading);
         $carded = array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow) !== [];
         $mentions = $this->cards->mentions($this->component, $instance);
+        $tone = StackScreenParts::tone($this->component, $card, $findings)[0];
         $head = Block::componentHead(new ComponentHead(
             $card->id,
             $card->name,
-            StackScreenParts::tone($this->component, $card, $findings)[0],
+            $tone,
             $carded ? null : $card->version,
             $mentions === [] && $card->readAt !== null ? [Sections::read($card->readAt, $now)] : $mentions,
             $card->reading,
@@ -158,6 +159,9 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
         if ($findings !== []) {
             $checks[] = Block::componentChecks(array_map(static fn(Finding $finding): ComponentCheck => self::check($finding, $now), $findings));
+        } elseif ($tone === 'ok' && $card->reason === null && !$card->reading && $state->cache !== CacheState::OutOfOrder) {
+            // Nothing is raised: the card says so, unless a value the checks wait for is still being read.
+            $checks[] = StackScreenParts::followUp($state) ? Block::componentChecks([])->withReading() : Block::componentChecks([]);
         }
 
         if ($card->reason !== null && array_filter($findings, static fn(Finding $finding): bool => $finding->cause === $card->reason) === []) {
