@@ -21,6 +21,7 @@ final class DetailCard
      * @param bool               $bounded its height is limited and its content scrolls, so that it does not stretch its row
      * @param int<1, 3>          $weight  its share of the width of its row
      * @param bool               $aside   it stands beside the rest, with the checks
+     * @param bool               $narrow  it keeps a width of its own and leaves the rest of its row empty
      */
     public function __construct(
         public readonly string $key,
@@ -32,10 +33,11 @@ final class DetailCard
         public readonly int $weight = 1,
         public readonly ?BoxAge $age = null,
         public readonly bool $aside = false,
+        public readonly bool $narrow = false,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age, $this->aside);
+        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age, $this->aside, $this->narrow);
     }
 }

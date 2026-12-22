@@ -2,7 +2,7 @@
 {% set id = 'jm-detail-' ~ card.key %}
 {% set named = card.zones|reduce((gauges, zone) => gauges|merge(zone.parts|filter(part => part.percent is defined and part.titled)), []) %}
 {% set words = named|filter(gauge => gauge.word is not null) %}
-<section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}" id="{{ id }}" aria-label="{{ card.title }}">
+<section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.narrow ? ' jm-dcard--narrow' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}" id="{{ id }}" aria-label="{{ card.title }}">
 {% if card.tabs is not empty %}
     <div class="jm-card__head jm-dcard__head jm-dcard__head--tabs">
         <div class="jm-dcard__tabs" role="tablist" aria-label="{{ card.title }}">

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
-use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
@@ -54,18 +52,22 @@ final class PhpDetail implements DetailInterface
             $php = PhpReading::of($snapshot, new \DateTimeImmutable('@' . $now));
             $data = $snapshot->data('php');
 
+            $dates = EndOfLife::dates($snapshot->data('eol.php'), $php->version);
+            $support = Sections::support($php->support, $dates, $now);
+
             return [
                 new DetailRow([
-                    new DetailColumn([
-                        new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($php->version))])], badges: self::support($php, $snapshot, $now)),
-                        new DetailCard('sapi', 'Execution mode (SAPI)', [new DetailZone([new BigValue('SAPI', Sections::value($php->sapi))])]),
-                    ], 2),
-                    new DetailCard('config', 'Config', [new DetailZone([new FigureList($this->config($php, $data, $findings))])], bounded: true, weight: 3),
-                    self::inventory($data),
+                    new DetailCard(DetailCard::VERSION, 'Runtime', [new DetailZone([new FigureList([
+                        new Figure('Version', Sections::value($php->version)),
+                        new Figure('Execution mode', Sections::value($php->sapi)),
+                        ...Sections::supportFigures($dates, $now),
+                    ])])], badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)], aside: true),
+                    new DetailCard('config', 'Config', [new DetailZone([new FigureList($this->config($php, $data, $findings))])], aside: true),
                 ]),
                 new DetailRow([$this->opcache($php, $data, $findings, $snapshot)]),
                 ...($php->apcuEnabled ? [new DetailRow([$this->apcu($php, $data, $findings, $snapshot)])] : []),
-                new DetailRow([self::fpm($php, $findings, $snapshot)]),
+                ...($php->fpm ? [new DetailRow([self::fpm($php, $findings, $snapshot)])] : []),
+                new DetailRow([self::inventory($data)]),
             ];
         });
     }
@@ -101,11 +103,11 @@ final class PhpDetail implements DetailInterface
                 false => 'warn',
                 null => null,
             }),
-            new Figure('error_log', Sections::value(Values::string($data['error_log'] ?? null)), setting: true),
-            new Figure('error_reporting', self::errorReporting(Values::int($data['error_reporting'] ?? null)), setting: true),
+            new Figure('error_log', Sections::value(Values::string($data['error_log'] ?? null)), setting: true, cut: true),
+            new Figure('error_reporting', self::errorReporting(Values::int($data['error_reporting'] ?? null)), setting: true, cut: true),
             new Figure('post_max_size', self::iniBytes($data['post_max_size'] ?? null), setting: true),
             new Figure('upload_max_filesize', self::iniBytes($data['upload_max_filesize'] ?? null), setting: true),
-            new Figure('date.timezone', Sections::value(Values::string($data['date.timezone'] ?? null)), setting: true),
+            new Figure('date.timezone', Sections::value(Values::string($data['date.timezone'] ?? null)), setting: true, cut: true),
             new Figure(
                 'realpath_cache_size',
                 $php->realpathCacheSize === null ? Sections::MISSING : Figures::bytes($php->realpathCacheSize),
@@ -136,7 +138,7 @@ final class PhpDetail implements DetailInterface
         return new DetailCard('inventory', 'INI files and extensions', tabs: [
             new DetailTab('INI files', [new NameList(array_map(static fn(string $file): string => (string) preg_replace('#^.*/(conf\.d/[^/]+)$#', '$1', $file), $files), mono: true)], count($files)),
             new DetailTab('Extensions', [new NameList($extensions, inline: true)], count($extensions)),
-        ], bounded: true, weight: 3);
+        ], narrow: true);
     }
 
     /**
@@ -163,7 +165,6 @@ final class PhpDetail implements DetailInterface
         $hitRate = $php->opcacheHitRate;
         $hitRateChecked = $this->checks->judges('php.opcache_hit_rate');
         $hitRateJudged = $hitRateChecked && StackChecks::judgesOpcacheHitRate($php);
-        $taken = $php->opcacheUsed === null || $php->opcacheWasted === null ? null : $php->opcacheUsed + $php->opcacheWasted;
         $preload = Values::string($directives['opcache.preload'] ?? null);
         $files = Values::int($directives['opcache.max_accelerated_files'] ?? null);
 
@@ -175,25 +176,22 @@ final class PhpDetail implements DetailInterface
                     $this->checks->judges('php.opcache_memory'),
                     Sections::mark($findings, 'php.opcache_memory'),
                     self::MEMORY_WORDS,
-                    Sections::usedOf($taken, $php->opcacheTotal),
                 ),
-                new FigureList([
-                    self::bytes('Used', $php->opcacheUsed),
-                    self::bytes('Available', Values::int($memory['free_memory'] ?? null)),
-                    self::bytes('Wasted', $php->opcacheWasted),
-                ]),
-            ], 3),
-            new DetailZone([Sections::gauge(
-                'Hit rate',
-                $hitRate->value,
-                $hitRateJudged,
-                Sections::mark($findings, 'php.opcache_hit_rate'),
-                ['Optimal', 'Inefficient', 'Inefficient'],
-                hint: implode(', ', array_filter([
-                    Sections::span($hitRate, $snapshot, 'php'),
-                    $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::STILL_FILLING : null,
-                ])) ?: null,
-            )], 2),
+            ], 2),
+            new DetailZone([new FigureList([
+                new Figure(
+                    'Hit rate',
+                    $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
+                    implode(', ', array_filter([
+                        Sections::span($hitRate, $snapshot, 'php'),
+                        $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::STILL_FILLING : null,
+                    ])) ?: null,
+                    Sections::mark($findings, 'php.opcache_hit_rate'),
+                ),
+                self::bytes('Used', $php->opcacheUsed),
+                self::bytes('Available', Values::int($memory['free_memory'] ?? null)),
+                self::bytes('Wasted', $php->opcacheWasted),
+            ], 'Usage')], 3),
             new DetailZone([new FigureList([
                 self::bytes('memory_consumption', Values::int($directives['opcache.memory_consumption'] ?? null), true),
                 new Figure('preload', $preload === null ? 'Disabled' : 'Active', $preload, setting: true, badge: $preload === null ? 'neutral' : 'ok'),
@@ -225,9 +223,16 @@ final class PhpDetail implements DetailInterface
                 $this->checks->judges('php.apcu_memory'),
                 Sections::mark($findings, 'php.apcu_memory'),
                 ['Enough cache', 'Almost full', 'Full'],
-                Sections::usedOf($php->apcuUsed, $php->apcuTotal),
             )], 2),
-            new DetailZone([Sections::gauge('Hit rate', $php->apcuHitRate->value, false, null, self::MEMORY_WORDS, hint: Sections::span($php->apcuHitRate, $snapshot, 'php'))], 2),
+            new DetailZone([new FigureList([
+                new Figure(
+                    'Hit rate',
+                    $php->apcuHitRate->value === null ? Sections::MISSING : Figures::percent($php->apcuHitRate->value),
+                    Sections::span($php->apcuHitRate, $snapshot, 'php'),
+                ),
+                self::bytes('Used', $php->apcuUsed),
+                self::bytes('Available', $php->apcuUsed === null || $php->apcuTotal === null ? null : max(0, $php->apcuTotal - $php->apcuUsed)),
+            ], 'Usage')], 3),
             new DetailZone([new FigureList([
                 new Figure('shm_size', self::iniBytes($config['apc.shm_size'] ?? null), setting: true),
                 new Figure('segments', Sections::value(self::count(Values::int($data['apcu']['sma_info']['num_seg'] ?? null))), setting: true),
@@ -244,10 +249,6 @@ final class PhpDetail implements DetailInterface
      */
     private static function fpm(PhpReading $php, array $findings, ComponentSnapshot $snapshot): DetailCard
     {
-        if (!$php->fpm) {
-            return new DetailCard('fpm', 'PHP-FPM', badges: [new ValueBadge('Not detected')]);
-        }
-
         $requests = $php->fpmRequestsPerSecond;
 
         return new DetailCard('fpm', 'PHP-FPM', [
@@ -302,16 +303,6 @@ final class PhpDetail implements DetailInterface
             $finding === null ? null : Marks::severity($finding->severity),
             setting: true,
         );
-    }
-
-    /**
-     * @return list<ValueBadge>
-     */
-    private static function support(PhpReading $php, ComponentSnapshot $snapshot, int $now): array
-    {
-        $badge = Sections::support($php->support, EndOfLife::dates($snapshot->data('eol.php'), $php->version), $now);
-
-        return $badge === null ? [] : [$badge];
     }
 
     /**

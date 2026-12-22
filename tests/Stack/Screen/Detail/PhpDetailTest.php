@@ -20,17 +20,21 @@ final class PhpDetailTest extends TestCase
 {
     use DescribesSections;
 
-    public function testPhpShowsItsVersionItsSettingsItsFilesThenOpcacheApcuAndFpm(): void
+    public function testPhpShowsItsRuntimeAndItsSettingsAsideThenOpcacheApcuFpmAndItsFiles(): void
     {
         $snapshot = Snapshots::of(Component::Php, ['php' => ['version' => '8.2.29'] + Snapshots::php(), 'eol.php' => Snapshots::cycles()]);
 
         $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertCount(4, $sections, 'the head row, then OPcache, APCu and PHP-FPM, one row each');
+        self::assertCount(5, $sections, 'the cards that stand aside, then OPcache, APCu, PHP-FPM and the files, one row each');
         self::assertContainsOnlyInstancesOf(DetailRow::class, $sections);
         self::assertSame([
-            'version' => ['Version', ['Security fixes only {warn}'], ['Version' => '8.2.29']],
-            'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => 'fpm-fcgi']],
+            'version' => ['Runtime', ['Security fixes only {warn}'], [
+                'Version' => '8.2.29',
+                'Execution mode' => 'fpm-fcgi',
+                'Active support' => 'ended 31 Dec 2024',
+                'Security fixes' => 'until 31 Dec 2026',
+            ]],
             'config' => ['Config', [], [
                 'memory_limit' => '128 MB',
                 'max_execution_time' => '30 s',
@@ -44,24 +48,22 @@ final class PhpDetailTest extends TestCase
                 'realpath_cache_size' => '4 MB',
                 'realpath_cache_ttl' => '600 s',
             ]],
-            'inventory' => ['INI files and extensions', [], [
-                'INI files (2)' => ['/etc/php/8.4/fpm/php.ini', 'conf.d/10-opcache.ini'],
-                'Extensions (4)' => ['apcu', 'Core', 'json', 'Zend OPcache'],
-            ]],
             'opcache' => ['OPcache', ['Enabled {ok}', 'CLI: disabled'], [
-                'Memory usage' => '70 % (ok, Healthy, 67 MB / 95 MB)',
+                'Memory usage' => '70 % (ok, Healthy)',
+                'Hit rate' => '90.8 %',
                 'Used' => '57 MB',
                 'Available' => '29 MB',
                 'Wasted' => '9.5 MB',
-                'Hit rate' => '90.8 % (ok, Optimal)',
                 'memory_consumption' => '128 MB',
                 'preload' => 'Disabled {neutral}',
                 'revalidate_freq' => 'Disabled {ok}',
                 'max_accelerated_files' => '20,000',
             ]],
             'apcu' => ['APCu', ['Enabled {ok}', 'CLI: disabled'], [
-                'Memory usage' => '75 % (ok, Enough cache, 24 MB / 32 MB)',
-                'Hit rate' => '90 % (info)',
+                'Memory usage' => '75 % (ok, Enough cache)',
+                'Hit rate' => '90 %',
+                'Used' => '24 MB',
+                'Available' => '8 MB',
                 'shm_size' => '32 MB',
                 'segments' => '1',
                 'ttl' => '0',
@@ -75,14 +77,24 @@ final class PhpDetailTest extends TestCase
                 'pm.max_children reached' => '3 times [Info]',
                 'Slow requests' => '1',
             ]],
+            'inventory' => ['INI files and extensions', [], [
+                'INI files (2)' => ['/etc/php/8.4/fpm/php.ini', 'conf.d/10-opcache.ini'],
+                'Extensions (4)' => ['apcu', 'Core', 'json', 'Zend OPcache'],
+            ]],
         ], self::plain(self::cards($sections)));
         self::assertContains('php.security_only', array_map(static fn(Finding $finding): string => $finding->id, self::findings($snapshot)), 'the badge of the version and its check say the same');
-        self::assertSame('Active support ended 31 Dec 2024, Security fixes until 31 Dec 2026', self::detailCards($sections)[0]->badges[0]->hint);
+        self::assertNull(self::detailCards($sections)[0]->badges[0]->hint, 'the dates of the support are in view');
         self::assertSame(
-            ['config', 'inventory'],
-            array_values(array_map(static fn($card): string => $card->key, array_filter(self::detailCards($sections), static fn($card): bool => $card->bounded))),
-            'the settings and the lists keep a bounded height',
+            ['version', 'config'],
+            array_values(array_map(static fn($card): string => $card->key, array_filter(self::detailCards($sections), static fn($card): bool => $card->aside))),
+            'the runtime and the settings stand beside the measures',
         );
+        self::assertSame(
+            ['inventory'],
+            array_values(array_map(static fn($card): string => $card->key, array_filter(self::detailCards($sections), static fn($card): bool => $card->narrow))),
+            'the files, listed in the order they load, keep a width of their own',
+        );
+        self::assertSame([], array_filter(self::detailCards($sections), static fn($card): bool => $card->bounded), 'nothing scrolls');
 
         $hints = array_filter(self::plain(self::cardHints($sections)));
         self::assertSame([
@@ -106,7 +118,7 @@ final class PhpDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame('90 % (ok, Optimal)', $cards['opcache'][2]['Hit rate']);
+        self::assertSame('90 %', $cards['opcache'][2]['Hit rate']);
         self::assertSame('2 req/s', $cards['fpm'][2]['Requests']);
         self::assertSame('over the last 60 s', self::plain(self::cardHints($sections))['opcache / Hit rate']);
         self::assertSame('over the last 60 s', self::plain(self::cardHints($sections))['fpm / Requests']);
@@ -130,9 +142,9 @@ final class PhpDetailTest extends TestCase
         self::assertSame('on [Warning]', $cards['config'][2]['display_errors']);
         self::assertSame('16 KB [Info]', $cards['config'][2]['realpath_cache_size']);
         self::assertSame('120 s [Info]', $cards['config'][2]['realpath_cache_ttl']);
-        self::assertSame('97 % (warn, Almost full, 93 MB / 95 MB)', $cards['opcache'][2]['Memory usage']);
-        self::assertSame('45.4 % (warn, Inefficient)', $cards['opcache'][2]['Hit rate']);
-        self::assertSame('97 % (warn, Almost full, 31 MB / 32 MB)', $cards['apcu'][2]['Memory usage']);
+        self::assertSame('97 % (warn, Almost full)', $cards['opcache'][2]['Memory usage']);
+        self::assertSame('45.4 % [Warning]', $cards['opcache'][2]['Hit rate']);
+        self::assertSame('97 % (warn, Almost full)', $cards['apcu'][2]['Memory usage']);
         self::assertSame('2 [Warning]', $cards['fpm'][2]['Queue']);
 
         $ended = Snapshots::of(Component::Php, ['php' => ['version' => '8.1.31'] + Snapshots::php(), 'eol.php' => Snapshots::cycles()]);
@@ -152,20 +164,20 @@ final class PhpDetailTest extends TestCase
 
         $cards = self::plain(self::cards($debug->sections(self::instance($snapshot), self::findings($snapshot, true), Snapshots::NOW)));
 
-        self::assertSame('45.4 % (info)', $cards['opcache'][2]['Hit rate'], 'the debug mode does not judge the hit rate');
+        self::assertSame('45.4 %', $cards['opcache'][2]['Hit rate'], 'the debug mode does not judge the hit rate');
         self::assertSame('on {neutral}', $cards['config'][2]['display_errors'], 'nor display_errors');
 
         $ignored = new PhpDetail(new StackChecks(['php.opcache_memory'], false, new MockClock('@' . Snapshots::NOW)));
         $plain = Snapshots::of(Component::Php, ['php' => Snapshots::php()]);
 
-        self::assertSame('70 % (info, 67 MB / 95 MB)', self::plain(self::cards($ignored->sections(self::instance($plain), [], Snapshots::NOW)))['opcache'][2]['Memory usage']);
+        self::assertSame('70 % (info)', self::plain(self::cards($ignored->sections(self::instance($plain), [], Snapshots::NOW)))['opcache'][2]['Memory usage']);
 
         $php = Snapshots::php();
         $php['opcache']['status']['opcache_statistics']['hits'] = 90;
         $php['opcache']['status']['opcache_statistics']['misses'] = 10;
         $quiet = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame('90 % (info)', self::plain(self::cards(self::detail()->sections(self::instance($quiet), [], Snapshots::NOW)))['opcache'][2]['Hit rate'], 'too few lookups for the check to judge it');
+        self::assertSame('90 %', self::plain(self::cards(self::detail()->sections(self::instance($quiet), [], Snapshots::NOW)))['opcache'][2]['Hit rate'], 'too few lookups for the check to judge it');
     }
 
     public function testTheHitRateOfACacheThatStillFillsIsNotJudgedAndSaysWhy(): void
@@ -179,11 +191,11 @@ final class PhpDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'));
-        self::assertSame('60 % (info)', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
+        self::assertSame('60 %', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
         self::assertSame('since server start, not judged while the cache fills', self::cardHints($sections)['opcache / Hit rate']);
     }
 
-    public function testOnAQuietSiteTheGaugeAndTheCheckShowTheSameHitRate(): void
+    public function testOnAQuietSiteTheFigureAndTheCheckShowTheSameHitRate(): void
     {
         $php = Snapshots::php();
         $php['opcache']['status']['opcache_statistics']['hits'] = 7_000;
@@ -198,7 +210,7 @@ final class PhpDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
-        self::assertSame('70 % (warn, Inefficient)', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
+        self::assertSame('70 % [Warning]', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
         self::assertSame('since server start', self::cardHints($sections)['opcache / Hit rate']);
         self::assertSame('OPcache hit rate is ' . self::nb('70 %') . ' since server start', array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'))[0]->sentence);
     }
@@ -247,7 +259,7 @@ final class PhpDetailTest extends TestCase
         self::assertSame('realpath_cache_ttl is ' . self::nb('120 s'), array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.realpath_cache_ttl'))[0]->sentence);
     }
 
-    public function testAGaugeNeverShowsAThresholdItDidNotReach(): void
+    public function testTheHitRateNeverShowsAThresholdItDidNotReach(): void
     {
         $php = Snapshots::php();
         $php['opcache']['status']['opcache_statistics']['hits'] = 846;
@@ -256,7 +268,7 @@ final class PhpDetailTest extends TestCase
         $snapshot = Snapshots::of(Component::Php, ['php' => $php]);
         $findings = self::findings($snapshot);
 
-        self::assertSame('84.6 % (warn, Inefficient)', self::plain(self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW)))['opcache'][2]['Hit rate']);
+        self::assertSame('84.6 % [Warning]', self::plain(self::cards(self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW)))['opcache'][2]['Hit rate']);
         self::assertSame('OPcache hit rate is ' . self::nb('84.6 %') . ' since server start', array_values(array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'))[0]->sentence);
     }
 
@@ -293,18 +305,18 @@ final class PhpDetailTest extends TestCase
 
         $cards = self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW));
 
-        self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'apcu', 'fpm'], array_keys($cards));
-        self::assertSame(['Version', [], ['Version' => '8.2.29']], $cards['version'], 'no badge until the support is known');
+        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys($cards));
+        self::assertSame(['Runtime', [], ['Version' => '8.2.29', 'Execution mode' => 'fpm-fcgi']], $cards['version'], 'neither badge nor date until the support is known');
     }
 
-    public function testOutsideFpmItsCardSaysItIsNotDetected(): void
+    public function testOutsideFpmThereIsNoFpmCard(): void
     {
         $php = Snapshots::php();
         unset($php['fpm']);
         $php['sapi_name'] = 'apache2handler';
         $snapshot = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame(['PHP-FPM', ['Not detected'], []], self::cards(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW))['fpm']);
+        self::assertSame(['version', 'config', 'opcache', 'apcu', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW))));
     }
 
     public function testNoApcuCardWhenApcuIsOff(): void
@@ -315,8 +327,8 @@ final class PhpDetailTest extends TestCase
         unset($php['apcu']);
         $absent = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'fpm'], array_keys(self::cards(self::detail()->sections(self::instance($off), [], Snapshots::NOW))));
-        self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'fpm'], array_keys(self::cards(self::detail()->sections(self::instance($absent), [], Snapshots::NOW))));
+        self::assertSame(['version', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($off), [], Snapshots::NOW))));
+        self::assertSame(['version', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($absent), [], Snapshots::NOW))));
     }
 
     public function testTheRequestsOfTheFpmWorkersAreNowhere(): void
@@ -348,7 +360,7 @@ final class PhpDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'apcu', 'fpm'], array_keys(self::cards($sections)));
+        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)));
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
     }
 
@@ -360,7 +372,7 @@ final class PhpDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['version', 'sapi', 'config', 'inventory', 'opcache', 'apcu', 'fpm'], array_keys(self::cards($sections)), 'the last values read, without a notice');
+        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)), 'the last values read, without a notice');
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
         self::assertSame(
             ['php.failed', 'PHP could not be read again', 'The status page of PHP-FPM did not answer'],
@@ -402,22 +414,20 @@ final class PhpDetailTest extends TestCase
         ];
 
         self::assertSame([
-            'version' => ['Version', [], ['Version' => '—']],
-            'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => '—']],
+            'version' => ['Runtime', [], ['Version' => '—', 'Execution mode' => '—']],
             'config' => ['Config', [], $config],
-            'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (0)' => []]],
             'opcache' => ['OPcache', ['—'], []],
-            'fpm' => ['PHP-FPM', ['Not detected'], []],
+            'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (0)' => []]],
         ], self::cards($empty));
         self::assertSame([
-            'version' => ['Version', [], ['Version' => '—']],
-            'sapi' => ['Execution mode (SAPI)', [], ['SAPI' => '—']],
+            'version' => ['Runtime', [], ['Version' => '—', 'Execution mode' => '—']],
             'config' => ['Config', [], ['memory_limit' => 'unlimited {warn}', 'max_execution_time' => 'unlimited {warn}', 'display_errors' => 'on {neutral}'] + $config],
-            'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (1)' => ['json']]],
             'opcache' => ['OPcache', ['—'], []],
             'apcu' => ['APCu', ['Enabled {ok}', 'CLI: disabled'], [
                 'Memory usage' => '— (info)',
-                'Hit rate' => '— (info)',
+                'Hit rate' => '—',
+                'Used' => '—',
+                'Available' => '—',
                 'shm_size' => '—',
                 'segments' => '—',
                 'ttl' => '—',
@@ -431,6 +441,7 @@ final class PhpDetailTest extends TestCase
                 'pm.max_children reached' => '—',
                 'Slow requests' => '—',
             ]],
+            'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (1)' => ['json']]],
         ], self::cards($odd));
     }
 

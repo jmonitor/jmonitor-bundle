@@ -778,7 +778,7 @@ final class TemplatesTest extends TestCase
         $files = new DetailCard('inventory', 'INI files and extensions', tabs: [
             new DetailTab('INI files', [new NameList(['/etc/php.ini', 'conf.d/opcache.ini'], true)], 2),
             new DetailTab('Extensions', [new NameList(['apcu', 'Core'], inline: true)], 2),
-        ], bounded: true);
+        ], bounded: true, narrow: true);
         $opcache = new DetailCard('opcache', 'OPcache', [
             new DetailZone([new Gauge('Memory usage', '92 %', 92.4, 'warn', 'Almost full', '88 MB / 95 MB'), new FigureList([new Figure('Used', '83 MB')])], 3),
             new DetailZone([new Gauge('Hit rate', Tile::NO_VALUE, null, 'info', hint: 'at the next refresh')], 2),
@@ -792,7 +792,7 @@ final class TemplatesTest extends TestCase
 
         static::assertSame(2, $crawler->filter('.jm-drow')->count());
         static::assertSame(
-            ['jm-drow__item jm-drow__item--w2 jm-dcolumn', 'jm-card jm-dcard jm-drow__item jm-drow__item--w3 jm-dcard--bounded', 'jm-card jm-dcard jm-drow__item jm-drow__item--w1 jm-dcard--bounded'],
+            ['jm-drow__item jm-drow__item--w2 jm-dcolumn', 'jm-card jm-dcard jm-drow__item jm-drow__item--w3 jm-dcard--bounded', 'jm-card jm-dcard jm-drow__item jm-drow__item--w1 jm-dcard--bounded jm-dcard--narrow'],
             $crawler->filter('.jm-drow')->first()->children()->each(static fn(Crawler $item): string => (string) $item->attr('class')),
         );
         static::assertSame(['PHP version', 'Config', 'INI files and extensions', 'OPcache', 'PHP-FPM'], $crawler->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')));

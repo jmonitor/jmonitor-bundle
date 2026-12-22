@@ -91,17 +91,16 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
+        self::assertSame([Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
         self::assertEquals(new ComponentHead('php', 'PHP', 'warn', notes: ['read just now'], readAt: Snapshots::NOW, node: 'web-1'), $blocks[0]->content, 'the version is in its card, the age of its read in its head');
         self::assertSame(
             [['php.display_errors', 'Warning', 'warn'], ['php.fpm_max_children', 'Info', 'info']],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->word, $check->tone], self::checks($blocks)),
         );
         self::assertInstanceOf(DetailRow::class, $blocks[2]->content);
-        self::assertInstanceOf(DetailColumn::class, $blocks[2]->content->items[0]);
-        self::assertSame(['version', 'sapi'], array_map(static fn(DetailCard $card): string => $card->key, $blocks[2]->content->items[0]->cards));
-        self::assertSame(['opcache', 'apcu', 'fpm'], array_map(static fn(Block $block): string => $block->content->items[0]->key, array_slice($blocks, 3)));
-        self::assertSame([false, false, false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
+        self::assertSame(['version', 'config'], array_map(static fn(DetailCard $card): string => $card->key, $blocks[2]->content->items));
+        self::assertSame(['opcache', 'apcu', 'fpm', 'inventory'], array_map(static fn(Block $block): string => $block->content->items[0]->key, array_slice($blocks, 3)));
+        self::assertSame([false, false, false, false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
     }
 
     public function testTheNoticesOfADetailComeBeforeItsBoxesAndItsTablesAfterThem(): void
