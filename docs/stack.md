@@ -103,7 +103,7 @@ The detail of Symfony compares the application with the [performance page of Sym
 | `Enabled locales` | `framework.enabled_locales` names the locales; the line only shows when the Translation component is installed |
 | `opcache.memory_consumption` | 256 MB or more |
 | `opcache.interned_strings_buffer` | 32 MB or more |
-| `opcache.max_accelerated_files` | 32,531 or more |
+| `opcache.max_accelerated_files` | 16,230 or more, which OPcache rounds up to 32,531; the line shows the rounded value |
 | `opcache.validate_timestamps` | off |
 | `opcache.preload` | a file is set |
 | `realpath_cache_size` | 4,096,000 bytes or more |

@@ -42,6 +42,9 @@ final class SymfonyDetail implements DetailInterface
     private const OPCACHE_STRINGS = 32;
     private const OPCACHE_FILES = 32_531;
 
+    /** the sizes OPcache gives its table of scripts: the first one that holds opcache.max_accelerated_files */
+    private const OPCACHE_SIZES = [223, 463, 983, 1_979, 3_907, 7_963, 16_229, 32_531, 65_407, 130_987, 262_237, 524_521, 1_048_793];
+
     /** past this many, the enabled locales are counted */
     private const LOCALES_NAMED = 3;
 
@@ -120,6 +123,7 @@ final class SymfonyDetail implements DetailInterface
     {
         $megabytes = static fn(int $megabytes): string => Figures::bytes($megabytes * 1024 * 1024);
         $locales = $symfony->locales ?? [];
+        $files = $symfony->opcacheFiles === null ? null : self::scripts($symfony->opcacheFiles);
         $application = array_values(array_filter([
             self::followed('OPcache', $symfony->opcacheEnabled, 'Enabled', 'Disabled'),
             $symfony->deepclone === null ? null : self::followed('deepclone extension', $symfony->deepclone, 'Installed', 'Polyfill', 'pie install symfony/deepclone'),
@@ -140,7 +144,13 @@ final class SymfonyDetail implements DetailInterface
         $ini = [
             self::least('opcache.memory_consumption', $symfony->opcacheMemory, self::OPCACHE_MEMORY, $megabytes),
             self::least('opcache.interned_strings_buffer', $symfony->opcacheStrings, self::OPCACHE_STRINGS, $megabytes),
-            self::least('opcache.max_accelerated_files', $symfony->opcacheFiles, self::OPCACHE_FILES, Figures::count(...)),
+            self::least(
+                'opcache.max_accelerated_files',
+                $files,
+                self::OPCACHE_FILES,
+                Figures::count(...),
+                hint: $files === null || $files === $symfony->opcacheFiles ? null : sprintf('set to %s, which OPcache rounds up to %s', Figures::count($symfony->opcacheFiles ?? 0), Figures::count($files)),
+            ),
             self::followed('opcache.validate_timestamps', $symfony->opcacheValidates === null ? null : !$symfony->opcacheValidates, 'Off', 'On', setting: true),
             self::followed('opcache.preload', $symfony->preloads, 'Set', 'Not set', 'config/preload.php', true),
             self::least(
@@ -269,13 +279,29 @@ final class SymfonyDetail implements DetailInterface
     }
 
     /**
+     * How many scripts OPcache can hold for a value of opcache.max_accelerated_files: the first of its sizes that
+     * holds it, 20,000 giving the 32,531 that Symfony recommends.
+     */
+    private static function scripts(int $setting): int
+    {
+        foreach (self::OPCACHE_SIZES as $size) {
+            if ($size >= $setting) {
+                return $size;
+            }
+        }
+
+        return self::OPCACHE_SIZES[array_key_last(self::OPCACHE_SIZES)];
+    }
+
+    /**
      * A setting of PHP that Symfony recommends a least value for.
      *
      * @param \Closure(int): string $written
      * @param ?string               $recommended as Symfony writes it, when it is not the least value itself
      * @param bool                  $judged      false for a setting whose check is ignored: it is neither fine nor to review
+     * @param ?string               $hint        what the value written is not, on hover
      */
-    private static function least(string $name, ?int $value, int $least, \Closure $written, ?string $recommended = null, bool $judged = true): Figure
+    private static function least(string $name, ?int $value, int $least, \Closure $written, ?string $recommended = null, bool $judged = true, ?string $hint = null): Figure
     {
         $recommended ??= $written($least);
 
@@ -283,7 +309,7 @@ final class SymfonyDetail implements DetailInterface
             return new Figure($name, setting: true, recommended: $recommended);
         }
 
-        return new Figure($name, $written($value), setting: true, badge: match (true) {
+        return new Figure($name, $written($value), $hint, setting: true, badge: match (true) {
             !$judged => 'neutral',
             $value >= $least => 'ok',
             default => 'warn',

@@ -112,7 +112,7 @@ final class SymfonyDetailTest extends TestCase
             [
                 'opcache.memory_consumption' => '255 MB {warn} → 256 MB',
                 'opcache.interned_strings_buffer' => '31 MB {warn} → 32 MB',
-                'opcache.max_accelerated_files' => '32,530 {warn} → 32,531',
+                'opcache.max_accelerated_files' => '16,229 {warn} → 32,531',
                 'opcache.validate_timestamps' => 'On {warn} → Off',
                 'opcache.preload' => 'Not set {warn} → Set',
                 'realpath_cache_size' => '3.9 MB {warn} → 4 MB',
@@ -121,13 +121,31 @@ final class SymfonyDetailTest extends TestCase
             $values([
                 'opcache.memory_consumption' => '255',
                 'opcache.interned_strings_buffer' => '31',
-                'opcache.max_accelerated_files' => '32530',
+                'opcache.max_accelerated_files' => '16229',
                 'opcache.validate_timestamps' => '1',
                 'opcache.preload' => '',
                 'realpath_cache_size' => '4095999',
                 'realpath_cache_ttl' => '599',
             ]),
         );
+    }
+
+    public function testTheScriptsOpcacheHoldsAreTheSizeItRoundsItsSettingUpTo(): void
+    {
+        $files = static function (string $setting): array {
+            $snapshot = Snapshots::of(Component::Symfony, ['symfony' => ['php' => ['opcache.max_accelerated_files' => $setting] + Snapshots::symfony()['php']] + Snapshots::symfony()]);
+            $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
+
+            return [self::plain(self::cards($sections))['recommendations'][2]['opcache.max_accelerated_files'], self::plain(self::cardHints($sections))['recommendations / opcache.max_accelerated_files']];
+        };
+
+        self::assertSame(['32,531 {ok} → 32,531', 'set to 20,000, which OPcache rounds up to 32,531'], $files('20000'), 'what Symfony recommended for years gives what it recommends now');
+        self::assertSame(['32,531 {ok} → 32,531', 'set to 16,230, which OPcache rounds up to 32,531'], $files('16230'));
+        self::assertSame(['16,229 {warn} → 32,531', null], $files('16229'));
+        self::assertSame(['16,229 {warn} → 32,531', 'set to 10,000, which OPcache rounds up to 16,229'], $files('10000'));
+        self::assertSame(['32,531 {ok} → 32,531', null], $files('32531'));
+        self::assertSame(['65,407 {ok} → 32,531', 'set to 32,532, which OPcache rounds up to 65,407'], $files('32532'));
+        self::assertSame(['1,048,793 {ok} → 32,531', 'set to 1,000,000, which OPcache rounds up to 1,048,793'], $files('1000000'));
     }
 
     public function testWhatTheApplicationDoesNotFollowIsToReview(): void
