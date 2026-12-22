@@ -2762,7 +2762,7 @@ final class TemplatesTest extends TestCase
         static::assertSame([$address, null], $figures->filter('.jm-dlist__value')->each(static fn(Crawler $value): ?string => $value->attr('title')));
     }
 
-    public function testAPathOnlyBreaksAfterASlashAndKeepsItsLabelWhole(): void
+    public function testAPathBreaksAfterASlashAndKeepsItsLabelWhole(): void
     {
         $html = $this->mapScreen(['stack'], Block::detailRow(new DetailRow([new DetailCard('config', 'Config', [new DetailZone([new FigureList([
             new Figure('access_log', '/var/log/<nginx>/access.log', setting: true, path: true),

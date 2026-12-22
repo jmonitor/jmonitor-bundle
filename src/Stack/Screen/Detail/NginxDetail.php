@@ -26,6 +26,9 @@ final class NginxDetail implements DetailInterface
 {
     private const CONNECTION_WORDS = ['Available capacity', 'High load', 'Connection limit risk'];
 
+    /** The directives of the main and events contexts: no server block can set them. */
+    private const WHOLE_SERVER = ['worker_processes', 'worker_connections'];
+
     public function __construct(
         private readonly StackChecks $checks,
     ) {}
@@ -191,8 +194,16 @@ final class NginxDetail implements DetailInterface
         });
     }
 
+    /**
+     * Why the value is the default of Nginx. Only the directives outside the server blocks are read: one that is
+     * not set in the http block may still be set for a site.
+     */
     private static function unwritten(NginxReading $nginx, string $directive): ?string
     {
-        return $nginx->isDefault($directive) ? 'not set: the default of Nginx' : null;
+        return match (true) {
+            !$nginx->isDefault($directive) => null,
+            in_array($directive, self::WHOLE_SERVER, true) => 'not set: the default of Nginx',
+            default => 'not set in the http block: the default of Nginx',
+        };
     }
 }

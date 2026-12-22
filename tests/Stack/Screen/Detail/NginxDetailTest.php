@@ -24,6 +24,7 @@ final class NginxDetailTest extends TestCase
 
     private const ROWS = ['cards: version, max-connections', 'cards: connections', 'cards: config'];
     private const UNWRITTEN = 'not set: the default of Nginx';
+    private const UNWRITTEN_IN_HTTP = 'not set in the http block: the default of Nginx';
     private const NO_SETTINGS = ['notice', 'info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.'];
 
     public function testNginxShowsItsVersionSettingsAndConnections(): void
@@ -73,7 +74,7 @@ final class NginxDetailTest extends TestCase
         ], self::cards($sections));
 
         $hints = self::cardHints($sections);
-        self::assertSame([self::UNWRITTEN, null], [$hints['config / tcp_nodelay'], $hints['config / tcp_nopush']], 'only tcp_nodelay is not written');
+        self::assertSame([self::UNWRITTEN_IN_HTTP, null], [$hints['config / tcp_nodelay'], $hints['config / tcp_nopush']], 'only tcp_nodelay is not written');
         self::assertSame('idle keep-alive connections', $hints['connections / Waiting']);
         self::assertSame('worker_processes × worker_connections', $hints['max-connections / Max connections']);
         self::assertSame('at the next refresh', $hints['connections / Requests per second']);
@@ -107,8 +108,10 @@ final class NginxDetailTest extends TestCase
         ], self::cards($sections)['config'][2]);
         self::assertSame(
             ['config / tcp_nopush', 'config / tcp_nodelay', 'config / gzip', 'config / server_tokens', 'config / ssl_protocols', 'config / ssl_prefer_server_ciphers'],
-            array_keys(array_filter(self::cardHints($sections), static fn(?string $hint): bool => $hint === self::UNWRITTEN)),
+            array_keys(array_filter(self::cardHints($sections), static fn(?string $hint): bool => $hint === self::UNWRITTEN_IN_HTTP)),
+            'a server block may still set them: the hint only says where they are not',
         );
+        self::assertNotContains(self::UNWRITTEN, self::cardHints($sections), 'worker_processes and worker_connections are written');
         self::assertSame(self::nb('12 / 4,096'), NginxDetail::connections(NginxReading::of($snapshot, new \DateTimeImmutable('@' . Snapshots::NOW))));
     }
 
@@ -122,7 +125,8 @@ final class NginxDetailTest extends TestCase
 
         self::assertSame(['Max connections' => '512 (1 × 512)'], self::cards($sections)['max-connections'][2]);
         self::assertSame(self::nb('2.3 %') . ' (ok, Available capacity, ' . self::nb('12 / 512') . ')', self::cards($sections)['connections'][2]['Active connections']);
-        self::assertSame([self::UNWRITTEN, self::UNWRITTEN], [self::cardHints($sections)['config / worker_processes'], self::cardHints($sections)['config / worker_connections']]);
+        self::assertSame([self::UNWRITTEN, self::UNWRITTEN], [self::cardHints($sections)['config / worker_processes'], self::cardHints($sections)['config / worker_connections']], 'no server block can set them');
+        self::assertSame(self::UNWRITTEN_IN_HTTP, self::cardHints($sections)['config / gzip']);
         self::assertSame(['—', '—', '—', '—'], array_map(static fn(string $label): string => self::cards($sections)['config'][2][$label], ['user', 'access_log', 'error_log', 'Log level']));
     }
 

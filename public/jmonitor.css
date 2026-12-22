@@ -4454,10 +4454,6 @@ body.jm .jm-table-wrap {
     flex: none;
 }
 
-.jm .jm-dlist__figure--path .jm-dlist__value {
-    overflow-wrap: break-word;
-}
-
 .jm .jm-dlist__figure--cut .jm-dlist__value {
     display: block;
     flex: 1 1 0;

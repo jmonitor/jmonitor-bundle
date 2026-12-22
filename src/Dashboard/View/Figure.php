@@ -15,7 +15,7 @@ final class Figure
      * @param bool    $cut     its value holds on one line, cut to its width and whole on hover
      * @param ?string $link    the address its mark leads to, out of the page
      * @param ?string $recommended the value advised for it, written beside its own in a list that compares them
-     * @param bool    $path    its value is a path, which only breaks after a slash
+     * @param bool    $path    its value is a path, which breaks after a slash, and elsewhere only when a name alone is too long
      */
     public function __construct(
         public readonly string $label,
