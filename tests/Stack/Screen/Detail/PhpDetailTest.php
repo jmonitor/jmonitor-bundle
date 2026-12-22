@@ -20,21 +20,21 @@ final class PhpDetailTest extends TestCase
 {
     use DescribesSections;
 
-    public function testPhpShowsItsRuntimeAndItsSettingsAsideThenOpcacheApcuFpmAndItsFiles(): void
+    public function testPhpShowsItsVersionAndItsExecutionModeThenOpcacheApcuFpmAndItsFilesItsSettingsAside(): void
     {
         $snapshot = Snapshots::of(Component::Php, ['php' => ['version' => '8.2.29'] + Snapshots::php(), 'eol.php' => Snapshots::cycles()]);
 
         $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertCount(5, $sections, 'the cards that stand aside, then OPcache, APCu, PHP-FPM and the files, one row each');
+        self::assertCount(6, $sections, 'the version beside the execution mode, the settings, then OPcache, APCu, PHP-FPM and the files, one row each');
         self::assertContainsOnlyInstancesOf(DetailRow::class, $sections);
         self::assertSame([
-            'version' => ['Runtime', ['Security fixes only {warn}'], [
+            'version' => ['Version', ['Security fixes only {warn}'], [
                 'Version' => '8.2.29',
-                'Execution mode' => 'fpm-fcgi',
                 'Active support' => 'ended 31 Dec 2024',
                 'Security fixes' => 'until 31 Dec 2026',
             ]],
+            'mode' => ['Execution mode', [], ['Execution mode' => 'fpm-fcgi']],
             'config' => ['Config', [], [
                 'memory_limit' => '128 MB',
                 'max_execution_time' => '30 s',
@@ -85,9 +85,9 @@ final class PhpDetailTest extends TestCase
         self::assertContains('php.security_only', array_map(static fn(Finding $finding): string => $finding->id, self::findings($snapshot)), 'the badge of the version and its check say the same');
         self::assertNull(self::detailCards($sections)[0]->badges[0]->hint, 'the dates of the support are in view');
         self::assertSame(
-            ['version', 'config'],
+            ['config'],
             array_values(array_map(static fn($card): string => $card->key, array_filter(self::detailCards($sections), static fn($card): bool => $card->aside))),
-            'the runtime and the settings stand beside the measures',
+            'the settings alone stand beside the rest',
         );
         self::assertSame(
             ['inventory'],
@@ -305,8 +305,8 @@ final class PhpDetailTest extends TestCase
 
         $cards = self::cards(self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW));
 
-        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys($cards));
-        self::assertSame(['Runtime', [], ['Version' => '8.2.29', 'Execution mode' => 'fpm-fcgi']], $cards['version'], 'neither badge nor date until the support is known');
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys($cards));
+        self::assertSame(['Version', [], ['Version' => '8.2.29']], $cards['version'], 'neither badge nor date until the support is known');
     }
 
     public function testOutsideFpmThereIsNoFpmCard(): void
@@ -316,7 +316,7 @@ final class PhpDetailTest extends TestCase
         $php['sapi_name'] = 'apache2handler';
         $snapshot = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame(['version', 'config', 'opcache', 'apcu', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW))));
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'apcu', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW))));
     }
 
     public function testNoApcuCardWhenApcuIsOff(): void
@@ -327,8 +327,8 @@ final class PhpDetailTest extends TestCase
         unset($php['apcu']);
         $absent = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame(['version', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($off), [], Snapshots::NOW))));
-        self::assertSame(['version', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($absent), [], Snapshots::NOW))));
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($off), [], Snapshots::NOW))));
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'fpm', 'inventory'], array_keys(self::cards(self::detail()->sections(self::instance($absent), [], Snapshots::NOW))));
     }
 
     public function testTheRequestsOfTheFpmWorkersAreNowhere(): void
@@ -360,7 +360,7 @@ final class PhpDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)));
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)));
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
     }
 
@@ -372,7 +372,7 @@ final class PhpDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::instance($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['version', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)), 'the last values read, without a notice');
+        self::assertSame(['version', 'mode', 'config', 'opcache', 'apcu', 'fpm', 'inventory'], array_keys(self::cards($sections)), 'the last values read, without a notice');
         self::assertSame([], array_filter(array_map(static fn($card): ?object => $card->age, self::detailCards($sections))));
         self::assertSame(
             ['php.failed', 'PHP could not be read again', 'The status page of PHP-FPM did not answer'],
@@ -414,13 +414,15 @@ final class PhpDetailTest extends TestCase
         ];
 
         self::assertSame([
-            'version' => ['Runtime', [], ['Version' => '—', 'Execution mode' => '—']],
+            'version' => ['Version', [], ['Version' => '—']],
+            'mode' => ['Execution mode', [], ['Execution mode' => '—']],
             'config' => ['Config', [], $config],
             'opcache' => ['OPcache', ['—'], []],
             'inventory' => ['INI files and extensions', [], ['INI files (0)' => [], 'Extensions (0)' => []]],
         ], self::cards($empty));
         self::assertSame([
-            'version' => ['Runtime', [], ['Version' => '—', 'Execution mode' => '—']],
+            'version' => ['Version', [], ['Version' => '—']],
+            'mode' => ['Execution mode', [], ['Execution mode' => '—']],
             'config' => ['Config', [], ['memory_limit' => 'unlimited {warn}', 'max_execution_time' => 'unlimited {warn}', 'display_errors' => 'on {neutral}'] + $config],
             'opcache' => ['OPcache', ['—'], []],
             'apcu' => ['APCu', ['Enabled {ok}', 'CLI: disabled'], [
