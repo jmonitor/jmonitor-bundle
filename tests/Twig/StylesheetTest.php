@@ -970,6 +970,17 @@ final class StylesheetTest extends TestCase
         }
     }
 
+    public function testTheFirstRowOfAvatarsHasRoomForTheRingAndTheBadgeTheFaceWouldCut(): void
+    {
+        static::assertContains(['overflow', 'hidden'], self::declarationsOf('.jm-face', null));
+        static::assertContains(['padding-top', '8px'], self::declarationsOf('.jm .jm-face--avatars .jm-face__items', null), 'more than what leaves an avatar above');
+        static::assertContains(['top', '-6px'], self::declarationsOf('.jm-face__badge', null));
+        foreach (['warn', 'bad'] as $tone) {
+            $ring = array_column(self::declarationsOf('.jm-face__item--' . $tone . ' .jm-avatar', null), 1, 0)['box-shadow'];
+            static::assertStringContainsString('0 0 0 6px ', $ring, $tone);
+        }
+    }
+
     public function testEveryClassOfAFaceHasARuleAndEveryRuleAClassOfItsTemplate(): void
     {
         $pattern = '/jm-face(?:__[a-z]+)?(?:--[a-z]+)?/';

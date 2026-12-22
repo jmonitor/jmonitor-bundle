@@ -3089,11 +3089,11 @@ body.jm .jm-table-wrap {
 
 .jm [data-jm-face="avatars"] > .jm-face,
 .jm [data-jm-face="avatars"] > .jm-digest__none {
-    min-height: 300px;
+    min-height: 308px;
 }
 
 .jm [data-jm-face="avatars"] > .jm-awaited__lines {
-    height: 300px;
+    height: 308px;
 }
 
 .jm [data-jm-face="gauges"] > .jm-face,
@@ -3220,6 +3220,7 @@ body.jm .jm-table-wrap {
     flex-wrap: wrap;
     justify-content: center;
     gap: 20px 12px;
+    padding-top: 8px;
 }
 
 .jm-face--avatars .jm-face__item,
