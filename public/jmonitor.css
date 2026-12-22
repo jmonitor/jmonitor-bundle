@@ -4328,6 +4328,81 @@ body.jm .jm-table-wrap {
     font-weight: 400;
 }
 
+.jm-dbar {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jm-dbar__bar {
+    display: block;
+    width: 100%;
+    height: 10px;
+    border-radius: 5px;
+}
+
+.jm-dbar__part--used {
+    fill: var(--jm-gauge-info, var(--jm-primary-light));
+}
+
+.jm-dbar--ok .jm-dbar__part--used {
+    fill: var(--jm-ok);
+}
+
+.jm-dbar--warn .jm-dbar__part--used {
+    fill: var(--jm-card-dot-warn);
+}
+
+.jm-dbar--bad .jm-dbar__part--used {
+    fill: var(--jm-card-dot-bad);
+}
+
+.jm-dbar__part--spare {
+    fill: var(--jm-muted);
+    fill-opacity: .55;
+}
+
+.jm-dbar__part--free {
+    fill: var(--jm-gauge-track, var(--jm-surface-strong));
+}
+
+.jm .jm-dbar__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.jm .jm-dbar__share {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.jm-dbar__swatch {
+    flex: none;
+}
+
+.jm-dbar__swatch .jm-dbar__part--free {
+    stroke: var(--jm-muted);
+    stroke-width: 1px;
+}
+
+.jm-dbar__count {
+    color: var(--jm-text);
+    font-variant-numeric: tabular-nums;
+}
+
 .jm-dcard__curve {
     margin-top: auto;
     padding-top: 4px;
@@ -5738,9 +5813,24 @@ body.jm .jm-tv {
     }
 
     .jm-bar svg,
-    .jm-split svg {
+    .jm-split svg,
+    .jm-dbar svg {
         border: 1px solid CanvasText;
         forced-color-adjust: none;
+    }
+
+    .jm-dbar .jm-dbar__part--used {
+        fill: Highlight;
+        fill-opacity: 1;
+    }
+
+    .jm-dbar .jm-dbar__part--spare {
+        fill: GrayText;
+        fill-opacity: 1;
+    }
+
+    .jm-dbar .jm-dbar__part--free {
+        fill: Canvas;
     }
 
     .jm-bar__rail {

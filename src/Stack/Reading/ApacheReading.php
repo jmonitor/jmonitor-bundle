@@ -15,9 +15,8 @@ final readonly class ApacheReading
 {
     private const SINCE_START = 'since Apache started';
 
-    /** The scoreboard states of mod_status, in the order of its legend. */
-    private const STATES = [
-        '_' => 'Waiting for connection',
+    /** What a worker does in each busy state of the scoreboard of mod_status, in the order of its legend. */
+    private const BUSY_STATES = [
         'S' => 'Starting up',
         'R' => 'Reading request',
         'W' => 'Sending reply',
@@ -27,30 +26,48 @@ final readonly class ApacheReading
         'L' => 'Logging',
         'G' => 'Gracefully finishing',
         'I' => 'Idle cleanup',
-        '.' => 'Open slot',
     ];
 
+    private const IDLE = '_';
+    private const OPEN = '.';
+
     /**
-     * @param ?string            $version    the number, or the server string when ServerTokens hides it
-     * @param ?int               $usedSlots  the slots neither waiting for a connection nor open
-     * @param array<string, int> $scoreboard label => slots, for the states holding at least one
+     * @param ?string            $version   the number, or the server string when ServerTokens hides it
+     * @param ?string            $openssl   the version of OpenSSL that mod_ssl adds to the server string
+     * @param ?int               $usedSlots the slots neither waiting for a connection nor open
+     * @param ?int               $idleSlots the slots of the workers waiting for a connection
+     * @param ?int               $openSlots the slots without a process
+     * @param array<string, int> $states    label => slots, for the busy states holding at least one
      */
     private function __construct(
         public ?string $version,
+        public ?string $openssl,
         public ?SupportStatus $support,
         public ?string $mpm,
         public ?int $uptime,
         public ?int $busyWorkers,
         public ?int $idleWorkers,
         public ?int $usedSlots,
+        public ?int $idleSlots,
+        public ?int $openSlots,
         public ?int $slots,
         public ?float $slotsPercent,
-        public array $scoreboard,
+        public array $states,
+        public ?int $requests,
+        public ?int $bytes,
         public Rate $requestsPerSecond,
         public Rate $bytesPerSecond,
         public Rate $bytesPerRequest,
         public Rate $secondsPerRequest,
     ) {}
+
+    /**
+     * Whether every started worker is busy: a new request waits for one, or for Apache to start more.
+     */
+    public function hasNoIdleWorker(): bool
+    {
+        return $this->idleWorkers === 0 && $this->busyWorkers !== null && $this->busyWorkers >= 1;
+    }
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
     {
@@ -71,16 +88,18 @@ final readonly class ApacheReading
             }
         }
 
-        $scoreboard = [];
+        $states = [];
 
-        foreach (self::STATES as $state => $label) {
+        foreach (self::BUSY_STATES as $state => $label) {
             if (($slots[$state] ?? 0) > 0) {
-                $scoreboard[$label] = $slots[$state];
+                $states[$label] = $slots[$state];
             }
         }
 
         $allSlots = $slots === [] ? null : Values::int(array_sum($slots));
-        $usedSlots = $allSlots === null ? null : $allSlots - ($slots['_'] ?? 0) - ($slots['.'] ?? 0);
+        $idleSlots = $allSlots === null ? null : $slots[self::IDLE] ?? 0;
+        $openSlots = $allSlots === null ? null : $slots[self::OPEN] ?? 0;
+        $usedSlots = $allSlots === null ? null : $allSlots - $idleSlots - $openSlots;
 
         $accesses = Values::int($data['total_accesses'] ?? null);
         $bytes = Values::int($data['total_bytes'] ?? null);
@@ -89,15 +108,20 @@ final readonly class ApacheReading
 
         return new self(
             $number ?? $serverVersion,
+            $serverVersion !== null && preg_match('~\bOpenSSL/(\d[\w.+-]*)~', $serverVersion, $matches) === 1 ? $matches[1] : null,
             EndOfLife::status($snapshot->data('eol.apache-http-server'), $number, $today),
             Values::string($data['server_mpm'] ?? null),
             Values::int($data['uptime'] ?? null),
             Values::int($data['workers']['busy'] ?? null),
             Values::int($data['workers']['idle'] ?? null),
             $usedSlots,
+            $idleSlots,
+            $openSlots,
             $allSlots,
             Values::percent($usedSlots, $allSlots),
-            $scoreboard,
+            $states,
+            $accesses,
+            $bytes,
             Ratios::perSecond($delta, 'total_accesses', 'req/s', $accesses),
             Ratios::perSecond($delta, 'total_bytes', 'B/s', $bytes),
             Ratios::average($delta, 'total_bytes', 'total_accesses', $bytes, $accesses, 'B', self::SINCE_START),

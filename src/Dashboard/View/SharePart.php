@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jmonitor\JmonitorBundle\Dashboard\View;
+
+/**
+ * One part of a share bar, named and counted in its legend.
+ */
+final class SharePart
+{
+    /**
+     * @param 'used'|'spare'|'free' $kind  used takes the tone of the bar, spare is ready and not used, free is the rest
+     * @param string                $value its count, as it is written
+     * @param ?string               $hint  read on hover
+     */
+    public function __construct(
+        public readonly string $kind,
+        public readonly string $label,
+        public readonly int $count,
+        public readonly string $value,
+        public readonly ?string $hint = null,
+    ) {}
+}

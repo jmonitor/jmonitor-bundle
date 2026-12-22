@@ -107,7 +107,7 @@ final class SymfonyDetail implements DetailInterface
                 new DetailCard('environment', 'Environment', [new DetailZone([new BigValue('Environment', Sections::value($symfony->environment)), new FigureList([$debug])])]),
                 new DetailCard('deploy', 'Last deploy', [new DetailZone([
                     new BigValue('Last deploy', $built === null ? Sections::MISSING : Sections::unbroken(Format::ago($built, $now))),
-                    ...($built === null ? [] : [new FigureList([new Figure('Container built', Sections::unbroken(gmdate(gmdate('Y', $built) === gmdate('Y', $now) ? 'j M, H:i' : 'j M Y, H:i', $built) . ' UTC'))])]),
+                    ...($built === null ? [] : [new FigureList([new Figure('Container built', Sections::moment($built, $now))])]),
                 ])]),
             ]),
             new DetailRow([$this->recommendations($symfony)]),

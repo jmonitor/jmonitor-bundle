@@ -38,5 +38,28 @@
     </div>
 </details>
 </section>
+{% else %}
+<section class="jm-cchecks" aria-label="Checks">
+<div class="jm-card">
+    <div class="jm-card__head" id="jm-checks">
+        <{{ in_modal ? 'h3' : 'h2' }} class="jm-card__title">Checks</{{ in_modal ? 'h3' : 'h2' }}>
+    </div>
+    <div class="jm-card__body">
+{% if block.reading %}
+        <p class="jm-ccheck__text">Some values are still being read.</p>
+{% else %}
+    <ul class="jm-card__list">
+        <li class="jm-ccheck">
+            {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: 'ok', class: null}, with_context = false) }}
+            <div class="jm-ccheck__body">
+                <p class="jm-ccheck__head"><strong class="jm-ccheck__title">No problem detected</strong></p>
+                <p class="jm-ccheck__text">JMonitor only judges what it reads, and it can be wrong.</p>
+            </div>
+        </li>
+    </ul>
+{% endif %}
+    </div>
+</div>
+</section>
 {% endif %}
 {% endautoescape %}

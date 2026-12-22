@@ -32,7 +32,7 @@ final class WebServerChecks
             );
         }
 
-        if ($apache->idleWorkers === 0 && $apache->busyWorkers !== null && $apache->busyWorkers >= 1) {
+        if ($apache->hasNoIdleWorker()) {
             $findings[] = $raise(
                 'apache.idle_workers',
                 Severity::Info,

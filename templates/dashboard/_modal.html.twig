@@ -66,8 +66,8 @@
 {% endif %}
 {% if aside %}
         <div class="jm-modal__aside">
-{% if modal.findings is not empty %}
-            {{ include('@Jmonitor/dashboard/block/component_checks.html.twig', {block: {content: modal.findings}, in_modal: true}, with_context = false) }}
+{% if modal.checked %}
+            {{ include('@Jmonitor/dashboard/block/component_checks.html.twig', {block: {content: modal.findings, reading: modal.checking}, in_modal: true}, with_context = false) }}
 {% endif %}
 {% for card in modal.cards %}
             {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: true}, with_context = false) }}
