@@ -15,6 +15,7 @@ final class Figure
      * @param bool    $cut     its value holds on one line, cut to its width and whole on hover
      * @param ?string $link    the address its mark leads to, out of the page
      * @param ?string $recommended the value advised for it, written beside its own in a list that compares them
+     * @param bool    $path    its value is a path, which only breaks after a slash
      */
     public function __construct(
         public readonly string $label,
@@ -26,6 +27,7 @@ final class Figure
         public readonly bool $cut = false,
         public readonly ?string $link = null,
         public readonly ?string $recommended = null,
+        public readonly bool $path = false,
     ) {}
 
     public function isMissing(): bool

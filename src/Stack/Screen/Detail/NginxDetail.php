@@ -6,12 +6,12 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
@@ -39,10 +39,13 @@ final class NginxDetail implements DetailInterface
         }
 
         $nginx = NginxReading::of($snapshot, new \DateTimeImmutable('@' . $now));
+        $settings = Sections::of($snapshot, 'nginx.config', $now, $reading, static fn(): array => [self::identity($nginx, $snapshot, $now), self::config($nginx)]);
+        $identity = array_slice($settings, 0, 1);
 
         return [
-            ...Sections::of($snapshot, 'nginx.config', $now, $reading, static fn(): array => self::settings($nginx, $snapshot, $now)),
+            ...$identity,
             ...Sections::of($snapshot, 'nginx', $now, $reading, fn(): array => [$this->status($nginx, $snapshot, $findings)]),
+            ...array_slice($settings, 1),
         ];
     }
 
@@ -55,51 +58,68 @@ final class NginxDetail implements DetailInterface
         return $nginx->maxConnections === null ? (string) $nginx->active : Sections::fraction($nginx->active, $nginx->maxConnections);
     }
 
-    /**
-     * @return list<DetailRow|Notice>
-     */
-    private static function settings(NginxReading $nginx, ComponentSnapshot $snapshot, int $now): array
+    private static function identity(NginxReading $nginx, ComponentSnapshot $snapshot, int $now): DetailRow
     {
-        $support = Sections::support($nginx->support, EndOfLife::dates($snapshot->data('eol.nginx'), $nginx->version), $now);
-        $identity = new DetailColumn([
-            new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($nginx->version))])], badges: $support === null ? [] : [$support]),
+        $dates = EndOfLife::dates($snapshot->data('eol.nginx'), $nginx->version);
+        $support = Sections::support($nginx->support, $dates, $now);
+        $supported = Sections::supportFigures($dates, $now);
+
+        return new DetailRow([
+            new DetailCard(
+                DetailCard::VERSION,
+                'Version',
+                [new DetailZone([new BigValue('Version', Sections::value($nginx->version)), ...($supported === [] ? [] : [new FigureList($supported)])])],
+                badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)],
+            ),
             new DetailCard('max-connections', 'Max connections', [new DetailZone([new BigValue(
                 'Max connections',
                 $nginx->maxConnections === null ? Sections::MISSING : Figures::count($nginx->maxConnections),
                 $nginx->workerProcesses === null || $nginx->workerConnections === null ? null : $nginx->workerProcesses . ' × ' . Figures::count($nginx->workerConnections),
                 hint: 'worker_processes × worker_connections',
             )])]),
-        ], 2);
+        ]);
+    }
 
+    /**
+     * The settings read in the configuration, or why there is none.
+     */
+    private static function config(NginxReading $nginx): DetailRow|Notice
+    {
         if ($nginx->configPath === null) {
-            return [
-                new DetailRow([$identity]),
-                new Notice('info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.'),
-            ];
+            return new Notice('info', 'The Nginx settings could not be read', 'The "nginx" command gave no configuration: it is not installed where PHP runs, or "nginx -T" needs more rights than PHP has.');
         }
 
-        return [new DetailRow([
-            $identity,
-            new DetailCard('core', 'Config: core & system', [new DetailZone([new FigureList([
-                new Figure('Configuration file', $nginx->configPath),
-                new Figure('user', Sections::value($nginx->user), setting: true),
-                new Figure('worker_processes', Sections::value($nginx->workerProcesses), setting: true),
-                new Figure('worker_connections', $nginx->workerConnections === null ? Sections::MISSING : Figures::count($nginx->workerConnections), setting: true),
-                new Figure('access_log', Sections::value($nginx->accessLog), setting: true),
-                new Figure('error_log', Sections::value($nginx->errorLog), setting: true),
-                new Figure('Log level', Sections::value($nginx->errorLogLevel)),
-            ])])], bounded: true, weight: 3),
-            new DetailCard('performance', 'Config: performance & security', [new DetailZone([new FigureList([
-                self::onOff('sendfile', $nginx->sendfile, true),
-                self::onOff('tcp_nopush', $nginx->tcpNopush, true),
-                self::onOff('tcp_nodelay', $nginx->tcpNodelay, true),
-                new Figure('keepalive_timeout', $nginx->keepaliveTimeout === null ? Sections::MISSING : Sections::unbroken($nginx->keepaliveTimeout . ' s'), setting: true),
-                self::onOff('gzip', $nginx->gzip, true),
-                new Figure('ssl_protocols', Sections::value($nginx->sslProtocols), setting: true),
-                new Figure('ssl_prefer_server_ciphers', Sections::value($nginx->sslPreferServerCiphers), setting: true),
-                self::onOff('server_tokens', $nginx->serverTokens, false),
-            ])])], bounded: true, weight: 3),
-        ])];
+        $setting = static fn(string $name, ?string $value, bool $path = false): Figure => new Figure($name, Sections::value($value), self::unwritten($nginx, $name), setting: true, path: $path);
+
+        return new DetailRow([new DetailCard('config', 'Config', [
+            new DetailZone([
+                new FigureList([
+                    new Figure('File', $nginx->configPath, path: true),
+                    $setting('user', $nginx->user),
+                    $setting('worker_processes', $nginx->workerProcesses),
+                    $setting('worker_connections', $nginx->workerConnections === null ? null : Figures::count($nginx->workerConnections)),
+                ], 'Process'),
+                new FigureList([
+                    $setting('access_log', $nginx->accessLog, true),
+                    $setting('error_log', $nginx->errorLog, true),
+                    new Figure('Log level', Sections::value($nginx->errorLogLevel)),
+                ], 'Logs'),
+            ]),
+            new DetailZone([
+                new FigureList([
+                    self::onOff($nginx, 'sendfile', $nginx->sendfile, true),
+                    self::onOff($nginx, 'tcp_nopush', $nginx->tcpNopush, null),
+                    self::onOff($nginx, 'tcp_nodelay', $nginx->tcpNodelay, true),
+                    $setting('keepalive_timeout', $nginx->keepaliveTimeout === null ? null : Sections::unbroken($nginx->keepaliveTimeout . ' s')),
+                    self::onOff($nginx, 'gzip', $nginx->gzip, true),
+                    self::onOff($nginx, 'server_tokens', $nginx->serverTokens, false),
+                ], 'HTTP'),
+                new FigureList([
+                    $setting('ssl_protocols', $nginx->sslProtocols),
+                    self::onOff($nginx, 'ssl_prefer_server_ciphers', $nginx->sslPreferServerCiphers, null),
+                ], 'TLS'),
+            ]),
+        ])]);
     }
 
     /**
@@ -127,7 +147,7 @@ final class NginxDetail implements DetailInterface
                 new FigureList([
                     new Figure('Reading', $count($nginx->reading)),
                     new Figure('Writing', $count($nginx->writing)),
-                    new Figure('Waiting', $count($nginx->waiting)),
+                    new Figure('Waiting', $count($nginx->waiting), $nginx->waiting === null ? null : 'idle keep-alive connections'),
                 ]),
             ], 3),
             new DetailZone([
@@ -153,9 +173,10 @@ final class NginxDetail implements DetailInterface
     }
 
     /**
-     * A setting written "on" or "off", in a badge that tells whether it is the advised one.
+     * A setting written "on" or "off", in a badge that tells whether it is the advised one, or in a plain badge when
+     * neither is advised.
      */
-    private static function onOff(string $name, ?string $value, bool $advisedOn): Figure
+    private static function onOff(NginxReading $nginx, string $name, ?string $value, ?bool $advisedOn): Figure
     {
         $on = match ($value) {
             'on' => true,
@@ -163,6 +184,15 @@ final class NginxDetail implements DetailInterface
             default => null,
         };
 
-        return new Figure($name, Sections::value($value), setting: true, badge: $on === null ? null : ($on === $advisedOn ? 'ok' : 'warn'));
+        return new Figure($name, Sections::value($value), self::unwritten($nginx, $name), setting: true, badge: match (true) {
+            $on === null => null,
+            $advisedOn === null => 'neutral',
+            default => $on === $advisedOn ? 'ok' : 'warn',
+        });
+    }
+
+    private static function unwritten(NginxReading $nginx, string $directive): ?string
+    {
+        return $nginx->isDefault($directive) ? 'not set: the default of Nginx' : null;
     }
 }

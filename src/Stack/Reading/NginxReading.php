@@ -14,12 +14,27 @@ final readonly class NginxReading
 {
     private const SINCE_START = 'since Nginx started';
 
+    /** What Nginx takes for a directive its configuration does not write, whatever the way it was built. */
+    private const DEFAULTS = [
+        'worker_processes' => '1',
+        'worker_connections' => 512,
+        'sendfile' => 'off',
+        'tcp_nopush' => 'off',
+        'tcp_nodelay' => 'on',
+        'keepalive_timeout' => 75,
+        'gzip' => 'off',
+        'server_tokens' => 'on',
+        'ssl_prefer_server_ciphers' => 'off',
+    ];
+
     /**
-     * @param ?int    $maxConnections  worker_processes × worker_connections, null when either is unknown
-     * @param ?int    $refused         connections accepted and not handled, since Nginx started
-     * @param ?int    $refusedRecently between the last two samples
-     * @param ?string $workerProcesses "auto" followed by the CPU count it stands for, when known
-     * @param ?string $errorLogLevel   the level given after the file of error_log, or "error", the level Nginx takes without one
+     * @param ?int         $maxConnections  worker_processes × worker_connections, null when either is unknown
+     * @param ?int         $refused         connections accepted and not handled, since Nginx started
+     * @param ?int         $refusedRecently between the last two samples
+     * @param ?string      $workerProcesses "auto" followed by the CPU count it stands for, when known
+     * @param ?string      $accessLog       the file of access_log, without the name of its format
+     * @param ?string      $errorLogLevel   the level given after the file of error_log, or "error", the level Nginx takes without one
+     * @param list<string> $defaults        the directives the configuration does not write, whose value is the default of Nginx
      */
     private function __construct(
         public ?string $version,
@@ -52,7 +67,13 @@ final readonly class NginxReading
         public ?string $tcpNopush,
         public ?string $tcpNodelay,
         public ?string $sslPreferServerCiphers,
+        public array $defaults = [],
     ) {}
+
+    public function isDefault(string $directive): bool
+    {
+        return in_array($directive, $this->defaults, true);
+    }
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
     {
@@ -63,6 +84,17 @@ final readonly class NginxReading
         $delta = $snapshot->delta('nginx');
 
         $version = Values::string($data['version'] ?? null);
+        $defaults = [];
+
+        if (Values::string($config['config_path'] ?? null) !== null) {
+            foreach (self::DEFAULTS + ['ssl_protocols' => self::defaultProtocols($version)] as $directive => $default) {
+                if (($config[$directive] ?? null) === null && $default !== null) {
+                    $config[$directive] = $default;
+                    $defaults[] = $directive;
+                }
+            }
+        }
+
         $processes = Values::string($config['worker_processes'] ?? null);
         $cpus = Values::int($data['cpu_count'] ?? null);
         $processCount = $processes === 'auto' ? $cpus : Values::int($processes);
@@ -73,6 +105,8 @@ final readonly class NginxReading
         $accepts = Values::int($status['accepts'] ?? null);
         $handled = Values::int($status['handled'] ?? null);
         $requests = Values::int($status['requests'] ?? null);
+        $accessLog = Values::string($config['access_log'] ?? null);
+        $accessLogParts = $accessLog === null ? [] : preg_split('/\s+/', $accessLog, 2);
         $errorLog = Values::string($config['error_log'] ?? null);
         $errorLogParts = $errorLog === null ? [] : preg_split('/\s+/', $errorLog, 2);
         $acceptedLately = $delta?->getValue('status.accepts');
@@ -102,13 +136,30 @@ final readonly class NginxReading
             Values::string($config['ssl_protocols'] ?? null),
             Values::string($config['config_path'] ?? null),
             Values::string($config['user'] ?? null),
-            Values::string($config['access_log'] ?? null),
+            $accessLogParts === false || $accessLogParts === [] ? null : $accessLogParts[0],
             $errorLogParts === false || $errorLogParts === [] ? null : $errorLogParts[0],
             $errorLogParts === false || $errorLogParts === [] ? null : $errorLogParts[1] ?? 'error',
             Values::string($config['sendfile'] ?? null),
             Values::string($config['tcp_nopush'] ?? null),
             Values::string($config['tcp_nodelay'] ?? null),
             Values::string($config['ssl_prefer_server_ciphers'] ?? null),
+            $defaults,
         );
+    }
+
+    /**
+     * The protocols Nginx accepts without ssl_protocols: TLSv1.3 came with 1.23.4, TLSv1 and TLSv1.1 left with 1.27.3.
+     */
+    private static function defaultProtocols(?string $version): ?string
+    {
+        if ($version === null || preg_match('/^\d+\.\d+\.\d+/', $version) !== 1) {
+            return null;
+        }
+
+        return match (true) {
+            version_compare($version, '1.27.3', '>=') => 'TLSv1.2 TLSv1.3',
+            version_compare($version, '1.23.4', '>=') => 'TLSv1 TLSv1.1 TLSv1.2 TLSv1.3',
+            default => 'TLSv1 TLSv1.1 TLSv1.2',
+        };
     }
 }

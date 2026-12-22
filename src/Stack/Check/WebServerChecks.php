@@ -26,7 +26,7 @@ final class WebServerChecks
             $findings[] = $raise(
                 'apache.workers',
                 $apache->slotsPercent >= 100 ? Severity::Critical : Severity::Warning,
-                sprintf('Apache workers take %s of the slots (%d of %d)', Figures::percent($apache->slotsPercent), $apache->usedSlots, $apache->slots),
+                sprintf('Apache workers take %s of the slots (%s of %s)', Figures::percent($apache->slotsPercent), Figures::count((int) $apache->usedSlots), Figures::count((int) $apache->slots)),
                 'The slots are those of the scoreboard of mod_status, which may hold more than MaxRequestWorkers. Once every slot is taken, new connections wait for a worker to be free. Raise MaxRequestWorkers, and ServerLimit with it, if the memory allows it, or find the slow requests that hold the workers.',
                 'apache',
             );
@@ -58,7 +58,7 @@ final class WebServerChecks
             $findings[] = $raise(
                 'nginx.connections',
                 $nginx->connectionsPercent >= 95 ? Severity::Critical : Severity::Warning,
-                sprintf('Nginx holds %s of its connections (%d of %d)', Figures::percent($nginx->connectionsPercent), $nginx->active, $nginx->maxConnections),
+                sprintf('Nginx holds %s of its connections (%s of %s)', Figures::percent($nginx->connectionsPercent), Figures::count((int) $nginx->active), Figures::count((int) $nginx->maxConnections)),
                 'Past worker_processes × worker_connections, Nginx refuses new connections. The connections to the upstream servers, a proxied backend or FastCGI, count too, and so do the idle keep-alive ones, which a shorter keepalive_timeout frees sooner. Raise worker_connections, and the open files limit with it.',
                 'nginx',
                 'nginx.config',

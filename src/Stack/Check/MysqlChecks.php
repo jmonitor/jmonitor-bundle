@@ -36,7 +36,7 @@ final class MysqlChecks
             $findings[] = $raise(
                 'mysql.connections',
                 $mysql->connectionsPercent >= 95 ? Severity::Critical : Severity::Warning,
-                sprintf('%s holds %s of its connections (%d of %d)', $product, Figures::percent($mysql->connectionsPercent), $mysql->connections, $mysql->maxConnections),
+                sprintf('%s holds %s of its connections (%s of %s)', $product, Figures::percent($mysql->connectionsPercent), Figures::count((int) $mysql->connections), Figures::count((int) $mysql->maxConnections)),
                 'Past max_connections, the server refuses new connections, and the requests that need the database fail. Find what holds the connections, such as long queries or processes that keep theirs open, or raise max_connections if the memory of the server allows it.',
                 'mysql',
                 'mysql.variables',

@@ -39,6 +39,45 @@ final class NginxReadingTest extends TestCase
         self::assertSame('off', $reading->serverTokens);
         self::assertSame('TLSv1.2 TLSv1.3', $reading->sslProtocols);
         self::assertSame('/etc/nginx/nginx.conf', $reading->configPath);
+        self::assertSame('on', $reading->tcpNodelay, 'the only directive this configuration does not write');
+        self::assertSame(['tcp_nodelay'], $reading->defaults);
+        self::assertSame([true, false], [$reading->isDefault('tcp_nodelay'), $reading->isDefault('gzip')]);
+    }
+
+    public function testADirectiveTheConfigurationDoesNotWriteTakesTheDefaultOfNginx(): void
+    {
+        $reading = NginxReading::of(self::snapshot(config: WebServerPayloads::nginxStockConfig()), self::today());
+
+        self::assertSame(['off', 'on', 'off', 'on', 'off'], [$reading->tcpNopush, $reading->tcpNodelay, $reading->gzip, $reading->serverTokens, $reading->sslPreferServerCiphers]);
+        self::assertSame(['tcp_nopush', 'tcp_nodelay', 'gzip', 'server_tokens', 'ssl_prefer_server_ciphers', 'ssl_protocols'], $reading->defaults);
+        self::assertSame(['on', 65, 1_024], [$reading->sendfile, $reading->keepaliveTimeout, $reading->workerConnections], 'what is written stays');
+        self::assertSame(4_096, $reading->maxConnections);
+        self::assertSame(['/var/log/nginx/access.log', '/var/log/nginx/error.log', 'notice'], [$reading->accessLog, $reading->errorLog, $reading->errorLogLevel], 'without the name of the format');
+    }
+
+    public function testWithoutWorkerDirectivesTheLimitIsTheOneOfTheDefaults(): void
+    {
+        $config = WebServerPayloads::nginxConfigWithoutSettings();
+        $config['config']['config_path'] = '/etc/nginx/nginx.conf';
+
+        $reading = NginxReading::of(self::snapshot(config: $config), self::today());
+
+        self::assertSame(['1', 512, 512, 75], [$reading->workerProcesses, $reading->workerConnections, $reading->maxConnections, $reading->keepaliveTimeout]);
+        self::assertSame(2.34375, $reading->connectionsPercent, '12 of 512');
+        self::assertSame([true, true], [$reading->isDefault('worker_processes'), $reading->isDefault('worker_connections')]);
+        self::assertSame([null, null, null, null], [$reading->user, $reading->accessLog, $reading->errorLog, $reading->errorLogLevel], 'their default depends on how Nginx was built');
+    }
+
+    public function testTheDefaultProtocolsAreThoseOfTheVersion(): void
+    {
+        $protocols = static fn(?string $version): ?string => NginxReading::of(self::snapshot(config: ['version' => $version] + WebServerPayloads::nginxStockConfig()), self::today())->sslProtocols;
+
+        self::assertSame('TLSv1 TLSv1.1 TLSv1.2', $protocols('1.23.3'));
+        self::assertSame('TLSv1 TLSv1.1 TLSv1.2 TLSv1.3', $protocols('1.23.4'));
+        self::assertSame('TLSv1 TLSv1.1 TLSv1.2 TLSv1.3', $protocols('1.27.2'));
+        self::assertSame('TLSv1.2 TLSv1.3', $protocols('1.27.3'));
+        self::assertNull($protocols(null), 'no default without a version');
+        self::assertNull($protocols('unknown'));
     }
 
     public function testTheTrafficAndTheRefusalsComeFromTheVariation(): void
@@ -74,6 +113,8 @@ final class NginxReadingTest extends TestCase
         self::assertNull($reading->maxConnections);
         self::assertNull($reading->connectionsPercent);
         self::assertNull($reading->configPath);
+        self::assertSame([], $reading->defaults, 'no default stands for a configuration that was not read');
+        self::assertNull($reading->gzip);
         self::assertSame(12, $reading->active, 'the connections are still counted');
     }
 

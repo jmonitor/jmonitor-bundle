@@ -464,6 +464,8 @@ final class StackChecksTest extends TestCase
         yield 'Nginx connections 85 %' => [Component::Nginx, self::nginxConnections(850), [], 'nginx.connections', Severity::Warning];
         yield 'Nginx connections 94.9 %' => [Component::Nginx, self::nginxConnections(949), [], 'nginx.connections', Severity::Warning];
         yield 'Nginx connections 95 %' => [Component::Nginx, self::nginxConnections(950), [], 'nginx.connections', Severity::Critical];
+        yield 'Nginx connections 84.9 % of the default limit' => [Component::Nginx, self::nginxConnections(435, false), [], 'nginx.connections', null];
+        yield 'Nginx connections 85 % of the default limit' => [Component::Nginx, self::nginxConnections(436, false), [], 'nginx.connections', Severity::Warning];
 
         yield 'Nginx never refused' => [Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(101, 101)], ['nginx' => Snapshots::delta(WebServerPayloads::nginxStatus(100, 100), WebServerPayloads::nginxStatus(101, 101))], 'nginx.refused', null];
         yield 'Nginx refused 1 between the samples' => [Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(101, 100)], ['nginx' => Snapshots::delta(WebServerPayloads::nginxStatus(100, 100), WebServerPayloads::nginxStatus(101, 100))], 'nginx.refused', Severity::Warning];
@@ -502,8 +504,8 @@ final class StackChecksTest extends TestCase
         $connections = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Nginx, self::nginxConnections(905))));
         $refusedBefore = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Nginx, ['nginx' => WebServerPayloads::nginxStatus(101, 100)])));
 
-        self::assertSame("Apache workers take 93.5\u{00A0}% of the slots (935 of 1000)", self::find($health, 'apache.workers')?->sentence);
-        self::assertSame("Nginx holds 90.5\u{00A0}% of its connections (905 of 1000)", self::find($connections, 'nginx.connections')?->sentence);
+        self::assertSame("Apache workers take 93.5\u{00A0}% of the slots (935 of 1,000)", self::find($health, 'apache.workers')?->sentence);
+        self::assertSame("Nginx holds 90.5\u{00A0}% of its connections (905 of 1,000)", self::find($connections, 'nginx.connections')?->sentence);
         self::assertSame("Nginx refused 8 connections over the last 30\u{00A0}s", self::find($health, 'nginx.refused')?->sentence);
         self::assertSame('Nginx refused 1 connection since it started', self::find($refusedBefore, 'nginx.refused')?->sentence);
         self::assertStringContainsString('MaxRequestWorkers', self::find($health, 'apache.workers')->explanation, 'the scoreboard may hold more slots');
@@ -757,7 +759,7 @@ final class StackChecksTest extends TestCase
         [$data, $deltas] = self::tableLocks(300, 20);
         $locks = self::checks()->health(Snapshots::stack(Snapshots::of(Component::Mysql, $data, deltas: $deltas)));
 
-        self::assertSame("MySQL holds 90.5\u{00A0}% of its connections (905 of 1000)", self::find($connections, 'mysql.connections')?->sentence);
+        self::assertSame("MySQL holds 90.5\u{00A0}% of its connections (905 of 1,000)", self::find($connections, 'mysql.connections')?->sentence);
         self::assertStringContainsString('max_connections', self::find($connections, 'mysql.connections')->explanation);
         self::assertSame("The buffer pool hit rate is 94.9\u{00A0}% over the last 60\u{00A0}s", self::find($recent, 'mysql.buffer_pool_hit_rate')?->sentence);
         self::assertSame("The buffer pool hit rate is 94.9\u{00A0}% since the server started", self::find($sinceStart, 'mysql.buffer_pool_hit_rate')?->sentence);
@@ -1694,13 +1696,13 @@ final class StackChecksTest extends TestCase
     }
 
     /**
-     * @return array<string, array<string, mixed>> the status page and the settings of an Nginx that holds 1000 connections
+     * @return array<string, array<string, mixed>> the status page and the settings of an Nginx that holds 1000 connections, or 512, the default, when its worker directives are not written
      */
-    private static function nginxConnections(int $active): array
+    private static function nginxConnections(int $active, bool $written = true): array
     {
         $config = WebServerPayloads::nginxConfig();
-        $config['config']['worker_processes'] = '1';
-        $config['config']['worker_connections'] = 1_000;
+        $config['config']['worker_processes'] = $written ? '1' : null;
+        $config['config']['worker_connections'] = $written ? 1_000 : null;
 
         return ['nginx' => WebServerPayloads::nginxStatus(active: $active), 'nginx.config' => $config];
     }
