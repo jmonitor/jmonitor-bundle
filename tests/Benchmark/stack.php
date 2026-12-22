@@ -224,7 +224,7 @@ function screens(CacheItemPoolInterface $cache, ClockInterface $clock, KernelInt
         new StackScreen($locator, new CardBuilder($clock), $clock, new ServiceLocator([
             Component::System->value => static fn(): ServerDetail => new ServerDetail(new StackChecks([], false, $clock)),
             Component::Php->value => static fn(): PhpDetail => new PhpDetail(new StackChecks([], false, $clock)),
-            Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(),
+            Component::Symfony->value => static fn(): SymfonyDetail => new SymfonyDetail(new StackChecks([], false, $clock)),
             Component::Mysql->value => static fn(): MysqlDetail => new MysqlDetail(new StackChecks([], false, $clock)),
         ])),
         new ComposedScreen('background', 'Background', 'Work done in the background', [new MessagesSection(true, true, $web === null ? null : new QueuesBlocks($locator, $clock), new ApplicationChecks([]))]),

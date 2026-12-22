@@ -35,6 +35,9 @@
 {% endfor %}
         </span>
 {% endif %}
+{% if card.reference is not null %}
+        <a class="jm-dcard__reference" id="{{ id }}-reference" href="{{ card.reference.href }}" rel="noreferrer">{{ card.reference.text }}</a>
+{% endif %}
         {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
     </div>
 {% if card.zones is not empty %}

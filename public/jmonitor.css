@@ -4072,6 +4072,27 @@ body.jm .jm-table-wrap {
     margin-left: 0;
 }
 
+.jm .jm-dcard__reference {
+    flex: none;
+    margin-left: auto;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.jm-dcard__badges + .jm-dcard__reference {
+    margin-left: 0;
+}
+
+.jm .jm-dcard__reference:hover {
+    color: var(--jm-text);
+}
+
+.jm .jm-dcard__reference:focus-visible {
+    outline: 2px solid var(--jm-primary-light);
+    outline-offset: 2px;
+}
+
 .jm-dcard__body {
     flex: 1 1 auto;
 }
@@ -4185,6 +4206,30 @@ body.jm .jm-table-wrap {
 
     .jm-dzones > .jm-dzone--w3 {
         flex-grow: 3;
+    }
+}
+
+/* Two lists that compare their values stand side by side at the width of what they hold, then one under the other. */
+@container jm-dcard (width >= 780px) {
+    .jm-dzones > .jm-dzone:has(> .jm-dlist--compared) {
+        flex: 1 1 auto;
+    }
+}
+
+@container jm-dcard (width >= 520px) and (width < 780px) {
+    .jm-dzones:has(.jm-dlist--compared) {
+        flex-direction: column;
+    }
+
+    .jm-dzones:has(.jm-dlist--compared) > .jm-dzone {
+        padding: 0;
+    }
+
+    .jm-dzones:has(.jm-dlist--compared) > .jm-dzone + .jm-dzone {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--jm-border-subtle);
+        border-left: 0;
     }
 }
 
@@ -4366,6 +4411,38 @@ body.jm .jm-table-wrap {
     font-variant-numeric: tabular-nums;
     text-align: right;
     overflow-wrap: anywhere;
+}
+
+.jm-dlist--compared {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 12px;
+}
+
+.jm .jm-dlist--compared > .jm-dlist__title,
+.jm-dlist--compared > .jm-dlist__figures,
+.jm-dlist--compared .jm-dlist__figure {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    column-gap: 12px;
+}
+
+.jm-dlist--compared .jm-dlist__head,
+.jm .jm-dlist__advised {
+    text-align: right;
+}
+
+.jm .jm-dlist__advised {
+    margin: 0;
+    color: var(--jm-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-dzone > .jm-bigvalue + .jm-dlist {
+    flex-basis: 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--jm-border-subtle);
 }
 
 .jm-dlist__figure--cut .jm-dlist__label {

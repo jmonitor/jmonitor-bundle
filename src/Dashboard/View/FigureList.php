@@ -11,10 +11,12 @@ final class FigureList
 {
     /**
      * @param list<Figure> $figures
+     * @param bool         $compared each figure is written beside the value recommended for it, under the names of the two
      */
     public function __construct(
         public readonly array $figures,
         public readonly ?string $title = null,
         public readonly bool $tiles = false,
+        public readonly bool $compared = false,
     ) {}
 }

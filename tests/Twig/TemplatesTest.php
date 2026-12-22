@@ -55,6 +55,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Reference;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
@@ -270,6 +271,40 @@ final class TemplatesTest extends TestCase
             $render('"composer" <cannot> be run')->filter('#jm-detail-flex .jm-dnote > p')->each(static fn(Crawler $line): string => $line->attr('class') . ' ' . $line->text()),
         );
         static::assertSame(['jm-dnote__text'], $render(null)->filter('#jm-detail-flex .jm-dnote > p')->each(static fn(Crawler $line): string => (string) $line->attr('class')));
+    }
+
+    public function testAComparedListWritesEachValueBesideTheRecommendedOne(): void
+    {
+        $list = static fn(bool $compared): FigureList => new FigureList([
+            new Figure('opcache.memory_consumption', '128 MB', setting: true, badge: 'warn', recommended: '256 MB'),
+            new Figure('realpath_cache_ttl', setting: true),
+        ], 'php.ini', compared: $compared);
+        $card = static fn(bool $compared, ?Reference $reference = null): DetailCard => new DetailCard('recommendations', 'Recommendations', [new DetailZone([$list($compared)])], reference: $reference);
+        $render = fn(DetailCard $card): Crawler => (new Crawler($this->render('_detail_card.html.twig', ['card' => $card, 'placed' => ''])))->filter('#jm-detail-recommendations');
+
+        $compared = $render($card(true, new Reference('symfony.com/doc/<performance>', 'https://symfony.com/doc/current/performance.html')));
+
+        static::assertSame(['php.ini', 'Current', 'Recommended'], $compared->filter('.jm-dlist--compared > p.jm-dlist__title > span')->each(static fn(Crawler $head): string => $head->text()));
+        static::assertSame([null, 'true', 'true'], $compared->filter('.jm-dlist--compared > p.jm-dlist__title > span')->each(static fn(Crawler $head): ?string => $head->attr('aria-hidden')), 'each line says its own "Recommended"');
+        static::assertSame(
+            ['128 MB | Recommended: 256 MB', '— | Recommended: —'],
+            $compared->filter('.jm-dlist__figure')->each(static fn(Crawler $figure): string => $figure->filter('dd.jm-dlist__value')->text() . ' | ' . $figure->filter('dd.jm-dlist__advised')->text()),
+        );
+        static::assertSame('jm-tag jm-tag--warn', $compared->filter('.jm-dlist__figure')->first()->filter('dd.jm-dlist__value > span')->attr('class'));
+        static::assertSame(
+            [2, 'opcache.memory_consumption'],
+            [($label = $compared->filter('.jm-dlist__figure')->first()->filter('dt.jm-dlist__label--setting'))->filter('wbr')->count(), $label->text()],
+            'the name of a setting breaks after a dot or an underscore before it breaks anywhere',
+        );
+        static::assertSame(
+            ['a', 'https://symfony.com/doc/current/performance.html', 'noreferrer', 'symfony.com/doc/<performance>'],
+            [($link = $compared->filter('.jm-card__head > #jm-detail-recommendations-reference'))->nodeName(), $link->attr('href'), $link->attr('rel'), $link->text()],
+        );
+
+        $plain = $render($card(false));
+
+        static::assertCount(0, $plain->filter('.jm-dlist--compared, .jm-dlist__advised, .jm-dlist__head, .jm-dcard__reference'));
+        static::assertSame('php.ini', $plain->filter('p.jm-dlist__title')->text());
     }
 
     public function testOnlySortableColumnsLinkAndHiddenRowsAreCounted(): void

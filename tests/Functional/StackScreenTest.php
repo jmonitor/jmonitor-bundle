@@ -343,8 +343,9 @@ final class StackScreenTest extends WebTestCase
         static::assertContains('Config', $php->filter('section.jm-dcard > .jm-card__head > h3.jm-card__title')->each(static fn(Crawler $title): string => $title->text()));
 
         $symfony = $client->request('GET', '/jmonitor/stack/symfony')->filter('#jm-modal');
-        static::assertSame(['Recommendations', 'Bundles'], $symfony->filter('#jm-detail-application [role="tab"]')->each(static fn(Crawler $tab): string => trim($tab->text('', false), " \n0123456789")));
-        static::assertContains('JmonitorBundle', explode(', ', $symfony->filter('#jm-detail-application .jm-names--inline')->text()));
+        static::assertSame(['Application', 'php.ini'], $symfony->filter('#jm-detail-recommendations .jm-dlist--compared > .jm-dlist__title > span:first-child')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame('https://symfony.com/doc/current/performance.html', $symfony->filter('a#jm-detail-recommendations-reference')->attr('href'));
+        static::assertContains('JmonitorBundle', explode(', ', $symfony->filter('#jm-detail-bundles .jm-names--inline')->text()));
         static::assertCount(0, $symfony->filter('table'), 'the bundles are a list of names, not a table');
     }
 

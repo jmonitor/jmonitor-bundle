@@ -129,7 +129,7 @@ final class ComponentScreenTest extends TestCase
     {
         $blocks = $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]))), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::COMPONENT_HEAD, Block::DETAIL_ROW], self::types($blocks));
+        self::assertSame([Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks));
         self::assertEquals(new ComponentHead('symfony', 'Symfony', 'ok', notes: ['read just now'], readAt: Snapshots::NOW, node: 'web-1'), $blocks[0]->content);
     }
 
@@ -254,11 +254,11 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::COMPONENT_HEAD, Block::NOTICE, Block::DETAIL_ROW], self::types($blocks), 'the head titles the page, the notice follows it');
+        self::assertSame([Block::COMPONENT_HEAD, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW], self::types($blocks), 'the head titles the page, the notice follows it');
         self::assertEquals(new Notice('warn', 'The live stack needs a working cache', 'Only what PHP can read in its own process is shown. Check the cache.app pool of the application.'), $blocks[1]->content);
-        self::assertSame([false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
+        self::assertNotContains(true, array_map(static fn(Block $block): bool => $block->reading, $blocks));
         self::assertFalse(self::head($blocks)->reading);
-        self::assertSame(['version', 'environment', 'application'], self::cardKeys($blocks), 'no box stays in reading');
+        self::assertSame(['version', 'environment', 'deploy', 'recommendations', 'bundles'], self::cardKeys($blocks), 'no box stays in reading');
         self::assertSame([], self::boxes($blocks));
 
         $never = new StackState('web-1', Snapshots::NOW, CacheState::OutOfOrder, Snapshots::stack(Snapshots::of(Component::Symfony, [], ['symfony' => ResultState::Pending, 'symfony.flex' => ResultState::Pending]))->components, []);
@@ -275,8 +275,8 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader(self::stack($snapshot)), Component::Symfony)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks));
-        self::assertSame([true, false, true], array_map(static fn(Block $block): bool => $block->reading, $blocks));
+        self::assertSame([Block::COMPONENT_HEAD, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::FIGURE_BOXES], self::types($blocks));
+        self::assertSame([true, false, false, false, true], array_map(static fn(Block $block): bool => $block->reading, $blocks));
         self::assertFalse(self::head($blocks)->reading, 'the component itself was read');
         self::assertSame(['More figures'], array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)));
 
@@ -504,7 +504,7 @@ final class ComponentScreenTest extends TestCase
         self::assertNotContains(Block::NOTICE, self::types($blocks));
         self::assertSame(['read just now'], self::head($blocks)->notes, 'the main value is fresh');
         self::assertSame(
-            ['version' => null, 'environment' => null, 'application' => null, 'flex' => $age],
+            ['version' => null, 'environment' => null, 'deploy' => null, 'recommendations' => null, 'bundles' => null, 'flex' => $age],
             array_column(array_map(static fn(DetailCard $card): array => [$card->key, $card->age === null ? null : [$card->age->text, $card->age->tone, $card->age->reason]], self::cards($blocks)), 1, 0),
         );
     }

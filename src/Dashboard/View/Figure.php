@@ -14,6 +14,7 @@ final class Figure
      *                         that is neither good nor bad
      * @param bool    $cut     its value holds on one line, cut to its width and whole on hover
      * @param ?string $link    the address its mark leads to, out of the page
+     * @param ?string $recommended the value advised for it, written beside its own in a list that compares them
      */
     public function __construct(
         public readonly string $label,
@@ -24,6 +25,7 @@ final class Figure
         public readonly ?string $badge = null,
         public readonly bool $cut = false,
         public readonly ?string $link = null,
+        public readonly ?string $recommended = null,
     ) {}
 
     public function isMissing(): bool

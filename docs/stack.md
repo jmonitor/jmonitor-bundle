@@ -90,6 +90,30 @@ Each with its switch under `stack`:
 - The request to `packagist.org` sends the names of the installed packages, those of private repositories included, without their versions; it leaves out the application itself and the packages only required for development. `composer audit` asks the repositories of your `composer.json`, as it does from a terminal.
 - Composer applies the `audit` section of your `composer.json`, such as the advisories it ignores, and names the abandoned packages. `packagist.org` does neither: every advisory that affects an installed version is listed, and no abandoned package is.
 
+## The recommendations of Symfony
+
+The detail of Symfony compares the application with the [performance page of Symfony](https://symfony.com/doc/current/performance.html), each line beside the value Symfony recommends: in green when it is followed, in orange when it is not.
+
+| Line | Followed when |
+|---|---|
+| `OPcache` | OPcache is enabled |
+| `deepclone extension` | the `deepclone` extension is loaded; the line only shows on a Symfony that uses it |
+| `Composer autoloader` | every Composer autoloader is authoritative (`composer dump-autoload --no-dev --classmap-authoritative`) |
+| `Service container` | the container is dumped into a single file (`.container.dumper.inline_factories: true`) |
+| `Enabled locales` | `framework.enabled_locales` names the locales; the line only shows when the Translation component is installed |
+| `opcache.memory_consumption` | 256 MB or more |
+| `opcache.interned_strings_buffer` | 32 MB or more |
+| `opcache.max_accelerated_files` | 32,531 or more |
+| `opcache.validate_timestamps` | off |
+| `opcache.preload` | a file is set |
+| `realpath_cache_size` | 4,096,000 bytes or more |
+| `realpath_cache_ttl` | 600 seconds or more |
+
+- They are the same in every environment: a development setup shows in orange what production would show in orange with the same settings.
+- A line in orange is not a check: it has no identifier, and changes neither the state of Symfony nor the counters of the header. Only `realpath_cache_size` and `realpath_cache_ttl` are also checks; silenced by `ignore_checks`, their lines are neither green nor orange.
+- The settings are those of the PHP that answers the web request, not those of the command line.
+- `Last deploy` is the time the service container was built: the last time the cache was cleared or warmed up, which a deployment does. In debug mode the container is built again each time a configuration file changes.
+
 ## The cache of the stack
 
 The values live in the `jmonitor.stack.cache` pool, built on `cache.app` with keys of their own. It shows in `cache:pool:list` and in the Cache panel of the profiler, `cache:pool:clear jmonitor.stack.cache` empties it, and its reads are not counted on the Cache screen.

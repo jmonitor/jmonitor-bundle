@@ -32,6 +32,30 @@ final class SymfonyReadingTest extends TestCase
         self::assertSame(['symfony/framework-bundle', 'symfony/twig-bundle'], $reading->outdatedRecipes);
     }
 
+    public function testWhatSymfonyRecommendsIsReadFromThePhpSettingsAndTheApplication(): void
+    {
+        $reading = SymfonyReading::of(Snapshots::of(Component::Symfony, ['symfony' => Snapshots::symfony()]), self::today());
+
+        self::assertTrue($reading->opcacheEnabled);
+        self::assertSame([256, 32, 32_531], [$reading->opcacheMemory, $reading->opcacheStrings, $reading->opcacheFiles]);
+        self::assertFalse($reading->opcacheValidates);
+        self::assertTrue($reading->preloads);
+        self::assertSame([4_194_304, 120], [$reading->realpathCacheSize, $reading->realpathCacheTtl]);
+        self::assertSame([true, true, true], [$reading->authoritative, $reading->singleFile, $reading->deepclone]);
+        self::assertSame(['fr', 'en'], $reading->locales);
+        self::assertSame(Snapshots::NOW - 7_200, $reading->builtAt);
+
+        $php = ['opcache.memory_consumption' => '256M', 'opcache.validate_timestamps' => '1', 'opcache.preload' => ''] + Snapshots::symfony()['php'];
+        $application = ['locales' => [], 'deepclone' => false] + Snapshots::symfony()['application'];
+        $other = SymfonyReading::of(Snapshots::of(Component::Symfony, ['symfony' => ['php' => $php, 'application' => $application] + Snapshots::symfony()]), self::today());
+
+        self::assertSame(256, $other->opcacheMemory, 'OPcache only reads the leading digits, in megabytes');
+        self::assertTrue($other->opcacheValidates);
+        self::assertFalse($other->preloads, 'an empty setting preloads nothing');
+        self::assertSame([], $other->locales, 'every locale is enabled');
+        self::assertFalse($other->deepclone, 'the polyfill stands in for the extension');
+    }
+
     public function testUpToDateRecipes(): void
     {
         $reading = SymfonyReading::of(Snapshots::of(Component::Symfony, [
@@ -108,6 +132,10 @@ final class SymfonyReadingTest extends TestCase
             self::assertSame([], $reading->outdatedRecipes);
             self::assertSame([], $reading->advisories);
             self::assertSame([], $reading->abandoned);
+            self::assertSame(
+                array_fill(0, 13, null),
+                [$reading->opcacheEnabled, $reading->opcacheMemory, $reading->opcacheStrings, $reading->opcacheFiles, $reading->opcacheValidates, $reading->preloads, $reading->realpathCacheSize, $reading->realpathCacheTtl, $reading->authoritative, $reading->singleFile, $reading->locales, $reading->deepclone, $reading->builtAt],
+            );
         }
     }
 
@@ -117,7 +145,14 @@ final class SymfonyReadingTest extends TestCase
 
         try {
             $reading = SymfonyReading::of(Snapshots::of(Component::Symfony, [
-                'symfony' => ['env' => [], 'debug' => 'maybe', 'version' => ['7.4'], 'bundles' => 'FrameworkBundle'],
+                'symfony' => [
+                    'env' => [],
+                    'debug' => 'maybe',
+                    'version' => ['7.4'],
+                    'bundles' => 'FrameworkBundle',
+                    'php' => ['opcache' => 'perhaps', 'opcache.memory_consumption' => ['256'], 'opcache.validate_timestamps' => [], 'opcache.preload' => 7, 'realpath_cache_size' => 'lots'],
+                    'application' => ['built_at' => 'yesterday', 'single_file' => 'both', 'locales' => 'fr', 'authoritative' => [], 'deepclone' => []],
+                ],
                 'symfony.flex' => ['up_to_date' => 'perhaps', 'outdated_recipes' => 'symfony/framework-bundle'],
                 'symfony.advisories' => ['advisories' => ['twig/twig', ['package' => 'twig/twig'], ['title' => 'No package'], ['package' => ['twig'], 'title' => 'Odd']], 'abandoned' => [3 => 'x', 'acme/odd' => ['y']]],
                 'eol.symfony' => ['cycles' => ['7.4' => 'soon']],
@@ -135,6 +170,10 @@ final class SymfonyReadingTest extends TestCase
         self::assertSame([], $reading->outdatedRecipes);
         self::assertSame([], $reading->advisories);
         self::assertSame(['acme/odd' => null], $reading->abandoned);
+        self::assertSame(
+            array_fill(0, 11, null),
+            [$reading->opcacheEnabled, $reading->opcacheMemory, $reading->opcacheValidates, $reading->preloads, $reading->realpathCacheSize, $reading->realpathCacheTtl, $reading->authoritative, $reading->singleFile, $reading->locales, $reading->deepclone, $reading->builtAt],
+        );
     }
 
     private static function today(): \DateTimeImmutable
