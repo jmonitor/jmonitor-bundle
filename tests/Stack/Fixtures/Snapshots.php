@@ -198,7 +198,17 @@ final class Snapshots
             'debug' => false,
             'version' => '7.4.2',
             'bundles' => ['FrameworkBundle', 'TwigBundle', 'JmonitorBundle'],
-            'php' => ['opcache' => true, 'apcu' => false, 'realpath_cache_size' => '4096K', 'realpath_cache_ttl' => '120'],
+            'php' => [
+                'opcache' => true,
+                'opcache.memory_consumption' => '256',
+                'opcache.interned_strings_buffer' => '32',
+                'opcache.max_accelerated_files' => '32531',
+                'opcache.validate_timestamps' => '0',
+                'opcache.preload' => '/app/config/preload.php',
+                'realpath_cache_size' => '4096K',
+                'realpath_cache_ttl' => '120',
+            ],
+            'application' => ['built_at' => self::NOW - 7_200, 'single_file' => true, 'locales' => ['fr', 'en'], 'authoritative' => true, 'deepclone' => true],
         ];
     }
 

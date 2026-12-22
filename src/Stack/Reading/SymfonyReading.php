@@ -16,7 +16,15 @@ final readonly class SymfonyReading
      * @param list<string>           $outdatedRecipes
      * @param list<PackageAdvisory>  $advisories      the most severe first
      * @param array<string, ?string> $abandoned       the abandoned packages by their name, with the package that replaces each
-     * @param ?bool                  $opcacheEnabled  of the PHP that runs the application, as are the three after it
+     * @param ?bool                  $opcacheEnabled  of the PHP that runs the application, as are the seven after it
+     * @param ?int                   $opcacheMemory   in megabytes, as is the buffer of the strings
+     * @param ?bool                  $preloads        whether OPcache preloads a file
+     * @param ?bool                  $authoritative   whether the autoloader of Composer only knows the classes of its map
+     * @param ?bool                  $singleFile      whether the container was dumped into one file
+     * @param ?list<string>          $locales         the locales the application enables, none for all of them; null when it
+     *                                                translates nothing
+     * @param ?bool                  $deepclone       whether the deepclone extension is loaded; null when Symfony does not use it
+     * @param ?int                   $builtAt         when the container was compiled
      */
     private function __construct(
         public ?string $version,
@@ -29,9 +37,18 @@ final readonly class SymfonyReading
         public array $advisories,
         public array $abandoned,
         public ?bool $opcacheEnabled,
-        public ?bool $apcuEnabled,
+        public ?int $opcacheMemory,
+        public ?int $opcacheStrings,
+        public ?int $opcacheFiles,
+        public ?bool $opcacheValidates,
+        public ?bool $preloads,
         public ?int $realpathCacheSize,
         public ?int $realpathCacheTtl,
+        public ?bool $authoritative,
+        public ?bool $singleFile,
+        public ?array $locales,
+        public ?bool $deepclone,
+        public ?int $builtAt,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -41,6 +58,8 @@ final readonly class SymfonyReading
         $packages = $snapshot->has('symfony.advisories') ? $snapshot->data('symfony.advisories') : [];
         $version = Values::string($data['version'] ?? null);
         $php = is_array($data['php'] ?? null) ? $data['php'] : [];
+        $application = is_array($data['application'] ?? null) ? $data['application'] : [];
+        $preload = $php['opcache.preload'] ?? null;
         $realpathCacheSize = Values::iniBytes($php['realpath_cache_size'] ?? null);
 
         return new self(
@@ -54,9 +73,18 @@ final readonly class SymfonyReading
             self::advisories($packages['advisories'] ?? null),
             self::abandoned($packages['abandoned'] ?? null),
             Values::bool($php['opcache'] ?? null),
-            Values::bool($php['apcu'] ?? null),
+            self::megabytes($php['opcache.memory_consumption'] ?? null),
+            self::megabytes($php['opcache.interned_strings_buffer'] ?? null),
+            Values::int($php['opcache.max_accelerated_files'] ?? null),
+            Values::bool($php['opcache.validate_timestamps'] ?? null),
+            is_string($preload) ? $preload !== '' : null,
             is_int($realpathCacheSize) ? $realpathCacheSize : null,
             Values::int($php['realpath_cache_ttl'] ?? null),
+            Values::bool($application['authoritative'] ?? null),
+            Values::bool($application['single_file'] ?? null),
+            is_array($application['locales'] ?? null) ? self::strings($application['locales']) : null,
+            Values::bool($application['deepclone'] ?? null),
+            Values::int($application['built_at'] ?? null),
         );
     }
 
@@ -107,6 +135,18 @@ final readonly class SymfonyReading
         ksort($abandoned);
 
         return $abandoned;
+    }
+
+    /**
+     * A setting OPcache counts in megabytes: as OPcache does, only its leading digits are read, "256M" being 256.
+     */
+    private static function megabytes(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        return is_string($value) && preg_match('/^\s*(\d{1,9})/', $value, $match) === 1 ? (int) $match[1] : null;
     }
 
     /**

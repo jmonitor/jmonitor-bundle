@@ -90,7 +90,7 @@ trait DescribesSections
 
     /**
      * Each card of the rows, by its key, in their order: its title, the words of its head and its values. A gauge is
-     * written "value (tone, word, detail)", a value in a badge "value {tone}", a marked value "value [mark]", the names
+     * written "value (tone, word, detail)", a value in a badge "value {tone}", a marked value "value [mark]", a value beside the recommended one "value → recommended", the names
      * of a list or of a tab as a list.
      *
      * @param list<mixed> $sections
@@ -180,7 +180,7 @@ trait DescribesSections
                 $values[$part->label] = sprintf('%s (%s)', $part->value, implode(', ', array_filter([$part->tone, $part->word, $part->detail], static fn(?string $text): bool => $text !== null)));
             } elseif ($part instanceof FigureList) {
                 foreach ($part->figures as $figure) {
-                    $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']');
+                    $values[$figure->label] = $figure->value . ($figure->badge === null ? '' : ' {' . $figure->badge . '}') . ($figure->mark === null ? '' : ' [' . $figure->mark->label . ']') . ($figure->recommended === null ? '' : ' → ' . $figure->recommended);
                 }
             } elseif ($part instanceof DetailNote) {
                 $values['note'] = $part->cause === null ? $part->text : $part->cause . ' / ' . $part->text;

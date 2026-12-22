@@ -17,15 +17,20 @@
 {% endif %}
 </figure>
 {% elseif part.figures is defined %}
-<div class="jm-dlist{{ part.title is not null ? ' jm-dlist--titled' }}{{ part.tiles ? ' jm-dlist--tiles' }}">
-{% if part.title is not null %}
+<div class="jm-dlist{{ part.title is not null or part.compared ? ' jm-dlist--titled' }}{{ part.tiles ? ' jm-dlist--tiles' }}{{ part.compared ? ' jm-dlist--compared' }}">
+{% if part.compared %}
+    <p class="jm-dlist__title"><span>{{ part.title }}</span><span class="jm-dlist__head" aria-hidden="true">Current</span><span class="jm-dlist__head" aria-hidden="true">Recommended</span></p>
+{% elseif part.title is not null %}
     <p class="jm-dlist__title">{{ part.title }}</p>
 {% endif %}
     <dl class="jm-dlist__figures">
 {% for figure in part.figures %}
         <div class="jm-dlist__figure{{ figure.muted ? ' jm-dlist__figure--zero' }}{{ figure.cut ? ' jm-dlist__figure--cut' }}" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
-            <dt class="jm-dlist__label{{ figure.setting ? ' jm-dlist__label--setting' }}">{{ figure.label }}</dt>
+            <dt class="jm-dlist__label{{ figure.setting ? ' jm-dlist__label--setting' }}">{% if figure.setting %}{% for dotted in figure.label|split('.') %}{% for word in dotted|split('_') %}{{ word }}{% if not loop.last %}_<wbr>{% endif %}{% endfor %}{% if not loop.last %}.<wbr>{% endif %}{% endfor %}{% else %}{{ figure.label }}{% endif %}</dt>
             <dd class="jm-dlist__value"{% if figure.cut %} title="{{ figure.value }}"{% endif %}>{% if figure.badge is not null %}<span class="jm-tag{{ figure.badge != 'neutral' ? ' jm-tag--' ~ figure.badge }}">{{ figure.value }}</span>{% elseif figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}{% if figure.mark is not null %} {% if figure.link is not null %}<a class="jm-tag jm-tag--{{ figure.mark.tone }}" href="{{ figure.link }}" rel="noreferrer">{{ figure.mark.label }}</a>{% else %}<span class="jm-tag jm-tag--{{ figure.mark.tone }}">{{ figure.mark.label }}</span>{% endif %}{% endif %}</dd>
+{% if part.compared %}
+            <dd class="jm-dlist__advised"><span class="jm-visually-hidden">Recommended: </span>{{ figure.recommended ?? constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Tile::NO_VALUE') }}</dd>
+{% endif %}
         </div>
 {% endfor %}
     </dl>

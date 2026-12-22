@@ -9,27 +9,22 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailNote;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
-use Jmonitor\JmonitorBundle\Dashboard\View\DetailTab;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
-use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
-use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Reference;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
-use Jmonitor\JmonitorBundle\Stack\Check\Severity;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
 use Jmonitor\JmonitorBundle\Stack\Metric\EndOfLife;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
-use Jmonitor\JmonitorBundle\Stack\Screen\Marks;
 use Jmonitor\JmonitorBundle\Stack\Reading\PackageAdvisory;
 use Jmonitor\JmonitorBundle\Stack\Reading\SymfonyReading;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
@@ -39,7 +34,19 @@ final class SymfonyDetail implements DetailInterface
 {
     private const FLEX = 'symfony.flex';
     private const ADVISORIES = 'symfony.advisories';
-    private const FLEX_FAILED = 'Runs composer recipes in the project directory: composer must be available to the web server. Setting stack.symfony.flex to false hides this card.';
+    private const FLEX_FAILED = 'Setting stack.symfony.flex to false hides this card.';
+    private const PERFORMANCE = 'https://symfony.com/doc/current/performance.html';
+
+    /** megabytes, as is the buffer of the strings */
+    private const OPCACHE_MEMORY = 256;
+    private const OPCACHE_STRINGS = 32;
+    private const OPCACHE_FILES = 32_531;
+
+    /** the sizes OPcache gives its table of scripts: the first one that holds opcache.max_accelerated_files */
+    private const OPCACHE_SIZES = [223, 463, 983, 1_979, 3_907, 7_963, 16_229, 32_531, 65_407, 130_987, 262_237, 524_521, 1_048_793];
+
+    /** past this many, the enabled locales are counted */
+    private const LOCALES_NAMED = 3;
 
     public function __construct(
         private readonly StackChecks $checks,
@@ -54,7 +61,7 @@ final class SymfonyDetail implements DetailInterface
         }
 
         $symfony = SymfonyReading::of($snapshot, new \DateTimeImmutable('@' . $now));
-        $application = Sections::of($snapshot, 'symfony', $now, $reading, fn(): array => [$this->application($symfony, $snapshot, $findings, $now)]);
+        $application = Sections::of($snapshot, 'symfony', $now, $reading, fn(): array => $this->application($symfony, $snapshot, $findings, $now));
         $recipes = match ($snapshot->result(self::FLEX)?->state) {
             null => [],
             ResultState::Failed => [new DetailRow([new DetailCard(
@@ -69,52 +76,108 @@ final class SymfonyDetail implements DetailInterface
 
         $packages = $snapshot->result(self::ADVISORIES) === null ? [] : Sections::of($snapshot, self::ADVISORIES, $now, $reading, static fn(): array => self::packages($symfony));
 
-        return self::besides($application, $recipes, $packages);
+        return [...$application, ...$recipes, ...$packages];
     }
 
     /**
      * @param list<Finding> $findings
+     *
+     * @return list<DetailRow>
      */
-    private function application(SymfonyReading $symfony, ComponentSnapshot $snapshot, array $findings, int $now): DetailRow
+    private function application(SymfonyReading $symfony, ComponentSnapshot $snapshot, array $findings, int $now): array
     {
-        $support = Sections::support($symfony->support, EndOfLife::dates($snapshot->data('eol.symfony'), $symfony->version), $now);
+        $dates = EndOfLife::dates($snapshot->data('eol.symfony'), $symfony->version);
+        $support = Sections::support($symfony->support, $dates, $now);
+        $supported = Sections::supportFigures($dates, $now);
         $debug = match ($symfony->debug) {
-            true => new ValueBadge('Debug on', Sections::mark($findings, 'symfony.debug_in_prod') === null ? null : 'bad'),
-            false => new ValueBadge('Debug off'),
-            null => null,
+            true => new Figure('Debug', 'On', badge: Sections::mark($findings, 'symfony.debug_in_prod') === null ? 'neutral' : 'bad'),
+            false => new Figure('Debug', 'Off', badge: 'ok'),
+            null => new Figure('Debug'),
         };
+        $built = $symfony->builtAt;
 
-        return new DetailRow([
-            new DetailColumn([
-                new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($symfony->version))])], badges: $support === null ? [] : [$support]),
-                new DetailCard('environment', 'Environment', [new DetailZone([new BigValue('Environment', Sections::value($symfony->environment))])], badges: $debug === null ? [] : [$debug]),
-            ], 2),
-            new DetailCard('application', 'Recommendations and bundles', tabs: [
-                new DetailTab('Recommendations', [
-                    new FigureList([
-                        self::enabled('OPcache', $symfony->opcacheEnabled, 'bad'),
-                        self::enabled('APCu', $symfony->apcuEnabled, 'warn'),
-                    ]),
-                    new FigureList([
-                        $this->recommended(
-                            'realpath_cache_size',
-                            $symfony->realpathCacheSize,
-                            StackChecks::REALPATH_CACHE_SIZE,
-                            static fn(int $bytes): string => Figures::bytes($bytes),
-                            'at least ' . Format::number(StackChecks::REALPATH_CACHE_SIZE) . ' bytes, as Symfony recommends',
-                        ),
-                        $this->recommended(
-                            'realpath_cache_ttl',
-                            $symfony->realpathCacheTtl,
-                            StackChecks::REALPATH_CACHE_TTL,
-                            static fn(int $seconds): string => Sections::unbroken($seconds . ' s'),
-                            'at least ' . Sections::unbroken(StackChecks::REALPATH_CACHE_TTL . ' s') . ', as Symfony recommends',
-                        ),
-                    ], 'php.ini'),
-                ]),
-                new DetailTab('Bundles', [new NameList($symfony->bundles, inline: true)], count($symfony->bundles)),
-            ], bounded: true, weight: 3),
-        ]);
+        return [
+            new DetailRow([
+                new DetailCard(
+                    DetailCard::VERSION,
+                    'Version',
+                    [new DetailZone([new BigValue('Version', Sections::value($symfony->version)), ...($supported === [] ? [] : [new FigureList($supported)])])],
+                    badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)],
+                ),
+                new DetailCard('environment', 'Environment', [new DetailZone([new BigValue('Environment', Sections::value($symfony->environment)), new FigureList([$debug])])]),
+                new DetailCard('deploy', 'Last deploy', [new DetailZone([
+                    new BigValue('Last deploy', $built === null ? Sections::MISSING : Sections::unbroken(Format::ago($built, $now))),
+                    ...($built === null ? [] : [new FigureList([new Figure('Container built', Sections::unbroken(gmdate(gmdate('Y', $built) === gmdate('Y', $now) ? 'j M, H:i' : 'j M Y, H:i', $built) . ' UTC'))])]),
+                ])]),
+            ]),
+            new DetailRow([$this->recommendations($symfony)]),
+            new DetailRow([new DetailCard('bundles', 'Bundles', [new DetailZone([new NameList($symfony->bundles, inline: true)])], badges: [new ValueBadge((string) count($symfony->bundles))])]),
+        ];
+    }
+
+    /**
+     * What the performance page of Symfony recommends, each beside what the application has: in green when it follows
+     * the recommendation, in orange when it does not, the same in every environment.
+     */
+    private function recommendations(SymfonyReading $symfony): DetailCard
+    {
+        $megabytes = static fn(int $megabytes): string => Figures::bytes($megabytes * 1024 * 1024);
+        $locales = $symfony->locales ?? [];
+        $files = $symfony->opcacheFiles === null ? null : self::scripts($symfony->opcacheFiles);
+        $application = array_values(array_filter([
+            self::followed('OPcache', $symfony->opcacheEnabled, 'Enabled', 'Disabled'),
+            $symfony->deepclone === null ? null : self::followed('deepclone extension', $symfony->deepclone, 'Installed', 'Polyfill', 'pie install symfony/deepclone'),
+            self::followed('Composer autoloader', $symfony->authoritative, 'Authoritative', 'Not authoritative', 'composer dump-autoload --no-dev --classmap-authoritative'),
+            self::followed('Service container', $symfony->singleFile, 'Single file', 'Many files', '.container.dumper.inline_factories: true'),
+            $symfony->locales === null ? null : new Figure(
+                'Enabled locales',
+                match (true) {
+                    $locales === [] => 'All',
+                    count($locales) > self::LOCALES_NAMED => count($locales) . ' locales',
+                    default => implode(', ', $locales),
+                },
+                $locales === [] ? 'framework.enabled_locales' : implode(', ', $locales),
+                badge: $locales === [] ? 'warn' : 'ok',
+                recommended: 'Restricted',
+            ),
+        ]));
+        $ini = [
+            self::least('opcache.memory_consumption', $symfony->opcacheMemory, self::OPCACHE_MEMORY, $megabytes),
+            self::least('opcache.interned_strings_buffer', $symfony->opcacheStrings, self::OPCACHE_STRINGS, $megabytes),
+            self::least(
+                'opcache.max_accelerated_files',
+                $files,
+                self::OPCACHE_FILES,
+                Figures::count(...),
+                hint: $files === null || $files === $symfony->opcacheFiles ? null : sprintf('set to %s, which OPcache rounds up to %s', Figures::count($symfony->opcacheFiles ?? 0), Figures::count($files)),
+            ),
+            self::followed('opcache.validate_timestamps', $symfony->opcacheValidates === null ? null : !$symfony->opcacheValidates, 'Off', 'On', setting: true),
+            self::followed('opcache.preload', $symfony->preloads, 'Set', 'Not set', 'config/preload.php', true),
+            self::least(
+                'realpath_cache_size',
+                $symfony->realpathCacheSize,
+                StackChecks::REALPATH_CACHE_SIZE,
+                Figures::bytes(...),
+                Figures::bytes(4096 * 1024),
+                $this->checks->judges('php.realpath_cache_size'),
+            ),
+            self::least(
+                'realpath_cache_ttl',
+                $symfony->realpathCacheTtl,
+                StackChecks::REALPATH_CACHE_TTL,
+                static fn(int $seconds): string => Sections::unbroken($seconds . ' s'),
+                judged: $this->checks->judges('php.realpath_cache_ttl'),
+            ),
+        ];
+        $review = count(array_filter([...$application, ...$ini], static fn(Figure $figure): bool => $figure->badge === 'warn'));
+
+        return new DetailCard(
+            'recommendations',
+            'Recommendations',
+            [new DetailZone([new FigureList($application, 'Application', compared: true)]), new DetailZone([new FigureList($ini, 'php.ini', compared: true)])],
+            badges: $review === 0 ? [] : [new ValueBadge($review . ' to review', 'warn')],
+            reference: new Reference('symfony.com/doc/performance', self::PERFORMANCE),
+        );
     }
 
     /**
@@ -151,7 +214,7 @@ final class SymfonyDetail implements DetailInterface
                 array_keys($symfony->abandoned),
                 $symfony->abandoned,
             );
-            $sections[] = new DetailRow([new DetailCard('abandoned', 'Abandoned packages', [new DetailZone([new NameList($names, mono: true)])], bounded: true, weight: 3)]);
+            $sections[] = new DetailRow([new DetailCard('abandoned', 'Abandoned packages', [new DetailZone([new NameList($names, mono: true)])], bounded: true, aside: true)]);
         }
 
         if ($symfony->advisories !== []) {
@@ -201,72 +264,55 @@ final class SymfonyDetail implements DetailInterface
     }
 
     /**
-     * The cards that open the sets, set in the row of the application: stacked in one column when there are several.
+     * A recommendation that is followed or not.
      *
-     * @param list<FigureBox|Notice|Table|DetailRow> $application
-     * @param list<FigureBox|Notice|Table|DetailRow> ...$sets
-     *
-     * @return list<FigureBox|Notice|Table|DetailRow>
+     * @param ?bool   $followed null while it is not read
+     * @param ?string $how      what makes it followed, on hover
      */
-    private static function besides(array $application, array ...$sets): array
+    private static function followed(string $label, ?bool $followed, string $yes, string $no, ?string $how = null, bool $setting = false): Figure
     {
-        $cards = [];
-        $rest = [];
-
-        foreach ($sets as $set) {
-            if (($set[0] ?? null) instanceof DetailRow) {
-                array_push($cards, ...array_filter($set[0]->items, static fn(DetailCard|DetailColumn $item): bool => $item instanceof DetailCard));
-                $set = array_slice($set, 1);
-            }
-
-            array_push($rest, ...$set);
-        }
-
-        $side = count($cards) > 1 ? [new DetailColumn($cards, 3)] : $cards;
-
-        if ($side === []) {
-            return [...$application, ...$rest];
-        }
-
-        if (($application[0] ?? null) instanceof DetailRow) {
-            return [new DetailRow([...$application[0]->items, ...$side]), ...array_slice($application, 1), ...$rest];
-        }
-
-        return [...$application, new DetailRow($side), ...$rest];
-    }
-
-    /**
-     * @param 'bad'|'warn' $tone when it is disabled
-     */
-    private static function enabled(string $label, ?bool $enabled, string $tone): Figure
-    {
-        return match ($enabled) {
-            true => new Figure($label, 'Enabled', badge: 'ok'),
-            false => new Figure($label, 'Disabled', badge: $tone),
-            null => new Figure($label),
+        return match ($followed) {
+            true => new Figure($label, $yes, setting: $setting, badge: 'ok', recommended: $yes),
+            false => new Figure($label, $no, $how, setting: $setting, badge: 'warn', recommended: $yes),
+            null => new Figure($label, setting: $setting, recommended: $yes),
         };
     }
 
     /**
-     * A setting of PHP that a check of PHP judges: in the tag of that check below its threshold.
-     *
-     * @param \Closure(int): string $written
+     * How many scripts OPcache can hold for a value of opcache.max_accelerated_files: the first of its sizes that
+     * holds it, 20,000 giving the 32,531 that Symfony recommends.
      */
-    private function recommended(string $name, ?int $value, int $least, \Closure $written, string $hint): Figure
+    private static function scripts(int $setting): int
     {
-        if ($value === null) {
-            return new Figure($name, setting: true);
+        foreach (self::OPCACHE_SIZES as $size) {
+            if ($size >= $setting) {
+                return $size;
+            }
         }
 
-        $judged = $this->checks->judges('php.' . $name);
+        return self::OPCACHE_SIZES[array_key_last(self::OPCACHE_SIZES)];
+    }
 
-        return new Figure(
-            $name,
-            $written($value),
-            $hint,
-            $judged && $value < $least ? Marks::severity(Severity::Info) : null,
-            setting: true,
-            badge: $judged && $value >= $least ? 'ok' : null,
-        );
+    /**
+     * A setting of PHP that Symfony recommends a least value for.
+     *
+     * @param \Closure(int): string $written
+     * @param ?string               $recommended as Symfony writes it, when it is not the least value itself
+     * @param bool                  $judged      false for a setting whose check is ignored: it is neither fine nor to review
+     * @param ?string               $hint        what the value written is not, on hover
+     */
+    private static function least(string $name, ?int $value, int $least, \Closure $written, ?string $recommended = null, bool $judged = true, ?string $hint = null): Figure
+    {
+        $recommended ??= $written($least);
+
+        if ($value === null) {
+            return new Figure($name, setting: true, recommended: $recommended);
+        }
+
+        return new Figure($name, $written($value), $hint, setting: true, badge: match (true) {
+            !$judged => 'neutral',
+            $value >= $least => 'ok',
+            default => 'warn',
+        }, recommended: $recommended);
     }
 }
