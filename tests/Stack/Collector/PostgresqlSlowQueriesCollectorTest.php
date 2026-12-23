@@ -98,6 +98,7 @@ final class PostgresqlSlowQueriesCollectorTest extends TestCase
     {
         $database = self::database([
             DatabasePayloads::statement("SELECT * FROM account WHERE note = 'jm-cut in the middle of a lit", 1, 900),
+            DatabasePayloads::statement('SELECT EXTRACT($1 FROM pg_postmaster_start_time())::bigint AS started_at, EXTRACT($2 FROM now())::bigint AS server_time', 3, 100),
             DatabasePayloads::statement('SELECT * FROM product WHERE id = $1', 40, 12),
         ]);
 
@@ -146,6 +147,7 @@ final class PostgresqlSlowQueriesCollectorTest extends TestCase
             DatabasePayloads::statement('SELECT name, setting, unit FROM pg_settings WHERE name IN ($1, $2)', 3, 400),
             DatabasePayloads::statement('SELECT a.pid FROM x JOIN LATERAL unnest(pg_blocking_pids(a.pid)) AS blocking(pid) ON $1', 3, 300),
             DatabasePayloads::statement("SELECT\n                     a.pid                                              AS blocked_pid,\n                     LEFT(a.query, \$2)                                 AS blocked_query_sample,\n                     bl.pid                                             AS blocking_pid", 3, 200),
+            DatabasePayloads::statement('SELECT EXTRACT($1 FROM pg_postmaster_start_time())::bigint AS started_at, EXTRACT($2 FROM now())::bigint AS server_time', 3, 100),
             DatabasePayloads::statement('SELECT * FROM product WHERE id = $1', 40, 12),
         ]);
 

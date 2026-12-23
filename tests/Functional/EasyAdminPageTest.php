@@ -571,7 +571,7 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'connections' => ['shop' => ['url' => '%env(JMONITOR_TEST_PGSQL_URL)%', 'server_version' => '17']]]);
 
         $client->request('GET', '/admin/jmonitor/stack/postgresql?connection=shop');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm section.jm-dcard[aria-label="Tables"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/postgresql?connection=shop&rest=1', '.jm section.jm-dcard[aria-label^="Tables"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
@@ -580,7 +580,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertSame('PostgreSQL · shop', $head->filter('h2#jm-modal-title')->text(), 'the head of a modal is the same under EasyAdmin');
         static::assertCount(1, $head->filter('.jm-modal__note'), 'the version and the address are in the cards');
         static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-chead'));
-        static::assertCount(1, $modal->filter('section.jm-dcard[aria-label="Tables"]'));
+        static::assertCount(1, $modal->filter('section.jm-dcard[aria-label^="Tables"]'));
         static::assertSame('shop', $modal->filter('form[action="/admin/jmonitor/_action/stack/postgresql"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);

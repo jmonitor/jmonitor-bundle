@@ -14,12 +14,12 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
 use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
-use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
@@ -178,6 +178,7 @@ final class MysqlDetail implements DetailInterface
                 new DetailZone([
                     new FigureList([new Figure('Running', Sections::value(self::number($mysql->running)), $mysql->running === null ? null : 'threads at work, those the server runs for itself included')]),
                     new FigureList([
+                        self::peak($mysql),
                         $sinceStart('Failed attempts', self::number($mysql->abortedConnects), 'connection attempts that failed '),
                         $sinceStart('Dropped clients', self::number($mysql->abortedClients), 'connections a client left without closing '),
                         new Figure(
@@ -203,16 +204,13 @@ final class MysqlDetail implements DetailInterface
                 ])], 3),
             ])]),
             new DetailRow([new DetailCard('innodb', 'InnoDB buffer pool', [
-                new DetailZone(self::pool($mysql), 3),
-                new DetailZone([new BigValue(
+                new DetailZone([self::pool($mysql)], 3),
+                new DetailZone([Sections::gauge(
                     'Hit rate',
-                    $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
-                    labelled: true,
-                    mark: self::word(
-                        Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
-                        $hitRate->value !== null && $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
-                        ['Optimal', 'Suboptimal', 'Suboptimal'],
-                    ),
+                    $hitRate->value,
+                    $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
+                    Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
+                    ['Optimal', 'Suboptimal', 'Suboptimal'],
                     hint: Sections::span($hitRate, $snapshot, 'mysql'),
                 )], 2),
                 new DetailZone([
@@ -234,43 +232,45 @@ final class MysqlDetail implements DetailInterface
      *
      * @param list<Finding> $findings
      *
-     * @return list<BigValue|ShareBar|FigureList>
+     * @return list<Gauge|FigureList>
      */
     private function usage(MysqlReading $mysql, array $findings): array
     {
         $open = $mysql->connections;
         $limit = $mysql->maxConnections;
-        $peak = $mysql->maxUsedConnections;
-        $word = self::word(Sections::mark($findings, 'mysql.connections'), $mysql->connectionsPercent !== null && $this->checks->judges('mysql.connections'), self::CONNECTION_WORDS);
-        $usage = new BigValue(
+        $counted = $open !== null && $limit !== null && $limit > 0 && $mysql->connectionsPercent !== null;
+        $usage = Sections::gauge(
             'Connection usage',
-            $mysql->connectionsPercent === null ? Sections::MISSING : Figures::percent($mysql->connectionsPercent),
-            labelled: true,
-            mark: $word,
-            hint: $open !== null && $limit === null ? 'connection limit unknown' : null,
+            $mysql->connectionsPercent,
+            $this->checks->judges('mysql.connections'),
+            Sections::mark($findings, 'mysql.connections'),
+            self::CONNECTION_WORDS,
+            $counted ? Sections::fraction($open, $limit) : null,
+            match (true) {
+                $open === null => null,
+                $limit === null => 'connection limit unknown',
+                $counted => 'of max_connections',
+                default => null,
+            },
         );
 
-        if ($open === null || $limit === null || $limit <= 0 || $mysql->connectionsPercent === null) {
-            return [$usage, new FigureList([
-                new Figure('Open', Sections::value(self::number($open))),
-                new Figure('Peak', Sections::value(self::number($peak)), $peak === null ? null : self::SINCE_START),
-            ])];
-        }
+        return $counted ? [$usage] : [$usage, new FigureList([new Figure('Open', Sections::value(self::number($open)))])];
+    }
 
-        return [$usage, new ShareBar(
-            'Connections',
-            [
-                new SharePart('used', 'Open', $open, Figures::count($open)),
-                new SharePart('free', 'Limit', max(0, $limit - $open), Figures::count($limit), 'max_connections'),
-            ],
-            $word === null ? 'info' : $word->tone,
-            tick: match (true) {
-                $peak === null => null,
-                // The limit is the one set now: the server does not say what it was when the peak was reached.
-                $peak >= $limit => new ShareTick('Peak', $peak, Figures::count($peak), self::SINCE_START . ', against max_connections as it is set now', new Mark('warn', 'Limit reached')),
-                default => new ShareTick('Peak', $peak, Figures::count($peak), self::SINCE_START),
-            },
-        )];
+    /**
+     * The highest count of connections since the server started. The limit is the one set now: the server does not
+     * say what it was when the peak was reached.
+     */
+    private static function peak(MysqlReading $mysql): Figure
+    {
+        $peak = $mysql->maxUsedConnections;
+        $limit = $mysql->maxConnections;
+
+        return match (true) {
+            $peak === null => new Figure('Peak', Sections::MISSING),
+            $limit !== null && $limit > 0 && $peak >= $limit => new Figure('Peak', Figures::count($peak), self::SINCE_START . ', against max_connections as it is set now', new Mark('warn', 'Limit reached')),
+            default => new Figure('Peak', Figures::count($peak), self::SINCE_START),
+        };
     }
 
     /**
@@ -300,25 +300,17 @@ final class MysqlDetail implements DetailInterface
         ], 3)];
     }
 
-    /**
-     * @return list<BigValue|ShareBar>
-     */
-    private static function pool(MysqlReading $mysql): array
+    private static function pool(MysqlReading $mysql): Gauge
     {
-        $usage = new BigValue('Buffer pool usage', $mysql->bufferPoolUsedPercent === null ? Sections::MISSING : Figures::percent($mysql->bufferPoolUsedPercent), labelled: true);
-        $data = $mysql->bufferPoolData;
+        $used = $mysql->bufferPoolUsed;
         $free = $mysql->bufferPoolFree;
 
-        if ($data === null || $free === null || $data < 0 || $data + $free <= 0) {
-            return [$usage];
-        }
-
-        return [$usage, new ShareBar(
-            'Buffer pool',
-            [new SharePart('used', 'Data', $data, Figures::bytes($data)), new SharePart('free', 'Free', $free, Figures::bytes($free))],
-            'info',
+        return Sections::unjudged(
+            'Buffer pool usage',
+            $mysql->bufferPoolUsedPercent,
+            $used === null || $free === null || $used + $free <= 0 ? null : Sections::usedOf($used, $used + $free),
             $mysql->bufferPoolSize === null ? null : 'of the ' . Figures::bytes($mysql->bufferPoolSize) . ' of innodb_buffer_pool_size',
-        )];
+        );
     }
 
     private static function database(MysqlReading $mysql, string $database): DetailRow
@@ -365,23 +357,6 @@ final class MysqlDetail implements DetailInterface
             pluralNoun: 'queries',
             hint: 'the slowest on average ' . self::SINCE_START,
         )];
-    }
-
-    /**
-     * The word of a value a check judges: what it means while the check lets it pass, and once it is raised.
-     *
-     * @param ?Mark                         $raised the severity of the check, when it is raised
-     * @param bool                          $passes whether a check judges the value it has
-     * @param array{string, string, string} $words  when it passes, when it warns and when it is critical
-     */
-    private static function word(?Mark $raised, bool $passes, array $words): ?Mark
-    {
-        return match (true) {
-            $raised?->tone === 'bad' => new Mark('bad', $words[2]),
-            $raised?->tone === 'warn' => new Mark('warn', $words[1]),
-            $raised === null && $passes => new Mark('ok', $words[0]),
-            default => null,
-        };
     }
 
     /**

@@ -103,7 +103,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([false, false, false, false, false, false, false, false], array_map(static fn(Block $block): bool => $block->reading, $blocks));
     }
 
-    public function testTheNoticesOfADetailComeBeforeItsBoxesAndItsTablesAfterThem(): void
+    public function testTheNoticesOfADetailComeBeforeItsCardsAndATableStandsUnderTheCardItDetails(): void
     {
         $activity = DatabasePayloads::postgresqlActivity();
         $activity['connections']['unknown'] = 4;
@@ -118,11 +118,25 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen(new FakeStackReader($state), Component::Postgresql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame([Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::TABLE], self::types($blocks));
+        self::assertSame([Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE], self::types($blocks));
         self::assertInstanceOf(Notice::class, $blocks[2]->content);
         self::assertSame('This role cannot read the sessions of other roles', $blocks[2]->content->title);
-        self::assertSame(['version', 'shared-buffers', 'settings', 'information', 'activity', 'cache', 'sessions', 'tables'], self::cardKeys($blocks), 'every row after the checks and the notices');
-        self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', array_slice($blocks, 8)));
+        self::assertSame(['version', 'information', 'config', 'uptime', 'database', 'connections', 'transactions', 'cache', 'tables'], self::cardKeys($blocks), 'every row after the checks and the notices');
+        self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', [$blocks[5], $blocks[8]]));
+        self::assertSame('connections', self::cardKeys([$blocks[4]])[0], 'the blocked sessions under the connections');
+
+        $waiting = Snapshots::of(Component::Postgresql, [
+            'postgresql' => $activity,
+            'postgresql.settings' => DatabasePayloads::postgresqlSettings(),
+            'postgresql.slow_queries' => DatabasePayloads::postgresqlSlowQueries(),
+        ], ['postgresql.database' => ResultState::Pending]);
+        $state = Snapshots::state(['postgresql' => [new InstanceState('main', 'shop', null, $waiting)]]);
+
+        self::assertSame(
+            [Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::FIGURE_BOXES, Block::TABLE],
+            self::types($this->screen(new FakeStackReader($state), Component::Postgresql)->blocks(new ScreenRequest(Snapshots::NOW))),
+            'what is still being read is told after the last row of cards',
+        );
     }
 
     public function testAComponentWithoutACheckSaysThatNoneIsRaised(): void

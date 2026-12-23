@@ -9,13 +9,16 @@ use Jmonitor\Collector\Postgresql\PostgresqlActivityCollector as LibraryCollecto
 use Jmonitor\Utils\DatabaseAdapter\DatabaseAdapterInterface;
 
 /**
- * The counters and the sessions of one database, and the connections of its whole server.
+ * The counters and the sessions of one database, and the connections, the start and the clock of its whole server.
  * No text of a query is kept: a blocked session or the one blocking it may carry values.
  * A session of another role keeps its user when the role may not read it, a background worker has none.
  */
 final readonly class PostgresqlActivityCollector implements CollectorInterface
 {
     private const SERVER_CONNECTIONS = "SELECT COALESCE(SUM(numbackends), 0) AS server_connections, (SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND usename IS NOT NULL AND query = '<insufficient privilege>') AS hidden_sessions FROM pg_stat_database";
+
+    /** A server that only speaks the protocol of PostgreSQL may not know when it started: asked apart, so that the rest is kept. */
+    private const SERVER_CLOCK = 'SELECT EXTRACT(EPOCH FROM pg_postmaster_start_time())::bigint AS started_at, EXTRACT(EPOCH FROM now())::bigint AS server_time';
 
     private const DATABASE_STATS = [
         'numbackends', 'xact_commit', 'xact_rollback', 'blks_read', 'blks_hit',
@@ -38,7 +41,10 @@ final readonly class PostgresqlActivityCollector implements CollectorInterface
      *     sessions: array<string, mixed>,
      *     server_connections: ?int,
      *     hidden_sessions: ?int,
-     * } "unknown" counts the sessions whose state the role may not see, hidden_sessions those of other roles it may not read
+     *     started_at: ?int,
+     *     server_time: ?int,
+     * } "unknown" counts the sessions whose state the role may not see, hidden_sessions those of other roles it may not read;
+     *   started_at and server_time are timestamps, null when the server does not say when it started
      *
      * @throws UnreachableServerException
      */
@@ -60,7 +66,29 @@ final readonly class PostgresqlActivityCollector implements CollectorInterface
             'sessions' => self::sessions(\is_array($data['sessions'] ?? null) ? $data['sessions'] : []),
             'server_connections' => is_numeric($server['server_connections'] ?? null) ? (int) $server['server_connections'] : null,
             'hidden_sessions' => is_numeric($server['hidden_sessions'] ?? null) ? (int) $server['hidden_sessions'] : null,
+            ...$this->clock(),
         ];
+    }
+
+    /**
+     * @return array{started_at: ?int, server_time: ?int}
+     *
+     * @throws UnreachableServerException
+     */
+    private function clock(): array
+    {
+        try {
+            $clock = $this->db->fetchAllAssociative(self::SERVER_CLOCK)[0] ?? [];
+        } catch (UnreachableServerException $e) {
+            throw PostgresqlFailure::of($e);
+        } catch (\Throwable) {
+            $clock = [];
+        }
+
+        $started = is_numeric($clock['started_at'] ?? null) ? (int) $clock['started_at'] : null;
+        $now = is_numeric($clock['server_time'] ?? null) ? (int) $clock['server_time'] : null;
+
+        return ['started_at' => $started !== null && $now !== null && $started <= $now ? $started : null, 'server_time' => $now];
     }
 
     public function getVersion(): int

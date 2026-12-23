@@ -46,6 +46,12 @@ final readonly class PostgresqlReading
      * @param ?int                           $hiddenStatements        the statements whose text the role may not see
      * @param ?string                        $build                   what the version says after its numbers, such as "Debian 16.4-1.pgdg120+1"
      * @param array<string, ?int>            $rows                    "inserted", "updated" and "deleted", since the statistics were reset
+     * @param ?int                           $startedAt               when the server started, a timestamp of its own clock
+     * @param ?int                           $serverTime              the clock of the server when it was read, a timestamp
+     * @param ?int                           $dataSize                the tables of the schema without their indexes, in bytes
+     * @param ?int                           $indexScans              the scans of the tables of the schema that went through an index, since the statistics were reset
+     * @param ?int                           $scans                   those and the sequential ones
+     * @param ?float                         $indexScansPercent       null while no table was scanned
      */
     private function __construct(
         public ?string $version,
@@ -88,6 +94,12 @@ final readonly class PostgresqlReading
         public ?string $build,
         public array $rows,
         public ?int $deadlocks,
+        public ?int $startedAt,
+        public ?int $serverTime,
+        public ?int $dataSize,
+        public ?int $indexScans,
+        public ?int $scans,
+        public ?float $indexScansPercent,
     ) {}
 
     public static function of(ComponentSnapshot $snapshot, \DateTimeImmutable $today): self
@@ -124,6 +136,11 @@ final readonly class PostgresqlReading
         $live = Values::int($tables['live_tuples'] ?? null);
         $blocked = self::blocked($sessions['blocked_queries'] ?? null);
         $blockedCount = Values::int($sessions['blocked_count'] ?? null);
+        $tablesSize = Values::int($tables['total_size'] ?? null);
+        $indexesSize = Values::int($tables['indexes_size'] ?? null);
+        $indexScans = Values::int($tables['idx_scans'] ?? null);
+        $sequentialScans = Values::int($tables['seq_scans'] ?? null);
+        $scans = $indexScans === null || $sequentialScans === null ? null : $indexScans + $sequentialScans;
         $waits = array_filter(array_map(static fn(PostgresqlBlockedSession $session): ?int => $session->waitSeconds, $blocked), is_int(...));
 
         return new self(
@@ -151,8 +168,8 @@ final readonly class PostgresqlReading
             Values::string($database['schema'] ?? null),
             Values::int($tables['table_count'] ?? null),
             Values::int($database['db_size'] ?? null),
-            Values::int($tables['total_size'] ?? null),
-            Values::int($tables['indexes_size'] ?? null),
+            $tablesSize,
+            $indexesSize,
             Values::int($sessions['idle_in_transaction_count'] ?? null),
             Values::int($sessions['oldest_idle_in_transaction_seconds'] ?? null),
             Values::int($sessions['oldest_transaction_seconds'] ?? null),
@@ -171,6 +188,12 @@ final readonly class PostgresqlReading
                 'deleted' => Values::int($stats['tup_deleted'] ?? null),
             ],
             Values::int($stats['deadlocks'] ?? null),
+            Values::int($activity['started_at'] ?? null),
+            Values::int($activity['server_time'] ?? null),
+            $tablesSize === null || $indexesSize === null ? null : max(0, $tablesSize - $indexesSize),
+            $scans === null ? null : $indexScans,
+            $scans,
+            $scans === null || $scans === 0 ? null : Values::percent($indexScans, $scans),
         );
     }
 

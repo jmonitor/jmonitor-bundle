@@ -6,6 +6,10 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Fixtures;
 
 final class DatabasePayloads
 {
+    /** The clock of the PostgreSQL server when it was read, the NOW of Snapshots, and its start 3 days and 2 hours before. */
+    public const POSTGRESQL_TIME = 1_780_000_000;
+    public const POSTGRESQL_STARTED = self::POSTGRESQL_TIME - 266_400;
+
     /**
      * What MysqlStatusCollector keeps.
      *
@@ -30,7 +34,6 @@ final class DatabasePayloads
             'Com_delete' => '20',
             'Max_used_connections' => '45',
             'Slow_queries' => '12',
-            'Innodb_buffer_pool_bytes_data' => '117440512',
             'Innodb_buffer_pool_read_requests' => '1100000',
             'Innodb_buffer_pool_reads' => '11000',
             'Innodb_buffer_pool_pages_total' => '8192',
@@ -134,6 +137,8 @@ final class DatabasePayloads
             ],
             'server_connections' => 37,
             'hidden_sessions' => 0,
+            'started_at' => self::POSTGRESQL_STARTED,
+            'server_time' => self::POSTGRESQL_TIME,
         ];
     }
 
@@ -146,6 +151,7 @@ final class DatabasePayloads
     {
         return [
             'server_connections' => [['server_connections' => 37, 'hidden_sessions' => 0]],
+            'pg_postmaster_start_time' => [['started_at' => (string) self::POSTGRESQL_STARTED, 'server_time' => (string) self::POSTGRESQL_TIME]],
             'server_version_num' => [['server_version_num' => '170002']],
             'xact_commit' => [[
                 'numbackends' => 7,

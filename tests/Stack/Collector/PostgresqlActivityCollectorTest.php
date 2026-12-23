@@ -68,7 +68,43 @@ final class PostgresqlActivityCollectorTest extends TestCase
 
         $activity = (new PostgresqlActivityCollector(new DbalLink(static fn() => $database)))->collect();
 
-        self::assertSame(['database_stats', 'connections', 'sessions', 'server_connections', 'hidden_sessions'], array_keys($activity));
+        self::assertSame(['database_stats', 'connections', 'sessions', 'server_connections', 'hidden_sessions', 'started_at', 'server_time'], array_keys($activity));
+    }
+
+    public function testTheStartAndTheClockOfTheServerAreReadInOneQuery(): void
+    {
+        $database = new FakeDatabase(DatabasePayloads::postgresqlActivityRows());
+
+        $activity = (new PostgresqlActivityCollector(new DbalLink(static fn() => $database)))->collect();
+
+        self::assertSame([DatabasePayloads::POSTGRESQL_STARTED, DatabasePayloads::POSTGRESQL_TIME], [$activity['started_at'], $activity['server_time']]);
+        self::assertCount(1, array_filter($database->queries, static fn(string $query): bool => str_contains($query, 'pg_postmaster_start_time()') && str_contains($query, 'now()')));
+    }
+
+    /**
+     * @return iterable<string, array{list<array<string, mixed>>|\Throwable, ?int, ?int}>
+     */
+    public static function unreadableClocks(): iterable
+    {
+        yield 'a server that does not know the function' => [new \RuntimeException('SQLSTATE[42883]: Undefined function: unknown function: pg_postmaster_start_time()'), null, null];
+        yield 'no row' => [[], null, null];
+        yield 'no start' => [[['started_at' => null, 'server_time' => '1780000000']], null, 1_780_000_000];
+        yield 'a start after its clock' => [[['started_at' => '1780000060', 'server_time' => '1780000000']], null, 1_780_000_000];
+    }
+
+    /**
+     * @param list<array<string, mixed>>|\Throwable $answer
+     */
+    #[DataProvider('unreadableClocks')]
+    public function testAServerThatDoesNotSayWhenItStartedKeepsTheRest(array|\Throwable $answer, ?int $started, ?int $time): void
+    {
+        $database = new FakeDatabase(['pg_postmaster_start_time' => $answer] + DatabasePayloads::postgresqlActivityRows(), connected: true);
+
+        $activity = (new PostgresqlActivityCollector(new DbalLink(static fn() => $database)))->collect();
+
+        self::assertSame([$started, $time], [$activity['started_at'], $activity['server_time']]);
+        self::assertSame(37, $activity['server_connections']);
+        self::assertSame(125_000, $activity['database_stats']['xact_commit']);
     }
 
     public function testTheConnectionsOfTheWholeServerAreRead(): void

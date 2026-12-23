@@ -41,18 +41,10 @@
 {%- for segment in part.segments -%}
         <rect class="jm-dbar__part jm-dbar__part--{{ segment.kind }}" x="{{ segment.x }}" width="{{ segment.width }}" height="10"/>
 {%- endfor -%}
-{%- if part.tickAt is not null -%}
-        <rect class="jm-dbar__tick" x="{{ part.tickAt }}" width="{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\ShareBar::TICK_WIDTH') }}" height="10"/>
-{%- endif -%}
     </svg>
     <ul class="jm-dbar__legend">
-{% for free in [false, true] %}
-{% if free and part.tick is not null %}
-        <li class="jm-dbar__share" data-jm-figure="{{ part.tick.label }}" data-jm-value="{{ part.tick.value }}"{% if part.tick.hint is not null %} title="{{ part.tick.hint }}"{% endif %}><svg class="jm-dbar__swatch" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><rect class="jm-dbar__tick" x="2.5" width="3" height="8"/></svg>{{ part.tick.label }} <span class="jm-dbar__count">{{ part.tick.value }}</span>{% if part.tick.mark is not null %} <span class="jm-tag jm-tag--{{ part.tick.mark.tone }}">{{ part.tick.mark.label }}</span>{% endif %}</li>
-{% endif %}
-{% for share in part.parts|filter(share => (share.kind == 'free') == free) %}
+{% for share in part.parts %}
         <li class="jm-dbar__share" data-jm-figure="{{ share.label }}" data-jm-value="{{ share.value }}"{% if share.hint is not null %} title="{{ share.hint }}"{% endif %}><svg class="jm-dbar__swatch" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><rect class="jm-dbar__part jm-dbar__part--{{ share.kind }}" width="8" height="8" rx="2"/></svg>{{ share.label }} <span class="jm-dbar__count">{{ share.value }}</span></li>
-{% endfor %}
 {% endfor %}
     </ul>
 </div>
