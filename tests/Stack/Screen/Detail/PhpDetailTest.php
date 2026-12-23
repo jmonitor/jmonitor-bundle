@@ -50,12 +50,12 @@ final class PhpDetailTest extends TestCase
             ]],
             'opcache' => ['OPcache', ['Enabled {ok}', 'CLI: disabled'], [
                 'Memory usage' => '70 % (ok, Healthy)',
-                'Hit rate' => '90.8 %',
+                'Hit rate' => '90.8 % {ok}',
                 'Used' => '57 MB',
                 'Available' => '29 MB',
                 'Wasted' => '9.5 MB',
                 'memory_consumption' => '128 MB',
-                'preload' => 'Disabled {neutral}',
+                'preload' => 'Disabled {warn}',
                 'revalidate_freq' => 'Disabled {ok}',
                 'max_accelerated_files' => '20,000',
             ]],
@@ -99,6 +99,7 @@ final class PhpDetailTest extends TestCase
         $hints = array_filter(self::plain(self::cardHints($sections)));
         self::assertSame([
             'opcache / Hit rate' => 'since server start',
+            'opcache / preload' => 'opcache.preload is not set: Symfony recommends config/preload.php',
             'opcache / revalidate_freq' => 'opcache.validate_timestamps is off',
             'apcu / Hit rate' => 'since server start',
             'fpm / Requests' => 'at the next refresh',
@@ -118,7 +119,7 @@ final class PhpDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance($snapshot), self::findings($snapshot), Snapshots::NOW);
         $cards = self::plain(self::cards($sections));
 
-        self::assertSame('90 %', $cards['opcache'][2]['Hit rate']);
+        self::assertSame('90 % {ok}', $cards['opcache'][2]['Hit rate'], 'in green while its check lets it pass');
         self::assertSame('2 req/s', $cards['fpm'][2]['Requests']);
         self::assertSame('over the last 60 s', self::plain(self::cardHints($sections))['opcache / Hit rate']);
         self::assertSame('over the last 60 s', self::plain(self::cardHints($sections))['fpm / Requests']);
@@ -164,7 +165,7 @@ final class PhpDetailTest extends TestCase
 
         $cards = self::plain(self::cards($debug->sections(self::instance($snapshot), self::findings($snapshot, true), Snapshots::NOW)));
 
-        self::assertSame('45.4 %', $cards['opcache'][2]['Hit rate'], 'the debug mode does not judge the hit rate');
+        self::assertSame('45.4 % {neutral}', $cards['opcache'][2]['Hit rate'], 'the debug mode does not judge the hit rate');
         self::assertSame('on {neutral}', $cards['config'][2]['display_errors'], 'nor display_errors');
 
         $ignored = new PhpDetail(new StackChecks(['php.opcache_memory'], false, new MockClock('@' . Snapshots::NOW)));
@@ -177,7 +178,7 @@ final class PhpDetailTest extends TestCase
         $php['opcache']['status']['opcache_statistics']['misses'] = 10;
         $quiet = Snapshots::of(Component::Php, ['php' => $php]);
 
-        self::assertSame('90 %', self::plain(self::cards(self::detail()->sections(self::instance($quiet), [], Snapshots::NOW)))['opcache'][2]['Hit rate'], 'too few lookups for the check to judge it');
+        self::assertSame('90 % {neutral}', self::plain(self::cards(self::detail()->sections(self::instance($quiet), [], Snapshots::NOW)))['opcache'][2]['Hit rate'], 'too few lookups for the check to judge it');
     }
 
     public function testTheHitRateOfACacheThatStillFillsIsNotJudgedAndSaysWhy(): void
@@ -191,8 +192,32 @@ final class PhpDetailTest extends TestCase
         $sections = self::detail()->sections(self::instance($snapshot), $findings, Snapshots::NOW);
 
         self::assertSame([], array_filter($findings, static fn(Finding $finding): bool => $finding->id === 'php.opcache_hit_rate'));
-        self::assertSame('60 %', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
+        self::assertSame('60 % {neutral}', self::plain(self::cards($sections))['opcache'][2]['Hit rate']);
         self::assertSame('since server start, not judged while the cache fills', self::cardHints($sections)['opcache / Hit rate']);
+    }
+
+    public function testTheSettingsOfOpcacheThatSymfonyAdvisesAgainstAreInOrange(): void
+    {
+        $settings = static function (array $directives): array {
+            $php = Snapshots::php();
+            $php['opcache']['config']['directives'] = $directives + $php['opcache']['config']['directives'];
+            $sections = self::detail()->sections(self::instance(Snapshots::of(Component::Php, ['php' => $php])), [], Snapshots::NOW);
+            $card = self::plain(self::cards($sections))['opcache'][2];
+            $hints = self::plain(self::cardHints($sections));
+
+            return [$card['preload'], $hints['opcache / preload'] ?? null, $card['revalidate_freq'], $hints['opcache / revalidate_freq'] ?? null];
+        };
+
+        self::assertSame(
+            ['Disabled {warn}', 'opcache.preload is not set: Symfony recommends config/preload.php', '2 s {warn}', 'opcache.validate_timestamps is on: Symfony recommends it off in production'],
+            $settings(['opcache.validate_timestamps' => true]),
+        );
+        self::assertSame(
+            ['Active {ok}', '/app/config/preload.php', 'Disabled {ok}', 'opcache.validate_timestamps is off'],
+            $settings(['opcache.preload' => '/app/config/preload.php']),
+        );
+        self::assertSame('0 s {warn}', $settings(['opcache.validate_timestamps' => true, 'opcache.revalidate_freq' => 0])[2], 'whatever the delay');
+        self::assertSame(['—', null, '2 s', null], $settings(['opcache.preload' => null, 'opcache.validate_timestamps' => null]), 'a setting that is not read is not judged');
     }
 
     public function testOnAQuietSiteTheFigureAndTheCheckShowTheSameHitRate(): void

@@ -111,6 +111,7 @@ The detail of Symfony compares the application with the [performance page of Sym
 
 - They are the same in every environment: a development setup shows in orange what production would show in orange with the same settings.
 - A line in orange is not a check: it has no identifier, and changes neither the state of Symfony nor the counters of the header. Only `realpath_cache_size` and `realpath_cache_ttl` are also checks; silenced by `ignore_checks`, their lines are neither green nor orange.
+- The detail of PHP follows the same rule for the `preload` and `revalidate_freq` lines of OPcache: in orange without a preloaded file, and while `opcache.validate_timestamps` is on. They are not checks either.
 - The settings are those of the PHP that answers the web request, not those of the command line.
 - `Last deploy` is the time the service container was built: the last time the cache was cleared or warmed up, which a deployment does. In debug mode the container is built again each time a configuration file changes.
 

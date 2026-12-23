@@ -57,7 +57,7 @@ final class MysqlDetail implements DetailInterface
         return [
             ...self::joined(
                 Sections::of($snapshot, 'mysql.variables', $now, $reading, static fn(): array => [self::server($mysql, $instance, $snapshot, $now)]),
-                Sections::of($snapshot, 'mysql', $now, $reading, fn(): array => $this->status($mysql, $snapshot, $findings, $now)),
+                Sections::of($snapshot, 'mysql', $now, $reading, fn(): array => $this->status($mysql, $snapshot, $findings)),
                 $database === null ? [] : Sections::of($snapshot, 'mysql.sizes', $now, $reading, static fn(): array => [self::database($mysql, $database)]),
             ),
             ...($database === null ? [] : Sections::of($snapshot, 'mysql.slow_queries', $now, $reading, static fn(): array => self::slowQueries($mysql))),
@@ -82,28 +82,29 @@ final class MysqlDetail implements DetailInterface
     }
 
     /**
-     * The first row of each read as one row, where the version, the uptime and the database stand side by side: a
-     * card keeps the age of its own read, and what is still being read follows.
+     * The row of the settings and the one of the database as one row, where the version and the database stand side
+     * by side: a card keeps the age of its own read, and what is still being read follows.
      *
-     * @param list<FigureBox|Notice|Table|DetailRow> ...$reads
+     * @param list<FigureBox|Notice|Table|DetailRow> $settings
+     * @param list<FigureBox|Notice|Table|DetailRow> $status
+     * @param list<FigureBox|Notice|Table|DetailRow> $database
      *
      * @return list<FigureBox|Notice|Table|DetailRow>
      */
-    private static function joined(array ...$reads): array
+    private static function joined(array $settings, array $status, array $database): array
     {
         $cards = [];
-        $rest = [];
 
-        foreach ($reads as $sections) {
+        foreach ([&$settings, &$database] as &$sections) {
             if (($sections[0] ?? null) instanceof DetailRow) {
                 array_push($cards, ...$sections[0]->items);
                 $sections = array_slice($sections, 1);
             }
-
-            array_push($rest, ...$sections);
         }
 
-        return [...($cards === [] ? [] : [new DetailRow($cards)]), ...$rest];
+        unset($sections);
+
+        return [...($cards === [] ? [] : [new DetailRow($cards)]), ...$settings, ...$status, ...$database];
     }
 
     private static function server(MysqlReading $mysql, InstanceState $instance, ComponentSnapshot $snapshot, int $now): DetailRow
@@ -114,6 +115,7 @@ final class MysqlDetail implements DetailInterface
         $supported = $support === null ? [] : Sections::supportFigures($dates, $now);
         $readAt = $snapshot->result('mysql.variables')?->collectedAt;
         $time = $mysql->time === null ? null : $mysql->time + ($readAt === null ? 0 : max(0, $now - $readAt));
+        $up = $mysql->uptime !== null && $mysql->uptime >= 0 ? $mysql->uptime : null;
         $setting = static fn(string $name, bool $cut = false): Figure => new Figure($name, Sections::value($mysql->settings[$name] ?? null), setting: true, cut: $cut);
 
         return new DetailRow([
@@ -128,6 +130,8 @@ final class MysqlDetail implements DetailInterface
                 new Figure('Server time', $time === null ? Sections::MISSING : Sections::moment($time, $now)),
                 new Figure('Time zone', Sections::value($mysql->timeZone)),
                 new Figure('System time zone', Sections::value($mysql->systemTimeZone)),
+                new Figure('Uptime', $up === null ? Sections::MISSING : Sections::duration($up)),
+                ...($up === null ? [] : [new Figure('Started', Sections::moment(($snapshot->result('mysql')->collectedAt ?? $now) - $up, $now))]),
             ])])], aside: true),
             new DetailCard('config', 'Config', [
                 new DetailZone([new FigureList([
@@ -158,10 +162,9 @@ final class MysqlDetail implements DetailInterface
      *
      * @return list<DetailRow>
      */
-    private function status(MysqlReading $mysql, ComponentSnapshot $snapshot, array $findings, int $now): array
+    private function status(MysqlReading $mysql, ComponentSnapshot $snapshot, array $findings): array
     {
         $product = $mysql->product ?? 'MySQL';
-        $up = $mysql->uptime !== null && $mysql->uptime >= 0 ? $mysql->uptime : null;
         $hitRate = $mysql->bufferPoolHitRate;
         $temporary = $mysql->diskTemporaryTables;
         $locks = $mysql->tableLockWaits;
@@ -169,10 +172,6 @@ final class MysqlDetail implements DetailInterface
         $sinceStart = static fn(string $label, ?string $value, string $what = ''): Figure => new Figure($label, Sections::value($value), $value === null ? null : $what . self::SINCE_START);
 
         return [
-            new DetailRow([new DetailCard('uptime', 'Uptime', [new DetailZone([
-                new BigValue('Uptime', $up === null ? Sections::MISSING : Sections::duration($up)),
-                ...($up === null ? [] : [new FigureList([new Figure('Started', Sections::moment(($snapshot->result('mysql')->collectedAt ?? $now) - $up, $now))])]),
-            ])])]),
             new DetailRow([new DetailCard('connections', 'Connections', [
                 new DetailZone($this->usage($mysql, $findings)),
                 new DetailZone([

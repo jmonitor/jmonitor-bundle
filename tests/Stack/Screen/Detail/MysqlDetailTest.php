@@ -28,10 +28,10 @@ final class MysqlDetailTest extends TestCase
 {
     use DescribesSections;
 
-    private const FIRST = 'cards: version, information, config, uptime';
+    private const FIRST = 'cards: version, information, config';
     private const REST = ['cards: connections', 'cards: queries', 'cards: innodb'];
 
-    public function testAServerShowsItsVersionUptimeDatabaseConnectionsQueriesBufferPoolAndSlowestQueries(): void
+    public function testAServerShowsItsVersionDatabaseConnectionsQueriesBufferPoolAndSlowestQueries(): void
     {
         $snapshot = self::snapshot();
 
@@ -49,6 +49,8 @@ final class MysqlDetailTest extends TestCase
                 'Server time' => '9 Oct 2025, 08:53 UTC',
                 'Time zone' => 'SYSTEM',
                 'System time zone' => 'UTC',
+                'Uptime' => '1 d',
+                'Started' => '27 May, 20:26 UTC',
             ]],
             'config' => ['Config', [], [
                 'innodb_buffer_pool_size' => '128 MB',
@@ -66,7 +68,6 @@ final class MysqlDetailTest extends TestCase
                 'character_set_server' => 'utf8mb4',
                 'collation_server' => 'utf8mb4_0900_ai_ci',
             ]],
-            'uptime' => ['Uptime', [], ['Uptime' => '1 d', 'Started' => '27 May, 20:26 UTC']],
             'database' => ['Database · shop', [], ['Size' => '60 MB', 'Data' => '50 MB', 'Indexes' => '10 MB']],
             'connections' => ['Connections', [], [
                 'Connection usage' => '30 % (ok, Available capacity, 30 / 100)',
@@ -310,7 +311,7 @@ final class MysqlDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW);
 
-        self::assertSame(['cards: uptime, database', ...self::REST, 'Slowest queries'], self::titles($sections), 'the cards of the settings are left out, without a notice');
+        self::assertSame(['cards: database', ...self::REST, 'Slowest queries'], self::titles($sections), 'the cards of the settings are left out, without a notice');
         self::assertSame(
             ['mysql.variables.failed', 'Info', 'The MySQL settings could not be read', Snapshots::FAILURE],
             array_map(static fn(Finding $finding): array => [$finding->id, $finding->severity->label(), $finding->headline, $finding->cause], self::findings($snapshot))[0],
@@ -410,7 +411,7 @@ final class MysqlDetailTest extends TestCase
         $age = ['read ' . self::nb('10 min') . ' ago', 'warn', 'Could not be read again: Access denied. (next try in ' . self::nb('5 min') . ')'];
 
         self::assertSame(self::rows(), array_slice(self::titles($sections), 0, 4));
-        self::assertSame(['version' => $age, 'information' => $age, 'config' => $age], self::ages($sections), 'the uptime and the database beside them were read with their server');
+        self::assertSame(['version' => $age, 'information' => $age, 'config' => $age], self::ages($sections), 'the database beside them was read with its server');
     }
 
     public function testTheServerTimeOfOlderSettingsRunsOnSinceTheyWereRead(): void
@@ -483,7 +484,7 @@ final class MysqlDetailTest extends TestCase
     }
 
     /**
-     * @return list<string> the rows of cards, the database beside the version and the uptime once its size is read
+     * @return list<string> the rows of cards, the database beside the version once its size is read
      */
     private static function rows(bool $database = true): array
     {

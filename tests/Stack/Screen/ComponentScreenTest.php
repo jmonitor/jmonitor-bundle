@@ -121,7 +121,7 @@ final class ComponentScreenTest extends TestCase
         self::assertSame([Block::COMPONENT_HEAD, Block::COMPONENT_CHECKS, Block::NOTICE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE], self::types($blocks));
         self::assertInstanceOf(Notice::class, $blocks[2]->content);
         self::assertSame('This role cannot read the sessions of other roles', $blocks[2]->content->title);
-        self::assertSame(['version', 'information', 'config', 'uptime', 'database', 'connections', 'transactions', 'cache', 'tables'], self::cardKeys($blocks), 'every row after the checks and the notices');
+        self::assertSame(['version', 'information', 'config', 'database', 'connections', 'transactions', 'cache', 'tables'], self::cardKeys($blocks), 'every row after the checks and the notices');
         self::assertSame(['Blocked sessions', 'Slowest queries'], array_map(static fn(Block $block): string => $block->content instanceof Table ? $block->content->title : '', [$blocks[5], $blocks[8]]));
         self::assertSame('connections', self::cardKeys([$blocks[4]])[0], 'the blocked sessions under the connections');
 
@@ -319,7 +319,7 @@ final class ComponentScreenTest extends TestCase
         $state = Snapshots::state(['mysql' => [new InstanceState('main', 'shop', null, $mysql)]]);
         $blocks = $this->screen(new FakeStackReader($state), Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame(['uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks));
+        self::assertSame(['connections', 'queries', 'innodb'], self::cardKeys($blocks));
         self::assertSame(
             ['More figures'],
             array_map(static fn(FigureBox $box): string => $box->title, self::boxes($blocks)),
@@ -405,7 +405,7 @@ final class ComponentScreenTest extends TestCase
         self::assertNotNull($table->age);
         self::assertSame(["read 2\u{00A0}min ago", 'warn', "Could not be read again: Access denied. (next try in 8\u{00A0}min)"], [$table->age->text, $table->age->tone, $table->age->reason]);
         self::assertSame(['read just now'], self::head($blocks)->notes, 'the main value is fresh');
-        self::assertSame([null, null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)));
+        self::assertSame([null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)));
     }
 
     public function testAServerThatCannotBeReachedShowsItsHeadAndTheCardOfItsCheck(): void
@@ -446,8 +446,8 @@ final class ComponentScreenTest extends TestCase
             [['mysql.failed', 'MySQL cannot be reached', $refused, "read 2\u{00A0}min ago"]],
             array_map(static fn(ComponentCheck $check): array => [$check->id, $check->title, $check->cause, $check->age], self::checks($blocks)),
         );
-        self::assertSame(['version', 'information', 'config', 'uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks), 'the last values read');
-        self::assertSame([null, null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)), 'the head says their age once');
+        self::assertSame(['version', 'information', 'config', 'connections', 'queries', 'innodb'], self::cardKeys($blocks), 'the last values read');
+        self::assertSame([null, null, null, null, null, null], array_map(static fn(DetailCard $card): ?string => $card->age?->text, self::cards($blocks)), 'the head says their age once');
     }
 
     public function testALocalComponentThatFailsOrAnInstanceInErrorShowsItsHeadAndTheCardOfItsCheck(): void
@@ -601,7 +601,7 @@ final class ComponentScreenTest extends TestCase
 
         $blocks = $this->screen($reader, Component::Mysql)->blocks(new ScreenRequest(Snapshots::NOW));
 
-        self::assertSame(['uptime', 'connections', 'queries', 'innodb'], self::cardKeys($blocks));
+        self::assertSame(['connections', 'queries', 'innodb'], self::cardKeys($blocks));
         self::assertSame('db1:3306', self::head($blocks)->address);
     }
 

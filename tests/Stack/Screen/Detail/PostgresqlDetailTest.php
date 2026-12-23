@@ -34,7 +34,7 @@ final class PostgresqlDetailTest extends TestCase
 {
     use DescribesSections;
 
-    private const FIRST = 'cards: version, information, config, uptime, database';
+    private const FIRST = 'cards: version, information, config, database';
     private const SECTIONS = [self::FIRST, 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache, tables', 'Slowest queries'];
     private const LIMITED = 'notice: This role cannot read the sessions of other roles';
 
@@ -47,7 +47,7 @@ final class PostgresqlDetailTest extends TestCase
         self::assertSame(self::SECTIONS, self::titles($sections));
         self::assertSame([
             'version' => ['Version', ['Active support {ok}'], ['Version' => '17.2', 'Active support' => 'until 8 Nov 2029', 'Security fixes' => 'until 8 Nov 2029']],
-            'information' => ['PostgreSQL information', [], ['Address' => 'db1:5432', 'Server time' => '28 May, 20:26 UTC', 'Time zone' => 'Etc/UTC']],
+            'information' => ['PostgreSQL information', [], ['Address' => 'db1:5432', 'Server time' => '28 May, 20:26 UTC', 'Time zone' => 'Etc/UTC', 'Uptime' => '3 d 2 h', 'Started' => '25 May, 18:26 UTC']],
             'config' => ['Config', [], [
                 'shared_buffers' => '128 MB',
                 'effective_cache_size' => '4 GB',
@@ -64,7 +64,6 @@ final class PostgresqlDetailTest extends TestCase
                 'track_counts' => 'on {ok}',
                 'log_min_duration_statement' => '1,000 ms',
             ]],
-            'uptime' => ['Uptime', [], ['Uptime' => '3 d 2 h', 'Started' => '25 May, 18:26 UTC']],
             'database' => ['Database · shop', [], ['Size' => '80 MB', 'Data' => '40 MB', 'Indexes' => '20 MB']],
             'connections' => ['Connections', [], [
                 'Connection usage' => '37 % (ok, Available capacity, 37 / 100)',
@@ -402,7 +401,7 @@ final class PostgresqlDetailTest extends TestCase
     {
         $snapshot = self::snapshot(states: ['postgresql.database' => ResultState::Pending, 'postgresql.slow_queries' => ResultState::Busy]);
 
-        $waiting = ['cards: version, information, config, uptime', 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache'];
+        $waiting = ['cards: version, information, config', 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache'];
 
         self::assertSame([...$waiting, 'reading', 'reading'], self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW)));
         self::assertSame($waiting, self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW, false)));
@@ -415,7 +414,7 @@ final class PostgresqlDetailTest extends TestCase
         $titles = self::titles(self::detail()->sections(self::connection($snapshot), [], Snapshots::NOW));
         $failures = array_values(array_filter(self::findings($snapshot), static fn(Finding $finding): bool => str_ends_with($finding->id, '.failed')));
 
-        self::assertSame(['cards: uptime', 'cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache', 'Slowest queries'], $titles, 'neither card nor notice');
+        self::assertSame(['cards: connections', 'Blocked sessions', 'cards: transactions', 'cards: cache', 'Slowest queries'], $titles, 'neither card nor notice');
         self::assertSame(
             [
                 ['postgresql.database.failed', 'Info', 'The tables of the database could not be read', Snapshots::FAILURE],
