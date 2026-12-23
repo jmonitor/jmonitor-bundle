@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -204,15 +205,12 @@ final class MysqlDetail implements DetailInterface
             ])]),
             new DetailRow([new DetailCard('innodb', 'InnoDB buffer pool', [
                 new DetailZone(self::pool($mysql), 3),
-                new DetailZone([new BigValue(
+                new DetailZone([Sections::gauge(
                     'Hit rate',
-                    $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
-                    labelled: true,
-                    mark: Sections::word(
-                        Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
-                        $hitRate->value !== null && $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
-                        ['Optimal', 'Suboptimal', 'Suboptimal'],
-                    ),
+                    $hitRate->value,
+                    $this->checks->judges('mysql.buffer_pool_hit_rate') && MysqlChecks::judgesBufferPoolHitRate($mysql),
+                    Sections::mark($findings, 'mysql.buffer_pool_hit_rate'),
+                    ['Optimal', 'Suboptimal', 'Suboptimal'],
                     hint: Sections::span($hitRate, $snapshot, 'mysql'),
                 )], 2),
                 new DetailZone([
@@ -234,19 +232,19 @@ final class MysqlDetail implements DetailInterface
      *
      * @param list<Finding> $findings
      *
-     * @return list<BigValue|ShareBar|FigureList>
+     * @return list<Gauge|ShareBar|FigureList>
      */
     private function usage(MysqlReading $mysql, array $findings): array
     {
         $open = $mysql->connections;
         $limit = $mysql->maxConnections;
         $peak = $mysql->maxUsedConnections;
-        $word = Sections::word(Sections::mark($findings, 'mysql.connections'), $mysql->connectionsPercent !== null && $this->checks->judges('mysql.connections'), self::CONNECTION_WORDS);
-        $usage = new BigValue(
+        $usage = Sections::gauge(
             'Connection usage',
-            $mysql->connectionsPercent === null ? Sections::MISSING : Figures::percent($mysql->connectionsPercent),
-            labelled: true,
-            mark: $word,
+            $mysql->connectionsPercent,
+            $this->checks->judges('mysql.connections'),
+            Sections::mark($findings, 'mysql.connections'),
+            self::CONNECTION_WORDS,
             hint: $open !== null && $limit === null ? 'connection limit unknown' : null,
         );
 
@@ -263,7 +261,7 @@ final class MysqlDetail implements DetailInterface
                 new SharePart('used', 'Open', $open, Figures::count($open)),
                 new SharePart('free', 'Limit', max(0, $limit - $open), Figures::count($limit), 'max_connections'),
             ],
-            $word === null ? 'info' : $word->tone,
+            $usage->tone,
             tick: match (true) {
                 $peak === null => null,
                 // The limit is the one set now: the server does not say what it was when the peak was reached.
@@ -301,11 +299,11 @@ final class MysqlDetail implements DetailInterface
     }
 
     /**
-     * @return list<BigValue|ShareBar>
+     * @return list<Gauge|ShareBar>
      */
     private static function pool(MysqlReading $mysql): array
     {
-        $usage = new BigValue('Buffer pool usage', $mysql->bufferPoolUsedPercent === null ? Sections::MISSING : Figures::percent($mysql->bufferPoolUsedPercent), labelled: true);
+        $usage = Sections::unjudged('Buffer pool usage', $mysql->bufferPoolUsedPercent);
         $data = $mysql->bufferPoolData;
         $free = $mysql->bufferPoolFree;
 

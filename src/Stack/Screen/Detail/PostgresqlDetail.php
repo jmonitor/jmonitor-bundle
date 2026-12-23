@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
@@ -203,15 +204,12 @@ final class PostgresqlDetail implements DetailInterface
                 ], 'Since the statistics were reset')], 3),
             ])]),
             new DetailRow([new DetailCard('cache', 'Shared buffers', [
-                new DetailZone([new BigValue(
+                new DetailZone([Sections::gauge(
                     'Hit rate',
-                    $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
-                    labelled: true,
-                    mark: Sections::word(
-                        Sections::mark($findings, 'postgresql.cache_hit_rate'),
-                        $hitRate->value !== null && $this->checks->judges('postgresql.cache_hit_rate') && PostgresqlChecks::judgesCacheHitRate($postgresql),
-                        ['Optimal', 'Poor cache efficiency', 'Poor cache efficiency'],
-                    ),
+                    $hitRate->value,
+                    $this->checks->judges('postgresql.cache_hit_rate') && PostgresqlChecks::judgesCacheHitRate($postgresql),
+                    Sections::mark($findings, 'postgresql.cache_hit_rate'),
+                    ['Optimal', 'Poor cache efficiency', 'Poor cache efficiency'],
                     hint: $span,
                 )]),
                 new DetailZone([new FigureList([
@@ -228,19 +226,19 @@ final class PostgresqlDetail implements DetailInterface
      *
      * @param list<Finding> $findings
      *
-     * @return list<BigValue|ShareBar|FigureList>
+     * @return list<Gauge|ShareBar|FigureList>
      */
     private function usage(PostgresqlReading $postgresql, array $findings): array
     {
         $open = $postgresql->serverConnections;
         $limit = $postgresql->maxConnections;
         $mine = $postgresql->databaseConnections;
-        $word = Sections::word(Sections::mark($findings, 'postgresql.connections'), $postgresql->connectionsPercent !== null && $this->checks->judges('postgresql.connections'), self::CONNECTION_WORDS);
-        $usage = new BigValue(
+        $usage = Sections::gauge(
             'Connection usage',
-            $postgresql->connectionsPercent === null ? Sections::MISSING : Figures::percent($postgresql->connectionsPercent),
-            labelled: true,
-            mark: $word,
+            $postgresql->connectionsPercent,
+            $this->checks->judges('postgresql.connections'),
+            Sections::mark($findings, 'postgresql.connections'),
+            self::CONNECTION_WORDS,
             hint: match (true) {
                 $open === null => null,
                 $limit === null => self::EVERY_DATABASE . ', connection limit unknown',
@@ -267,7 +265,7 @@ final class PostgresqlDetail implements DetailInterface
                     new SharePart('spare', 'Other databases', max(0, $open - $mine), Figures::count(max(0, $open - $mine))),
                     $free,
                 ],
-            $word === null ? 'info' : $word->tone,
+            $usage->tone,
             self::EVERY_DATABASE,
         )];
     }

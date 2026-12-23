@@ -67,7 +67,7 @@ final class PostgresqlDetailTest extends TestCase
             'uptime' => ['Uptime', [], ['Uptime' => '3 d 2 h', 'Started' => '25 May, 18:26 UTC']],
             'database' => ['Database · shop', [], ['Size' => '80 MB', 'Data' => '40 MB', 'Indexes' => '20 MB']],
             'connections' => ['Connections', [], [
-                'Connection usage' => '37 % [Available capacity]',
+                'Connection usage' => '37 % (ok, Available capacity)',
                 'Connections' => 'This database 7 | Other databases 30 | Limit 100 (ok)',
                 'Active' => '2',
                 'Idle' => '4',
@@ -86,7 +86,7 @@ final class PostgresqlDetailTest extends TestCase
                 'Temporary files' => '3 {warn} (6 MB)',
                 'Deadlocks' => '1 {bad}',
             ]],
-            'cache' => ['Shared buffers', [], ['Hit rate' => '99 % [Optimal]', 'Misses' => '4,000', 'Disk reads' => '—']],
+            'cache' => ['Shared buffers', [], ['Hit rate' => '99 % (ok, Optimal)', 'Misses' => '4,000', 'Disk reads' => '—']],
             'tables' => ['Tables · public', [], [
                 'Tables' => '12',
                 'Dead rows' => '1.5 % (4,000 / 254,000)',
@@ -145,14 +145,14 @@ final class PostgresqlDetailTest extends TestCase
         $hints = self::plain(self::cardHints($sections));
 
         self::assertSame(['12.0 tx/s', '16.6 % (120 / 720) [High rollback rate]', '20.0 rows/s'], [$cards['transactions'][2]['Transactions per second'], $cards['transactions'][2]['Rollbacks'], $cards['transactions'][2]['Rows written']]);
-        self::assertSame(['99.8 % [Optimal]', '120', '2.0 blocks/s'], [$cards['cache'][2]['Hit rate'], $cards['cache'][2]['Misses'], $cards['cache'][2]['Disk reads']]);
+        self::assertSame(['99.8 % (ok, Optimal)', '120', '2.0 blocks/s'], [$cards['cache'][2]['Hit rate'], $cards['cache'][2]['Misses'], $cards['cache'][2]['Disk reads']]);
         foreach (['transactions / Transactions per second', 'transactions / Rollbacks', 'transactions / Rows written', 'cache / Hit rate', 'cache / Disk reads'] as $key) {
             self::assertSame('over the last 60 s', $hints[$key], $key);
         }
         self::assertSame('blocks read from outside shared_buffers over the last 60 s', $hints['cache / Misses']);
     }
 
-    public function testAValueWhoseCheckIsIgnoredCarriesNoWord(): void
+    public function testAGaugeWhoseCheckIsIgnoredIsOnlyAnInformation(): void
     {
         $previous = ['database_stats' => ['xact_commit' => 124_400, 'xact_rollback' => 0, 'blks_hit' => 336_000, 'blks_read' => 3_880]];
         $snapshot = self::snapshot(deltas: ['postgresql' => Snapshots::delta($previous, DatabasePayloads::postgresqlActivity())]);
@@ -161,7 +161,7 @@ final class PostgresqlDetailTest extends TestCase
         $cards = self::plain(self::cards((new PostgresqlDetail($checks))->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
         self::assertSame('16.6 % (120 / 720)', $cards['transactions'][2]['Rollbacks']);
-        self::assertSame('99.8 %', $cards['cache'][2]['Hit rate']);
+        self::assertSame('99.8 % (info)', $cards['cache'][2]['Hit rate']);
         self::assertSame(['on {neutral}', 'on {neutral}'], [$cards['config'][2]['autovacuum'], $cards['config'][2]['track_counts']]);
     }
 
@@ -177,7 +177,7 @@ final class PostgresqlDetailTest extends TestCase
         self::assertStringEndsWith(substr((string) $hints['connections / Blocked sessions'], strlen('the longest ')), $sentences['postgresql.blocked_sessions']);
     }
 
-    public function testARaisedCheckGivesItsToneToItsBarAndItsMarkToItsFigure(): void
+    public function testARaisedCheckGivesItsToneToItsGaugeAndItsMarkToItsFigure(): void
     {
         $activity = ['server_connections' => 96] + DatabasePayloads::postgresqlActivity();
         $database = DatabasePayloads::postgresqlDatabase();
@@ -191,7 +191,7 @@ final class PostgresqlDetailTest extends TestCase
         $findings = self::findings($snapshot);
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW)));
 
-        self::assertSame('96 % [Connection limit risk]', $cards['connections'][2]['Connection usage']);
+        self::assertSame('96 % (bad, Connection limit risk)', $cards['connections'][2]['Connection usage']);
         self::assertSame('This database 7 | Other databases 89 | Limit 100 (bad)', $cards['connections'][2]['Connections']);
         self::assertSame('30 % (30,000 / 100,000) [Warning]', $cards['tables'][2]['Dead rows']);
         self::assertSame(['off [Critical]', 'on {ok}'], [$cards['config'][2]['autovacuum'], $cards['config'][2]['track_counts']]);
@@ -207,7 +207,7 @@ final class PostgresqlDetailTest extends TestCase
 
         $connections = self::plain(self::cards($sections))['connections'][2];
 
-        self::assertSame(['—', '37', '7'], [$connections['Connection usage'], $connections['Open'], $connections['This database']]);
+        self::assertSame(['— (info)', '37', '7'], [$connections['Connection usage'], $connections['Open'], $connections['This database']]);
         self::assertArrayNotHasKey('Connections', $connections, 'no bar without a limit');
         self::assertSame('every database of the server, connection limit unknown', self::cardHints($sections)['connections / Connection usage']);
         self::assertSame('2 active · 4 idle · 1 idle in transaction', self::plain(self::cardHints($sections))['connections / This database']);
@@ -459,7 +459,7 @@ final class PostgresqlDetailTest extends TestCase
         $notice = $sections[1];
         $slowest = $sections[6];
 
-        self::assertSame('51.2 % [Available capacity]', $cards['connections'][2]['Connection usage']);
+        self::assertSame('51.2 % (ok, Available capacity)', $cards['connections'][2]['Connection usage']);
         self::assertSame('This database 2,700 | Other databases 0 | Limit 2,000 (ok)', $cards['connections'][2]['Connections'], 'a database never holds more than its server');
         self::assertSame('1,200 active · 1,500 unknown to this role', $hints['connections / Connections / This database']);
         self::assertSame('1,200', $cards['connections'][2]['Active']);

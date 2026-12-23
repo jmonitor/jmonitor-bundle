@@ -113,23 +113,6 @@ final class Sections
     }
 
     /**
-     * The word of a value a check judges: what it means while the check lets it pass, and once it is raised.
-     *
-     * @param ?Mark                         $raised the severity of the check, when it is raised
-     * @param bool                          $passes whether a check judges the value it has
-     * @param array{string, string, string} $words  when it passes, when it warns and when it is critical
-     */
-    public static function word(?Mark $raised, bool $passes, array $words): ?Mark
-    {
-        return match (true) {
-            $raised?->tone === 'bad' => new Mark('bad', $words[2]),
-            $raised?->tone === 'warn' => new Mark('warn', $words[1]),
-            $raised === null && $passes => new Mark('ok', $words[0]),
-            default => null,
-        };
-    }
-
-    /**
      * A share that no check judges: a blue gauge, without a word.
      */
     public static function unjudged(string $label, ?float $percent, ?string $detail = null, ?string $hint = null): Gauge
