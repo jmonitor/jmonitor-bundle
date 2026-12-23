@@ -25,6 +25,8 @@ final readonly class RedisReading
      * @param ?int                                                   $maxMemory     null when maxmemory is 0, which sets no limit
      * @param bool                                                   $evicts        a limit is set, and its policy evicts keys to stay under it
      * @param bool                                                   $refusesWrites a limit is set, and its policy has nothing to evict: noeviction, or volatile-* while no key has an expiry
+     * @param ?int                                                   $maxClients    null when the server does not tell maxclients
+     * @param ?int                                                   $blockedClients those that wait on a blocking command, such as BLPOP
      * @param Rate                                                   $hitRate       between the last two samples when they hold LOOKUPS, else since the server started
      * @param ?int                                                   $lookups       hits and misses between the last two samples
      * @param ?int                                                   $evictedLately between the last two samples
@@ -38,7 +40,6 @@ final readonly class RedisReading
         public ?SupportStatus $support,
         public ?int $uptime,
         public ?string $mode,
-        public ?int $port,
         public ?string $role,
         public ?int $connectedReplicas,
         public ?int $usedMemory,
@@ -50,6 +51,12 @@ final readonly class RedisReading
         public bool $evicts,
         public bool $refusesWrites,
         public ?int $clients,
+        public ?int $maxClients,
+        public ?float $clientsPercent,
+        public ?int $blockedClients,
+        public ?int $connectionsReceived,
+        public ?int $failedLogins,
+        public ?int $expiredKeys,
         public Rate $commandsPerSecond,
         public Rate $hitRate,
         public ?int $lookups,
@@ -96,6 +103,11 @@ final readonly class RedisReading
 
         $databases = self::databases($data['databases'] ?? null);
 
+        $clients = self::array($data['clients'] ?? null);
+        $connected = Values::int($clients['connected'] ?? null);
+        $limit = Values::int($clients['max'] ?? null);
+        $maxClients = $limit !== null && $limit > 0 ? $limit : null;
+
         $hits = $delta?->getValue('stats.keyspace_hits');
         $misses = $delta?->getValue('stats.keyspace_misses');
         $recentHitRate = Ratios::share($delta, 'stats.keyspace_hits', 'stats.keyspace_misses', null, null);
@@ -106,7 +118,6 @@ final readonly class RedisReading
             $product === null ? null : EndOfLife::status($snapshot->data($product === self::VALKEY ? 'eol.valkey' : 'eol.redis'), $version, $today),
             Values::int($server['uptime'] ?? null),
             self::text($server['mode'] ?? null),
-            Values::int($server['port'] ?? null),
             self::text($replication['role'] ?? null),
             Values::int($replication['connected_slaves'] ?? null),
             $used,
@@ -121,7 +132,13 @@ final readonly class RedisReading
                 $policy !== null && str_starts_with($policy, 'volatile-') => self::noKeyExpires($databases),
                 default => false,
             },
-            Values::int(self::array($data['clients'] ?? null)['connected'] ?? null),
+            $connected,
+            $maxClients,
+            Values::percent($connected, $maxClients),
+            Values::int($clients['blocked'] ?? null),
+            Values::int($stats['total_connections_received'] ?? null),
+            Values::int($stats['acl_access_denied_auth'] ?? null),
+            Values::int($stats['expired_keys'] ?? null),
             Ratios::perSecond($delta, 'stats.total_commands_processed', 'cmd/s', Values::int($stats['total_commands_processed'] ?? null)),
             $recentHitRate->total !== null && $recentHitRate->total >= self::LOOKUPS
                 ? $recentHitRate

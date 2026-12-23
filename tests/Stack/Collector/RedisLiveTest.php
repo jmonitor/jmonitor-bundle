@@ -49,6 +49,9 @@ final class RedisLiveTest extends TestCase
         self::assertNotNull($kept['server']['version']);
         self::assertNotNull($kept['memory']['used']);
         self::assertNotNull($kept['stats']['keyspace_hits']);
+        self::assertGreaterThan(0, (int) $kept['clients']['max'], 'maxclients, which the library does not keep');
+        self::assertSame(0, (int) $kept['clients']['blocked']);
+        self::assertNotNull($kept['clients']['blocked']);
         self::assertArrayNotHasKey('config', $kept);
     }
 

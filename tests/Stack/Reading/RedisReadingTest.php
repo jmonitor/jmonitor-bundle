@@ -40,7 +40,6 @@ final class RedisReadingTest extends TestCase
         self::assertSame(SupportStatus::SecurityOnly, $reading->support);
         self::assertSame(360_000, $reading->uptime);
         self::assertSame('standalone', $reading->mode);
-        self::assertSame(6379, $reading->port);
         self::assertSame('master', $reading->role);
         self::assertSame(0, $reading->connectedReplicas);
 
@@ -53,6 +52,12 @@ final class RedisReadingTest extends TestCase
         self::assertTrue($reading->evicts);
 
         self::assertSame(12, $reading->clients);
+        self::assertSame(10_000, $reading->maxClients);
+        self::assertSame(0.12, $reading->clientsPercent);
+        self::assertSame(2, $reading->blockedClients);
+        self::assertSame(5_000, $reading->connectionsReceived);
+        self::assertSame(0, $reading->failedLogins);
+        self::assertSame(300, $reading->expiredKeys);
         self::assertSame(1_000.0, $reading->commandsPerSecond->value, '60 000 commands in 60 seconds');
         self::assertSame('cmd/s', $reading->commandsPerSecond->unit);
         self::assertSame(95.24, $reading->hitRate->value, '1 000 hits out of 1 050 lookups');
@@ -96,10 +101,10 @@ final class RedisReadingTest extends TestCase
             $odd = RedisReading::of(Snapshots::of(Component::Redis, [
                 'redis' => [
                     'server' => ['version' => ['7.2.4'], 'mode' => [], 'uptime' => 'long', 'name' => ['valkey'], 'valkey_version' => []],
-                    'clients' => ['connected' => 'many'],
+                    'clients' => ['connected' => 'many', 'max' => 'some', 'blocked' => []],
                     'memory' => ['used' => 'lots', 'used_peak' => [1], 'max_memory' => INF, 'max_memory_policy' => ['noeviction']],
                     'persistence' => ['rdb_bgsave_in_progress' => 'maybe', 'rdb_last_save_time' => [], 'rdb_changes_since_last_save' => 'some', 'rdb_last_bgsave_status' => [], 'aof_enabled' => 'perhaps', 'aof_last_bgrewrite_status' => 1.5],
-                    'stats' => ['total_commands_processed' => 'many', 'keyspace_hits' => [1], 'keyspace_misses' => null, 'evicted_keys' => 'few', 'rejected_connections' => []],
+                    'stats' => ['total_commands_processed' => 'many', 'total_connections_received' => 'lots', 'acl_access_denied_auth' => [], 'expired_keys' => 'few', 'keyspace_hits' => [1], 'keyspace_misses' => null, 'evicted_keys' => 'few', 'rejected_connections' => []],
                     'replication' => 'none',
                     'databases' => ['db0' => 'keys=1500', 'db1' => ['keys' => 'many', 'expires' => 1], 'db2' => ['expires' => 1], 'db3' => ['keys' => [1]]],
                 ],
@@ -158,6 +163,18 @@ final class RedisReadingTest extends TestCase
         self::assertFalse($unlimited->evicts, 'nothing is evicted without a limit');
         self::assertSame(self::LIMIT, $noeviction->maxMemory);
         self::assertFalse($noeviction->evicts);
+    }
+
+    public function testWithoutALimitOfClientsThereIsNoPercentage(): void
+    {
+        $percent = static fn(mixed $max): ?float => RedisReading::of(self::snapshot(self::data(['clients' => ['max' => $max]])), self::today())->clientsPercent;
+        $untold = self::data();
+        unset($untold['clients']['max']);
+
+        self::assertSame(0.12, $percent(10_000));
+        self::assertSame(100.0, $percent(12));
+        self::assertNull($percent(0), 'no server runs with a limit of none');
+        self::assertNull(RedisReading::of(self::snapshot($untold), self::today())->clientsPercent, 'a server that does not tell maxclients');
     }
 
     public function testAServerRefusesWritesWhenItsPolicyHasNothingToEvict(): void
@@ -276,7 +293,6 @@ final class RedisReadingTest extends TestCase
         self::assertNull($reading->support);
         self::assertNull($reading->uptime);
         self::assertNull($reading->mode);
-        self::assertNull($reading->port);
         self::assertNull($reading->role);
         self::assertNull($reading->connectedReplicas);
         self::assertNull($reading->usedMemory);
@@ -288,6 +304,12 @@ final class RedisReadingTest extends TestCase
         self::assertFalse($reading->evicts);
         self::assertFalse($reading->refusesWrites);
         self::assertNull($reading->clients);
+        self::assertNull($reading->maxClients);
+        self::assertNull($reading->clientsPercent);
+        self::assertNull($reading->blockedClients);
+        self::assertNull($reading->connectionsReceived);
+        self::assertNull($reading->failedLogins);
+        self::assertNull($reading->expiredKeys);
         self::assertTrue($reading->commandsPerSecond->isUnavailable());
         self::assertFalse($reading->commandsPerSecond->isPending(), 'no later sample would bring it');
         self::assertTrue($reading->hitRate->isUnavailable());

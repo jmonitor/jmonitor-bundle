@@ -6,13 +6,20 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen\Detail;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
+use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
+use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
-use Jmonitor\JmonitorBundle\Dashboard\View\DetailColumn;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
+use Jmonitor\JmonitorBundle\Dashboard\View\Row;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\RedisChecks;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
@@ -45,8 +52,10 @@ final class RedisDetail implements DetailInterface
 
         return Sections::of($snapshot, 'redis', $now, $reading, fn(): array => [
             self::server($redis, $instance, $snapshot, $findings, $now),
-            new DetailRow([$this->memory($redis, $findings)]),
-            new DetailRow([$this->performance($redis, $snapshot, $findings)]),
+            new DetailRow([$this->memory($redis, $snapshot, $findings)]),
+            new DetailRow([$this->connections($redis, $snapshot, $findings)]),
+            new DetailRow([$this->commands($redis, $snapshot, $findings)]),
+            ...self::keys($redis),
         ]);
     }
 
@@ -59,120 +68,212 @@ final class RedisDetail implements DetailInterface
     }
 
     /**
+     * The version and the persistence, and beside the rest what the server is and how it is set.
+     *
      * @param list<Finding> $findings
      */
     private static function server(RedisReading $redis, InstanceState $instance, ComponentSnapshot $snapshot, array $findings, int $now): DetailRow
     {
         $product = $redis->product ?? 'Redis';
-        $support = Sections::support(
-            $redis->support,
-            EndOfLife::dates($snapshot->data($product === 'Valkey' ? 'eol.valkey' : 'eol.redis'), $redis->version),
-            $now,
-        );
+        $dates = EndOfLife::dates($snapshot->data($product === 'Valkey' ? 'eol.valkey' : 'eol.redis'), $redis->version);
+        $support = Sections::support($redis->support, $dates, $now);
+        $supported = $support === null ? [] : Sections::supportFigures($dates, $now);
+        $up = $redis->uptime !== null && $redis->uptime >= 0 ? $redis->uptime : null;
 
         return new DetailRow([
-            new DetailColumn([
-                new DetailCard(DetailCard::VERSION, 'Version', [new DetailZone([new BigValue('Version', Sections::value($redis->version))])], badges: $support === null ? [] : [$support]),
-                new DetailCard('mode', 'Execution mode', [new DetailZone([new BigValue('Mode', Sections::value($redis->mode))])]),
-            ], 2),
-            new DetailCard('information', $product . ' information', [new DetailZone([
-                new FigureList([
-                    ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
-                    match (true) {
-                        $redis->maxMemory !== null => new Figure('Max memory', Figures::bytes($redis->maxMemory)),
-                        $redis->usedMemory !== null => new Figure('Max memory', 'no limit', badge: 'warn'),
-                        default => new Figure('Max memory'),
-                    },
-                    new Figure('Max memory policy', Sections::value($redis->policy), self::policy($redis)),
-                    new Figure('Port', $redis->port === null ? Sections::MISSING : (string) $redis->port),
-                    new Figure('Uptime', $redis->uptime === null || $redis->uptime < 0 ? Sections::MISSING : Sections::duration($redis->uptime)),
-                ]),
-                new FigureList([
-                    new Figure('Role', Sections::value($redis->role)),
-                    new Figure('Connected replicas', self::count($redis->connectedReplicas)),
-                ], 'Replication'),
-            ])], weight: 3),
-            new DetailCard('persistence', 'Persistence', [new DetailZone([
-                new FigureList([
+            new DetailCard(
+                DetailCard::VERSION,
+                'Version',
+                [new DetailZone([new BigValue('Version', Sections::value($redis->version)), ...($supported === [] ? [] : [new FigureList($supported)])])],
+                badges: $support === null ? [] : [new ValueBadge($support->text, $support->tone)],
+            ),
+            new DetailCard('persistence', 'Persistence', [
+                new DetailZone([new FigureList([
                     new Figure('Last save', $redis->lastSaveAt === null ? Sections::MISSING : Sections::unbroken(Format::ago($redis->lastSaveAt, $now))),
+                    self::status('Status', $redis->rdbStatus, $redis->rdbInProgress, Sections::mark($findings, 'redis.rdb_failed')),
                     new Figure('Unsaved changes', self::count($redis->unsavedChanges)),
-                    self::status('Last save status', $redis->rdbStatus, $redis->rdbInProgress, Sections::mark($findings, 'redis.rdb_failed')),
-                ]),
-                new FigureList([
-                    new Figure('AOF', $redis->aofEnabled ? 'on' : 'off', badge: $redis->aofEnabled ? 'ok' : 'neutral'),
+                ], 'RDB')]),
+                new DetailZone([new FigureList([
+                    new Figure('State', $redis->aofEnabled ? 'on' : 'off', badge: $redis->aofEnabled ? 'ok' : 'neutral'),
                     ...($redis->aofEnabled ? [
-                        self::status('Last rewrite status', $redis->aofStatus, $redis->aofInProgress, Sections::mark($findings, 'redis.aof_failed')),
-                        new Figure('AOF file size', $redis->aofSize === null ? Sections::MISSING : Figures::bytes($redis->aofSize)),
+                        self::status('Last rewrite', $redis->aofStatus, $redis->aofInProgress, Sections::mark($findings, 'redis.aof_failed')),
+                        new Figure('File size', $redis->aofSize === null ? Sections::MISSING : Figures::bytes($redis->aofSize)),
                     ] : []),
-                ]),
-            ])], weight: 3),
+                ], 'AOF')]),
+            ], weight: 2),
+            new DetailCard('information', $product . ' information', [new DetailZone([new FigureList([
+                ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
+                new Figure('Mode', Sections::value($redis->mode)),
+                new Figure('Role', Sections::value($redis->role)),
+                new Figure('Connected replicas', self::count($redis->connectedReplicas)),
+                new Figure('Uptime', $up === null ? Sections::MISSING : Sections::duration($up)),
+                ...($up === null ? [] : [new Figure('Started', Sections::moment(($snapshot->result('redis')->collectedAt ?? $now) - $up, $now))]),
+            ])])], aside: true),
+            new DetailCard('config', 'Config', [
+                new DetailZone([new FigureList([
+                    match (true) {
+                        $redis->maxMemory !== null => new Figure('maxmemory', Figures::bytes($redis->maxMemory), setting: true),
+                        $redis->usedMemory !== null => new Figure('maxmemory', 'no limit', setting: true, badge: 'warn'),
+                        default => new Figure('maxmemory', setting: true),
+                    },
+                    new Figure('maxmemory-policy', Sections::value($redis->policy), self::policy($redis), setting: true),
+                ], 'Memory')]),
+                new DetailZone([new FigureList([
+                    new Figure('maxclients', self::count($redis->maxClients), setting: true),
+                ], 'Connections')]),
+            ], aside: true),
+        ]);
+    }
+
+    /**
+     * Under a limit, the usage as an arc and, beside it, a bar that marks the peak before that limit. Without a
+     * limit there is nothing to fill: the memory used is a count, and the peak a line.
+     *
+     * @param list<Finding> $findings
+     */
+    private function memory(RedisReading $redis, ComponentSnapshot $snapshot, array $findings): DetailCard
+    {
+        $bytes = static fn(?int $bytes): string => $bytes === null ? Sections::MISSING : Figures::bytes($bytes);
+        $peak = $redis->peakMemory;
+        $rss = new Figure('RSS', $bytes($redis->rssMemory), $redis->rssMemory === null ? null : 'the memory the system gives to the server');
+        $evicted = self::lately(
+            'Evicted keys',
+            $redis->evictedLately,
+            $redis->evictedKeys,
+            $snapshot->delta('redis')?->elapsed,
+            Sections::span(Rate::pending(), $snapshot, 'redis'),
+            Sections::mark($findings, 'redis.evictions'),
+            $this->checks->judges('redis.evictions'),
+        );
+
+        if ($redis->maxMemory === null || $redis->usedMemory === null) {
+            return new DetailCard('memory', 'Memory', [
+                new DetailZone([new BigValue('Used memory', $bytes($redis->usedMemory), labelled: true)]),
+                new DetailZone([new FigureList([new Figure('Peak', $bytes($peak), $peak === null ? null : RedisReading::SINCE_START), $rss, $evicted], narrow: true)], 2),
+            ]);
+        }
+
+        $usage = Sections::gauge(
+            'Memory usage',
+            $redis->memoryPercent,
+            $this->checks->judges('redis.memory') && RedisChecks::judgesMemory($redis),
+            Sections::mark($findings, 'redis.memory'),
+            self::MEMORY_WORDS,
+            Sections::usedOf($redis->usedMemory, $redis->maxMemory),
+        );
+        $limit = self::atTheLimit($redis);
+
+        return new DetailCard('memory', 'Memory', [
+            new DetailZone([$usage]),
+            new DetailZone([
+                new ShareBar(
+                    'Memory',
+                    [
+                        new SharePart('used', 'Used', $redis->usedMemory, Figures::bytes($redis->usedMemory)),
+                        new SharePart('free', 'Limit', max(0, $redis->maxMemory - $redis->usedMemory), Figures::bytes($redis->maxMemory), 'maxmemory', bare: true),
+                    ],
+                    $usage->tone,
+                    tick: $peak === null ? null : new ShareTick('Peak', $peak, Figures::bytes($peak), 'the most memory used ' . RedisReading::SINCE_START),
+                ),
+                new FigureList([$rss, $evicted, ...($limit === null ? [] : [$limit])], narrow: true),
+            ], 2),
         ]);
     }
 
     /**
      * @param list<Finding> $findings
      */
-    private function memory(RedisReading $redis, array $findings): DetailCard
+    private function connections(RedisReading $redis, ComponentSnapshot $snapshot, array $findings): DetailCard
     {
-        $bytes = static fn(?int $bytes): string => $bytes === null ? Sections::MISSING : Figures::bytes($bytes);
-        $zones = [
-            new DetailZone([$redis->maxMemory === null
-                ? new BigValue('Used memory', $bytes($redis->usedMemory), $redis->usedMemory === null ? null : 'no max memory', labelled: true)
-                : Sections::gauge(
-                    'Memory usage',
-                    $redis->memoryPercent,
-                    $this->checks->judges('redis.memory') && RedisChecks::judgesMemory($redis),
-                    Sections::mark($findings, 'redis.memory'),
-                    self::MEMORY_WORDS,
-                    Sections::usedOf($redis->usedMemory, $redis->maxMemory),
-                )]),
+        $clients = $redis->clients;
+        $limit = $redis->maxClients;
+        $sinceStart = static fn(string $label, ?int $count, string $what): Figure => new Figure($label, self::count($count), $count === null ? null : $what . RedisReading::SINCE_START);
+
+        return new DetailCard('connections', 'Connections', [
+            new DetailZone([$clients === null || $limit === null
+                ? new BigValue('Connected clients', self::count($clients), labelled: true)
+                : Sections::unjudged('Connection usage', $redis->clientsPercent, Sections::fraction($clients, $limit), 'of maxclients')]),
             new DetailZone([new FigureList([
-                new Figure('Peak', $bytes($redis->peakMemory), $redis->peakMemory === null ? null : RedisReading::SINCE_START),
-                new Figure('RSS', $bytes($redis->rssMemory), $redis->rssMemory === null ? null : 'the memory the system gives to the server'),
-            ])]),
-        ];
-
-        if ($redis->databases !== []) {
-            $zones[] = new DetailZone([new FigureList(array_map(static fn(array $database): Figure => new Figure(
-                $database['name'],
-                self::keys($database['keys'], $database['expires']),
-                $database['averageTtl'] === null || $database['averageTtl'] <= 0 ? null : 'average TTL ' . Sections::duration(intdiv($database['averageTtl'], 1000)),
-                setting: true,
-            ), $redis->databases), 'Keys')], 2);
-        }
-
-        return new DetailCard('memory', 'Memory', $zones);
+                new Figure('Blocked clients', self::count($redis->blockedClients), $redis->blockedClients === null ? null : 'waiting on a blocking command, such as BLPOP'),
+                self::lately(
+                    'Refused connections',
+                    $redis->rejectedLately,
+                    $redis->rejectedConnections,
+                    $snapshot->delta('redis')?->elapsed,
+                    Sections::span(Rate::pending(), $snapshot, 'redis'),
+                    Sections::mark($findings, 'redis.rejected_connections'),
+                    $this->checks->judges('redis.rejected_connections'),
+                ),
+            ])], aligned: true),
+            new DetailZone([new FigureList([
+                $sinceStart('Received', $redis->connectionsReceived, 'connections accepted '),
+                $sinceStart('Failed logins', $redis->failedLogins, 'authentications refused '),
+            ], 'Since ' . ($redis->product ?? 'Redis') . ' started')]),
+        ]);
     }
 
     /**
      * @param list<Finding> $findings
      */
-    private function performance(RedisReading $redis, ComponentSnapshot $snapshot, array $findings): DetailCard
+    private function commands(RedisReading $redis, ComponentSnapshot $snapshot, array $findings): DetailCard
     {
-        $elapsed = $snapshot->delta('redis')?->elapsed;
-        $pending = Sections::span(Rate::pending(), $snapshot, 'redis');
         $hitRate = $redis->hitRate;
-        $evictions = Sections::mark($findings, 'redis.evictions');
-        $rejections = Sections::mark($findings, 'redis.rejected_connections');
+        $counted = $hitRate->value !== null && $hitRate->part !== null && $hitRate->total !== null;
+        $span = Sections::span($hitRate, $snapshot, 'redis');
+        $lookups = static fn(string $label, ?int $count): Figure => new Figure($label, self::count($count), $count === null ? null : $span);
+        $sinceStart = static fn(string $label, ?int $count): Figure => new Figure($label, self::count($count), $count === null ? null : RedisReading::SINCE_START);
 
-        return new DetailCard('performance', 'Performance', [
+        return new DetailCard('commands', 'Commands', [
             new DetailZone([new BigValue('Commands per second', Sections::value(Sections::rate($redis->commandsPerSecond)), labelled: true, hint: Sections::span($redis->commandsPerSecond, $snapshot, 'redis'))]),
             new DetailZone([Sections::gauge(
                 'Hit rate',
                 $hitRate->value,
-                $this->checks->judges('redis.hit_rate') && RedisChecks::judgesHitRate($redis, $elapsed),
+                $this->checks->judges('redis.hit_rate') && RedisChecks::judgesHitRate($redis, $snapshot->delta('redis')?->elapsed),
                 Sections::mark($findings, 'redis.hit_rate'),
                 self::HIT_RATE_WORDS,
-                self::lookups($hitRate),
-                Sections::span($hitRate, $snapshot, 'redis'),
+                hint: $span,
             )]),
-            new DetailZone([new FigureList([
-                new Figure('Clients connected', self::count($redis->clients)),
-                self::lately('Evicted keys', $redis->evictedLately, $redis->evictedKeys, $elapsed, $pending, $evictions, $this->checks->judges('redis.evictions')),
-                self::lately('Refused connections', $redis->rejectedLately, $redis->rejectedConnections, $elapsed, $pending, $rejections, $this->checks->judges('redis.rejected_connections')),
-                new Figure('Error replies', self::count($redis->errorReplies), $redis->errorReplies === null ? null : RedisReading::SINCE_START),
-            ])], 2),
+            new DetailZone([
+                new FigureList([
+                    $lookups('Hits', $counted ? (int) $hitRate->part : null),
+                    $lookups('Misses', $counted ? (int) $hitRate->total - (int) $hitRate->part : null),
+                ]),
+                new FigureList([
+                    $sinceStart('Expired keys', $redis->expiredKeys),
+                    $sinceStart('Error replies', $redis->errorReplies),
+                ], 'Since ' . ($redis->product ?? 'Redis') . ' started'),
+            ]),
         ]);
+    }
+
+    /**
+     * The keys of each database, those that expire and how long they still live on average.
+     *
+     * @return list<Table>
+     */
+    private static function keys(RedisReading $redis): array
+    {
+        if ($redis->databases === []) {
+            return [];
+        }
+
+        return [new Table(
+            'redis-keys',
+            'Keys',
+            [
+                new Column('database', 'Database', false),
+                new Column('keys', 'Keys'),
+                new Column('expiring', 'Expiring', definition: 'the keys that have an expiry'),
+                new Column('ttl', 'Avg TTL', definition: 'how long the keys that expire still live, on average'),
+            ],
+            array_map(static fn(array $database): Row => new Row($database['name'], [
+                'database' => new Cell($database['name'], kind: 'code'),
+                'keys' => new Cell(Format::number($database['keys'])),
+                'expiring' => new Cell($database['expires'] === null ? Sections::MISSING : Format::number($database['expires'])),
+                'ttl' => new Cell($database['averageTtl'] === null || $database['averageTtl'] <= 0 ? Sections::MISSING : Sections::duration(intdiv($database['averageTtl'], 1000))),
+            ]), $redis->databases),
+            noun: 'database',
+        )];
     }
 
     private static function policy(RedisReading $redis): ?string
@@ -187,6 +288,21 @@ final class RedisDetail implements DetailInterface
     }
 
     /**
+     * What the policy does once the memory reaches its limit, in words.
+     */
+    private static function atTheLimit(RedisReading $redis): ?Figure
+    {
+        return match (true) {
+            $redis->maxMemory === null || $redis->policy === null => null,
+            $redis->policy === 'noeviction' => new Figure('At the limit', 'writes are refused', 'maxmemory-policy noeviction'),
+            $redis->refusesWrites => new Figure('At the limit', 'writes are refused', 'maxmemory-policy ' . $redis->policy . ', and no key has an expiry'),
+            str_starts_with($redis->policy, 'allkeys-') => new Figure('At the limit', 'keys are evicted', 'maxmemory-policy ' . $redis->policy . ': any key may be evicted'),
+            str_starts_with($redis->policy, 'volatile-') => new Figure('At the limit', 'keys are evicted', 'maxmemory-policy ' . $redis->policy . ': only keys with an expiry are evicted'),
+            default => null,
+        };
+    }
+
+    /**
      * The state of the last snapshot or rewrite: in progress, or its status, in the tag of its check once raised.
      */
     private static function status(string $label, ?string $status, bool $inProgress, ?Mark $mark): Figure
@@ -196,31 +312,6 @@ final class RedisDetail implements DetailInterface
         }
 
         return new Figure($label, Sections::value($status), mark: $mark, badge: $mark === null && $status === 'ok' ? 'ok' : null);
-    }
-
-    /**
-     * Such as "1,500 keys, 1,200 expiring".
-     */
-    private static function keys(int $keys, ?int $expires): string
-    {
-        $written = Format::number($keys) . ' ' . ($keys === 1 ? 'key' : 'keys');
-
-        return $expires === null ? $written : $written . ', ' . Format::number($expires) . ' expiring';
-    }
-
-    /**
-     * Such as "9,140 hits, 1,810 misses", the lookups behind a hit rate.
-     */
-    private static function lookups(Rate $rate): ?string
-    {
-        if ($rate->value === null || $rate->part === null || $rate->total === null) {
-            return null;
-        }
-
-        $hits = (int) $rate->part;
-        $misses = (int) $rate->total - $hits;
-
-        return Figures::count($hits) . ' ' . ($hits === 1 ? 'hit' : 'hits') . ', ' . Figures::count($misses) . ' ' . ($misses === 1 ? 'miss' : 'misses');
     }
 
     /**

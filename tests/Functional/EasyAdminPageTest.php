@@ -595,7 +595,7 @@ final class EasyAdminPageTest extends WebTestCase
         $client = $this->client(['jmonitor' => ['stack' => self::STACK + ['redis' => ['connections' => ['cache' => (string) getenv('JMONITOR_TEST_REDIS_URL')]]]]]);
 
         $client->request('GET', '/admin/jmonitor/stack/redis?connection=cache');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm section.jm-dcard[aria-label="Performance"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/stack/redis?connection=cache&rest=1', '.jm section.jm-dcard[aria-label="Commands"]');
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
@@ -603,7 +603,7 @@ final class EasyAdminPageTest extends WebTestCase
         $head = $modal->filter('.jm-modal__head[data-jm-component="redis.cache"]');
         static::assertSame('Redis · cache', $head->filter('h2#jm-modal-title')->text());
         static::assertCount(1, $head->filter('.jm-modal__note'), 'the version and the address are in the cards');
-        static::assertSame(['Persistence', 'Memory', 'Performance'], \array_slice($modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')), 3));
+        static::assertSame(['Persistence', 'Memory', 'Connections', 'Commands'], \array_slice($modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')), 3));
         static::assertSame('cache', $modal->filter('form[action="/admin/jmonitor/_action/stack/redis"] input[name="connection"]')->attr('value'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
             static::assertStringStartsWith('/admin/jmonitor', $url);
