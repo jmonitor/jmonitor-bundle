@@ -69,9 +69,9 @@ final class MysqlDetailTest extends TestCase
             'uptime' => ['Uptime', [], ['Uptime' => '1 d', 'Started' => '27 May, 20:26 UTC']],
             'database' => ['Database · shop', [], ['Size' => '60 MB', 'Data' => '50 MB', 'Indexes' => '10 MB']],
             'connections' => ['Connections', [], [
-                'Connection usage' => '30 % (ok, Available capacity)',
-                'Connections' => 'Open 30 | Limit 100 (ok) ¦ Peak 45',
+                'Connection usage' => '30 % (ok, Available capacity, 30 / 100)',
                 'Running' => '3',
+                'Peak' => '45',
                 'Failed attempts' => '2',
                 'Dropped clients' => '1',
                 'Thread cache misses' => '0.6 % (7 / 1,100)',
@@ -87,8 +87,7 @@ final class MysqlDetailTest extends TestCase
                 'Table lock waits' => '0.2 % (3 / 1,100)',
             ]],
             'innodb' => ['InnoDB buffer pool', [], [
-                'Buffer pool usage' => '87.5 % (info)',
-                'Buffer pool' => 'Data 112 MB | Free 16 MB (info)',
+                'Buffer pool usage' => '87.5 % (info, 112 MB / 128 MB)',
                 'Hit rate' => '99 % (ok, Optimal)',
                 'Reads' => '—',
                 'Writes' => '—',
@@ -99,7 +98,7 @@ final class MysqlDetailTest extends TestCase
 
         $hints = self::plain(self::cardHints($sections));
         self::assertSame('at the next refresh', $hints['queries / Queries per second']);
-        self::assertSame(['since the server started', 'max_connections'], [$hints['connections / Connections / Peak'], $hints['connections / Connections / Limit']]);
+        self::assertSame(['since the server started', 'of max_connections'], [$hints['connections / Peak'], $hints['connections / Connection usage']]);
         self::assertSame('threads at work, those the server runs for itself included', $hints['connections / Running']);
         self::assertSame('connections a client left without closing since the server started', $hints['connections / Dropped clients']);
         self::assertSame('threads created for new connections since the server started', $hints['connections / Thread cache misses']);
@@ -107,7 +106,7 @@ final class MysqlDetailTest extends TestCase
         self::assertSame('longer than 1 s, since the server started', $hints['queries / Slow queries']);
         self::assertSame('since the server started', $hints['queries / Temporary tables on disk']);
         self::assertSame('since the server started', $hints['innodb / Hit rate']);
-        self::assertSame('of the 128 MB of innodb_buffer_pool_size', $hints['innodb / Buffer pool']);
+        self::assertSame('of the 128 MB of innodb_buffer_pool_size', $hints['innodb / Buffer pool usage']);
         self::assertSame(
             ['information', 'config'],
             array_values(array_map(static fn(DetailCard $card): string => $card->key, array_filter(self::detailCards($sections), static fn(DetailCard $card): bool => $card->aside))),
@@ -150,7 +149,7 @@ final class MysqlDetailTest extends TestCase
 
         $cards = self::plain(self::cards((new MysqlDetail($checks))->sections(self::connection($snapshot), [], Snapshots::NOW)));
 
-        self::assertSame(['30 % (info)', 'Open 30 | Limit 100 (info) ¦ Peak 45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Connections']]);
+        self::assertSame('30 % (info, 30 / 100)', $cards['connections'][2]['Connection usage']);
         self::assertSame('99 % (info)', $cards['innodb'][2]['Hit rate']);
     }
 
@@ -199,7 +198,7 @@ final class MysqlDetailTest extends TestCase
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW)));
 
-        self::assertSame(['96 % (bad, Connection limit risk)', 'Open 96 | Limit 100 (bad) ¦ Peak 45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Connections']]);
+        self::assertSame('96 % (bad, Connection limit risk, 96 / 100)', $cards['connections'][2]['Connection usage']);
         self::assertSame('80 % (warn, Suboptimal)', $cards['innodb'][2]['Hit rate']);
         self::assertSame('40 % (60 / 150) [Disk-heavy queries]', $cards['queries'][2]['Temporary tables on disk']);
         self::assertSame('0.2 % (3 / 1,100)', $cards['queries'][2]['Table lock waits'], 'the share beside it keeps none');
@@ -251,7 +250,6 @@ final class MysqlDetailTest extends TestCase
         $cards = self::plain(self::cards($sections));
 
         self::assertSame(['— (info)', '30', '45'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Open'], $cards['connections'][2]['Peak']]);
-        self::assertArrayNotHasKey('Connections', $cards['connections'][2], 'no bar without its whole');
         self::assertSame('connection limit unknown', self::cardHints($sections)['connections / Connection usage']);
         self::assertSame('—', $cards['config'][2]['max_connections']);
     }
@@ -441,20 +439,20 @@ final class MysqlDetailTest extends TestCase
 
     public function testAPeakThatReachedTheLimitSaysSo(): void
     {
-        $bar = static function (int $peak): array {
+        $shown = static function (int $peak): array {
             $snapshot = self::snapshot(['mysql' => ['Max_used_connections' => (string) $peak] + DatabasePayloads::mysqlStatus()]);
             $sections = self::detail()->sections(self::connection($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-            return [self::plain(self::cards($sections))['connections'][2]['Connections'], self::cardHints($sections)['connections / Connections / Peak']];
+            return [self::plain(self::cards($sections))['connections'][2]['Peak'], self::cardHints($sections)['connections / Peak']];
         };
         $compared = 'since the server started, against max_connections as it is set now';
 
-        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 99', 'since the server started'], $bar(99));
-        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 100 [Limit reached]', $compared], $bar(100), 'the limit may have been another one when the peak was reached');
-        self::assertSame(['Open 30 | Limit 100 (ok) ¦ Peak 101 [Limit reached]', $compared], $bar(101), 'an administrator still gets in at the limit');
+        self::assertSame(['99', 'since the server started'], $shown(99));
+        self::assertSame(['100 [Limit reached]', $compared], $shown(100), 'the limit may have been another one when the peak was reached');
+        self::assertSame(['101 [Limit reached]', $compared], $shown(101), 'an administrator still gets in at the limit');
     }
 
-    public function testWhatTheServerDoesNotCountLeavesItsBarOut(): void
+    public function testWhatTheServerDoesNotCountIsLeftOutOrMissing(): void
     {
         $status = DatabasePayloads::mysqlStatus();
         unset($status['Com_update'], $status['Innodb_buffer_pool_bytes_data'], $status['Max_used_connections']);
@@ -463,7 +461,7 @@ final class MysqlDetailTest extends TestCase
 
         self::assertSame(['Queries per second', 'Slow queries', 'Temporary tables on disk', 'Table lock waits'], array_keys($cards['queries'][2]), 'no statements without each of their counts');
         self::assertSame(['Buffer pool usage', 'Hit rate', 'Reads', 'Writes', 'Read', 'Written'], array_keys($cards['innodb'][2]));
-        self::assertSame('Open 30 | Limit 100 (ok)', $cards['connections'][2]['Connections'], 'a bar without its tick');
+        self::assertSame(['30 % (ok, Available capacity, 30 / 100)', '—'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Peak']]);
     }
 
     public function testACardOfTheFirstRowKeepsTheAgeOfItsOwnRead(): void

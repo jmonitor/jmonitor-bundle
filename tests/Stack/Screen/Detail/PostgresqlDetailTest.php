@@ -67,8 +67,9 @@ final class PostgresqlDetailTest extends TestCase
             'uptime' => ['Uptime', [], ['Uptime' => '3 d 2 h', 'Started' => '25 May, 18:26 UTC']],
             'database' => ['Database · shop', [], ['Size' => '80 MB', 'Data' => '40 MB', 'Indexes' => '20 MB']],
             'connections' => ['Connections', [], [
-                'Connection usage' => '37 % (ok, Available capacity)',
-                'Connections' => 'This database 7 | Other databases 30 | Limit 100 (ok)',
+                'Connection usage' => '37 % (ok, Available capacity, 37 / 100)',
+                'This database' => '7',
+                'Other databases' => '30',
                 'Active' => '2',
                 'Idle' => '4',
                 'Idle in a transaction' => '1 (oldest 5 min 40 s) [Warning]',
@@ -95,8 +96,8 @@ final class PostgresqlDetailTest extends TestCase
         ], self::plain(self::cards($sections)));
 
         $hints = self::plain(self::cardHints($sections));
-        self::assertSame(['every database of the server', 'every database of the server'], [$hints['connections / Connection usage'], $hints['connections / Connections']]);
-        self::assertSame(['2 active · 4 idle · 1 idle in transaction', 'max_connections'], [$hints['connections / Connections / This database'], $hints['connections / Connections / Limit']]);
+        self::assertSame('every database of the server, of max_connections', $hints['connections / Connection usage']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction', $hints['connections / This database']);
         self::assertSame('at the next refresh', $hints['transactions / Transactions per second']);
         self::assertSame('at the next refresh', $hints['transactions / Rows written']);
         self::assertSame('since the statistics were reset', $hints['transactions / Rollbacks']);
@@ -191,8 +192,8 @@ final class PostgresqlDetailTest extends TestCase
         $findings = self::findings($snapshot);
         $cards = self::plain(self::cards(self::detail()->sections(self::connection($snapshot), $findings, Snapshots::NOW)));
 
-        self::assertSame('96 % (bad, Connection limit risk)', $cards['connections'][2]['Connection usage']);
-        self::assertSame('This database 7 | Other databases 89 | Limit 100 (bad)', $cards['connections'][2]['Connections']);
+        self::assertSame('96 % (bad, Connection limit risk, 96 / 100)', $cards['connections'][2]['Connection usage']);
+        self::assertSame(['7', '89'], [$cards['connections'][2]['This database'], $cards['connections'][2]['Other databases']]);
         self::assertSame('30 % (30,000 / 100,000) [Warning]', $cards['tables'][2]['Dead rows']);
         self::assertSame(['off [Critical]', 'on {ok}'], [$cards['config'][2]['autovacuum'], $cards['config'][2]['track_counts']]);
         self::assertContains('postgresql.end_of_life', array_map(static fn(Finding $finding): string => $finding->id, $findings));
@@ -208,7 +209,7 @@ final class PostgresqlDetailTest extends TestCase
         $connections = self::plain(self::cards($sections))['connections'][2];
 
         self::assertSame(['— (info)', '37', '7'], [$connections['Connection usage'], $connections['Open'], $connections['This database']]);
-        self::assertArrayNotHasKey('Connections', $connections, 'no bar without a limit');
+        self::assertArrayNotHasKey('Other databases', $connections, 'the server is not split without a share');
         self::assertSame('every database of the server, connection limit unknown', self::cardHints($sections)['connections / Connection usage']);
         self::assertSame('2 active · 4 idle · 1 idle in transaction', self::plain(self::cardHints($sections))['connections / This database']);
     }
@@ -316,13 +317,13 @@ final class PostgresqlDetailTest extends TestCase
         self::assertSame('among the sessions this role can read', $limited['connections / Oldest transaction']);
         self::assertSame('the oldest for 5 min 40 s, among the sessions this role can read', $limited['connections / Idle in a transaction']);
         self::assertSame('the longest for 45 s, among the sessions this role can read', $limited['connections / Blocked sessions']);
-        self::assertSame('2 active · 4 idle · 1 idle in transaction · 4 unknown to this role', $limited['connections / Connections / This database']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction · 4 unknown to this role', $limited['connections / This database']);
         self::assertSame(['among the sessions this role can read', 'among the sessions this role can read'], [$limited['connections / Active'], $limited['connections / Idle']]);
 
         self::assertNull($full['connections / Oldest transaction']);
         self::assertSame('the oldest for 5 min 40 s', $full['connections / Idle in a transaction']);
         self::assertSame('the longest for 45 s', $full['connections / Blocked sessions']);
-        self::assertSame('2 active · 4 idle · 1 idle in transaction', $full['connections / Connections / This database']);
+        self::assertSame('2 active · 4 idle · 1 idle in transaction', $full['connections / This database']);
         self::assertNull($full['connections / Active']);
 
         $activity['sessions']['oldest_idle_in_transaction_seconds'] = null;
@@ -459,9 +460,9 @@ final class PostgresqlDetailTest extends TestCase
         $notice = $sections[1];
         $slowest = $sections[6];
 
-        self::assertSame('51.2 % (ok, Available capacity)', $cards['connections'][2]['Connection usage']);
-        self::assertSame('This database 2,700 | Other databases 0 | Limit 2,000 (ok)', $cards['connections'][2]['Connections'], 'a database never holds more than its server');
-        self::assertSame('1,200 active · 1,500 unknown to this role', $hints['connections / Connections / This database']);
+        self::assertSame('51.2 % (ok, Available capacity, 1,024 / 2,000)', $cards['connections'][2]['Connection usage']);
+        self::assertSame(['2,700', '0'], [$cards['connections'][2]['This database'], $cards['connections'][2]['Other databases']], 'the other databases never count below zero');
+        self::assertSame('1,200 active · 1,500 unknown to this role', $hints['connections / This database']);
         self::assertSame('1,200', $cards['connections'][2]['Active']);
         self::assertSame('12,345 {warn} (6 MB)', $cards['transactions'][2]['Temporary files']);
         self::assertSame(['2,000', '1,500'], [$cards['config'][2]['max_connections'], $cards['connections'][2]['Hidden sessions']]);

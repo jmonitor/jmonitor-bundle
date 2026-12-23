@@ -18,8 +18,6 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
-use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
-use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
@@ -226,48 +224,41 @@ final class PostgresqlDetail implements DetailInterface
      *
      * @param list<Finding> $findings
      *
-     * @return list<Gauge|ShareBar|FigureList>
+     * @return list<Gauge|FigureList>
      */
     private function usage(PostgresqlReading $postgresql, array $findings): array
     {
         $open = $postgresql->serverConnections;
         $limit = $postgresql->maxConnections;
         $mine = $postgresql->databaseConnections;
+        $counted = $open !== null && $limit !== null && $limit > 0 && $postgresql->connectionsPercent !== null;
         $usage = Sections::gauge(
             'Connection usage',
             $postgresql->connectionsPercent,
             $this->checks->judges('postgresql.connections'),
             Sections::mark($findings, 'postgresql.connections'),
             self::CONNECTION_WORDS,
-            hint: match (true) {
+            $counted ? Sections::fraction($open, $limit) : null,
+            match (true) {
                 $open === null => null,
                 $limit === null => self::EVERY_DATABASE . ', connection limit unknown',
+                $counted => self::EVERY_DATABASE . ', of max_connections',
                 default => self::EVERY_DATABASE,
             },
         );
         $states = self::states($postgresql);
 
-        if ($open === null || $limit === null || $limit <= 0 || $postgresql->connectionsPercent === null) {
+        if (!$counted) {
             return [$usage, new FigureList([
                 new Figure('Open', Sections::value(self::count($open)), $open === null ? null : self::EVERY_DATABASE),
                 new Figure('This database', Sections::value(self::count($mine)), $states),
             ])];
         }
 
-        $free = new SharePart('free', 'Limit', max(0, $limit - $open), Figures::count($limit), 'max_connections');
-
-        return [$usage, new ShareBar(
-            'Connections',
-            $mine === null
-                ? [new SharePart('used', 'Open', $open, Figures::count($open), self::EVERY_DATABASE), $free]
-                : [
-                    new SharePart('used', 'This database', min($mine, $open), Figures::count($mine), $states),
-                    new SharePart('spare', 'Other databases', max(0, $open - $mine), Figures::count(max(0, $open - $mine))),
-                    $free,
-                ],
-            $usage->tone,
-            self::EVERY_DATABASE,
-        )];
+        return $mine === null ? [$usage] : [$usage, new FigureList([
+            new Figure('This database', Figures::count($mine), $states),
+            new Figure('Other databases', Figures::count(max(0, $open - $mine))),
+        ])];
     }
 
     /**

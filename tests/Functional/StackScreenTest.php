@@ -653,8 +653,8 @@ final class StackScreenTest extends WebTestCase
         static::assertMatchesRegularExpression('/^\d+\.\d+/', (string) $modal->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 3306), $modal->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
         static::assertMatchesRegularExpression('#^\d+(\.\d)?\x{00A0}%$#u', (string) $modal->filter('#jm-detail-connections [data-jm-figure="Connection usage"]')->attr('data-jm-value'));
-        static::assertSame(['Open', 'Peak', 'Limit'], $modal->filter('#jm-detail-connections .jm-dbar[data-jm-figure="Connections"] li.jm-dbar__share')->each(static fn(Crawler $share): string => (string) $share->attr('data-jm-figure')));
-        static::assertCount(1, $modal->filter('#jm-detail-connections svg.jm-dbar__bar > rect.jm-dbar__tick'));
+        static::assertMatchesRegularExpression('#^[\d,]+\x{00A0}/\x{00A0}[\d,]+$#u', $modal->filter('#jm-detail-connections [data-jm-figure="Connection usage"] .jm-dgauge__detail')->text(normalizeWhitespace: false));
+        static::assertCount(0, $modal->filter('#jm-detail-connections .jm-dbar, #jm-detail-innodb .jm-dbar'), 'no bar repeats the share of an arc');
         static::assertCount(2, $modal->filter('.jm-modal__aside > section.jm-dcard'), 'the information and the settings stand beside the rest');
         static::assertCount(0, $modal->filter('.jm-state, .jm-notice'), 'neither an empty state nor a notice stands for the slowest queries');
 
@@ -845,7 +845,7 @@ final class StackScreenTest extends WebTestCase
         static::assertStringStartsWith('Tables · ', $titles[8]);
         static::assertCount(9, $titles);
         static::assertSame(
-            ['Connection usage', 'Connections', 'This database', 'Other databases', 'Limit', 'Active', 'Idle', 'Idle in a transaction', 'Blocked sessions', 'Oldest transaction', 'Hidden sessions'],
+            ['Connection usage', 'This database', 'Other databases', 'Active', 'Idle', 'Idle in a transaction', 'Blocked sessions', 'Oldest transaction', 'Hidden sessions'],
             $modal->filter('#jm-detail-connections [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')),
         );
         static::assertMatchesRegularExpression('/^\d+.(s|min|h|d)\b/u', (string) $modal->filter('#jm-detail-uptime [data-jm-figure="Uptime"]')->attr('data-jm-value'), 'the server says when it started');
