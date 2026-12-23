@@ -452,16 +452,26 @@ final class MysqlDetailTest extends TestCase
         self::assertSame(['101 [Limit reached]', $compared], $shown(101), 'an administrator still gets in at the limit');
     }
 
+    public function testTheBufferPoolIsCountedInItsPagesLikeItsArc(): void
+    {
+        $status = ['Innodb_buffer_pool_pages_free' => '1000'] + DatabasePayloads::mysqlStatus();
+
+        $cards = self::plain(self::cards(self::detail()->sections(self::connection(self::snapshot(['mysql' => $status])), [], Snapshots::NOW)));
+
+        self::assertSame('87.7 % (info, 112 MB / 128 MB)', $cards['innodb'][2]['Buffer pool usage'], '7 192 pages that are not free out of 8 192');
+    }
+
     public function testWhatTheServerDoesNotCountIsLeftOutOrMissing(): void
     {
         $status = DatabasePayloads::mysqlStatus();
-        unset($status['Com_update'], $status['Innodb_buffer_pool_bytes_data'], $status['Max_used_connections']);
+        unset($status['Com_update'], $status['Innodb_page_size'], $status['Max_used_connections']);
 
         $cards = self::plain(self::cards(self::detail()->sections(self::connection(self::snapshot(['mysql' => $status])), [], Snapshots::NOW)));
 
         self::assertSame(['Queries per second', 'Slow queries', 'Temporary tables on disk', 'Table lock waits'], array_keys($cards['queries'][2]), 'no statements without each of their counts');
         self::assertSame(['Buffer pool usage', 'Hit rate', 'Reads', 'Writes', 'Read', 'Written'], array_keys($cards['innodb'][2]));
         self::assertSame(['30 % (ok, Available capacity, 30 / 100)', '—'], [$cards['connections'][2]['Connection usage'], $cards['connections'][2]['Peak']]);
+        self::assertSame('87.5 % (info)', $cards['innodb'][2]['Buffer pool usage'], 'no bytes without the size of a page');
     }
 
     public function testACardOfTheFirstRowKeepsTheAgeOfItsOwnRead(): void

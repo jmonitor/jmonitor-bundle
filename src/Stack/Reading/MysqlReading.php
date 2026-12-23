@@ -33,7 +33,7 @@ final readonly class MysqlReading
      * @param list<MysqlSlowQuery>  $slowQueries
      * @param array<string, string> $settings            the server variables read, by name
      * @param ?int                  $time                the clock of the server, a Unix timestamp
-     * @param ?int                  $bufferPoolData      the bytes of data the buffer pool holds
+     * @param ?int                  $bufferPoolUsed      the bytes of the pages of the buffer pool that are not free, those InnoDB keeps for itself included
      * @param ?int                  $abortedConnects     the failed connection attempts since the server started
      * @param ?int                  $threadsCreated      since the server started, for connections the thread cache could not serve
      * @param ?int                  $connectionAttempts  since the server started, failed ones included
@@ -75,7 +75,7 @@ final readonly class MysqlReading
         public ?int $slowQueriesSinceStart,
         public array $settings,
         public ?int $time,
-        public ?int $bufferPoolData,
+        public ?int $bufferPoolUsed,
         public ?int $abortedConnects,
         public ?int $threadsCreated,
         public ?int $connectionAttempts,
@@ -160,7 +160,7 @@ final readonly class MysqlReading
             Values::int($status['Slow_queries'] ?? null),
             self::settings($variables),
             Values::int($variables['timestamp'] ?? null),
-            Values::int($status['Innodb_buffer_pool_bytes_data'] ?? null),
+            $pagesTotal === null || $pagesFree === null || $pageSize === null || $pagesFree < 0 || $pagesFree > $pagesTotal || $pageSize <= 0 ? null : Values::int(($pagesTotal - $pagesFree) * $pageSize),
             Values::int($status['Aborted_connects'] ?? null),
             Values::int($status['Threads_created'] ?? null),
             Values::int($status['Connections'] ?? null),

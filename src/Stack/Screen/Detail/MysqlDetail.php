@@ -302,13 +302,13 @@ final class MysqlDetail implements DetailInterface
 
     private static function pool(MysqlReading $mysql): Gauge
     {
-        $data = $mysql->bufferPoolData;
+        $used = $mysql->bufferPoolUsed;
         $free = $mysql->bufferPoolFree;
 
         return Sections::unjudged(
             'Buffer pool usage',
             $mysql->bufferPoolUsedPercent,
-            $data === null || $free === null || $data < 0 || $data + $free <= 0 ? null : Sections::usedOf($data, $data + $free),
+            $used === null || $free === null || $used + $free <= 0 ? null : Sections::usedOf($used, $used + $free),
             $mysql->bufferPoolSize === null ? null : 'of the ' . Figures::bytes($mysql->bufferPoolSize) . ' of innodb_buffer_pool_size',
         );
     }

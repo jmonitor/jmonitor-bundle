@@ -58,7 +58,7 @@ final class MysqlReadingTest extends TestCase
         self::assertSame(87.5, $reading->bufferPoolUsedPercent, '7 168 pages used out of 8 192');
         self::assertSame(5.0, $reading->innodbReadsPerSecond->value);
         self::assertSame(2.0, $reading->innodbWritesPerSecond->value);
-        self::assertSame([117_440_512, 16_777_216], [$reading->bufferPoolData, $reading->bufferPoolFree], '1 024 free pages of 16 KB');
+        self::assertSame([117_440_512, 16_777_216], [$reading->bufferPoolUsed, $reading->bufferPoolFree], '1 024 free pages of 16 KB out of 8 192');
         self::assertSame([9_437_184, 3_145_728], [$reading->innodbBytesRead, $reading->innodbBytesWritten]);
         self::assertSame([900, 120, 60, 20], [$reading->selects, $reading->inserts, $reading->updates, $reading->deletes]);
         self::assertSame([2, 1], [$reading->abortedConnects, $reading->abortedClients]);
@@ -243,6 +243,22 @@ final class MysqlReadingTest extends TestCase
         self::assertNull($free(['Innodb_buffer_pool_pages_free' => '-1']));
         self::assertNull($free(['Innodb_buffer_pool_pages_free' => (string) \PHP_INT_MAX]), 'more bytes than an integer holds');
         self::assertNull(MysqlReading::of(self::snapshot(extra: ['mysql' => $without]), self::today())->bufferPoolFree);
+    }
+
+    public function testTheUsedRoomOfTheBufferPoolIsEveryPageThatIsNotFree(): void
+    {
+        $used = static fn(array $status): ?int => MysqlReading::of(self::snapshot(extra: ['mysql' => $status + DatabasePayloads::mysqlStatus()]), self::today())->bufferPoolUsed;
+        $without = DatabasePayloads::mysqlStatus();
+        unset($without['Innodb_buffer_pool_pages_total']);
+
+        self::assertSame(134_217_728, $used(['Innodb_buffer_pool_pages_free' => '0']));
+        self::assertSame(0, $used(['Innodb_buffer_pool_pages_free' => '8192']));
+        self::assertSame(117_833_728, $used(['Innodb_buffer_pool_pages_free' => '1000']), 'the pages InnoDB keeps for itself count as used, as in the percentage');
+        self::assertNull($used(['Innodb_buffer_pool_pages_free' => '8193']), 'more free pages than pages');
+        self::assertNull($used(['Innodb_buffer_pool_pages_free' => '-1']));
+        self::assertNull($used(['Innodb_page_size' => '0']));
+        self::assertNull($used(['Innodb_buffer_pool_pages_total' => (string) \PHP_INT_MAX, 'Innodb_buffer_pool_pages_free' => '0']), 'more bytes than an integer holds');
+        self::assertNull(MysqlReading::of(self::snapshot(extra: ['mysql' => $without]), self::today())->bufferPoolUsed);
     }
 
     public function testTheSizesOfMysqlEightAreCached(): void

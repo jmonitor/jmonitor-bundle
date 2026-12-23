@@ -34,7 +34,6 @@ final class DatabasePayloads
             'Com_delete' => '20',
             'Max_used_connections' => '45',
             'Slow_queries' => '12',
-            'Innodb_buffer_pool_bytes_data' => '117440512',
             'Innodb_buffer_pool_read_requests' => '1100000',
             'Innodb_buffer_pool_reads' => '11000',
             'Innodb_buffer_pool_pages_total' => '8192',
