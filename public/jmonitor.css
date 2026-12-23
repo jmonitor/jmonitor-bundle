@@ -4373,10 +4373,6 @@ body.jm .jm-table-wrap {
     fill: var(--jm-gauge-track, var(--jm-surface-strong));
 }
 
-.jm-dbar__tick {
-    fill: var(--jm-text-strong);
-}
-
 .jm .jm-dbar__legend {
     display: flex;
     flex-wrap: wrap;
@@ -5856,10 +5852,6 @@ body.jm .jm-tv {
 
     .jm-dbar .jm-dbar__part--free {
         fill: Canvas;
-    }
-
-    .jm-dbar .jm-dbar__tick {
-        fill: CanvasText;
     }
 
     .jm-bar__rail {
