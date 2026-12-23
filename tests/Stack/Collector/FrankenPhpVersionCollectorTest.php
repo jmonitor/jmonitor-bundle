@@ -16,9 +16,16 @@ final class FrankenPhpVersionCollectorTest extends TestCase
         $runner = (new FakeProcessRunner())->answer(['/usr/local/bin/frankenphp', 'version'], "FrankenPHP v1.13.0 PHP 8.4.26 Caddy v2.11.7 h1:yj0Y4fYZGPkSvibBJ1sTWE33xC0fxztVyXEW5iIdUT4=\n");
         $collector = new FrankenPhpVersionCollector($runner, '/usr/local/bin/frankenphp');
 
-        self::assertSame(['version' => '1.13.0'], $collector->collect());
+        self::assertSame(['version' => '1.13.0', 'caddy' => '2.11.7'], $collector->collect());
         self::assertSame('frankenphp.version', $collector->getName());
         self::assertSame(1, $collector->getVersion());
+    }
+
+    public function testAnOutputWithoutCaddyKeepsTheVersion(): void
+    {
+        $runner = (new FakeProcessRunner())->answer(['frankenphp', 'version'], "FrankenPHP v1.2.0 PHP 8.3.6\n");
+
+        self::assertSame(['version' => '1.2.0', 'caddy' => null], (new FrankenPhpVersionCollector($runner, 'frankenphp'))->collect());
     }
 
     public function testAnUnrecognisedOutputIsAFailureWithoutTheOutput(): void

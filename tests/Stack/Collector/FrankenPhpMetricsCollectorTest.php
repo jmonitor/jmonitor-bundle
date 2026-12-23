@@ -10,6 +10,7 @@ use Jmonitor\JmonitorBundle\Stack\Collector\UnreachableServerException;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\CommandTrap;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\Failures;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeUrlFetcher;
+use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\WebServerPayloads;
 use PHPUnit\Framework\TestCase;
 
 final class FrankenPhpMetricsCollectorTest extends TestCase
@@ -41,8 +42,57 @@ final class FrankenPhpMetricsCollectorTest extends TestCase
             'worker_restarts' => 3,
             'worker_queue_depth' => 0,
         ], $payload['workers'][0]);
+        self::assertSame(WebServerPayloads::frankenphpWorker(), $payload, 'what the detail and the checks read is what the collector gives');
         self::assertSame('frankenphp', $collector->getName());
         self::assertSame(1, $collector->getVersion());
+        self::assertSame(1, $fetcher->calls, 'the version of the collector reads nothing');
+    }
+
+    public function testItAddsUpThePhpRequestsOfEveryServerAndAnswer(): void
+    {
+        $export = <<<'PROM'
+            frankenphp_total_threads 8
+            frankenphp_busy_threads 1
+            caddy_http_requests_total{handler="php",server="srv0"} 40
+            caddy_http_requests_total{handler="php",server="srv1"} 2
+            caddy_http_requests_total{handler="file_server",server="srv0"} 900
+            caddy_http_requests_total{server="srv0",handler="subroute"} 942
+            caddy_http_request_duration_seconds_bucket{code="200",handler="php",method="GET",server="srv0",le="+Inf"} 39
+            caddy_http_request_duration_seconds_sum{code="200",handler="php",method="GET",server="srv0"} 1.5
+            caddy_http_request_duration_seconds_count{code="200",handler="php",method="GET",server="srv0"} 39
+            caddy_http_request_duration_seconds_sum{code="500",handler="php",method="POST",server="srv1"} 0.25
+            caddy_http_request_duration_seconds_count{code="500",handler="php",method="POST",server="srv1"} 2
+            caddy_http_request_duration_seconds_sum{code="200",handler="file_server",method="GET",server="srv0"} 7
+            caddy_http_request_duration_seconds_count{code="200",handler="file_server",method="GET",server="srv0"} 900
+            caddy_http_request_duration_seconds_sum{code="200",handler="phpx",method="GET",server="srv0"} NaN
+            process_resident_memory_bytes 6.5536e+07
+            process_start_time_seconds 1.77990004025e+09
+            PROM;
+
+        $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, new FakeUrlFetcher($export)))->collect();
+
+        self::assertSame(
+            ['started_at' => 1_779_900_040, 'memory' => 65_536_000, 'requests' => 42, 'request_seconds' => 1.75, 'timed_requests' => 41],
+            array_intersect_key($payload, ['started_at' => 0, 'memory' => 0, 'requests' => 0, 'request_seconds' => 0, 'timed_requests' => 0]),
+        );
+    }
+
+    public function testAnExportWithoutTheProcessNorARequestLeavesThemUnknown(): void
+    {
+        $export = <<<'PROM'
+            frankenphp_total_threads 8
+            frankenphp_busy_threads 0
+            process_start_time_seconds soon
+            process_resident_memory_bytes -1
+            caddy_http_requests_total{handler="php",server="srv0"} many
+            PROM;
+
+        $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, new FakeUrlFetcher($export)))->collect();
+
+        self::assertSame(
+            ['mode' => 'classic', 'busy_threads' => 0, 'total_threads' => 8, 'queue_depth' => null, 'workers' => [], 'started_at' => null, 'memory' => null, 'requests' => null, 'request_seconds' => null, 'timed_requests' => null],
+            $payload,
+        );
     }
 
     public function testAWorkerThatNeverCrashedNorQueuedCountsZero(): void
@@ -74,9 +124,11 @@ final class FrankenPhpMetricsCollectorTest extends TestCase
 
     public function testItReadsTheClassicMode(): void
     {
-        $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, new FakeUrlFetcher(self::export('classic'))))->collect();
+        $fetcher = new FakeUrlFetcher(self::export('classic'));
+        $payload = (new FrankenPhpMetricsCollector(self::ENDPOINT, $fetcher))->collect();
 
-        self::assertSame(['mode' => 'classic', 'busy_threads' => 3, 'total_threads' => 16, 'queue_depth' => 0, 'workers' => []], $payload);
+        self::assertSame(WebServerPayloads::frankenphpClassic(), $payload);
+        self::assertSame(1, $fetcher->calls, 'one request reads the threads, the process and the requests of Caddy');
     }
 
     public function testItGivesNoVersion(): void

@@ -7,6 +7,12 @@ namespace Jmonitor\JmonitorBundle\Tests\Stack\Fixtures;
 final class WebServerPayloads
 {
     /**
+     * What the export of Caddy says beside the FrankenPHP metrics: a process started 99 960 seconds before
+     * Snapshots::NOW, and 12 000 PHP requests served in 180 seconds.
+     */
+    private const FRANKENPHP_PROCESS = ['started_at' => 1_779_900_040, 'memory' => 189_792_256, 'requests' => 12_000, 'request_seconds' => 180.0, 'timed_requests' => 12_000];
+
+    /**
      * What ApacheStatusCollector keeps of a mod_status report: "total_duration" in seconds.
      *
      * @return array<string, mixed>
@@ -102,7 +108,7 @@ final class WebServerPayloads
      */
     public static function frankenphpClassic(): array
     {
-        return ['mode' => 'classic', 'busy_threads' => 3, 'total_threads' => 16, 'queue_depth' => 0, 'workers' => []];
+        return ['mode' => 'classic', 'busy_threads' => 3, 'total_threads' => 16, 'queue_depth' => 0, 'workers' => []] + self::FRANKENPHP_PROCESS;
     }
 
     /**
@@ -113,7 +119,7 @@ final class WebServerPayloads
         return ['mode' => 'worker', 'busy_threads' => 13, 'total_threads' => 16, 'queue_depth' => 0, 'workers' => [
             ['name' => '/app/public/index.php', 'total_workers' => 8, 'busy_workers' => 2, 'worker_request_time' => 125.5, 'worker_request_count' => 10_000, 'ready_workers' => 8, 'worker_crashes' => 1, 'worker_restarts' => 3, 'worker_queue_depth' => 0],
             ['name' => 'api', 'total_workers' => 4, 'busy_workers' => 4, 'worker_request_time' => 40.0, 'worker_request_count' => 2_000, 'ready_workers' => 4, 'worker_crashes' => 0, 'worker_restarts' => 0, 'worker_queue_depth' => 2],
-        ]];
+        ]] + self::FRANKENPHP_PROCESS;
     }
 
     /**

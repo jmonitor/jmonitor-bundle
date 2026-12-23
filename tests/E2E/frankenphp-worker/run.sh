@@ -444,11 +444,15 @@ titled "$page" FrankenPHP || fail "the address of FrankenPHP does not open its m
 modal frankenphp
 detail_of "$detail" frankenphp FrankenPHP
 printf '%s\n' "$head" | grep -Eq 'data-jm-read-at="[0-9]+"' || fail "the head of the modal of FrankenPHP does not say when it was read: $head"
-figure "$(box "$detail" Threads)" 'Busy request threads' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the Threads card of the modal of FrankenPHP has no gauge of its busy request threads: $(box "$detail" Threads)"
 figure "$(box "$detail" Threads)" 'Total threads' | grep -Eq '^[0-9]+$' || fail "the Threads card of the modal of FrankenPHP does not count its threads: $(box "$detail" Threads)"
-figure "$(box "$detail" Workers)" Scripts | grep -Eq '^1$' || fail "the Workers card of the modal of FrankenPHP does not count its worker script: $(box "$detail" Workers)"
-flat "$detail" | grep -q 'id="jm-workers-title"[^>]*>Workers<' || fail "the modal of FrankenPHP has no Workers table"
-printf '%s\n' "$detail" | grep -q 'data-jm-worker="/app/tests/E2E/frankenphp-worker/worker.php"' || fail "the Workers table of the modal of FrankenPHP has no row for the worker script"
+figure "$(box "$detail" Threads)" Idle | grep -Eq '^[0-9]+$' || fail "the Threads card of the modal of FrankenPHP does not share its threads: $(box "$detail" Threads)"
+workers="$(box "$detail" 'Workers · worker.php')"
+[ -n "$workers" ] || fail "the modal of FrankenPHP has no card for the worker script"
+printf '%s\n' "$workers" | grep -q 'title="/app/tests/E2E/frankenphp-worker/worker.php"' || fail "the card of the worker script does not say its path: $workers"
+figure "$workers" 'Busy workers' | grep -Eq '^[0-9]+(\.[0-9])?[^0-9]+%$' || fail "the card of the worker script has no gauge of its busy workers: $workers"
+figure "$workers" Ready | grep -Eq '^[0-9]+[^0-9]+/[^0-9]+[0-9]+$' || fail "the card of the worker script does not count its ready workers: $workers"
+figure "$(box "$detail" Version)" Caddy | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "the Version card of the modal of FrankenPHP does not name its Caddy: $(box "$detail" Version)"
+figure "$(box "$detail" 'FrankenPHP information')" Memory | grep -Eq '^[0-9.]+[^0-9]+B$' || fail "the modal of FrankenPHP does not say the memory of its process: $(box "$detail" 'FrankenPHP information')"
 
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack")" || fail "GET /admin/jmonitor/stack failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"

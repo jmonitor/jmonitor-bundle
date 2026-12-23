@@ -72,6 +72,6 @@ final class FrankenPhpDetectorTest extends TestCase
 
         self::assertSame('worker', $metrics['mode'] ?? null);
         self::assertSame(['http://caddy:2019/metrics'], $pages->urls);
-        self::assertSame(['version' => '1.13.0'], $version);
+        self::assertSame(['version' => '1.13.0', 'caddy' => '2.11.7'], $version);
     }
 }
