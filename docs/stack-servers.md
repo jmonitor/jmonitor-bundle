@@ -63,7 +63,14 @@ Turn the Caddy metrics on with the `metrics` global option of the Caddyfile. The
 }
 ```
 
-Its version comes from `frankenphp version`.
+Its version, and the version of the Caddy it is built on, come from `frankenphp version`.
+
+The same export gives what the detail says beside the threads and the workers, without another request:
+
+- when the process started and the memory it holds, PHP included (`process_start_time_seconds`, `process_resident_memory_bytes`);
+- in classic mode, the requests per second and the time per request, which FrankenPHP does not count without a worker: they are those of the `php` handler of Caddy (`caddy_http_requests_total`, `caddy_http_request_duration_seconds`), every site of the Caddyfile added up, the wait for a thread included.
+
+In worker mode, each worker script has its own card. FrankenPHP counts the requests that wait for a worker among its busy workers: the detail shows at most as many busy workers as the script has, and the others in its queue.
 
 ### In two containers
 

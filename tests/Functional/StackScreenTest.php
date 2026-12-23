@@ -474,7 +474,7 @@ final class StackScreenTest extends WebTestCase
      */
     public static function webServers(): iterable
     {
-        yield 'FrankenPHP' => ['frankenphp', 'FrankenPHP', [], 'http://localhost:2019/metrics', 'Workers'];
+        yield 'FrankenPHP' => ['frankenphp', 'FrankenPHP', [], 'http://localhost:2019/metrics', 'Workers · index.php'];
         yield 'Apache' => ['apache', 'Apache', [], 'http://localhost/server-status?auto', 'Workers'];
         yield 'Nginx' => ['nginx', 'Nginx', self::NGINX, 'http://localhost/nginx_status', 'Config'];
     }
@@ -535,7 +535,8 @@ final class StackScreenTest extends WebTestCase
         $html = (string) $client->getResponse()->getContent();
 
         static::assertResponseStatusCodeSame(200);
-        static::assertCount(1, $crawler->filter('tr[data-jm-worker="<b>x"]'));
+        static::assertSame(['Workers · <b>x', 'Workers · api'], $crawler->filter('dialog#jm-modal section.jm-dcard[id^="jm-detail-workers-"]')->each(static fn(Crawler $card): ?string => $card->attr('aria-label')));
+        static::assertSame(['Workers · <b>x', 'Workers · api'], $crawler->filter('dialog#jm-modal section.jm-dcard[id^="jm-detail-workers-"] .jm-card__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertStringContainsString('&lt;b&gt;x', $html);
         static::assertStringNotContainsString('<b>x', $html);
     }

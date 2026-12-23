@@ -1,6 +1,17 @@
 # HELP caddy_admin_http_requests_total Counter of requests made to the Admin API's HTTP endpoints.
 # TYPE caddy_admin_http_requests_total counter
 caddy_admin_http_requests_total{code="200",handler="metrics",method="GET",path="/metrics"} 12
+# HELP caddy_http_request_duration_seconds Histogram of round-trip request durations.
+# TYPE caddy_http_request_duration_seconds histogram
+caddy_http_request_duration_seconds_bucket{code="200",handler="php",method="GET",server="srv0",le="0.005"} 2100
+caddy_http_request_duration_seconds_bucket{code="200",handler="php",method="GET",server="srv0",le="+Inf"} 11800
+caddy_http_request_duration_seconds_sum{code="200",handler="php",method="GET",server="srv0"} 170.5
+caddy_http_request_duration_seconds_count{code="200",handler="php",method="GET",server="srv0"} 11800
+caddy_http_request_duration_seconds_bucket{code="500",handler="php",method="POST",server="srv0",le="+Inf"} 200
+caddy_http_request_duration_seconds_sum{code="500",handler="php",method="POST",server="srv0"} 9.5
+caddy_http_request_duration_seconds_count{code="500",handler="php",method="POST",server="srv0"} 200
+caddy_http_request_duration_seconds_sum{code="200",handler="file_server",method="GET",server="srv0"} 3.25
+caddy_http_request_duration_seconds_count{code="200",handler="file_server",method="GET",server="srv0"} 1536
 # HELP caddy_http_requests_total Counter of HTTP(S) requests made.
 # TYPE caddy_http_requests_total counter
 caddy_http_requests_total{handler="file_server",server="srv0"} 1536
@@ -20,3 +31,9 @@ frankenphp_total_threads 16
 # HELP go_goroutines Number of goroutines that currently exist.
 # TYPE go_goroutines gauge
 go_goroutines 42
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 1.89792256e+08
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.77990004025e+09

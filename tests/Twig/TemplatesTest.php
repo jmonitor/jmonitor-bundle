@@ -2517,6 +2517,20 @@ final class TemplatesTest extends TestCase
         static::assertSame('postgresql.' . $name, $crawler->filter('.jm-chead')->attr('data-jm-component'));
     }
 
+    public function testACardTitleSaysOnHoverTheWholeOfWhatItShortens(): void
+    {
+        $crawler = new Crawler($this->screen(Block::detailRow(new DetailRow([
+            new DetailCard('workers-1', 'Workers · index.php', [new DetailZone([new BigValue('Mode', 'Worker')])], hint: '/app/public/"index".php'),
+            new DetailCard('workers-2', 'Workers · api', [new DetailZone([new BigValue('Mode', 'Worker')])]),
+        ]))));
+
+        static::assertSame(
+            ['/app/public/"index".php', null],
+            $crawler->filter('.jm-dcard .jm-card__title')->each(static fn(Crawler $title): ?string => $title->attr('title')),
+        );
+        static::assertSame(['Workers · index.php', 'Workers · api'], $crawler->filter('.jm-dcard')->each(static fn(Crawler $card): ?string => $card->attr('aria-label')));
+    }
+
     public function testAShareBarDrawsItsPartsAndNamesEachWithItsCountUnderIt(): void
     {
         $bar = new ShareBar('Slots', [

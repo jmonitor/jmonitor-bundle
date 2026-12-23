@@ -54,24 +54,54 @@ final class FrankenPhpReadingTest extends TestCase
         self::assertSame('since FrankenPHP started', $api->secondsPerRequest->hint());
     }
 
+    public function testTheProcessAndThePhpRequestsOfCaddyAreRead(): void
+    {
+        $previous = ['requests' => 11_900, 'request_seconds' => 179.0, 'timed_requests' => 11_900] + WebServerPayloads::frankenphpClassic();
+        $reading = FrankenPhpReading::of(Snapshots::of(
+            Component::FrankenPhp,
+            ['frankenphp' => WebServerPayloads::frankenphpClassic(), 'frankenphp.version' => ['version' => '1.13.0', 'caddy' => '2.11.7']],
+            deltas: ['frankenphp' => new Delta(Delta::flatten($previous), Delta::flatten(WebServerPayloads::frankenphpClassic()), 10)],
+        ));
+
+        self::assertSame('2.11.7', $reading->caddy);
+        self::assertSame(Snapshots::NOW - 99_960, $reading->startedAt);
+        self::assertSame(189_792_256, $reading->memory);
+        self::assertSame(12_000, $reading->requests);
+        self::assertSame(10.0, $reading->requestsPerSecond->value, '100 requests in 10 seconds');
+        self::assertSame(0.01, $reading->secondsPerRequest->value, '1 second for 100 requests');
+        self::assertSame(RateSource::Delta, $reading->secondsPerRequest->source);
+
+        $first = FrankenPhpReading::of(self::snapshot(WebServerPayloads::frankenphpClassic()));
+
+        self::assertNull($first->caddy, 'a version read by an earlier release names no Caddy');
+        self::assertTrue($first->requestsPerSecond->isPending());
+        self::assertSame(0.015, $first->secondsPerRequest->value, '180 seconds for 12 000 requests');
+        self::assertSame('since FrankenPHP started', $first->secondsPerRequest->hint());
+
+        $silent = FrankenPhpReading::of(self::snapshot(['started_at' => 0, 'memory' => null, 'requests' => null, 'request_seconds' => null, 'timed_requests' => null] + WebServerPayloads::frankenphpClassic()));
+
+        self::assertSame([null, null, null], [$silent->startedAt, $silent->memory, $silent->requests]);
+        self::assertTrue($silent->requestsPerSecond->isUnavailable());
+        self::assertTrue($silent->secondsPerRequest->isUnavailable());
+    }
+
+    public function testRequestsThatWaitAreNotBusyWorkers(): void
+    {
+        $payload = WebServerPayloads::frankenphpWorker();
+        $payload['workers'][1]['busy_workers'] = 17;
+
+        $reading = FrankenPhpReading::of(self::snapshot($payload));
+
+        self::assertSame([4, 4], [$reading->workers[1]->busy, $reading->workers[1]->total], 'FrankenPHP counts the requests that wait among its busy workers');
+        self::assertSame(2, $reading->workers[0]->busy);
+    }
+
     public function testInWorkerModeOnlyTheRegularThreadsAreGauged(): void
     {
         $reading = FrankenPhpReading::of(self::snapshot(WebServerPayloads::frankenphpWorker()));
 
         self::assertSame(1, $reading->busyRegularThreads, 'the 12 threads of the workers always count as busy');
         self::assertSame(4, $reading->regularThreads);
-        self::assertSame(25.0, $reading->threadsPercent);
-        self::assertSame('12 threads run the workers', $reading->threadsNote);
-    }
-
-    public function testASingleWorkerThreadIsTold(): void
-    {
-        $payload = WebServerPayloads::frankenphpWorker();
-        $payload['workers'] = [[...$payload['workers'][0], 'total_workers' => 1, 'busy_workers' => 1, 'ready_workers' => 1]];
-
-        $reading = FrankenPhpReading::of(self::snapshot($payload));
-
-        self::assertSame('1 thread runs the workers', $reading->threadsNote);
     }
 
     public function testWorkersStillStartingLeaveNoRegularThreadBusy(): void
@@ -82,10 +112,9 @@ final class FrankenPhpReadingTest extends TestCase
         $reading = FrankenPhpReading::of(self::snapshot($payload));
 
         self::assertSame(0, $reading->busyRegularThreads);
-        self::assertSame(0.0, $reading->threadsPercent);
     }
 
-    public function testWorkersTakingEveryThreadLeaveNoPercentage(): void
+    public function testWorkersTakingEveryThreadLeaveNoRegularThread(): void
     {
         $payload = WebServerPayloads::frankenphpWorker();
         $payload['total_threads'] = 12;
@@ -94,8 +123,7 @@ final class FrankenPhpReadingTest extends TestCase
         $reading = FrankenPhpReading::of(self::snapshot($payload));
 
         self::assertSame(0, $reading->regularThreads);
-        self::assertNull($reading->threadsPercent);
-        self::assertSame('12 threads run the workers', $reading->threadsNote);
+        self::assertSame(0, $reading->busyRegularThreads);
     }
 
     public function testClassicModeHasNoWorker(): void
@@ -106,8 +134,6 @@ final class FrankenPhpReadingTest extends TestCase
         self::assertSame([], $reading->workers);
         self::assertSame(3, $reading->busyRegularThreads);
         self::assertSame(16, $reading->regularThreads);
-        self::assertSame(18.75, $reading->threadsPercent);
-        self::assertNull($reading->threadsNote);
     }
 
     public function testAWorkerThatChangedRankHasNoRate(): void
@@ -150,10 +176,11 @@ final class FrankenPhpReadingTest extends TestCase
             self::assertNull($reading->totalThreads);
             self::assertNull($reading->busyRegularThreads);
             self::assertNull($reading->regularThreads);
-            self::assertNull($reading->threadsPercent);
-            self::assertNull($reading->threadsNote);
             self::assertNull($reading->queue);
             self::assertSame([], $reading->workers);
+            self::assertSame([null, null, null, null], [$reading->caddy, $reading->startedAt, $reading->memory, $reading->requests]);
+            self::assertTrue($reading->requestsPerSecond->isUnavailable());
+            self::assertTrue($reading->secondsPerRequest->isUnavailable());
         }
     }
 
@@ -168,9 +195,14 @@ final class FrankenPhpReadingTest extends TestCase
                     'busy_threads' => 'all',
                     'total_threads' => [16],
                     'queue_depth' => NAN,
+                    'started_at' => 'yesterday',
+                    'memory' => [1],
+                    'requests' => 'many',
+                    'request_seconds' => INF,
+                    'timed_requests' => 'all',
                     'workers' => ['index', ['name' => ['a'], 'total_workers' => 'eight', 'worker_crashes' => 'none', 'worker_request_count' => []]],
                 ],
-                'frankenphp.version' => ['version' => ['1.13.0']],
+                'frankenphp.version' => ['version' => ['1.13.0'], 'caddy' => ['2.11.7']],
             ], deltas: ['frankenphp' => Snapshots::delta(['workers' => 'x'], ['workers' => [['worker_crashes' => 'y']]])]));
             $notAList = FrankenPhpReading::of(Snapshots::of(Component::FrankenPhp, ['frankenphp' => ['mode' => 'worker', 'workers' => 'index.php']]));
         } finally {
@@ -181,8 +213,9 @@ final class FrankenPhpReadingTest extends TestCase
         self::assertNull($reading->mode);
         self::assertNull($reading->busyThreads);
         self::assertNull($reading->totalThreads);
-        self::assertNull($reading->threadsPercent);
         self::assertNull($reading->queue);
+        self::assertSame([null, null, null, null], [$reading->caddy, $reading->startedAt, $reading->memory, $reading->requests]);
+        self::assertTrue($reading->secondsPerRequest->isUnavailable());
         self::assertCount(1, $reading->workers, 'only an array is a worker');
         self::assertSame('', $reading->workers[0]->name);
         self::assertNull($reading->workers[0]->total);

@@ -16,7 +16,7 @@ final readonly class FrankenPhpVersionCollector implements CollectorInterface
     ) {}
 
     /**
-     * @return array{version: string}
+     * @return array{version: string, caddy: ?string} the version of FrankenPHP, and of the Caddy it is built on when the command names it
      *
      * @throws MissingPrerequisiteException the binary cannot be run
      * @throws \RuntimeException            the output is not that of "frankenphp version"
@@ -29,7 +29,7 @@ final readonly class FrankenPhpVersionCollector implements CollectorInterface
             throw new \RuntimeException(sprintf('The output of "%s version" is not recognised.', $this->binary));
         }
 
-        return ['version' => $matches[1]];
+        return ['version' => $matches[1], 'caddy' => preg_match('/\bCaddy\s+v?(\d+\.\d+\.\d+)\b/i', $run['output'], $caddy) === 1 ? $caddy[1] : null];
     }
 
     public function getVersion(): int
