@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile_inline: |
         FROM dunglas/frankenphp:1.13.0-php8.4
-        RUN install-php-extensions pdo_mysql pdo_pgsql redis
+        RUN install-php-extensions pdo_mysql pdo_pgsql redis-6.3.0
     working_dir: /app
     environment:
       APP_ENV: dev
