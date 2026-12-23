@@ -45,7 +45,7 @@
 {% if card.zones|length > 1 %}
         <div class="jm-dzones">
 {% for zone in card.zones %}
-            <div class="jm-dzone jm-dzone--w{{ zone.weight }}">
+            <div class="jm-dzone jm-dzone--w{{ zone.weight }}{{ zone.aligned ? ' jm-dzone--aligned' }}">
 {% for part in zone.parts %}
                 {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
 {% endfor %}

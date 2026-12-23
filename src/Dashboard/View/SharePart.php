@@ -13,6 +13,7 @@ final class SharePart
      * @param 'used'|'spare'|'free' $kind  used takes the tone of the bar, spare is a second share, such as what is ready and not used, free is the rest
      * @param string                $value what its legend counts, as it is written
      * @param ?string               $hint  read on hover
+     * @param bool                  $bare  only its value is written, at the end of the legend, such as the limit a bar ends on; its label is read aloud
      */
     public function __construct(
         public readonly string $kind,
@@ -20,5 +21,6 @@ final class SharePart
         public readonly int $count,
         public readonly string $value,
         public readonly ?string $hint = null,
+        public readonly bool $bare = false,
     ) {}
 }
