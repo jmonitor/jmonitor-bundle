@@ -56,7 +56,7 @@ final class PostgresqlDetail implements DetailInterface
         return [
             ...self::joined(
                 Sections::of($snapshot, 'postgresql.settings', $now, $reading, fn(): array => [$this->server($postgresql, $instance, $snapshot, $findings, $now)]),
-                Sections::of($snapshot, 'postgresql', $now, $reading, fn(): array => $this->activity($postgresql, $snapshot, $findings, $now)),
+                Sections::of($snapshot, 'postgresql', $now, $reading, fn(): array => $this->activity($postgresql, $snapshot, $findings)),
                 Sections::of($snapshot, 'postgresql.database', $now, $reading, static fn(): array => self::database($postgresql, $database, $findings)),
             ),
             ...Sections::of($snapshot, 'postgresql.slow_queries', $now, $reading, static fn(): array => self::slowQueries($postgresql)),
@@ -72,9 +72,9 @@ final class PostgresqlDetail implements DetailInterface
     }
 
     /**
-     * The first row of each read as one row, where the version, the uptime and the database stand side by side, and
-     * the last row of the activity with the one of the tables: a card keeps the age of its own read, and what is
-     * still being read follows.
+     * The row of the settings and the first one of the database as one row, where the version and the database
+     * stand side by side, and the last row of the activity with the one of the tables: a card keeps the age of its
+     * own read, and what is still being read follows.
      *
      * @param list<FigureBox|Notice|Table|DetailRow> $settings
      * @param list<FigureBox|Notice|Table|DetailRow> $activity
@@ -86,7 +86,7 @@ final class PostgresqlDetail implements DetailInterface
     {
         $first = [];
 
-        foreach ([&$settings, &$activity, &$database] as &$sections) {
+        foreach ([&$settings, &$database] as &$sections) {
             if (($sections[0] ?? null) instanceof DetailRow) {
                 array_push($first, ...$sections[0]->items);
                 $sections = array_slice($sections, 1);
@@ -114,6 +114,7 @@ final class PostgresqlDetail implements DetailInterface
         $supported = $support === null ? [] : Sections::supportFigures($dates, $now);
         $readAt = $snapshot->result('postgresql')?->collectedAt;
         $time = $postgresql->serverTime === null ? null : $postgresql->serverTime + ($readAt === null ? 0 : max(0, $now - $readAt));
+        $up = $postgresql->startedAt === null || $postgresql->serverTime === null ? null : $postgresql->serverTime - $postgresql->startedAt;
         $setting = static fn(string $name): Figure => new Figure($name, Sections::value(self::setting($postgresql, $name)), setting: true);
         $bytes = static fn(string $name): Figure => new Figure($name, self::bytes($postgresql, $name), setting: true);
 
@@ -128,6 +129,8 @@ final class PostgresqlDetail implements DetailInterface
                 ...($instance->server === null ? [] : [new Figure('Address', $instance->server->address, cut: true)]),
                 new Figure('Server time', $time === null ? Sections::MISSING : Sections::moment($time, $now)),
                 new Figure('Time zone', Sections::value(self::setting($postgresql, 'TimeZone'))),
+                new Figure('Uptime', $up === null ? Sections::MISSING : Sections::duration($up)),
+                ...($postgresql->startedAt === null ? [] : [new Figure('Started', Sections::moment($postgresql->startedAt, $now))]),
             ])])], aside: true),
             new DetailCard('config', 'Config', [
                 new DetailZone([new FigureList([$bytes('shared_buffers'), $bytes('effective_cache_size'), $bytes('work_mem'), $bytes('maintenance_work_mem')], 'Memory')]),
@@ -153,9 +156,8 @@ final class PostgresqlDetail implements DetailInterface
      *
      * @return list<DetailRow|Notice|Table>
      */
-    private function activity(PostgresqlReading $postgresql, ComponentSnapshot $snapshot, array $findings, int $now): array
+    private function activity(PostgresqlReading $postgresql, ComponentSnapshot $snapshot, array $findings): array
     {
-        $up = $postgresql->startedAt === null || $postgresql->serverTime === null ? null : $postgresql->serverTime - $postgresql->startedAt;
         $rollbacks = $postgresql->rollbackRate;
         $raised = Sections::mark($findings, 'postgresql.rollbacks');
         $hitRate = $postgresql->cacheHitRate;
@@ -165,10 +167,6 @@ final class PostgresqlDetail implements DetailInterface
         $counted = static fn(string $label, ?int $count): Figure => new Figure($label, Sections::value(self::count($count)), $sinceReset($count));
 
         return [
-            new DetailRow([new DetailCard('uptime', 'Uptime', [new DetailZone([
-                new BigValue('Uptime', $up === null ? Sections::MISSING : Sections::duration($up)),
-                ...($postgresql->startedAt === null ? [] : [new FigureList([new Figure('Started', Sections::moment($postgresql->startedAt, $now))])]),
-            ])])]),
             ...self::unread($postgresql),
             new DetailRow([new DetailCard('connections', 'Connections', [
                 new DetailZone($this->usage($postgresql, $findings)),

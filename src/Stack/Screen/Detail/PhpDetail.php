@@ -29,6 +29,13 @@ final class PhpDetail implements DetailInterface
 {
     private const MEMORY_WORDS = ['Healthy', 'Almost full', 'Full'];
     private const STILL_FILLING = 'not judged while the cache fills';
+
+    /** what Symfony advises against, as its detail says of the same settings */
+    private const NOT_ADVISED = [
+        'preload' => 'opcache.preload is not set: Symfony recommends config/preload.php',
+        'revalidate_freq' => 'opcache.validate_timestamps is on: Symfony recommends it off in production',
+    ];
+
     private const E_ALL = 32767;
     private const ERROR_LEVELS = [
         'E_ERROR' => 1, 'E_WARNING' => 2, 'E_PARSE' => 4, 'E_NOTICE' => 8, 'E_CORE_ERROR' => 16, 'E_CORE_WARNING' => 32,
@@ -166,10 +173,8 @@ final class PhpDetail implements DetailInterface
 
         $directives = is_array($data['opcache']['config']['directives'] ?? null) ? $data['opcache']['config']['directives'] : [];
         $memory = is_array($data['opcache']['status']['memory_usage'] ?? null) ? $data['opcache']['status']['memory_usage'] : [];
-        $hitRate = $php->opcacheHitRate;
-        $hitRateChecked = $this->checks->judges('php.opcache_hit_rate');
-        $hitRateJudged = $hitRateChecked && StackChecks::judgesOpcacheHitRate($php);
-        $preload = Values::string($directives['opcache.preload'] ?? null);
+        $preload = $directives['opcache.preload'] ?? null;
+        $revalidates = Sections::value(self::seconds(Values::int($directives['opcache.revalidate_freq'] ?? null)));
         $files = Values::int($directives['opcache.max_accelerated_files'] ?? null);
 
         return new DetailCard('opcache', 'OPcache', [
@@ -183,25 +188,22 @@ final class PhpDetail implements DetailInterface
                 ),
             ], 2),
             new DetailZone([new FigureList([
-                new Figure(
-                    'Hit rate',
-                    $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
-                    implode(', ', array_filter([
-                        Sections::span($hitRate, $snapshot, 'php'),
-                        $hitRateChecked && !$hitRateJudged && $hitRate->value !== null ? self::STILL_FILLING : null,
-                    ])) ?: null,
-                    Sections::mark($findings, 'php.opcache_hit_rate'),
-                ),
+                $this->hitRate($php, $findings, $snapshot),
                 self::bytes('Used', $php->opcacheUsed),
                 self::bytes('Available', Values::int($memory['free_memory'] ?? null)),
                 self::bytes('Wasted', $php->opcacheWasted),
             ], 'Usage')], 3),
             new DetailZone([new FigureList([
                 self::bytes('memory_consumption', Values::int($directives['opcache.memory_consumption'] ?? null), true),
-                new Figure('preload', $preload === null ? 'Disabled' : 'Active', $preload, setting: true, badge: $preload === null ? 'neutral' : 'ok'),
+                match (true) {
+                    !is_string($preload) => new Figure('preload', setting: true),
+                    $preload === '' => new Figure('preload', 'Disabled', self::NOT_ADVISED['preload'], setting: true, badge: 'warn'),
+                    default => new Figure('preload', 'Active', $preload, setting: true, badge: 'ok'),
+                },
                 match (Values::bool($directives['opcache.validate_timestamps'] ?? null)) {
                     false => new Figure('revalidate_freq', 'Disabled', 'opcache.validate_timestamps is off', setting: true, badge: 'ok'),
-                    default => new Figure('revalidate_freq', Sections::value(self::seconds(Values::int($directives['opcache.revalidate_freq'] ?? null))), setting: true),
+                    true => new Figure('revalidate_freq', $revalidates, self::NOT_ADVISED['revalidate_freq'], setting: true, badge: $revalidates === Sections::MISSING ? null : 'warn'),
+                    null => new Figure('revalidate_freq', $revalidates, setting: true),
                 },
                 new Figure('max_accelerated_files', $files === null ? Sections::MISSING : Figures::count($files), setting: true),
             ], 'Config')], 3),
@@ -209,6 +211,35 @@ final class PhpDetail implements DetailInterface
             new ValueBadge('Enabled', 'ok'),
             Values::bool($directives['opcache.enable_cli'] ?? null) === true ? new ValueBadge('CLI: enabled', 'ok') : new ValueBadge('CLI: disabled'),
         ]);
+    }
+
+    /**
+     * The hit rate in the tone of its check: green while the check lets it pass, the severity of the check once it is
+     * raised, and without a tone while nothing judges it, as when the cache still fills.
+     *
+     * @param list<Finding> $findings
+     */
+    private function hitRate(PhpReading $php, array $findings, ComponentSnapshot $snapshot): Figure
+    {
+        $hitRate = $php->opcacheHitRate;
+        $raised = Sections::mark($findings, 'php.opcache_hit_rate');
+        $checked = $this->checks->judges('php.opcache_hit_rate');
+        $judged = $checked && StackChecks::judgesOpcacheHitRate($php);
+
+        return new Figure(
+            'Hit rate',
+            $hitRate->value === null ? Sections::MISSING : Figures::percent($hitRate->value),
+            implode(', ', array_filter([
+                Sections::span($hitRate, $snapshot, 'php'),
+                $checked && !$judged && $hitRate->value !== null ? self::STILL_FILLING : null,
+            ])) ?: null,
+            $raised,
+            badge: match (true) {
+                $raised !== null, $hitRate->value === null => null,
+                $judged => 'ok',
+                default => 'neutral',
+            },
+        );
     }
 
     /**

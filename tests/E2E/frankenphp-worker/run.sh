@@ -480,7 +480,7 @@ instances="$(printf '%s\n' "$detail" | tr '\n' ' ' | sed -n 's|.*\(<div class="j
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_main" data-jm-modal="/jmonitor/_fragment/stack/postgresql?connection=pg_main"' || fail "the selector of the modal of PostgreSQL does not open pg_main in the modal: $instances"
 printf '%s\n' "$instances" | grep -q 'href="/jmonitor/stack/postgresql?connection=pg_reports" data-jm-modal="/jmonitor/_fragment/stack/postgresql?connection=pg_reports" aria-current="true"' || fail "the selector of the modal of PostgreSQL does not show pg_reports as the current connection: $instances"
 detail_of "$detail" postgresql.pg_reports 'PostgreSQL · pg_reports'
-for card in Uptime 'Database · jmonitor' Connections Transactions 'Shared buffers' 'Tables · public' Config; do
+for card in 'PostgreSQL information' 'Database · jmonitor' Connections Transactions 'Shared buffers' 'Tables · public' Config; do
     printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the modal of PostgreSQL of pg_reports has no $card card with figures"
 done
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/stack/postgresql?connection=pg_reports")" || fail "GET /admin/jmonitor/stack/postgresql?connection=pg_reports failed"

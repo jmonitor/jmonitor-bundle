@@ -643,7 +643,7 @@ final class StackScreenTest extends WebTestCase
         $modal = $crawler->filter('dialog#jm-modal[open]');
         static::assertCount(1, $crawler->filter('[data-jm-component="mysql.reports"]'));
         static::assertSame(
-            [$product . ' information', 'Config', 'Version', 'Uptime', 'Database · ' . $database, 'Connections', 'Queries', 'InnoDB buffer pool'],
+            [$product . ' information', 'Config', 'Version', 'Database · ' . $database, 'Connections', 'Queries', 'InnoDB buffer pool'],
             $modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label')),
         );
         static::assertCount(0, $modal->filter('.jm-fbox'));
@@ -653,6 +653,7 @@ final class StackScreenTest extends WebTestCase
         static::assertMatchesRegularExpression('/^read /', $notes[0]);
         static::assertMatchesRegularExpression('/^\d+\.\d+/', (string) $modal->filter('#jm-detail-version [data-jm-figure="Version"]')->attr('data-jm-value'));
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 3306), $modal->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
+        static::assertMatchesRegularExpression('/^\d+.(s|min|h|d)\b/u', (string) $modal->filter('#jm-detail-information [data-jm-figure="Uptime"]')->attr('data-jm-value'), 'the server says when it started');
         static::assertMatchesRegularExpression('#^\d+(\.\d)?\x{00A0}%$#u', (string) $modal->filter('#jm-detail-connections [data-jm-figure="Connection usage"]')->attr('data-jm-value'));
         static::assertMatchesRegularExpression('#^[\d,]+\x{00A0}/\x{00A0}[\d,]+$#u', $modal->filter('#jm-detail-connections [data-jm-figure="Connection usage"] .jm-dgauge__detail')->text(normalizeWhitespace: false));
         static::assertCount(0, $modal->filter('#jm-detail-connections .jm-dbar, #jm-detail-innodb .jm-dbar'), 'no bar repeats the share of an arc');
@@ -839,17 +840,17 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 5432), $modal->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
         $titles = $modal->filter('section.jm-dcard')->each(static fn(Crawler $section): string => (string) $section->attr('aria-label'));
         static::assertSame(
-            ['PostgreSQL information', 'Config', 'Version', 'Uptime', 'Database · ' . ltrim((string) parse_url($url, \PHP_URL_PATH), '/'), 'Connections', 'Transactions', 'Shared buffers'],
-            \array_slice($titles, 0, 8),
+            ['PostgreSQL information', 'Config', 'Version', 'Database · ' . ltrim((string) parse_url($url, \PHP_URL_PATH), '/'), 'Connections', 'Transactions', 'Shared buffers'],
+            \array_slice($titles, 0, 7),
             'the settings stand beside the rest, with the checks',
         );
-        static::assertStringStartsWith('Tables · ', $titles[8]);
-        static::assertCount(9, $titles);
+        static::assertStringStartsWith('Tables · ', $titles[7]);
+        static::assertCount(8, $titles);
         static::assertSame(
             ['Connection usage', 'This database', 'Other databases', 'Active', 'Idle', 'Idle in a transaction', 'Blocked sessions', 'Oldest transaction', 'Hidden sessions'],
             $modal->filter('#jm-detail-connections [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')),
         );
-        static::assertMatchesRegularExpression('/^\d+.(s|min|h|d)\b/u', (string) $modal->filter('#jm-detail-uptime [data-jm-figure="Uptime"]')->attr('data-jm-value'), 'the server says when it started');
+        static::assertMatchesRegularExpression('/^\d+.(s|min|h|d)\b/u', (string) $modal->filter('#jm-detail-information [data-jm-figure="Uptime"]')->attr('data-jm-value'), 'the server says when it started');
         static::assertCount(0, $modal->filter('.jm-fbox, .jm-state, [data-jm-instances]'));
     }
 

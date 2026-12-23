@@ -151,6 +151,7 @@ final class Snapshots
                         'opcache.max_accelerated_files' => 20000,
                         'opcache.validate_timestamps' => false,
                         'opcache.revalidate_freq' => 2,
+                        'opcache.preload' => '',
                         'opcache.jit' => 'tracing',
                         'opcache.jit_buffer_size' => 67108864,
                     ],
