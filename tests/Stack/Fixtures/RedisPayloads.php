@@ -25,6 +25,8 @@ final class RedisPayloads
             'executable' => '/data/redis-server',
             'config_file' => '/etc/redis/redis.conf',
             'connected_clients' => 12,
+            'maxclients' => 10_000,
+            'blocked_clients' => 2,
             'used_memory' => 1_500_000_000,
             'used_memory_rss' => 1_550_000_000,
             'used_memory_peak' => 1_600_000_000,
@@ -75,7 +77,7 @@ final class RedisPayloads
         foreach (self::info() as $key => $value) {
             $section = match (true) {
                 str_starts_with($key, 'db') => 'Keyspace',
-                \in_array($key, ['connected_clients'], true) => 'Clients',
+                \in_array($key, ['connected_clients', 'maxclients', 'blocked_clients'], true) => 'Clients',
                 str_contains($key, 'memory') => 'Memory',
                 str_starts_with($key, 'rdb_') || str_starts_with($key, 'aof_') => 'Persistence',
                 \in_array($key, ['role', 'connected_slaves'], true) => 'Replication',
@@ -99,7 +101,7 @@ final class RedisPayloads
     {
         return [
             'server' => ['version' => '7.2.4', 'mode' => 'standalone', 'port' => 6379, 'uptime' => 360_000, 'name' => null, 'valkey_version' => null],
-            'clients' => ['connected' => 12],
+            'clients' => ['connected' => 12, 'max' => 10_000, 'blocked' => 2],
             'memory' => ['used' => 1_500_000_000, 'used_rss' => 1_550_000_000, 'used_peak' => 1_600_000_000, 'max_memory' => 0, 'max_memory_policy' => 'allkeys-lru'],
             'persistence' => ['rdb_bgsave_in_progress' => 0, 'rdb_last_save_time' => 1_760_000_000, 'rdb_changes_since_last_save' => 42, 'rdb_last_bgsave_status' => 'ok', 'rdb_last_bgsave_time' => 1, 'aof_enabled' => 0, 'aof_rewrite_in_progress' => 0, 'aof_last_rewrite_time_sec' => -1, 'aof_last_bgrewrite_status' => 'ok', 'aof_last_cow_size' => 0, 'aof_current_size' => null, 'aof_rewrite_base_size' => null],
             'stats' => ['total_connections_received' => 5000, 'total_commands_processed' => 900_000, 'instantaneous_ops_per_sec' => 1234, 'rejected_connections' => 0, 'expired_keys' => 300, 'evicted_keys' => 7, 'evicted_clients' => 0, 'keyspace_hits' => 9950, 'keyspace_misses' => 1050, 'tracking_total_keys' => 0, 'total_error_replies' => 3, 'total_reads_processed' => 1, 'total_writes_processed' => 1, 'acl_access_denied_auth' => 0],

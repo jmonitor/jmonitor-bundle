@@ -14,7 +14,7 @@ final readonly class RedisInfoCollector implements CollectorInterface
     ) {}
 
     /**
-     * @return array<string, mixed> what the library reads of INFO, without the configuration, and the name and the version of Valkey
+     * @return array<string, mixed> what the library reads of INFO, without the configuration, with the name and the version of Valkey, the limit of the clients and those that wait on a blocking command
      *
      * @throws UnreachableServerException
      * @throws MissingPrerequisiteException
@@ -52,6 +52,8 @@ final readonly class RedisInfoCollector implements CollectorInterface
         $kept['server']['mode'] ??= $info['server_mode'] ?? null;
         $kept['server']['name'] = $info['server_name'] ?? null;
         $kept['server']['valkey_version'] = $info['valkey_version'] ?? null;
+        $kept['clients']['max'] = $info['maxclients'] ?? null;
+        $kept['clients']['blocked'] = $info['blocked_clients'] ?? null;
 
         return $kept;
     }

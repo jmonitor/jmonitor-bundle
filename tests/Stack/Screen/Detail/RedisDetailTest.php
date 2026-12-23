@@ -10,6 +10,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\StackChecks;
@@ -20,6 +22,7 @@ use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Detection\Server;
 use Jmonitor\JmonitorBundle\Stack\Read\InstanceState;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\RedisDetail;
+use Jmonitor\JmonitorBundle\Stack\Screen\Detail\Sections;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\Delta;
@@ -47,9 +50,9 @@ final class RedisDetailTest extends TestCase
         'rejected_connections' => 0,
     ]];
 
-    private const ROWS = ['cards: version, mode, information, persistence', 'cards: memory', 'cards: performance'];
+    private const ROWS = ['cards: version, persistence, information, config', 'cards: memory', 'cards: connections', 'cards: commands', 'Keys'];
 
-    public function testAServerShowsItsVersionInformationPersistenceMemoryAndPerformance(): void
+    public function testAServerShowsItsVersionPersistenceMemoryConnectionsCommandsAndKeys(): void
     {
         $data = self::data(['memory' => ['max_memory' => self::LIMIT]]);
         $snapshot = self::snapshot($data, Snapshots::delta(self::PREVIOUS, $data));
@@ -58,70 +61,110 @@ final class RedisDetailTest extends TestCase
 
         self::assertSame(self::ROWS, self::titles($sections));
         self::assertSame([
-            DetailCard::VERSION => ['Version', ['Security fixes only {warn}'], ['Version' => '7.2.4']],
-            'mode' => ['Execution mode', [], ['Mode' => 'standalone']],
-            'information' => ['Redis information', [], [
-                'Address' => 'cache:6379',
-                'Max memory' => self::nb('2 GB'),
-                'Max memory policy' => 'allkeys-lru',
-                'Port' => '6379',
-                'Uptime' => self::nb('4 d 4 h'),
-                'Role' => 'master',
-                'Connected replicas' => '0',
-            ]],
+            DetailCard::VERSION => ['Version', ['Security fixes only {warn}'], ['Version' => '7.2.4', 'Active support' => 'ended 28 Feb 2026', 'Security fixes' => 'until 28 Feb 2027']],
             'persistence' => ['Persistence', [], [
                 'Last save' => '5' . self::NBSP . 'min ago',
+                'Status' => 'ok {ok}',
                 'Unsaved changes' => '42',
-                'Last save status' => 'ok {ok}',
-                'AOF' => 'off {neutral}',
+                'State' => 'off {neutral}',
+            ]],
+            'information' => ['Redis information', [], [
+                'Address' => 'cache:6379',
+                'Mode' => 'standalone',
+                'Role' => 'master',
+                'Connected replicas' => '0',
+                'Uptime' => self::nb('4 d 4 h'),
+                'Started' => Sections::moment(Snapshots::NOW - 360_000, Snapshots::NOW),
+            ]],
+            'config' => ['Config', [], [
+                'maxmemory' => self::nb('2 GB'),
+                'maxmemory-policy' => 'allkeys-lru',
+                'maxclients' => '10,000',
             ]],
             'memory' => ['Memory', [], [
                 'Memory usage' => self::nb('69.8 %') . ' (info, ' . self::nb('1.4 GB / 2 GB') . ')',
-                'Peak' => self::nb('1.5 GB'),
+                'Memory' => 'Used ' . self::nb('1.4 GB') . ' | Limit ' . self::nb('2 GB') . ' (info) ¦ Peak ' . self::nb('1.5 GB'),
                 'RSS' => self::nb('1.4 GB'),
-                'db0' => '1,500 keys, 1,200 expiring',
-                'db1' => '10 keys, 0 expiring',
-            ]],
-            'performance' => ['Performance', [], [
-                'Commands per second' => self::nb('1,000 cmd/s'),
-                'Hit rate' => self::nb('95.2 %') . ' (ok, Efficient, 1,000 hits, 50 misses)',
-                'Clients connected' => '12',
                 'Evicted keys' => '3 [Info]',
+                'At the limit' => 'keys are evicted',
+            ]],
+            'connections' => ['Connections', [], [
+                'Connection usage' => self::nb('0.1 %') . ' (info, ' . self::nb('12 / 10,000') . ')',
+                'Blocked clients' => '2',
                 'Refused connections' => '0 {ok}',
+                'Received' => '5,000',
+                'Failed logins' => '0',
+            ]],
+            'commands' => ['Commands', [], [
+                'Commands per second' => self::nb('1,000 cmd/s'),
+                'Hit rate' => self::nb('95.2 %') . ' (ok, Efficient)',
+                'Hits' => '1,000',
+                'Misses' => '50',
+                'Expired keys' => '300',
                 'Error replies' => '3',
             ]],
         ], self::cards($sections));
+        self::assertSame(['db0 | 1,500 | 1,200 | ' . self::nb('1 h'), 'db1 | 10 | 0 | —'], self::keys($sections));
 
         $hints = self::cardHints($sections);
-        self::assertSame('over the last ' . self::nb('60 s'), $hints['performance / Commands per second']);
-        self::assertSame('over the last ' . self::nb('60 s'), $hints['performance / Hit rate']);
-        self::assertSame('over the last ' . self::nb('60 s'), $hints['performance / Evicted keys']);
-        self::assertSame('over the last ' . self::nb('60 s'), $hints['performance / Refused connections']);
-        self::assertSame('since the server started', $hints['performance / Error replies']);
-        self::assertSame('since the server started', $hints['memory / Peak']);
-        self::assertSame('any key may be evicted at the limit', $hints['information / Max memory policy']);
-        self::assertSame(['average TTL ' . self::nb('1 h'), null], [$hints['memory / db0'], $hints['memory / db1']]);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['commands / Commands per second']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['commands / Hit rate']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['commands / Hits']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['commands / Misses']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['memory / Evicted keys']);
+        self::assertSame('over the last ' . self::nb('60 s'), $hints['connections / Refused connections']);
+        self::assertSame('since the server started', $hints['commands / Error replies']);
+        self::assertSame('since the server started', $hints['commands / Expired keys']);
+        self::assertSame('connections accepted since the server started', $hints['connections / Received']);
+        self::assertSame('of maxclients', $hints['connections / Connection usage']);
+        self::assertSame('the most memory used since the server started', $hints['memory / Memory / Peak']);
+        self::assertSame('maxmemory', $hints['memory / Memory / Limit']);
+        self::assertSame('any key may be evicted at the limit', $hints['config / maxmemory-policy']);
         self::assertContains('redis.security_only', array_map(static fn(Finding $finding): string => $finding->id, self::findings($snapshot)));
+    }
+
+    public function testTheBarOfTheMemoryEndsOnItsLimitAndMarksThePeak(): void
+    {
+        $data = self::data(['memory' => ['used' => 1_073_741_824, 'used_peak' => 1_610_612_736, 'max_memory' => self::LIMIT, 'max_memory_policy' => 'noeviction']]);
+        $bar = self::bar(self::detail()->sections(self::server(self::snapshot($data)), self::findings(self::snapshot($data)), Snapshots::NOW));
+
+        self::assertSame('ok', $bar->tone, 'the tone of the gauge beside it');
+        self::assertSame([['used', 'Used', 1_073_741_824, false], ['free', 'Limit', 1_073_741_824, true]], array_map(static fn(SharePart $part): array => [$part->kind, $part->label, $part->count, $part->bare], $bar->parts));
+        self::assertSame(self::nb('2 GB'), $bar->parts[1]->value, 'the limit, not what is left under it');
+        self::assertSame(297.0, $bar->tickAt(), 'three quarters of the bar, less its own width');
+
+        $over = self::data(['memory' => ['used' => self::LIMIT + 1_000, 'used_peak' => self::LIMIT + 2_000, 'max_memory' => self::LIMIT, 'max_memory_policy' => 'noeviction']]);
+        $bar = self::bar(self::detail()->sections(self::server(self::snapshot($over)), self::findings(self::snapshot($over)), Snapshots::NOW));
+
+        self::assertSame(['bad', 0, 397.0], [$bar->tone, $bar->parts[1]->count, $bar->tickAt()], 'a memory past its limit fills the bar, its peak on its end');
+
+        $unknown = self::data(['memory' => ['used_peak' => null, 'max_memory' => self::LIMIT]]);
+
+        self::assertNull(self::bar(self::detail()->sections(self::server(self::snapshot($unknown)), [], Snapshots::NOW))->tick);
     }
 
     public function testADatabaseWhoseExpiriesAreNotKnownOnlyTellsItsKeys(): void
     {
-        $sections = self::detail()->sections(self::server(self::snapshot(self::data(['databases' => ['db0' => ['expires' => null], 'db1' => ['expires' => 'some', 'keys' => 1]]]))), [], Snapshots::NOW);
+        $sections = self::detail()->sections(self::server(self::snapshot(self::data(['databases' => ['db0' => ['expires' => null], 'db1' => ['expires' => 'some', 'keys' => 1, 'avg_ttl' => null]]]))), [], Snapshots::NOW);
 
-        self::assertSame(['1,500 keys', '1 key'], [self::cards($sections)['memory'][2]['db0'], self::cards($sections)['memory'][2]['db1']]);
+        self::assertSame(['db0 | 1,500 | — | ' . self::nb('1 h'), 'db1 | 1 | — | —'], self::keys($sections));
     }
 
     public function testWithoutASecondReadingTheWindowsWait(): void
     {
         $sections = self::detail()->sections(self::server(self::snapshot(self::data())), [], Snapshots::NOW);
-        $performance = self::cards($sections)['performance'][2];
+        $cards = self::cards($sections);
         $hints = self::cardHints($sections);
 
-        self::assertSame(['—', self::nb('90.4 %') . ' (info, 9,950 hits, 1,050 misses)', '—', '—'], [$performance['Commands per second'], $performance['Hit rate'], $performance['Evicted keys'], $performance['Refused connections']]);
-        self::assertSame('at the next refresh', $hints['performance / Commands per second']);
-        self::assertSame('since the server started', $hints['performance / Hit rate']);
-        self::assertSame('at the next refresh', $hints['performance / Evicted keys']);
-        self::assertSame('at the next refresh', $hints['performance / Refused connections']);
+        self::assertSame(
+            ['—', self::nb('90.4 %') . ' (info)', '9,950', '1,050', '—', '—'],
+            [$cards['commands'][2]['Commands per second'], $cards['commands'][2]['Hit rate'], $cards['commands'][2]['Hits'], $cards['commands'][2]['Misses'], $cards['memory'][2]['Evicted keys'], $cards['connections'][2]['Refused connections']],
+        );
+        self::assertSame('at the next refresh', $hints['commands / Commands per second']);
+        self::assertSame('since the server started', $hints['commands / Hit rate']);
+        self::assertSame('since the server started', $hints['commands / Hits']);
+        self::assertSame('at the next refresh', $hints['memory / Evicted keys']);
+        self::assertSame('at the next refresh', $hints['connections / Refused connections']);
     }
 
     public function testARateWithoutSecondSampleIsOnlyPromisedWhileTheServerAnswers(): void
@@ -132,16 +175,16 @@ final class RedisDetailTest extends TestCase
 
         $hints = self::cardHints(self::detail()->sections(self::server($dead), [], Snapshots::NOW));
 
-        self::assertNull($hints['performance / Commands per second']);
-        self::assertNull($hints['performance / Evicted keys']);
-        self::assertNull($hints['performance / Refused connections']);
-        self::assertSame('since the server started', $hints['performance / Hit rate']);
+        self::assertNull($hints['commands / Commands per second']);
+        self::assertNull($hints['memory / Evicted keys']);
+        self::assertNull($hints['connections / Refused connections']);
+        self::assertSame('since the server started', $hints['commands / Hit rate']);
     }
 
     public function testItsCountsAreWrittenLikeThoseOfATable(): void
     {
         $data = self::data([
-            'clients' => ['connected' => 12_000],
+            'clients' => ['connected' => 12_000, 'max' => 20_000],
             'persistence' => ['rdb_changes_since_last_save' => 107_530],
             'stats' => ['evicted_keys' => 1_797, 'rejected_connections' => 2_500],
         ]);
@@ -149,26 +192,39 @@ final class RedisDetailTest extends TestCase
 
         $cards = self::cards(self::detail()->sections(self::server($snapshot), [], Snapshots::NOW));
 
-        self::assertSame(['12,000', '1,793', '2,500'], [$cards['performance'][2]['Clients connected'], $cards['performance'][2]['Evicted keys'], $cards['performance'][2]['Refused connections']]);
+        self::assertSame(
+            [self::nb('60 %') . ' (info, ' . self::nb('12,000 / 20,000') . ')', '1,793', '2,500', '20,000'],
+            [$cards['connections'][2]['Connection usage'], $cards['memory'][2]['Evicted keys'], $cards['connections'][2]['Refused connections'], $cards['config'][2]['maxclients']],
+        );
         self::assertSame('107,530', $cards['persistence'][2]['Unsaved changes']);
     }
 
-    public function testWithoutALimitTheMemoryIsItsSizeWithoutAGauge(): void
+    public function testAServerThatDoesNotTellItsLimitOfClientsCountsThem(): void
+    {
+        $cards = self::cards(self::detail()->sections(self::server(self::snapshot(self::data(['clients' => ['max' => null, 'blocked' => null]]))), [], Snapshots::NOW));
+
+        self::assertSame('12', $cards['connections'][2]['Connected clients']);
+        self::assertArrayNotHasKey('Connection usage', $cards['connections'][2]);
+        self::assertSame(['—', '—'], [$cards['connections'][2]['Blocked clients'], $cards['config'][2]['maxclients']]);
+    }
+
+    public function testWithoutALimitTheMemoryIsItsSizeWithoutAGaugeNorABar(): void
     {
         $cards = self::cards(self::detail()->sections(self::server(self::snapshot(self::data())), [], Snapshots::NOW));
 
-        self::assertSame(self::nb('1.4 GB') . ' (no max memory)', $cards['memory'][2]['Used memory']);
-        self::assertArrayNotHasKey('Memory usage', $cards['memory'][2]);
-        self::assertSame('no limit {warn}', $cards['information'][2]['Max memory']);
+        self::assertSame(['Used memory' => self::nb('1.4 GB'), 'Peak' => self::nb('1.5 GB'), 'RSS' => self::nb('1.4 GB'), 'Evicted keys' => '—'], $cards['memory'][2]);
+        self::assertSame('no limit {warn}', $cards['config'][2]['maxmemory']);
     }
 
     public function testThePolicySaysWhatHappensAtTheLimit(): void
     {
-        $hint = static fn(string $policy): ?string => self::cardHints(self::detail()->sections(
-            self::server(self::snapshot(self::data(['memory' => ['max_memory' => self::LIMIT, 'max_memory_policy' => $policy]]))),
+        $sections = static fn(string $policy, array $databases = []): array => self::detail()->sections(
+            self::server(self::snapshot(self::data(['memory' => ['max_memory' => self::LIMIT, 'max_memory_policy' => $policy], 'databases' => $databases]))),
             [],
             Snapshots::NOW,
-        ))['information / Max memory policy'];
+        );
+        $hint = static fn(string $policy): ?string => self::cardHints($sections($policy))['config / maxmemory-policy'];
+        $atTheLimit = static fn(string $policy, array $databases = []): array => [self::cards($sections($policy, $databases))['memory'][2]['At the limit'] ?? null, self::cardHints($sections($policy, $databases))['memory / At the limit'] ?? null];
 
         self::assertSame('writes are refused at the limit', $hint('noeviction'));
         self::assertSame('any key may be evicted at the limit', $hint('allkeys-lru'));
@@ -176,7 +232,13 @@ final class RedisDetailTest extends TestCase
         self::assertSame('only keys with an expiry are evicted at the limit; without any, writes are refused', $hint('volatile-lru'));
         self::assertSame('only keys with an expiry are evicted at the limit; without any, writes are refused', $hint('volatile-ttl'));
         self::assertNull($hint('unknown-policy'));
-        self::assertNull(self::cardHints(self::detail()->sections(self::server(self::snapshot(self::data())), [], Snapshots::NOW))['information / Max memory policy'], 'a policy only acts at a limit');
+        self::assertNull(self::cardHints(self::detail()->sections(self::server(self::snapshot(self::data())), [], Snapshots::NOW))['config / maxmemory-policy'], 'a policy only acts at a limit');
+
+        self::assertSame(['writes are refused', 'maxmemory-policy noeviction'], $atTheLimit('noeviction'));
+        self::assertSame(['keys are evicted', 'maxmemory-policy allkeys-lru: any key may be evicted'], $atTheLimit('allkeys-lru'));
+        self::assertSame(['keys are evicted', 'maxmemory-policy volatile-ttl: only keys with an expiry are evicted'], $atTheLimit('volatile-ttl'));
+        self::assertSame(['writes are refused', 'maxmemory-policy volatile-ttl, and no key has an expiry'], $atTheLimit('volatile-ttl', ['db0' => ['expires' => '0']]));
+        self::assertSame([null, null], $atTheLimit('unknown-policy'));
     }
 
     public function testAFewLookupsShowTheRateSinceTheServerStarted(): void
@@ -186,8 +248,10 @@ final class RedisDetailTest extends TestCase
 
         $sections = self::detail()->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW);
 
-        self::assertSame(self::nb('90.4 %') . ' (info, 9,950 hits, 1,053 misses)', self::cards($sections)['performance'][2]['Hit rate'], 'not the 0 % of three lookups missed, nor judged');
-        self::assertSame('since the server started', self::cardHints($sections)['performance / Hit rate']);
+        $commands = self::cards($sections)['commands'][2];
+
+        self::assertSame([self::nb('90.4 %') . ' (info)', '9,950', '1,053'], [$commands['Hit rate'], $commands['Hits'], $commands['Misses']], 'not the 0 % of three lookups missed, nor judged');
+        self::assertSame('since the server started', self::cardHints($sections)['commands / Hit rate']);
     }
 
     public function testTheModeAndTheVersionOfValkey8AreShown(): void
@@ -196,9 +260,11 @@ final class RedisDetailTest extends TestCase
 
         $cards = self::cards(self::detail()->sections(self::server(self::snapshot($kept)), [], Snapshots::NOW));
 
-        self::assertSame('standalone', $cards['mode'][2]['Mode']);
+        self::assertSame('standalone', $cards['information'][2]['Mode']);
         self::assertSame('8.1.1', $cards[DetailCard::VERSION][2]['Version'], 'not the Redis version it tells for compatibility');
         self::assertSame('Valkey information', $cards['information'][0]);
+        self::assertSame(['Received', 'Failed logins'], \array_slice(array_keys($cards['connections'][2]), -2));
+        self::assertSame(['10,000', '2'], [$cards['config'][2]['maxclients'], $cards['connections'][2]['Blocked clients']], 'what the collector adds to the library');
     }
 
     public function testAFigureCarriesTheMarkOfItsCheck(): void
@@ -213,10 +279,11 @@ final class RedisDetailTest extends TestCase
         $cards = self::cards(self::detail()->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW));
 
         self::assertSame(self::nb('99 %') . ' (bad, Full, ' . self::nb('2 GB / 2 GB') . ')', $cards['memory'][2]['Memory usage']);
-        self::assertSame(self::nb('19 %') . ' (info, 190 hits, 810 misses)', $cards['performance'][2]['Hit rate'], 'its Info check is not a warning');
-        self::assertSame('2 [Warning]', $cards['performance'][2]['Refused connections']);
-        self::assertSame('err [Critical]', $cards['persistence'][2]['Last save status']);
-        self::assertSame(['on {ok}', 'err [Critical]', self::nb('51 KB')], [$cards['persistence'][2]['AOF'], $cards['persistence'][2]['Last rewrite status'], $cards['persistence'][2]['AOF file size']]);
+        self::assertSame('Used ' . self::nb('2 GB') . ' | Limit ' . self::nb('2 GB') . ' (bad) ¦ Peak ' . self::nb('1.5 GB'), $cards['memory'][2]['Memory'], 'the bar takes the tone of the gauge');
+        self::assertSame([self::nb('19 %') . ' (info)', '190', '810'], [$cards['commands'][2]['Hit rate'], $cards['commands'][2]['Hits'], $cards['commands'][2]['Misses']], 'its Info check is not a warning');
+        self::assertSame('2 [Warning]', $cards['connections'][2]['Refused connections']);
+        self::assertSame('err [Critical]', $cards['persistence'][2]['Status']);
+        self::assertSame(['on {ok}', 'err [Critical]', self::nb('51 KB')], [$cards['persistence'][2]['State'], $cards['persistence'][2]['Last rewrite'], $cards['persistence'][2]['File size']]);
     }
 
     public function testUnderAnEvictionPolicyAFullMemoryIsNotJudged(): void
@@ -251,8 +318,9 @@ final class RedisDetailTest extends TestCase
         $cards = self::cards($detail->sections(self::server($snapshot), [], Snapshots::NOW));
 
         self::assertSame(self::nb('50 %') . ' (info, ' . self::nb('1 GB / 2 GB') . ')', $cards['memory'][2]['Memory usage']);
-        self::assertSame(self::nb('95.2 %') . ' (info, 1,000 hits, 50 misses)', $cards['performance'][2]['Hit rate']);
-        self::assertSame('0', $cards['performance'][2]['Refused connections']);
+        self::assertStringEndsWith('(info) ¦ Peak ' . self::nb('1.5 GB'), $cards['memory'][2]['Memory']);
+        self::assertSame(self::nb('95.2 %') . ' (info)', $cards['commands'][2]['Hit rate']);
+        self::assertSame('0', $cards['connections'][2]['Refused connections']);
     }
 
     public function testTheFigureOfTheMemoryIsTheOneOfItsSentence(): void
@@ -281,14 +349,14 @@ final class RedisDetailTest extends TestCase
 
         $persistence = self::cards(self::detail()->sections(self::server($snapshot), self::findings($snapshot), Snapshots::NOW))['persistence'][2];
 
-        self::assertSame(['in progress', 'in progress'], [$persistence['Last save status'], $persistence['Last rewrite status']]);
+        self::assertSame(['in progress', 'in progress'], [$persistence['Status'], $persistence['Last rewrite']]);
     }
 
     public function testAnEmptyServerHasNoKeys(): void
     {
-        $cards = self::cards(self::detail()->sections(self::server(self::snapshot(self::data(['databases' => null]))), [], Snapshots::NOW));
+        $sections = self::detail()->sections(self::server(self::snapshot(self::data(['databases' => null]))), [], Snapshots::NOW);
 
-        self::assertSame(['Used memory', 'Peak', 'RSS'], array_keys($cards['memory'][2]));
+        self::assertSame(\array_slice(self::ROWS, 0, -1), self::titles($sections));
     }
 
     public function testTheCardsWaitForTheirCollector(): void
@@ -342,7 +410,29 @@ final class RedisDetailTest extends TestCase
         self::assertStringContainsString('&lt;u&gt;policy&lt;/u&gt;', $html);
         self::assertStringContainsString('&lt;em&gt;err&lt;/em&gt;', $html);
         self::assertStringContainsString('&lt;i&gt;role&lt;/i&gt;', $html);
-        self::assertStringContainsString('data-jm-figure="&lt;script&gt;alert(1)&lt;/script&gt;"', $html);
+        self::assertStringContainsString('<code class="jm-code">&lt;script&gt;alert(1)&lt;/script&gt;</code>', $html, 'the name of a database, in the table of the keys');
+    }
+
+    /**
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
+     *
+     * @return list<string> the rows of the table of the keys, their cells side by side
+     */
+    private static function keys(array $sections): array
+    {
+        return self::describe(array_values(array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof Table)))[0][2];
+    }
+
+    /**
+     * @param list<FigureBox|Notice|Table|DetailRow> $sections
+     */
+    private static function bar(array $sections): ShareBar
+    {
+        $bar = self::detailCards($sections)[4]->zones[1]->parts[0];
+
+        self::assertInstanceOf(ShareBar::class, $bar);
+
+        return $bar;
     }
 
     /**
@@ -350,7 +440,12 @@ final class RedisDetailTest extends TestCase
      */
     private static function render(array $sections): string
     {
-        $blocks = array_map(static fn(DetailRow $row): Block => Block::detailRow($row), array_values(array_filter($sections, static fn(FigureBox|Notice|Table|DetailRow $section): bool => $section instanceof DetailRow)));
+        $blocks = array_map(static fn(FigureBox|Notice|Table|DetailRow $section): Block => match (true) {
+            $section instanceof DetailRow => Block::detailRow($section),
+            $section instanceof Table => Block::table($section),
+            $section instanceof Notice => Block::notice($section),
+            default => Block::figureBoxes([$section]),
+        }, $sections);
 
         $loader = new FilesystemLoader();
         $loader->addPath(\dirname(__DIR__, 4) . '/templates', 'Jmonitor');

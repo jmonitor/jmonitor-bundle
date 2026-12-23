@@ -486,7 +486,7 @@ titled "$admin" 'PostgreSQL · pg_reports' || fail "the address of the PostgreSQ
 
 modal redis
 detail_of "$detail" "$REDIS_CARD" "Redis · ${REDIS_CARD#redis.}"
-for card in 'Redis information' Persistence Memory Performance; do
+for card in 'Redis information' Persistence Memory Connections Commands; do
     printf '%s\n' "$(box "$detail" "$card")" | grep -q 'data-jm-figure=' || fail "the modal of Redis has no $card card with figures"
 done
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$ADMIN" "$BASE/admin/jmonitor/stack/redis")"

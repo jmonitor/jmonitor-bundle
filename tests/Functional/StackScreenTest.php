@@ -859,7 +859,7 @@ final class StackScreenTest extends WebTestCase
         }
         $client = $this->client(['jmonitor' => ['stack' => ['redis' => ['connections' => ['cache' => '%env(' . self::REDIS_URL . ')%']]]]]);
         $client->request('GET', '/jmonitor/stack/redis?connection=cache');
-        $crawler = self::requestUntil($client, '/jmonitor/stack/redis?connection=cache&rest=1', 'section.jm-dcard[aria-label="Performance"]');
+        $crawler = self::requestUntil($client, '/jmonitor/stack/redis?connection=cache&rest=1', 'section.jm-dcard[aria-label="Commands"]');
 
         static::assertResponseStatusCodeSame(200);
         static::assertSame('JMonitor — Redis', $crawler->filter('title')->text());
@@ -872,9 +872,9 @@ final class StackScreenTest extends WebTestCase
         $url = (string) getenv(self::REDIS_URL);
         static::assertSame(parse_url($url, \PHP_URL_HOST) . ':' . (parse_url($url, \PHP_URL_PORT) ?? 6379), $modal->filter('#jm-detail-information [data-jm-figure="Address"]')->attr('data-jm-value'));
         $titles = $modal->filter('section.jm-dcard')->each(static fn(Crawler $card): string => (string) $card->attr('aria-label'));
-        static::assertSame('Version', $titles[0]);
-        static::assertSame(['Execution mode', 'information', 'Persistence', 'Memory', 'Performance'], [$titles[1], substr($titles[2], -11), ...\array_slice($titles, 3)]);
-        static::assertCount(0, $modal->filter('.jm-fbox, table, .jm-state, [data-jm-instances]'));
+        static::assertSame(['information', 'Config', 'Version', 'Persistence', 'Memory', 'Connections', 'Commands'], [substr($titles[0], -11), ...\array_slice($titles, 1)]);
+        static::assertCount(0, $modal->filter('.jm-fbox, .jm-state, [data-jm-instances]'));
+        static::assertSame($modal->filter('table')->count(), $modal->filter('#jm-redis-keys-wrap table')->count(), 'its only table is the one of its keys, when it has some');
     }
 
     public function testAMissingVariableOnlyBreaksItsRedisServer(): void
