@@ -84,6 +84,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('head script[src^="/bundles/jmonitor/jmonitor.js?v="]'));
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         static::assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        static::assertFalse($response->headers->has('X-Frame-Options'), 'the frames are those the host allows');
     }
 
     public function testAnEmbeddedScreenShowsTheSameDataAsTheStandaloneOne(): void
@@ -115,6 +116,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertStringNotContainsString('data-host', $html);
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         static::assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        static::assertFalse($response->headers->has('X-Frame-Options'), 'the frames are those the host allows');
     }
 
     public function testSortAndPeriodLinksKeepTheParametersOfTheHost(): void

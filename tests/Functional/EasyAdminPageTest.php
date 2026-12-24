@@ -187,6 +187,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         static::assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        static::assertFalse($response->headers->has('X-Frame-Options'), 'the frames are those the host allows');
     }
 
     public function testEveryScreenKeepsTheSameHeaderOfEasyAdminAndNoTitleInItsContent(): void
@@ -406,6 +407,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(0, (new Crawler($html))->filter('body.ea'));
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         static::assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        static::assertFalse($response->headers->has('X-Frame-Options'), 'the frames are those the host allows');
     }
 
     public function testSortAndPeriodLinksStayOnThePage(): void
