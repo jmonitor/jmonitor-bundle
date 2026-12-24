@@ -47,6 +47,9 @@ final class JmonitorBundle extends AbstractBundle
         $builder->setParameter(CachePoolPass::DECLARED_POOLS, array_values(array_unique(array_filter($pools, '\is_string'))));
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $environment = $builder->getParameter('kernel.environment');

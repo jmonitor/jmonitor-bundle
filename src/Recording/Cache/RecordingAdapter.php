@@ -33,6 +33,9 @@ class RecordingAdapter extends TraceableAdapter
         parent::__construct($pool);
     }
 
+    /**
+     * @param array<mixed>|null $metadata
+     */
     public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
     {
         if (!$this->pool instanceof CacheInterface) {

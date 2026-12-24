@@ -19,6 +19,9 @@ final class RecordingHttpClient implements HttpClientInterface, ResetInterface, 
         private readonly CallRecorder $calls,
     ) {}
 
+    /**
+     * @param array<string, mixed> $options
+     */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $unit = $this->calls->unit();
@@ -40,6 +43,9 @@ final class RecordingHttpClient implements HttpClientInterface, ResetInterface, 
         return new ResponseStream(RecordingResponse::stream($this->client, $responses, $timeout));
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     public function withOptions(array $options): static
     {
         $clone = clone $this;

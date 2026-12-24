@@ -82,6 +82,9 @@ final class RecordingResponse implements ResponseInterface, StreamableInterface
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function toArray(bool $throw = true): array
     {
         $this->handled = true;

@@ -1,5 +1,5 @@
 parameters:
-    level: 5
+    level: 6
     paths:
         - src
     # Only loaded under DBAL 3: its untyped commit() and rollBack() cannot override DBAL 4's void ones,
@@ -38,3 +38,8 @@ parameters:
             message: '#^Return type \(void\) of method Jmonitor\\JmonitorBundle\\Recording\\Sql\\Dbal\\Connection::(commit|rollBack)\(\) should be compatible with return type \(bool\) of method Doctrine\\DBAL\\Driver\\(Connection|Middleware\\AbstractConnectionMiddleware)::(commit|rollBack)\(\)\.?$#'
             identifier: method.childReturnType
             path: src/Recording/Sql/Dbal/Connection.php
+        # From DBAL 4.3 on, AbstractAsset is generic on the class of its name; DBAL 3 has neither the template
+        # nor that class, so no type can be written that both accept.
+        -
+            identifier: missingType.generics
+            path: src/Storage/Dbal/SchemaAssetFilter.php
