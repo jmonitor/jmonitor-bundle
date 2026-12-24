@@ -18,7 +18,7 @@ A monitoring page inside your Symfony application, installed with Composer and n
 ## Requirements
 
 - PHP 8.2 or later, Symfony 6.4, 7 or 8.
-- A Doctrine DBAL connection to MySQL, MariaDB, PostgreSQL or SQLite, usually through `doctrine/doctrine-bundle` 2.6 or later. The test suite runs on MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. Without one, only the live stack and the queues of Messenger show.
+- A connection of Doctrine DBAL 3.8 or later to MySQL, MariaDB, PostgreSQL or SQLite, usually through `doctrine/doctrine-bundle` 2.6 or later. The test suite runs on MySQL 8.4, MariaDB 10.11 and 12.3, PostgreSQL 17 and SQLite. Without one, only the live stack and the queues of Messenger show.
 - Linux. JMonitor is developed and tested on Linux. The Server card of the page only exists there; nothing else is known to depend on it, and nothing else was run on macOS or Windows.
 
 Optional: the SecurityBundle to protect the page and count the requests of each user, Messenger, the Scheduler, EasyAdmin 5.11.2 or later, and the `redis` extension or `predis/predis` to read Redis.
@@ -92,7 +92,7 @@ jmonitor:
 | Commands, messages, scheduled tasks | per name or class: runs, duration, failures | the content of a message |
 | Users | **the identifier of the signed-in user**, with its requests | anything else about the user |
 
-The identifier of a user (`getUserIdentifier()`, often a username or an email address) is personal data, stored in clear in the database of your application: `recording.users: false` goes without it. Everything stays in your database and never leaves your servers. The figures are kept 7 days at most, and the names they go with, the identifier of a user included, a day longer: see [Retention](docs/recording.md#the-database). The only outgoing calls of the bundle read public data: the support dates on endoflife.date and the latest releases on GitHub.
+The identifier of a user (`getUserIdentifier()`, often a username or an email address) is personal data, stored in clear in the database of your application: `recording.users: false` goes without it. Everything stays in your database and never leaves your servers. The figures are kept 7 days at most, and the names they go with, the identifier of a user included, a day longer: see [Retention](docs/recording.md#the-database). The bundle makes three outgoing calls of its own: the support dates on endoflife.date, the latest releases on GitHub and, when Composer gives no report of the security advisories, packagist.org, which receives the names of the packages installed for production, without their versions. See [What it reads outside PHP](docs/stack.md#what-it-reads-outside-php).
 
 Your database never receives one write per request: the measures are buffered in files and written in batches, every 10 seconds by default. The details, and the few cases where a value can survive in a query text, are in [Recording](docs/recording.md).
 
@@ -176,7 +176,7 @@ From 3.0 on, these only change with a new major version:
 - the names of the options under `jmonitor:`; a default value may change in a minor version, and the changelog then says so;
 - the `jmonitor:setup` command;
 - the `@JmonitorBundle/config/routes.php` import and the addresses of the screens, such as `/jmonitor/requests`;
-- to show the screens inside another page: `Embed\JmonitorPage`, `Embed\PageContent`, `Embed\HostUrlsInterface`, the `_jmonitor` route default and the `data-jm-theme` attribute;
+- to show the screens inside another page: `Embed\JmonitorPage`, `Embed\PageContent`, `Embed\HostUrlsInterface`, the `_jmonitor` route default, the `jm` class of the element that wraps the screens and its `data-jm-theme` attribute;
 - under EasyAdmin: the `easyadmin` option and the name of its route, `admin_jmonitor_index` for a dashboard whose route is `admin`;
 - the identifiers of the checks;
 - the names of the two tables, which are never dropped nor recreated.
