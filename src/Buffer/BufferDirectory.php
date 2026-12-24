@@ -108,7 +108,7 @@ final class BufferDirectory
         return true;
     }
 
-    private function warn(string $message): void
+    public function warn(string $message): void
     {
         if ($this->logger instanceof \Closure) {
             $this->logger = ($this->logger)();

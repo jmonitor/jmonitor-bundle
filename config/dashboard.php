@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
+use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Jmonitor\JmonitorBundle\Controller\DashboardController;
 use Jmonitor\JmonitorBundle\Controller\StandaloneUrls;
 use Jmonitor\JmonitorBundle\Dashboard\ActionGuard;
@@ -243,6 +245,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             service(BufferDirectory::class)->nullOnInvalid(),
             service(FlushFailures::class)->nullOnInvalid(),
             service(RedactingLogger::class),
+            service(HotKeys::class)->nullOnInvalid(),
+            service(LabelStore::class)->nullOnInvalid(),
         ])
         ->tag('kernel.reset', ['method' => 'reset'])
         ->tag('jmonitor.screen', ['priority' => 10]);

@@ -110,15 +110,16 @@ To bound the size of the tables, only the heaviest keys are tracked one by one. 
 | Couples of an exception class and a route, command, message or task | 100 per flush |
 | Commands, message classes, tasks | 100 per flush |
 
-Under heavy load, the detail of a request (its queries, user, outgoing calls, cache operations and exception) is sampled. The requests themselves, with their SQL time, number of queries and time spent in outgoing calls, are always counted.
+Under heavy load, the detail of a request (its queries, user, outgoing calls, cache operations and exception) is sampled. The requests themselves, with their SQL time, number of queries and time spent in outgoing calls, are still counted, up to 16 MB of buffer per `flush_interval` on each server: beyond it, a request is not counted until the next interval starts.
 
 ## The buffer
 
-What is recorded is first written to files, in a subdirectory of the system temporary directory (or of `recording.buffer_dir`) that only the user running PHP can access. The text of the recorded queries and the identifiers of the signed-in users are kept there too.
+What is recorded is first written to files, in a subdirectory of the system temporary directory (or of `recording.buffer_dir`) that only the user running PHP can access. The text of the recorded queries and the identifiers of the signed-in users are kept there too: an identifier leaves it once its user made no request for as long as `storage.retention`.
 
 - When the web server and the console run as different users, each keeps and flushes its own buffer.
 - `buffer_dir` must exist and be writable by every user that runs PHP: give it the permissions of `/tmp` (mode `1777`, sticky) rather than a plain `0777`. JMonitor never creates it: while it is missing, the system temporary directory is used instead and a warning is logged once.
 - When the subdirectory cannot be used, nothing is recorded and the page shows `Buffer directory unusable`.
+- A write reads what waits 4 MB at a time, and stores each part before it reads the next. When PHP stops a write, on its memory or time limit for instance, the next one reads the first file of that part alone. A file that stops a write alone is thrown away, and a warning says so in the logs.
 
 ## The database
 
@@ -132,13 +133,13 @@ Recording needs a Doctrine DBAL connection, `default` unless `storage.connection
 - Tables left without their version row, after `jmonitor_keys` was emptied by hand for instance, are repaired and keep their figures. The names that table held (routes, query texts, users…) come back as they are recorded again; one that is never recorded again stays lost.
 - If the database user of your application is not allowed to create tables, run `php bin/console jmonitor:setup` at deployment with a user that is. It creates, upgrades or repairs the two tables, or tells you they are up to date.
 
-**Retention.** The figures are kept `storage.retention` seconds, 7 days by default and at most. A period longer than the retention is neither recorded nor offered on the page: a retention of 3 days keeps what `24h` shows, not more.
+**Retention.** The figures are kept `storage.retention` seconds, 7 days by default and at most, and the names they go with (a route, the text of a query, the identifier of a user) a day longer. What is too old is deleted by the writes, every 5 minutes: an application that records nothing deletes nothing. A period longer than the retention is neither recorded nor offered on the page: a retention of 3 days keeps what `24h` shows, not more.
 
 **Size.** The JMonitor screen, opened by the version in the header, shows the room the two tables take and the rows they hold. MySQL, MariaDB and PostgreSQL estimate the rows of a table, shown with `~`; SQLite counts them.
 
 ### Deleting all data
 
-`Delete all data`, on the JMonitor screen, empties both tables but the row of their version, and throws away what waits in the buffer of the server and the user that answer the page. A buffer of another server or another user is written later, as usual. The action asks first, and says whether the database gives the room back:
+`Delete all data`, on the JMonitor screen, empties both tables but the row of their version, and throws away what the buffer directory holds of the data, for the server and the user that answer the page: what waits to be written, the texts of the queries and the identifiers of the users. The directory of another server or another user keeps its own, and what waits there is written later, as usual. The action asks first, and says whether the database gives the room back:
 
 - PostgreSQL gives it back.
 - MySQL and MariaDB give it back with `innodb_file_per_table`, on by default. The tables are emptied with `TRUNCATE`, which needs the `DROP` privilege: without it they are emptied row by row, the room is kept for the next rows, and a warning says so in the logs.

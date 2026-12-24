@@ -11,6 +11,7 @@ What JMonitor does not do, or does not see. Each line is a choice or a limit tha
 ## The database
 
 - `Delete all data` gives the room back to the disk on PostgreSQL, and on MySQL or MariaDB with `innodb_file_per_table` and the `DROP` privilege; never on SQLite. See [Deleting all data](recording.md#deleting-all-data).
+- `Delete all data` only empties the buffer directory of the server and the user that answer the page. With several web servers, or a console that runs as another user, the others keep the texts of the queries and the identifiers of the users they hold, until those are no longer recorded.
 
 ## What is not recorded
 

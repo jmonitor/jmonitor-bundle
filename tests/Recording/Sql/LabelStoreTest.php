@@ -179,6 +179,31 @@ final class LabelStoreTest extends TestCase
         static::assertTrue($store->write('4444444444444444', 'SELECT 4'));
     }
 
+    public function testClearingDeletesEveryTextAndLetsAFullStoreWriteAgain(): void
+    {
+        $store = new LabelStore($this->directory, 2);
+        $ids = ['1111111111111111', '2222222222222222'];
+        foreach ($ids as $id) {
+            $store->write($id, 'SELECT ' . $id);
+        }
+        $store->prune($ids, time());
+        $labels = $this->directory->path() . '/labels';
+        file_put_contents($labels . '/.tmp-0123456789ab', 'SELECT half');
+        file_put_contents($labels . '/not-a-label', 'kept');
+
+        $store->clear();
+
+        static::assertSame(['.', '..', 'not-a-label'], scandir($labels));
+        static::assertTrue($store->write('3333333333333333', 'SELECT 3'));
+    }
+
+    public function testClearingWithoutAnyTextDoesNothing(): void
+    {
+        (new LabelStore($this->directory))->clear();
+
+        static::assertDirectoryDoesNotExist($this->directory->path() . '/labels');
+    }
+
     public function testAnUnusableDirectoryRefusesEverythingQuietly(): void
     {
         touch($this->dir . '/file');

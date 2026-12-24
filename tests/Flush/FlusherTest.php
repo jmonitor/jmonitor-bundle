@@ -514,7 +514,7 @@ final class FlusherTest extends TestCase
         $files = glob($this->dir . '/*/hot-keys.json') ?: [];
         static::assertCount(1, $files);
         $registry = json_decode((string) file_get_contents($files[0]), true);
-        static::assertSame([['abc', 24.0, true]], $registry['families']['query']['keys']);
+        static::assertSame([['abc', 24.0, true, 1011]], $registry['families']['query']['keys']);
     }
 
     public function testTheRecorderIsPausedDuringTheWholeFlush(): void
@@ -913,6 +913,27 @@ final class FlusherTest extends TestCase
         static::assertSame(2, $storage->stores);
         static::assertSame(3, $this->storedRequests());
         static::assertSame([[Period::OneHour->bucketSeconds(), '960', 2, 100.0, 50.0]], $this->storedMeasures(Metric::SYSTEM_MEMORY, Period::OneHour));
+    }
+
+    public function testABacklogIsStoredBatchByBatchWithTheMeasureOfTheServerCountedOnce(): void
+    {
+        $entry = new Entry(Entry::TYPE_REQUEST, 'GET app_home', 1000.0, 20.0, ['status' => 200]);
+        $directory = new BufferDirectory($this->dir, 'app');
+        $buffer = new FileBuffer($directory, 10, $this->clock, 4 * \strlen($entry->toLine() . "\n"));
+        for ($i = 0; $i < 3; ++$i) {
+            $buffer->append($entry);
+            $this->clock->sleep(10);
+        }
+        $this->clock->sleep(1);
+        $storage = $this->spyStorage($this->dbalStorage());
+        $flusher = new Flusher($buffer, new Aggregator(500), $storage, new FlushLock($directory, 10, $this->clock), $this->clock, null, 300, server: $this->serverMeasure());
+
+        static::assertTrue($flusher->flush());
+
+        static::assertSame(3, $storage->stores);
+        static::assertSame(3, $this->storedRequests());
+        static::assertSame([1], array_column($this->storedMeasures(Metric::SYSTEM_MEMORY, Period::OneHour), 2));
+        static::assertSame([], glob($this->dir . '/*/*.ndjson'));
     }
 
     public function testAFlushWithoutMeasureNorEntryStoresNothing(): void

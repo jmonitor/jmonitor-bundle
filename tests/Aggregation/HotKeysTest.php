@@ -73,6 +73,51 @@ final class HotKeysTest extends TestCase
         static::assertNotContains('old', $registry->keys(Family::Query));
     }
 
+    public function testAKeyNotSeenForLongerThanTheFiguresAreKeptIsForgotten(): void
+    {
+        $registry = new HotKeys(new BufferDirectory($this->dir, 'app'), $this->clock, forgetAfterSeconds: 7 * 86400);
+        $registry->select(Family::User, ['alice@example.com' => 100.0, 'bob@example.com' => 1.0], 200);
+        $registry->commit();
+        $file = $this->dir . '/jmonitor-app-u' . posix_geteuid() . '/hot-keys.json';
+
+        $this->clock->sleep(7 * 86400);
+        $registry->select(Family::User, ['bob@example.com' => 1.0], 200);
+        static::assertSame(['alice@example.com', 'bob@example.com'], $this->sorted($registry->keys(Family::User)));
+
+        $this->clock->sleep(1);
+        $registry->select(Family::User, ['bob@example.com' => 1.0], 200);
+        $registry->commit();
+
+        static::assertSame(['bob@example.com'], $registry->keys(Family::User));
+        static::assertStringNotContainsString('alice', (string) file_get_contents($file));
+        static::assertSame(['bob@example.com'], $this->registry()->keys(Family::User));
+    }
+
+    public function testAFlushThatSeesNoKeyOfAFamilyStillForgetsItsOldOnes(): void
+    {
+        $registry = $this->registry();
+        $registry->select(Family::User, ['alice@example.com' => 100.0], 200);
+        $this->clock->sleep(7 * 86400 + 1);
+
+        static::assertSame([], $registry->select(Family::User, [], 200));
+        static::assertSame([], $registry->keys(Family::User));
+    }
+
+    public function testForgettingDeletesTheRegisterWithWhatWasReadOfIt(): void
+    {
+        $registry = $this->registry();
+        $registry->select(Family::User, ['alice@example.com' => 100.0], 200);
+        $registry->commit();
+        $directory = $this->dir . '/jmonitor-app-u' . posix_geteuid();
+        file_put_contents($directory . '/hot-keys.json.tmp', '{"alice@example.com"');
+
+        $registry->forget();
+
+        static::assertSame([], glob($directory . '/hot-keys*'));
+        static::assertSame([], $registry->keys(Family::User));
+        static::assertSame([], $this->registry()->keys(Family::User));
+    }
+
     public function testFamiliesDoNotShareTheirCounters(): void
     {
         $registry = $this->registry();
@@ -122,7 +167,7 @@ final class HotKeysTest extends TestCase
 
     public function testACorruptFileStartsAnEmptyRegistry(): void
     {
-        foreach (['{oops', '[]', '{"version":99,"families":[]}', '{"version":1,"families":{"query":{"at":"x","keys":7}}}'] as $content) {
+        foreach (['{oops', '[]', '{"version":99,"families":[]}', '{"version":2,"families":{"query":{"at":"x","keys":7}}}', '{"version":1,"families":{"query":{"at":1000,"keys":[["old",1.0,true]]}}}', '{"version":2,"families":{"query":{"at":1000,"keys":[["old",1.0,true]]}}}'] as $content) {
             $directory = new BufferDirectory($this->dir, 'app');
             file_put_contents($directory->path() . '/hot-keys.json', $content);
             $registry = new HotKeys($directory, $this->clock);

@@ -11,6 +11,9 @@ interface BufferInterface
     public function append(Entry $entry): void;
 
     /**
+     * The consumer is called once per batch of entries, several times when much waits. What a call returned from is
+     * not handed again, even when a later call throws.
+     *
      * @param callable(iterable<Entry>): void $consumer
      * @param bool $includeCurrent also drain the slot still being written
      *

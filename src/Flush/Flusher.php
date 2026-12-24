@@ -89,12 +89,13 @@ final class Flusher
                 }
 
                 $measures = $this->measures();
-                $drained = false;
-                $this->buffer->drain(function (iterable $entries) use ($measures, &$drained): void {
-                    $drained = true;
-                    $this->store($entries, $measures);
+                // The buffer hands a backlog in several batches: the measures of the server go with the first one only.
+                $this->buffer->drain(function (iterable $entries) use (&$measures): void {
+                    $batch = $measures ?? [];
+                    $measures = null;
+                    $this->store($entries, $batch);
                 }, $includeCurrent);
-                if (!$drained && $measures !== []) {
+                if ($measures !== null && $measures !== []) {
                     $this->store([], $measures);
                 }
                 $this->purgeIfDue();
@@ -176,7 +177,7 @@ final class Flusher
         $now = $this->clock->now()->getTimestamp();
         $labels = $this->labels?->labelsFor($aggregates, $now) ?? [];
         $this->storage->store($aggregates, $now, $labels);
-        $this->stored = $aggregates !== [];
+        $this->stored = $this->stored || $aggregates !== [];
 
         $this->confirmLabels($labels, $now);
 
