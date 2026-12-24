@@ -11,6 +11,7 @@ use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 final class RedactingLoggerTest extends TestCase
@@ -84,6 +85,24 @@ final class RedactingLoggerTest extends TestCase
         (new RedactingLogger($inner))->notice('JMonitor flushes its buffer again.', $context);
 
         self::assertSame([['notice', 'JMonitor flushes its buffer again.', $context]], $inner->cleanLogs());
+    }
+
+    public function testALogThatCannotBeWrittenIsLost(): void
+    {
+        $inner = new class extends AbstractLogger {
+            public int $calls = 0;
+
+            public function log($level, $message, array $context = []): void
+            {
+                ++$this->calls;
+
+                throw new \UnexpectedValueException('The stream or file "/var/log/prod.log" could not be opened in append mode.');
+            }
+        };
+
+        (new RedactingLogger($inner))->error('JMonitor could not flush its buffer.', ['exception' => new \RuntimeException('Connection refused')]);
+
+        self::assertSame(1, $inner->calls);
     }
 
     public function testWithoutALoggerNothingIsLogged(): void
