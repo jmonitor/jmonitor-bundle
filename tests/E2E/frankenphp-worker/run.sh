@@ -88,8 +88,8 @@ captures_round() {
 
 $COMPOSE build --quiet app
 
-# The readiness check flushed, so no flush is due for an hour and the lines stay in the buffer files.
-start 3600
+# The readiness check flushed, so no flush is due for five minutes and the lines stay in the buffer files.
+start 300
 
 sleep 5
 for i in 1 2 3 4; do
