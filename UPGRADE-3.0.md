@@ -79,7 +79,7 @@ The stack is no longer configured: it is detected from your application, and rea
 The pages of `jmonitor/easyadmin-bundle` are now part of this bundle, behind the `jmonitor.easyadmin` option. That option refuses to work while `jmonitor/easyadmin-bundle` is installed: both declare the same routes.
 
 1. Delete the `jmonitor_easyadmin` configuration: Symfony refuses to boot with a configuration no bundle reads.
-2. Swap the packages:
+2. Swap the packages. The bundle conflicts with `doctrine/dbal` older than 3.8: update it first if needed.
 
    ```bash
    composer remove jmonitor/easyadmin-bundle
@@ -88,7 +88,7 @@ The pages of `jmonitor/easyadmin-bundle` are now part of this bundle, behind the
 
    Without Symfony Flex, remove the line of the former bundle from `config/bundles.php` and add the one of this bundle: see [Installation](README.md#installation).
 
-3. Update EasyAdmin to 5.11.2 or later, and Doctrine DBAL to 3.8 or later, if needed.
+3. Update EasyAdmin to 5.11.2 or later if needed.
 4. Turn the option on, with `easyadmin: true` or with the permission you had:
 
    ```yaml
