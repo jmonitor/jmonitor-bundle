@@ -9,6 +9,9 @@ use Psr\Clock\ClockInterface;
 
 final class FileBuffer implements BufferInterface
 {
+    private const STOPPED_DRAIN = 'draining';
+    private const PRESSURE_SHARE = 4;
+
     public function __construct(
         private readonly BufferDirectory $directory,
         private readonly int $slotSeconds,
@@ -45,7 +48,7 @@ final class FileBuffer implements BufferInterface
             clearstatcache(true, $path);
 
             return filesize($path) ?: 0;
-        }) >= intdiv($this->maxSlotBytes, 4);
+        }) >= intdiv($this->maxSlotBytes, self::PRESSURE_SHARE);
     }
 
     /** @return ?int the size of the entries not stored yet, null when nothing can be appended */
@@ -84,6 +87,11 @@ final class FileBuffer implements BufferInterface
         $now = $this->clock->now()->getTimestamp();
         $slots = $this->slotFiles($directory);
 
+        $stopped = $this->stoppedDrain($directory);
+        if ($stopped !== null) {
+            $slots = $this->afterStoppedDrain($slots, $stopped, $now);
+        }
+
         $files = [];
         foreach ($slots as ['start' => $start, 'path' => $path, 'taken' => $taken]) {
             if (\count($files) === $this->maxSlotsPerDrain) {
@@ -110,24 +118,152 @@ final class FileBuffer implements BufferInterface
         }
 
         $count = 0;
+        $handed = [];
+        $witness = $directory . '/' . self::STOPPED_DRAIN;
 
         try {
-            $consumer($this->read($files, $count));
+            foreach ($this->batches($files, $stopped !== null && !self::stoppedOnItsFile($stopped)) as $alone => $batch) {
+                $trace = ['alone' => $alone === 1, 'files' => array_map(basename(...), $batch)];
+                $mark = static function (bool $reading) use ($witness, $trace): void {
+                    BufferDirectory::quietly(static fn(): int|false => file_put_contents($witness, json_encode(['reading' => $reading] + $trace)));
+                };
+
+                $mark(false);
+                $consumer($this->read($batch, $count, static fn() => $mark(true)), static fn() => $mark(false));
+
+                foreach ($batch as $file) {
+                    self::discard($file);
+                    $handed[$file] = true;
+                }
+            }
         } catch (\Throwable $e) {
             foreach ($slots as ['start' => $start, 'path' => $path]) {
-                if ($now - $start - $this->slotSeconds > $this->maxSlotAge) {
+                if (!isset($handed[$path]) && $this->isTooOld($start, $now)) {
                     self::discard($path);
                 }
             }
 
             throw $e;
-        }
-
-        foreach ($files as $file) {
-            self::discard($file);
+        } finally {
+            BufferDirectory::quietly(static fn(): bool => unlink($witness));
         }
 
         return $count;
+    }
+
+    /**
+     * The files a drain was reading when PHP stopped it, on a memory or time limit or a kill: nothing ran after it,
+     * so only the file it left tells.
+     *
+     * @return ?array{alone: bool, reading: bool, files: list<string>} null when the last drain ended
+     */
+    private function stoppedDrain(string $directory): ?array
+    {
+        $witness = $directory . '/' . self::STOPPED_DRAIN;
+        $content = BufferDirectory::quietly(static fn(): string|false => is_file($witness) ? file_get_contents($witness) : false);
+        if ($content === false) {
+            return null;
+        }
+
+        BufferDirectory::quietly(static fn(): bool => unlink($witness));
+
+        $data = json_decode($content, true);
+        if (!\is_array($data) || !\is_bool($data['alone'] ?? null) || !\is_bool($data['reading'] ?? null) || !\is_array($data['files'] ?? null)) {
+            return ['alone' => false, 'reading' => false, 'files' => []];
+        }
+
+        return ['alone' => $data['alone'], 'reading' => $data['reading'], 'files' => array_values(array_filter($data['files'], \is_string(...)))];
+    }
+
+    /**
+     * Only a stop while its entries were read is blamed on a file: one that came before, or once the consumer said
+     * it had read them through, has another cause, a database that does not answer for one.
+     *
+     * @param array{alone: bool, reading: bool, files: list<string>} $stopped
+     */
+    private static function stoppedOnItsFile(array $stopped): bool
+    {
+        return $stopped['alone'] && $stopped['reading'];
+    }
+
+    /**
+     * A stopped drain is a failed one: the slots older than the maximum age go. A file that stopped a drain it was
+     * alone in, while it was read, goes too, or every drain to come would stop on it.
+     *
+     * @param list<array{start: int, path: string, taken: bool}>     $slots
+     * @param array{alone: bool, reading: bool, files: list<string>} $stopped
+     *
+     * @return list<array{start: int, path: string, taken: bool}>
+     */
+    private function afterStoppedDrain(array $slots, array $stopped, int $now): array
+    {
+        $fatal = self::stoppedOnItsFile($stopped) ? array_flip($stopped['files']) : [];
+        $kept = [];
+
+        foreach ($slots as $slot) {
+            if (isset($fatal[basename($slot['path'])])) {
+                $bytes = BufferDirectory::quietly(static fn(): int => filesize($slot['path']) ?: 0);
+                self::discard($slot['path']);
+                $this->directory->warn(\sprintf('JMonitor threw away %d bytes of buffered measures: PHP stopped the flush twice while it read them, the second time on that file alone. A memory or time limit of PHP too low for the traffic is the usual cause.', $bytes));
+
+                continue;
+            }
+
+            if ($this->isTooOld($slot['start'], $now)) {
+                self::discard($slot['path']);
+
+                continue;
+            }
+
+            $kept[] = $slot;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * What one call of the consumer reads is bounded, whatever waits: a backlog is handed batch by batch, each one
+     * discarded once its call returned. After a stopped drain that threw no file away, the first file is handed alone.
+     *
+     * @param non-empty-list<string> $files
+     *
+     * @return \Generator<int, non-empty-list<string>> the batches, under the key 1 for the file handed alone
+     */
+    private function batches(array $files, bool $firstAlone): \Generator
+    {
+        if ($firstAlone) {
+            yield 1 => [array_shift($files)];
+        }
+
+        $budget = intdiv($this->maxSlotBytes, self::PRESSURE_SHARE);
+        $batch = [];
+        $bytes = 0;
+
+        foreach ($files as $file) {
+            $size = BufferDirectory::quietly(static function () use ($file): int {
+                clearstatcache(true, $file);
+
+                return filesize($file) ?: 0;
+            });
+
+            if ($batch !== [] && $bytes + $size > $budget) {
+                yield 0 => $batch;
+                $batch = [];
+                $bytes = 0;
+            }
+
+            $batch[] = $file;
+            $bytes += $size;
+        }
+
+        if ($batch !== []) {
+            yield 0 => $batch;
+        }
+    }
+
+    private function isTooOld(int $start, int $now): bool
+    {
+        return $now - $start - $this->slotSeconds > $this->maxSlotAge;
     }
 
     private function currentSlot(string $directory): string
@@ -208,12 +344,15 @@ final class FileBuffer implements BufferInterface
     }
 
     /**
-     * @param list<string> $files
+     * @param list<string>     $files
+     * @param \Closure(): void $started called when the first entry is asked for
      *
      * @return \Generator<int, Entry>
      */
-    private function read(array $files, int &$count): \Generator
+    private function read(array $files, int &$count, \Closure $started): \Generator
     {
+        $started();
+
         foreach ($files as $file) {
             $handle = BufferDirectory::quietly(static fn(): mixed => fopen($file, 'r'));
             if ($handle === false) {

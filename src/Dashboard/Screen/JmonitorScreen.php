@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Dashboard\Screen;
 
+use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
@@ -29,6 +30,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Flush\FlushLock;
+use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\StorageTablesInterface;
@@ -56,6 +58,8 @@ final class JmonitorScreen implements BlockScreenInterface, DetailScreenInterfac
         private readonly ?BufferDirectory $directory = null,
         private readonly ?FlushFailures $failures = null,
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?HotKeys $hotKeys = null,
+        private readonly ?LabelStore $labels = null,
     ) {}
 
     public function id(): string
@@ -138,6 +142,8 @@ final class JmonitorScreen implements BlockScreenInterface, DetailScreenInterfac
             $this->logger?->warning('JMonitor emptied its tables row by row, as the database refused TRUNCATE, which needs the DROP privilege on MySQL and MariaDB: the database keeps their room.');
         }
         $this->buffer?->discardPending();
+        $this->hotKeys?->forget();
+        $this->labels?->clear();
         $this->usage = null;
     }
 

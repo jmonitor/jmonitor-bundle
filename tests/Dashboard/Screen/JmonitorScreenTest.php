@@ -26,6 +26,11 @@ use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Flush\FlushFailures;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
+use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
+use Jmonitor\JmonitorBundle\Aggregation\Family;
+use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
+use Jmonitor\JmonitorBundle\Recording\Entry;
+use Jmonitor\JmonitorBundle\Recording\Sql\LabelStore;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
@@ -133,6 +138,31 @@ final class JmonitorScreenTest extends TestCase
 
         static::assertSame(1, $tables->cleared);
         static::assertSame('0', self::totals($screen)['Rows']);
+    }
+
+    public function testDeletingAlsoEmptiesWhatTheBufferDirectoryKeepsOfTheData(): void
+    {
+        $dir = sys_get_temp_dir() . '/jmonitor-screen-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $directory = new BufferDirectory($dir, 'app');
+        $clock = new MockClock('@' . self::NOW);
+        $buffer = new FileBuffer($directory, 10, $clock);
+        $buffer->append(new Entry(Entry::TYPE_REQUEST, 'GET app_home', (float) self::NOW, 1.0));
+        $hotKeys = new HotKeys($directory, $clock);
+        $hotKeys->select(Family::User, ['alice@example.com' => 1.0], 200);
+        $hotKeys->commit();
+        $labels = new LabelStore($directory);
+        $labels->write('0123456789abcdef', 'SELECT * FROM customer WHERE email = ?');
+
+        try {
+            (new JmonitorScreen(new FakeTables([]), self::versions(), $buffer, hotKeys: $hotKeys, labels: $labels))->run('delete');
+
+            static::assertSame([], glob($directory->path() . '/*.ndjson'));
+            static::assertFileDoesNotExist($directory->path() . '/hot-keys.json');
+            static::assertSame(['.', '..'], scandir($directory->path() . '/labels'));
+        } finally {
+            (new Filesystem())->remove($dir);
+        }
     }
 
     public function testADeletionRowByRowWhereTheRoomWasPromisedIsLogged(): void

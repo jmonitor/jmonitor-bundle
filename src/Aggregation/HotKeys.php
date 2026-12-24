@@ -13,9 +13,9 @@ use Psr\Clock\ClockInterface;
 final class HotKeys
 {
     private const FILE = 'hot-keys.json';
-    private const VERSION = 1;
+    private const VERSION = 2;
 
-    /** @var array<string, array{at: int, scores: array<string, float>, kept: array<string, true>}>|null */
+    /** @var array<string, array{at: int, scores: array<string, float>, kept: array<string, true>, seen: array<string, int>}>|null */
     private ?array $families = null;
 
     public function __construct(
@@ -23,6 +23,7 @@ final class HotKeys
         private readonly ClockInterface $clock,
         private readonly int $capacity = 1000,
         private readonly int $halfLifeSeconds = 3600,
+        private readonly int $forgetAfterSeconds = Period::SevenDays->value,
     ) {}
 
     /**
@@ -36,6 +37,7 @@ final class HotKeys
         $state = $this->state($family);
         $scores = self::decayed($state['scores'], $now - $state['at'], $this->halfLifeSeconds);
         $kept = $state['kept'];
+        $seen = $state['seen'];
 
         foreach ($weights as $key => $weight) {
             if (preg_match('//u', (string) $key) !== 1) {
@@ -43,11 +45,19 @@ final class HotKeys
             }
 
             $scores[$key] = ($scores[$key] ?? 0.0) + (is_finite($weight) ? max(0.0, $weight) : 0.0);
+            $seen[$key] = $now;
+        }
+
+        // A key holds a name taken from the data, the identifier of a user for one: it is not kept longer than the figures.
+        foreach ($seen as $key => $at) {
+            if ($now - $at > $this->forgetAfterSeconds) {
+                unset($scores[$key], $kept[$key], $seen[$key]);
+            }
         }
 
         $ranked = self::ranked($scores);
         foreach (\array_slice($ranked, $this->capacity) as $key) {
-            unset($scores[$key], $kept[$key]);
+            unset($scores[$key], $kept[$key], $seen[$key]);
         }
         $ranked = \array_slice($ranked, 0, $this->capacity);
 
@@ -73,7 +83,7 @@ final class HotKeys
             $kept[$candidate] = true;
         }
 
-        $this->families[$family->value] = ['at' => $now, 'scores' => $scores, 'kept' => $kept];
+        $this->families[$family->value] = ['at' => $now, 'scores' => $scores, 'kept' => $kept, 'seen' => $seen];
 
         $selected = [];
         foreach ($ranked as $key) {
@@ -110,10 +120,10 @@ final class HotKeys
         }
 
         $families = [];
-        foreach ($this->families as $name => ['at' => $at, 'scores' => $scores, 'kept' => $kept]) {
+        foreach ($this->families as $name => ['at' => $at, 'scores' => $scores, 'kept' => $kept, 'seen' => $seen]) {
             $keys = [];
             foreach ($scores as $key => $score) {
-                $keys[] = [(string) $key, $score, isset($kept[$key])];
+                $keys[] = [(string) $key, $score, isset($kept[$key]), $seen[$key] ?? $at];
             }
             $families[$name] = ['at' => $at, 'keys' => $keys];
         }
@@ -156,17 +166,37 @@ final class HotKeys
     }
 
     /**
-     * @return array{at: int, scores: array<string, float>, kept: array<string, true>}
+     * Forgets every key, those of the users included: the register is deleted with what was read of it.
+     */
+    public function forget(): void
+    {
+        $this->families = null;
+
+        $directory = $this->directory->path();
+        if ($directory === null) {
+            return;
+        }
+
+        $file = $directory . '/' . self::FILE;
+        BufferDirectory::quietly(static function () use ($file): void {
+            foreach ([$file, $file . '.tmp'] as $path) {
+                is_file($path) && unlink($path);
+            }
+        });
+    }
+
+    /**
+     * @return array{at: int, scores: array<string, float>, kept: array<string, true>, seen: array<string, int>}
      */
     private function state(Family $family): array
     {
         $this->families ??= $this->load();
 
-        return $this->families[$family->value] ?? ['at' => $this->clock->now()->getTimestamp(), 'scores' => [], 'kept' => []];
+        return $this->families[$family->value] ?? ['at' => $this->clock->now()->getTimestamp(), 'scores' => [], 'kept' => [], 'seen' => []];
     }
 
     /**
-     * @return array<string, array{at: int, scores: array<string, float>, kept: array<string, true>}>
+     * @return array<string, array{at: int, scores: array<string, float>, kept: array<string, true>, seen: array<string, int>}>
      */
     private function load(): array
     {
@@ -194,22 +224,24 @@ final class HotKeys
 
             $scores = [];
             $kept = [];
+            $seen = [];
             foreach ($family['keys'] as $entry) {
-                if (!\is_array($entry) || !\is_string($entry[0] ?? null) || !\is_float($entry[1] ?? null) || !is_finite($entry[1]) || $entry[1] < 0 || !\is_bool($entry[2] ?? null)) {
+                if (!\is_array($entry) || !\is_string($entry[0] ?? null) || !\is_float($entry[1] ?? null) || !is_finite($entry[1]) || $entry[1] < 0 || !\is_bool($entry[2] ?? null) || !\is_int($entry[3] ?? null)) {
                     continue;
                 }
 
                 $scores[$entry[0]] = $entry[1];
+                $seen[$entry[0]] = $entry[3];
                 if ($entry[2]) {
                     $kept[$entry[0]] = true;
                 }
             }
 
             foreach (\array_slice(self::ranked($scores), $this->capacity) as $key) {
-                unset($scores[$key], $kept[$key]);
+                unset($scores[$key], $kept[$key], $seen[$key]);
             }
 
-            $families[(string) $name] = ['at' => $family['at'], 'scores' => $scores, 'kept' => $kept];
+            $families[(string) $name] = ['at' => $family['at'], 'scores' => $scores, 'kept' => $kept, 'seen' => $seen];
         }
 
         return $families;

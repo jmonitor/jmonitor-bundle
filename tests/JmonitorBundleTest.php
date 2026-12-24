@@ -325,12 +325,12 @@ class JmonitorBundleTest extends TestCase
         $this->loadBundle(['storage' => ['retention' => 604801]]);
     }
 
-    public function testFlushIntervalIsAtMostOneHour(): void
+    public function testFlushIntervalIsAtMostFiveMinutes(): void
     {
-        static::assertSame(3600, $this->loadBundle(['recording' => ['flush_interval' => 3600]])->getParameter('jmonitor.recording.flush_interval'));
+        static::assertSame(300, $this->loadBundle(['recording' => ['flush_interval' => 300]])->getParameter('jmonitor.recording.flush_interval'));
 
         $this->expectException(InvalidConfigurationException::class);
-        $this->loadBundle(['recording' => ['flush_interval' => 3601]]);
+        $this->loadBundle(['recording' => ['flush_interval' => 301]]);
     }
 
     private const SQL_SERVICES = [Middleware::class, QueryDigester::class, LabelStore::class, LabelSync::class];

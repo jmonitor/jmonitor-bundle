@@ -8,7 +8,10 @@ use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
 use Jmonitor\JmonitorBundle\Buffer\FileBuffer;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Filesystem\Filesystem;
@@ -713,6 +716,231 @@ final class FileBufferTest extends TestCase
 
         clearstatcache();
         static::assertSame(0o600, fileperms($this->private . '/1000.ndjson') & 0o777);
+    }
+
+    public function testABacklogIsHandedInBatchesEachDiscardedOnceItsCallReturned(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->backlog($clock, 5);
+
+        $batches = [];
+        try {
+            $buffer->drain(static function (iterable $entries) use (&$batches): void {
+                $batches[] = array_map(static fn(Entry $entry): string => $entry->key, iterator_to_array($entries, false));
+                if (\count($batches) === 2) {
+                    throw new \RuntimeException('database down');
+                }
+            });
+            static::fail('The exception should propagate.');
+        } catch (\RuntimeException $e) {
+            static::assertSame('database down', $e->getMessage());
+        }
+
+        static::assertSame([['slot0', 'slot1'], ['slot2', 'slot3']], $batches);
+        static::assertSame(['1020.ndjson', '1030.ndjson', '1040.ndjson'], $this->files());
+
+        $keys = [];
+        static::assertSame(3, $buffer->drain($this->consumer($keys)));
+        static::assertSame(['slot2', 'slot3', 'slot4'], $keys);
+        static::assertSame([], $this->files());
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testADrainPhpStoppedIsTriedAgainOnItsFirstSlotAlone(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->backlog($clock, 3, 1 << 20);
+
+        $this->drainStoppedByPhp($buffer);
+        static::assertSame(['1000.ndjson', '1010.ndjson', '1020.ndjson', 'draining'], $this->files());
+
+        $batches = [];
+        $count = $buffer->drain(static function (iterable $entries) use (&$batches): void {
+            $batches[] = array_map(static fn(Entry $entry): string => $entry->key, iterator_to_array($entries, false));
+        });
+
+        static::assertSame(3, $count);
+        static::assertSame([['slot0'], ['slot1', 'slot2']], $batches);
+        static::assertSame([], $this->files());
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testASlotThatStopsADrainAloneWhileItIsReadIsThrownAway(): void
+    {
+        $clock = new MockClock('@1000');
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->warnings[] = $level . ': ' . $message;
+            }
+        };
+        $buffer = $this->backlog($clock, 3, 1 << 20, $logger);
+
+        $this->drainStoppedByPhp($buffer);
+        $this->drainStoppedByPhp($buffer);
+        static::assertSame([], $logger->warnings);
+
+        $keys = [];
+        static::assertSame(2, $buffer->drain($this->consumer($keys)));
+
+        static::assertSame(['slot1', 'slot2'], $keys);
+        static::assertSame([], $this->files());
+        static::assertCount(1, $logger->warnings);
+        static::assertStringStartsWith('warning: JMonitor threw away ' . \strlen($this->entry('slot0')->toLine() . "\n") . ' bytes of buffered measures', $logger->warnings[0]);
+    }
+
+    /**
+     * A database that does not answer stops PHP before the entries are read, or once they are: the file is not the cause.
+     */
+    #[RequiresPhpExtension('pcntl')]
+    #[DataProvider('stopsOutsideTheRead')]
+    public function testASlotIsKeptWhenTheDrainsStoppedOutsideItsRead(string $stoppedAt): void
+    {
+        $clock = new MockClock('@1000');
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->warnings[] = $level . ': ' . $message;
+            }
+        };
+        $buffer = $this->backlog($clock, 3, 1 << 20, $logger);
+
+        for ($i = 0; $i < 4; ++$i) {
+            $this->drainStoppedByPhp($buffer, $stoppedAt);
+        }
+
+        $batches = [];
+        $count = $buffer->drain(static function (iterable $entries) use (&$batches): void {
+            $batches[] = array_map(static fn(Entry $entry): string => $entry->key, iterator_to_array($entries, false));
+        });
+
+        static::assertSame(3, $count);
+        static::assertSame([['slot0'], ['slot1', 'slot2']], $batches);
+        static::assertSame([], $logger->warnings);
+        static::assertSame([], $this->files());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function stopsOutsideTheRead(): iterable
+    {
+        yield 'before the first entry is asked for' => ['before'];
+        yield 'once the consumer said it read them through' => ['after'];
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testSlotsOlderThanMaxAgeAreDeletedAfterADrainPhpStopped(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->buffer($clock);
+        for ($i = 0; $i < 70; ++$i) {
+            $buffer->append($this->entry('old'));
+            $clock->sleep(10);
+        }
+        $clock->sleep(7200);
+        $buffer->append($this->entry('recent'));
+        $clock->sleep(11);
+
+        $this->drainStoppedByPhp($buffer);
+        static::assertCount(72, $this->files());
+
+        $keys = [];
+        static::assertSame(1, $buffer->drain($this->consumer($keys)));
+
+        static::assertSame(['recent'], $keys);
+        static::assertSame([], $this->files());
+    }
+
+    public function testAnUnreadableTraceOfAStoppedDrainStillHandsTheFirstSlotAlone(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->backlog($clock, 2, 1 << 20);
+        file_put_contents($this->private . '/draining', '{"alone":');
+
+        $batches = [];
+        $buffer->drain(static function (iterable $entries) use (&$batches): void {
+            $batches[] = array_map(static fn(Entry $entry): string => $entry->key, iterator_to_array($entries, false));
+        });
+
+        static::assertSame([['slot0'], ['slot1']], $batches);
+        static::assertSame([], $this->files());
+    }
+
+    public function testTheTraceOfAStoppedDrainNamesNoFileOutsideTheSlots(): void
+    {
+        $clock = new MockClock('@1000');
+        $buffer = $this->backlog($clock, 1, 1 << 20);
+        file_put_contents($this->private . '/hot-keys.json', '{}');
+        file_put_contents($this->private . '/draining', json_encode(['reading' => true, 'alone' => true, 'files' => ['hot-keys.json', '../outside', 7]]));
+
+        $keys = [];
+        static::assertSame(1, $buffer->drain($this->consumer($keys)));
+
+        static::assertSame(['slot0'], $keys);
+        static::assertSame(['hot-keys.json'], $this->files());
+    }
+
+    /**
+     * A buffer of slots of one entry each, "slot0" the oldest, all over. By default two of them fill a batch.
+     */
+    private function backlog(MockClock $clock, int $slots, ?int $maxSlotBytes = null, ?LoggerInterface $logger = null): FileBuffer
+    {
+        $maxSlotBytes ??= 4 * 2 * \strlen($this->entry('slot0')->toLine() . "\n");
+        $buffer = new FileBuffer(new BufferDirectory($this->dir, 'app', $logger), 10, $clock, $maxSlotBytes);
+        for ($i = 0; $i < $slots; ++$i) {
+            $buffer->append($this->entry('slot' . $i));
+            $clock->sleep(10);
+        }
+        $clock->sleep(1);
+
+        return $buffer;
+    }
+
+    /**
+     * Plays a memory or time limit, or a kill: PHP stops in the consumer, and nothing of the drain runs after.
+     *
+     * @param 'before'|'during'|'after' $stoppedAt before the entries are asked for, while they are read, or once the consumer said it read them
+     */
+    private function drainStoppedByPhp(FileBuffer $buffer, string $stoppedAt = 'during'): void
+    {
+        $pid = pcntl_fork();
+        static::assertNotSame(-1, $pid);
+
+        if ($pid === 0) {
+            try {
+                $buffer->drain(static function (iterable $entries, callable $read) use ($stoppedAt): void {
+                    if ($stoppedAt !== 'before') {
+                        foreach ($entries as $entry) {
+                            if ($stoppedAt === 'during') {
+                                posix_kill(posix_getpid(), \SIGKILL);
+                            }
+                        }
+                        $read();
+                    }
+                    posix_kill(posix_getpid(), \SIGKILL);
+                });
+            } finally {
+                posix_kill(posix_getpid(), \SIGKILL);
+            }
+        }
+
+        pcntl_waitpid($pid, $status);
+        static::assertTrue(pcntl_wifsignaled($status));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function files(): array
+    {
+        return array_map(basename(...), glob($this->private . '/*') ?: []);
     }
 
     /**

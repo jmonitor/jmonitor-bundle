@@ -91,7 +91,7 @@ jmonitor:
 | Commands, messages, scheduled tasks | per name or class: runs, duration, failures | the content of a message |
 | Users | **the identifier of the signed-in user**, with its requests | anything else about the user |
 
-The identifier of a user (`getUserIdentifier()`, often a username or an email address) is personal data, stored in clear in the database of your application: `recording.users: false` goes without it. Everything stays in your database, for 7 days at most, and never leaves your servers. The only outgoing calls of the bundle read public data: the support dates on endoflife.date and the latest releases on GitHub.
+The identifier of a user (`getUserIdentifier()`, often a username or an email address) is personal data, stored in clear in the database of your application: `recording.users: false` goes without it. Everything stays in your database and never leaves your servers. The figures are kept 7 days at most, and the names they go with, the identifier of a user included, a day longer: see [Retention](docs/recording.md#the-database). The only outgoing calls of the bundle read public data: the support dates on endoflife.date and the latest releases on GitHub.
 
 Your database never receives one write per request: the measures are buffered in files and written in batches, every 10 seconds by default. The details, and the few cases where a value can survive in a query text, are in [Recording](docs/recording.md).
 
@@ -105,7 +105,7 @@ jmonitor:
     logger: ~                    # name of a logger service; default: "logger", on the "jmonitor" channel with Monolog
     recording:
         enabled: ~               # default: true, except in the "test" environment
-        flush_interval: 10       # seconds between two writes to the database (3600 maximum)
+        flush_interval: 10       # seconds between two writes to the database (300 maximum)
         slow_threshold: 1000     # ms from which a request counts as slow
         ignore_routes: []        # route names not recorded, fnmatch patterns allowed (e.g. 'app_health*')
         buffer_dir: ~            # existing directory for the buffer; default: the system temporary directory

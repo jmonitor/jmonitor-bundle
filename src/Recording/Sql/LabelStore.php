@@ -131,6 +131,27 @@ final class LabelStore
     }
 
     /**
+     * Deletes every text: the one of a query comes back the next time a process that does not remember it runs it.
+     */
+    public function clear(): void
+    {
+        $base = $this->directory->path();
+        if ($base === null) {
+            return;
+        }
+
+        $directory = $base . '/' . self::DIRECTORY;
+
+        BufferDirectory::quietly(static function () use ($directory): void {
+            foreach ((is_dir($directory) ? scandir($directory) : false) ?: [] as $name) {
+                if (self::isValid($name) || $name === self::FULL || str_starts_with($name, self::TEMPORARY_PREFIX)) {
+                    unlink($directory . '/' . $name);
+                }
+            }
+        });
+    }
+
+    /**
      * @param list<string> $keepIds
      */
     public function prune(array $keepIds, int $now): void

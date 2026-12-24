@@ -73,6 +73,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
     $services->set(HotKeys::class)
         ->args([service(BufferDirectory::class), service('jmonitor.clock')])
+        ->arg('$forgetAfterSeconds', param('jmonitor.storage.retention'))
         ->tag('kernel.reset', ['method' => 'reset']);
 
     $services->set(Aggregator::class)
