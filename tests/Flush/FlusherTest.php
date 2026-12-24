@@ -672,6 +672,77 @@ final class FlusherTest extends TestCase
         static::assertFalse($labelStore->exists('fedcba9876543210'));
     }
 
+    public function testTheTextOfAQueryOnlyTheLastBatchHoldsIsNotPrunedBeforeThatBatch(): void
+    {
+        $clock = new MockClock('@' . (time() + LabelStore::STORE_EVERY + 60));
+        $directory = new BufferDirectory($this->dir, 'app');
+        $registry = new HotKeys($directory, $clock);
+        [$first, $second] = $this->writeLabels('SELECT 1', 'SELECT 2');
+        $entry = static fn(string $id): Entry => new Entry(Entry::TYPE_REQUEST, 'GET app_home', (float) $clock->now()->getTimestamp(), 20.0, [], [
+            new Entry(Entry::TYPE_QUERY, $id, (float) $clock->now()->getTimestamp(), 12.0, ['n' => 1, 'm' => 12.0]),
+        ]);
+        $buffer = new FileBuffer($directory, 10, $clock, 4 * \strlen($entry($first)->toLine() . "\n"));
+        $buffer->append($entry($first));
+        $clock->sleep(10);
+        $buffer->append($entry($second));
+        $clock->sleep(11);
+        $storage = $this->labelCapturingStorage();
+        $flusher = new Flusher($buffer, new Aggregator(500, $registry), $storage, new FlushLock($directory, 10, $clock), $clock, null, 300, $registry, null, new LabelSync(new LabelStore($directory), $registry));
+
+        static::assertTrue($flusher->flush());
+
+        static::assertSame([[$first => 'SELECT 1'], [$second => 'SELECT 2']], $storage->labels);
+    }
+
+    public function testTheBufferIsToldTheEntriesAreReadBeforeTheDatabaseIsWrittenTo(): void
+    {
+        $steps = new \ArrayObject();
+        $buffer = new class ($steps) implements BufferInterface {
+            /** @param \ArrayObject<int, string> $steps */
+            public function __construct(private readonly \ArrayObject $steps) {}
+
+            public function append(Entry $entry): void {}
+
+            public function drain(callable $consumer, bool $includeCurrent = false): int
+            {
+                $consumer((function (): \Generator {
+                    yield new Entry(Entry::TYPE_REQUEST, 'GET app_home', 1000.0, 1.0);
+                    $this->steps->append('entries read');
+                })(), fn() => $this->steps->append('told'));
+
+                return 1;
+            }
+
+            public function isUnderPressure(): bool
+            {
+                return false;
+            }
+        };
+        $storage = new class ($steps) implements StorageInterface {
+            /** @param \ArrayObject<int, string> $steps */
+            public function __construct(private readonly \ArrayObject $steps) {}
+
+            public function prepare(): bool
+            {
+                $this->steps->append('prepared');
+
+                return false;
+            }
+
+            public function store(array $aggregates, int $now, array $labels = []): void
+            {
+                $this->steps->append('stored');
+            }
+
+            public function purge(int $now): void {}
+        };
+        $flusher = new Flusher($buffer, new Aggregator(500), $storage, new FlushLock(new BufferDirectory($this->dir, 'app'), 10, $this->clock), $this->clock, null, 300);
+
+        static::assertTrue($flusher->flush());
+
+        static::assertSame(['prepared', 'entries read', 'told', 'stored'], $steps->getArrayCopy());
+    }
+
     public function testARepeatedQueryKeepsItsTextWhenItsOwnRowIsFoldedIntoOther(): void
     {
         $directory = new BufferDirectory($this->dir, 'app');

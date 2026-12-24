@@ -52,7 +52,13 @@ final class LabelSync
                 $this->labels->markStored((string) $id, $now);
             }
         }
+    }
 
+    /**
+     * Once per flush, after its last batch: the registry then holds the queries of every batch.
+     */
+    public function prune(int $now): void
+    {
         $repeated = array_filter(array_map(self::repeatedQuery(...), $this->hotKeys?->keys(Family::NPlusOne) ?? []));
         $this->labels->prune([...$this->hotKeys?->keys(Family::Query) ?? [], ...array_values($repeated)], $now);
     }

@@ -19,7 +19,6 @@ final class Flusher
     public const EXIT_FLOOR_SECONDS = 1;
 
     private ?\Throwable $lastFailure = null;
-    private bool $labelsConfirmed = false;
     private bool $bookkeepingFailureLogged = false;
     private bool $measureFailureLogged = false;
     private bool $stored = false;
@@ -76,7 +75,6 @@ final class Flusher
     private function run(bool $includeCurrent = false): bool
     {
         $this->lastFailure = null;
-        $this->labelsConfirmed = false;
         $this->stored = false;
         $acquired = false;
         $this->recorder?->pause();
@@ -90,18 +88,18 @@ final class Flusher
 
                 $measures = $this->measures();
                 // The buffer hands a backlog in several batches: the measures of the server go with the first one only.
-                $this->buffer->drain(function (iterable $entries) use (&$measures): void {
+                $this->buffer->drain(function (iterable $entries, ?callable $read = null) use (&$measures): void {
                     $batch = $measures ?? [];
                     $measures = null;
-                    $this->store($entries, $batch);
+                    $this->store($entries, $batch, $read);
                 }, $includeCurrent);
                 if ($measures !== null && $measures !== []) {
                     $this->store([], $measures);
                 }
                 $this->purgeIfDue();
             } finally {
-                if ($acquired && !$this->labelsConfirmed) {
-                    $this->confirmLabels([], null);
+                if ($acquired) {
+                    $this->pruneLabels();
                 }
                 $this->hotKeys?->reset();
                 $this->lock->release();
@@ -165,15 +163,19 @@ final class Flusher
     }
 
     /**
-     * @param iterable<Entry>  $entries
-     * @param list<Aggregate> $measures
+     * @param iterable<Entry>        $entries
+     * @param list<Aggregate>        $measures
+     * @param (callable(): void)|null $read     tells the buffer the entries are read through, before the database is written to
      */
-    private function store(iterable $entries, array $measures): void
+    private function store(iterable $entries, array $measures, ?callable $read = null): void
     {
         if ($this->storage->prepare()) {
             $this->forgetStoredLabels();
         }
         $aggregates = [...$this->aggregator->aggregate($entries), ...$measures];
+        if ($read !== null) {
+            $read();
+        }
         $now = $this->clock->now()->getTimestamp();
         $labels = $this->labels?->labelsFor($aggregates, $now) ?? [];
         $this->storage->store($aggregates, $now, $labels);
@@ -191,15 +193,19 @@ final class Flusher
     /**
      * @param array<string, ?string> $labels
      */
-    private function confirmLabels(array $labels, ?int $now): void
+    private function confirmLabels(array $labels, int $now): void
     {
-        $this->labelsConfirmed = true;
-        if ($this->labels === null) {
-            return;
-        }
-
         try {
-            $this->labels->confirm($labels, $now ?? $this->clock->now()->getTimestamp());
+            $this->labels?->confirm($labels, $now);
+        } catch (\Throwable $e) {
+            $this->logBookkeepingFailure($e);
+        }
+    }
+
+    private function pruneLabels(): void
+    {
+        try {
+            $this->labels?->prune($this->clock->now()->getTimestamp());
         } catch (\Throwable $e) {
             $this->logBookkeepingFailure($e);
         }

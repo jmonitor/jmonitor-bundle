@@ -119,7 +119,7 @@ What is recorded is first written to files, in a subdirectory of the system temp
 - When the web server and the console run as different users, each keeps and flushes its own buffer.
 - `buffer_dir` must exist and be writable by every user that runs PHP: give it the permissions of `/tmp` (mode `1777`, sticky) rather than a plain `0777`. JMonitor never creates it: while it is missing, the system temporary directory is used instead and a warning is logged once.
 - When the subdirectory cannot be used, nothing is recorded and the page shows `Buffer directory unusable`.
-- A write reads what waits 4 MB at a time, and stores each part before it reads the next. When PHP stops a write, on its memory or time limit for instance, the next one reads the first file of that part alone. A file that stops a write alone is thrown away, and a warning says so in the logs.
+- A write reads what waits 4 MB at a time, and stores each part before it reads the next. When PHP stops a write, on its memory or time limit for instance, the next one reads the first file of that part alone. A file that stops a write alone, while it is read, is thrown away, and a warning says so in the logs; a write stopped while it waits for the database keeps its files.
 
 ## The database
 

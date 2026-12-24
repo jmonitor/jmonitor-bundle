@@ -765,7 +765,7 @@ final class FileBufferTest extends TestCase
     }
 
     #[RequiresPhpExtension('pcntl')]
-    public function testASlotThatStopsADrainAloneIsThrownAway(): void
+    public function testASlotThatStopsADrainAloneWhileItIsReadIsThrownAway(): void
     {
         $clock = new MockClock('@1000');
         $logger = new class extends AbstractLogger {
@@ -790,6 +790,49 @@ final class FileBufferTest extends TestCase
         static::assertSame([], $this->files());
         static::assertCount(1, $logger->warnings);
         static::assertStringStartsWith('warning: JMonitor threw away ' . \strlen($this->entry('slot0')->toLine() . "\n") . ' bytes of buffered measures', $logger->warnings[0]);
+    }
+
+    /**
+     * A database that does not answer stops PHP before the entries are read, or once they are: the file is not the cause.
+     */
+    #[RequiresPhpExtension('pcntl')]
+    #[DataProvider('stopsOutsideTheRead')]
+    public function testASlotIsKeptWhenTheDrainsStoppedOutsideItsRead(string $stoppedAt): void
+    {
+        $clock = new MockClock('@1000');
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->warnings[] = $level . ': ' . $message;
+            }
+        };
+        $buffer = $this->backlog($clock, 3, 1 << 20, $logger);
+
+        for ($i = 0; $i < 4; ++$i) {
+            $this->drainStoppedByPhp($buffer, $stoppedAt);
+        }
+
+        $batches = [];
+        $count = $buffer->drain(static function (iterable $entries) use (&$batches): void {
+            $batches[] = array_map(static fn(Entry $entry): string => $entry->key, iterator_to_array($entries, false));
+        });
+
+        static::assertSame(3, $count);
+        static::assertSame([['slot0'], ['slot1', 'slot2']], $batches);
+        static::assertSame([], $logger->warnings);
+        static::assertSame([], $this->files());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function stopsOutsideTheRead(): iterable
+    {
+        yield 'before the first entry is asked for' => ['before'];
+        yield 'once the consumer said it read them through' => ['after'];
     }
 
     #[RequiresPhpExtension('pcntl')]
@@ -835,7 +878,7 @@ final class FileBufferTest extends TestCase
         $clock = new MockClock('@1000');
         $buffer = $this->backlog($clock, 1, 1 << 20);
         file_put_contents($this->private . '/hot-keys.json', '{}');
-        file_put_contents($this->private . '/draining', json_encode(['alone' => true, 'files' => ['hot-keys.json', '../outside', 7]]));
+        file_put_contents($this->private . '/draining', json_encode(['reading' => true, 'alone' => true, 'files' => ['hot-keys.json', '../outside', 7]]));
 
         $keys = [];
         static::assertSame(1, $buffer->drain($this->consumer($keys)));
@@ -861,17 +904,25 @@ final class FileBufferTest extends TestCase
     }
 
     /**
-     * Plays a memory or time limit, or a kill: PHP stops while the consumer reads, and nothing of the drain runs after.
+     * Plays a memory or time limit, or a kill: PHP stops in the consumer, and nothing of the drain runs after.
+     *
+     * @param 'before'|'during'|'after' $stoppedAt before the entries are asked for, while they are read, or once the consumer said it read them
      */
-    private function drainStoppedByPhp(FileBuffer $buffer): void
+    private function drainStoppedByPhp(FileBuffer $buffer, string $stoppedAt = 'during'): void
     {
         $pid = pcntl_fork();
         static::assertNotSame(-1, $pid);
 
         if ($pid === 0) {
             try {
-                $buffer->drain(static function (iterable $entries): void {
-                    foreach ($entries as $entry) {
+                $buffer->drain(static function (iterable $entries, callable $read) use ($stoppedAt): void {
+                    if ($stoppedAt !== 'before') {
+                        foreach ($entries as $entry) {
+                            if ($stoppedAt === 'during') {
+                                posix_kill(posix_getpid(), \SIGKILL);
+                            }
+                        }
+                        $read();
                     }
                     posix_kill(posix_getpid(), \SIGKILL);
                 });

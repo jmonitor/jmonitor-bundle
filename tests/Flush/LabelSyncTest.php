@@ -80,7 +80,7 @@ final class LabelSyncTest extends TestCase
         static::assertSame([self::ID => self::TEXT], $labels);
     }
 
-    public function testConfirmDropsTheOldLabelsOutsideTheRegistry(): void
+    public function testPruningDropsTheOldLabelsOutsideTheRegistry(): void
     {
         $kept = 'fedcba9876543210';
         $this->store->write(self::ID, self::TEXT);
@@ -88,7 +88,7 @@ final class LabelSyncTest extends TestCase
         $hotKeys = new HotKeys($this->directory, new MockClock());
         $hotKeys->select(Family::Query, [$kept => 1.0], 10);
 
-        (new LabelSync($this->store, $hotKeys))->confirm([], time() + LabelStore::STORE_EVERY + 10);
+        (new LabelSync($this->store, $hotKeys))->prune(time() + LabelStore::STORE_EVERY + 10);
 
         static::assertFalse($this->store->exists(self::ID));
         static::assertTrue($this->store->exists($kept));
@@ -108,13 +108,13 @@ final class LabelSyncTest extends TestCase
         static::assertSame([self::ID => self::TEXT], $labels);
     }
 
-    public function testConfirmKeepsTheQueriesOfTheRepeatedQueriesInTheRegistry(): void
+    public function testPruningKeepsTheQueriesOfTheRepeatedQueriesInTheRegistry(): void
     {
         $this->store->write(self::ID, self::TEXT);
         $hotKeys = new HotKeys($this->directory, new MockClock());
         $hotKeys->select(Family::NPlusOne, [self::repeated(self::ID) => 1.0], 10);
 
-        (new LabelSync($this->store, $hotKeys))->confirm([], time() + LabelStore::STORE_EVERY + 10);
+        (new LabelSync($this->store, $hotKeys))->prune(time() + LabelStore::STORE_EVERY + 10);
 
         static::assertTrue($this->store->exists(self::ID));
     }
