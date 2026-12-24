@@ -66,6 +66,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame('3', $crawler->filter('tr[data-jm-route="GET app_hello"]')->attr('data-jm-requests'));
         static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         static::assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        static::assertSame('SAMEORIGIN', $response->headers->get('X-Frame-Options'));
     }
 
     public function testNonStandardMethodsShowAsOtherWithTheNeutralBadge(): void
@@ -147,6 +148,7 @@ final class DashboardTest extends WebTestCase
         static::assertStringContainsString('<table', $html);
         static::assertStringContainsString('data-jm-route="GET app_hello"', $html);
         static::assertSame('noindex', $client->getResponse()->headers->get('X-Robots-Tag'));
+        static::assertSame('SAMEORIGIN', $client->getResponse()->headers->get('X-Frame-Options'));
     }
 
     public function testInvalidQueryParametersDoNotBreakThePage(): void
@@ -575,6 +577,7 @@ final class DashboardTest extends WebTestCase
         $client->request('POST', '/jmonitor/_action/jmonitor', ['action' => 'delete'], server: ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
 
         static::assertResponseRedirects('/jmonitor/jmonitor');
+        static::assertSame('SAMEORIGIN', $client->getResponse()->headers->get('X-Frame-Options'));
         $tables = $client->getContainer()->get(StorageTablesInterface::class);
         \assert($tables instanceof StorageTablesInterface);
         static::assertSame([0, 1], array_map(static fn(TableUsage $table): int => $table->rows, $tables->usage()));

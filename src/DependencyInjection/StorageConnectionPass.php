@@ -9,9 +9,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\QueriesScreen;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
 use Jmonitor\JmonitorBundle\Flush\LabelSync;
 use Jmonitor\JmonitorBundle\Recording\CommandRecorder;
+use Jmonitor\JmonitorBundle\Recording\ExceptionRecorder;
+use Jmonitor\JmonitorBundle\Recording\HttpClient\CallRecorder;
 use Jmonitor\JmonitorBundle\Recording\MessengerRecorder;
+use Jmonitor\JmonitorBundle\Recording\Recorder;
 use Jmonitor\JmonitorBundle\Recording\RequestRecorder;
 use Jmonitor\JmonitorBundle\Recording\Sql\Dbal\Middleware;
+use Jmonitor\JmonitorBundle\Recording\UserRecorder;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalTables;
@@ -35,6 +39,12 @@ final class StorageConnectionPass implements CompilerPassInterface
         }
 
         foreach ([RequestRecorder::class, CommandRecorder::class, MessengerRecorder::class, Flusher::class, DbalStorage::class, DbalReader::class, DbalTables::class, SchemaAssetFilter::class, SetupCommand::class, Middleware::class, LabelSync::class] as $id) {
+            $container->removeDefinition($id);
+        }
+
+        // Nothing opens a unit any more: what only adds to one goes too, and with the recorder the wrappers
+        // of the cache pools and of the HTTP clients, which HttpClientPass and CachePoolPass only set around it.
+        foreach ([Recorder::class, ExceptionRecorder::class, UserRecorder::class, CallRecorder::class] as $id) {
             $container->removeDefinition($id);
         }
 

@@ -9,6 +9,9 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
+use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
+use Jmonitor\JmonitorBundle\Recording\HttpClient\RecordingHttpClient;
+use Jmonitor\JmonitorBundle\Recording\Recorder;
 use Jmonitor\JmonitorBundle\Recording\RequestRecorder;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
@@ -17,8 +20,10 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\StorageInterface;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class RecordingTest extends WebTestCase
 {
@@ -204,6 +209,27 @@ final class RecordingTest extends WebTestCase
         static::assertFalse(static::getContainer()->has(RequestRecorder::class));
         static::assertFalse(static::getContainer()->has(Flusher::class));
         static::assertFalse(static::getContainer()->has(StorageInterface::class));
+    }
+
+    public function testWithoutDoctrineNeitherTheCachePoolsNorTheHttpClientsAreWrapped(): void
+    {
+        $client = static::createClient(['jmonitor' => $this->recording(), 'doctrine' => false]);
+
+        $client->request('GET', '/cached');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('Computed once', $client->getResponse()->getContent());
+        static::assertFalse(static::getContainer()->has(Recorder::class));
+        foreach (['cache.app', 'app.plain', 'app.tagged'] as $id) {
+            $pool = static::getContainer()->get($id);
+            static::assertInstanceOf(AdapterInterface::class, $pool, $id);
+            static::assertNotInstanceOf(RecordingAdapter::class, $pool, $id);
+        }
+        foreach (['http_client', 'flaky.client'] as $id) {
+            $httpClient = static::getContainer()->get($id);
+            static::assertInstanceOf(HttpClientInterface::class, $httpClient, $id);
+            static::assertNotInstanceOf(RecordingHttpClient::class, $httpClient, $id);
+        }
     }
 
     public function testSchemaDiffIgnoresTheTable(): void

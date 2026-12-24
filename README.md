@@ -51,6 +51,7 @@ Coming from 2.x or from `jmonitor/easyadmin-bundle`? Read the [upgrade guide](UP
 
 - **Without `dashboard.permission`, the page is open in debug mode and answers 404 otherwise.** Open that way, it shows whoever reaches it the SQL queries of your application, the identifiers of its users, and the host names, versions and settings of your servers.
 - With `dashboard.permission`, the page requires that role or voter attribute in every environment. It needs the SecurityBundle, and the route must sit behind one of your firewalls: outside any firewall nobody is authenticated, so the page is denied to everyone.
+- The page answers with `X-Frame-Options: SAMEORIGIN`: no other site can show it in a frame. Inside EasyAdmin, the headers are those of your back office.
 
 ```yaml
 # config/packages/jmonitor.yaml

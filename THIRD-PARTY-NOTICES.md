@@ -1,7 +1,15 @@
 # Third-party notices
 
-The dashboard shows the logos of the components of the stack. They come from the icon sets below. These logos are
-trademarks of their respective owners, shown only to name the component.
+The dashboard shows the logos of the components of the stack and line icons. They come from the icon sets below. The
+logos are trademarks of their respective owners, shown only to name the component.
+
+## Lucide
+
+The line icons.
+
+- Author: Lucide Icons and Contributors, <https://lucide.dev>
+- License: ISC, and MIT for the icons derived from Feather. The icons and both licenses are in
+  [templates/dashboard/icon/LICENSE-lucide](templates/dashboard/icon/LICENSE-lucide).
 
 ## Devicon
 

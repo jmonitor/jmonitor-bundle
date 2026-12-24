@@ -47,6 +47,9 @@ final class JmonitorBundle extends AbstractBundle
         $builder->setParameter(CachePoolPass::DECLARED_POOLS, array_values(array_unique(array_filter($pools, '\is_string'))));
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $environment = $builder->getParameter('kernel.environment');
@@ -168,7 +171,7 @@ final class JmonitorBundle extends AbstractBundle
                         ->arrayNode('ignore_routes')
                             ->scalarPrototype()->end()
                             ->defaultValue([])
-                            ->info('Route names that are not recorded.')
+                            ->info('Route names that are not recorded. fnmatch patterns allowed.')
                         ->end()
                         ->scalarNode('buffer_dir')->defaultNull()->info('Existing directory, writable by every user that runs PHP, in which the recording buffer gets its private subdirectory. Defaults to the system temporary directory, also used while the directory is missing: it is never created.')->end()
                         ->arrayNode('sql')

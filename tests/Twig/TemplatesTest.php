@@ -757,6 +757,26 @@ final class TemplatesTest extends TestCase
         }
     }
 
+    public function testTheNoticeOfLucideNamesTheLineIconsOfTheFolder(): void
+    {
+        $folder = __DIR__ . '/../../templates/dashboard/icon';
+        $lines = [];
+        foreach (glob($folder . '/*.html.twig') ?: [] as $file) {
+            if (str_contains((string) file_get_contents($file), 'jm-icon--line')) {
+                $lines[] = basename($file, '.html.twig');
+            }
+        }
+        sort($lines);
+
+        static::assertSame(1, preg_match('/^The icons (.+) of this folder come from Lucide/', (string) file_get_contents($folder . '/LICENSE-lucide'), $match));
+        $named = preg_split('/, | and /', $match[1]) ?: [];
+        sort($named);
+
+        static::assertNotSame([], $lines);
+        static::assertSame($lines, $named);
+        static::assertStringContainsString('(templates/dashboard/icon/LICENSE-lucide)', (string) file_get_contents(__DIR__ . '/../../THIRD-PARTY-NOTICES.md'));
+    }
+
     public function testAnIconThatIsNotKnownDrawsNothing(): void
     {
         foreach ([null, '', 'memcached', 'Requests', '../page', "requests\n", 'icon/requests'] as $name) {

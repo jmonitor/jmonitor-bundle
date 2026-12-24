@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Component\Scheduler\Trigger\AbstractDecoratedTrigger;
 use Symfony\Component\Scheduler\Trigger\JitterTrigger;
 use Symfony\Component\Scheduler\Trigger\PeriodicalTrigger;
@@ -23,6 +24,9 @@ final class DeclaredTasks
     private const HOUR = 3600;
     private const DAY = 86400;
 
+    /**
+     * @param ServiceProviderInterface<ScheduleProviderInterface>|null $schedules
+     */
     public function __construct(
         private readonly ?ServiceProviderInterface $schedules = null,
         private readonly ?LoggerInterface $logger = null,
@@ -54,7 +58,8 @@ final class DeclaredTasks
     }
 
     /**
-     * @param array<string, int> $lastRuns
+     * @param ServiceProviderInterface<ScheduleProviderInterface> $schedules
+     * @param array<string, int>                                  $lastRuns
      *
      * @return list<DeclaredTask>
      */
