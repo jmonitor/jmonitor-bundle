@@ -3,7 +3,7 @@
 /.gitattributes export-ignore
 /.github export-ignore
 /.gitignore export-ignore
-/.junie export-ignore
+/.php-cs-fixer.dist.php export-ignore
 /.php-cs-fixer.php export-ignore
 /docs/images export-ignore
 /phpstan.neon export-ignore

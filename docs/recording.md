@@ -87,7 +87,7 @@ A task is late once the run that follows its last one is overdue by more than 5 
 
 Each time a web server, a worker or a command writes to the database, it also measures the CPU, the memory and the disk of the server it runs on, as the Server card shows them, and stores them under its host name, for the curves of the Server card.
 
-- A measure reads a few files of `/proc` and of the cgroup and the free space of `/`, about 0.1 ms, and adds 3 rows per period kept to the write. A write then happens at each `flush_interval`, even when nothing was recorded since the last one, as long as something runs: a request, a worker or the page itself.
+- A measure reads a few files of `/proc` and of the cgroup and the free space of `/`, about 0.1 ms, and adds 3 rows per period kept to the write. A write then happens at each `flush_interval`, even when nothing was recorded since the last one, as long as a request or a worker runs, and at each refresh of an open page.
 - No measure is taken without recording, with `stack.system: false` or `stack: false`, or outside Linux. A minute without any write, on an application without traffic that nobody watches, leaves a gap in the curves.
 - Each server keeps its own curves; the page draws those of the web server that answered.
 
@@ -103,6 +103,7 @@ To bound the size of the tables, only the heaviest keys are tracked one by one. 
 |---|---|
 | Routes (method and route) | the 300 most requested of each flush |
 | SQL queries | about 200 per server, the heaviest by total time |
+| N+1: couples of a query and a route, command, message or task | 100 per server, the heaviest by total time |
 | Users | about 200 per server, the most active |
 | Called hosts | 50 per server, the heaviest by total time |
 | Cache pools | 20 per flush |
@@ -120,12 +121,13 @@ What is recorded is first written to files, in a subdirectory of the system temp
 - `buffer_dir` must exist and be writable by every user that runs PHP: give it the permissions of `/tmp` (mode `1777`, sticky) rather than a plain `0777`. JMonitor never creates it: while it is missing, the system temporary directory is used instead and a warning is logged once.
 - When the subdirectory cannot be used, nothing is recorded and the page shows `Buffer directory unusable`.
 - A write reads what waits 4 MB at a time, and stores each part before it reads the next. When PHP stops a write, on its memory or time limit for instance, the next one reads the first file of that part alone. A file that stops a write alone, while it is read, is thrown away, and a warning says so in the logs; a write stopped while it waits for the database keeps its files.
+- While the database cannot be written to, the files wait, and each write that fails throws away those older than an hour: once the database answers again, the last hour is written, and what came before is lost, without a line in the logs to say how much. At worst that hour holds its 16 MB per `flush_interval`: 360 files with the default of 10 seconds, about 5.6 GB for each server and each user that runs PHP. A shorter interval keeps more files, a longer one fewer.
 
 ## The database
 
 Recording needs a Doctrine DBAL connection, `default` unless `storage.connection` names another: MySQL, MariaDB, PostgreSQL or SQLite.
 
-**Batched writes.** Your database never receives one write per request or per query. On each server, each user that runs PHP writes at most once per `flush_interval` (10 seconds by default): a web request after its response is sent, a Messenger worker between two messages and when it stops. A command writes when it ends, at most once per second.
+**Batched writes.** Your database never receives one write per request or per query. On each server, each user that runs PHP writes at most once per `flush_interval` (10 seconds by default): a web request after its response is sent, a Messenger worker between two messages and when it stops. A command writes when it ends, at most once per second. The page is the exception: each [refresh](screens.md#period-and-refresh) of the Overview or of a screen of the application writes what waits and the measures of the server, every 10 seconds while it is in view, for each browser that shows it and whatever `flush_interval`.
 
 **Two tables.** `jmonitor_aggregates` and `jmonitor_keys` are created in that connection at the first flush, even when the routes of the page are not imported. Doctrine migrations will not try to drop them.
 
