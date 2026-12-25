@@ -295,7 +295,7 @@ final class DbalReader implements ReaderInterface
         $hash = AggregatesTable::keyHash($key);
 
         try {
-            $hashes = $others > 0 ? $this->latestKeys($size, $since, $metricTypes, $hash, $others) : [];
+            $hashes = $others > 0 ? $this->latestKeys($size, $since, $current - $size, $metricTypes, $hash, $others) : [];
             $rows = $this->connection->fetchAllAssociative(
                 'SELECT key_hash, metric_type, bucket, SUM(value_sum) AS value_sum, SUM(entry_count) AS entry_count FROM ' . AggregatesTable::NAME
                 . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ')'
@@ -334,21 +334,23 @@ final class DbalReader implements ReaderInterface
     /**
      * A key with a single bucket comes last: a task run once from a machine of its own never takes the place of a server.
      *
+     * @param int                    $recent      the bucket from which keys are equally recent, so that the choice holds while each writes in turn
      * @param non-empty-list<string> $metricTypes
      *
      * @return list<string> the hashes of the other keys, the one measured last first
      */
-    private function latestKeys(int $resolution, int $since, array $metricTypes, string $hash, int $limit): array
+    private function latestKeys(int $resolution, int $since, int $recent, array $metricTypes, string $hash, int $limit): array
     {
-        $params = [$resolution, ...$metricTypes, $since, $hash, $limit];
+        $params = [$resolution, ...$metricTypes, $since, $hash, $recent, $recent, $limit];
+        $last = \count($params) - 1;
 
         return array_map('strval', $this->connection->fetchFirstColumn(
             'SELECT key_hash FROM ' . AggregatesTable::NAME
             . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ? AND key_hash <> ?'
             . ' GROUP BY key_hash'
-            . ' ORDER BY CASE WHEN COUNT(DISTINCT bucket) > 1 THEN 0 ELSE 1 END, MAX(bucket) DESC, COUNT(DISTINCT bucket) DESC, key_hash LIMIT ?',
+            . ' ORDER BY CASE WHEN COUNT(DISTINCT bucket) > 1 THEN 0 ELSE 1 END, CASE WHEN MAX(bucket) >= ? THEN ? ELSE MAX(bucket) END DESC, key_hash LIMIT ?',
             $params,
-            [\count($params) - 1 => ParameterType::INTEGER],
+            [$last - 2 => ParameterType::INTEGER, $last - 1 => ParameterType::INTEGER, $last => ParameterType::INTEGER],
         ));
     }
 

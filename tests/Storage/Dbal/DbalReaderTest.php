@@ -441,6 +441,31 @@ final class DbalReaderTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testTheOtherKeysChosenAreTheSameWhileEachWritesInTheCurrentBucketInTurn(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+        $aggregator = new Aggregator(1000);
+        $storage = new DbalStorage($connection, 604800);
+        $write = static fn(string $key, int $at) => $storage->store($aggregator->measures([Metric::SYSTEM_CPU => 20.0], $key, $at), $at);
+        $chosen = static fn(): array => array_map(
+            static fn(OtherSeries $other): ?string => $other->label,
+            (new DbalReader($connection))->averages(Period::OneHour, self::NOW, [Metric::SYSTEM_CPU], 'web1', 2)[Metric::SYSTEM_CPU]->others,
+        );
+        foreach (['web2', 'web3', 'web4', 'web5'] as $key) {
+            $write($key, self::NOW - 60);
+            $write($key, self::NOW - 120);
+        }
+
+        $before = $chosen();
+
+        static::assertCount(2, $before);
+        foreach (['web2', 'web3', 'web4', 'web5'] as $key) {
+            $write($key, self::NOW);
+            static::assertSame($before, $chosen());
+        }
+    }
+
+    #[DataProvider('connections')]
     public function testAveragesWithoutTheTableAreEmpty(Connection $connection): void
     {
         ConnectionProvider::dropTables($connection);
