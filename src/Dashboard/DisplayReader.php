@@ -42,9 +42,9 @@ final class DisplayReader implements ReaderInterface
         return $this->totals[serialize([$period, $now, $metricTypes, $keyed])] ??= $this->guarded(fn(): Totals => $this->reader->totals($period, $now, $metricTypes, $keyed));
     }
 
-    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
     {
-        return $this->averages[serialize([$period, $now, $metricTypes, $key])] ??= $this->guarded(fn(): array => $this->reader->averages($period, $now, $metricTypes, $key));
+        return $this->averages[serialize([$period, $now, $metricTypes, $key, $others])] ??= $this->guarded(fn(): array => $this->reader->averages($period, $now, $metricTypes, $key, $others));
     }
 
     public function failed(): bool

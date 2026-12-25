@@ -27,6 +27,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -404,6 +405,64 @@ final class DbalReaderTest extends TestCase
         static::assertEqualsWithDelta(40.0, $averages[Metric::SYSTEM_MEMORY]->values[59], 0.0001);
         static::assertNull($averages[Metric::SYSTEM_MEMORY]->values[58]);
         static::assertSame([Period::OneHour->bucketFor(self::NOW), 60], [$averages[Metric::SYSTEM_CPU]->lastBucket, $averages[Metric::SYSTEM_CPU]->bucketSeconds]);
+    }
+
+    #[DataProvider('connections')]
+    public function testAveragesBringTheOtherKeysMeasuredLastUpToTheirLimit(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+        $aggregator = new Aggregator(1000);
+        $storage = new DbalStorage($connection, 604800);
+        foreach ([
+            ['web1', self::NOW - 10, 20.0],
+            ['old', self::NOW - 1200, 80.0],
+            ['old', self::NOW - 1260, 60.0],
+            ['previous', self::NOW - 600, 40.0],
+            ['previous', self::NOW - 660, 50.0],
+            ['task', self::NOW - 10, 90.0],
+            ['gone', self::NOW - 7200, 90.0],
+        ] as [$key, $at, $cpu]) {
+            $storage->store($aggregator->measures([Metric::SYSTEM_CPU => $cpu], $key, $at), $at);
+        }
+        $storage->store($aggregator->measures([Metric::SYSTEM_MEMORY => 30.0], 'old', self::NOW - 1200), self::NOW - 1200);
+        $labels = static fn(Series $series): array => array_map(static fn(OtherSeries $other): ?string => $other->label, $series->others);
+        $read = static fn(int $others): array => (new DbalReader($connection))->averages(Period::OneHour, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY], 'web1', $others);
+
+        $averages = $read(7);
+
+        static::assertSame(['previous', 'old', 'task'], $labels($averages[Metric::SYSTEM_CPU]), 'a key measured once comes last, one out of the period is left out');
+        static::assertSame(['old'], $labels($averages[Metric::SYSTEM_MEMORY]));
+        static::assertSame([null], array_values(array_unique($averages[Metric::SYSTEM_MEMORY]->values)));
+        static::assertCount(60, $averages[Metric::SYSTEM_CPU]->others[0]->values);
+        static::assertEqualsWithDelta(40.0, $averages[Metric::SYSTEM_CPU]->others[0]->values[49], 0.0001);
+        static::assertEqualsWithDelta(20.0, $averages[Metric::SYSTEM_CPU]->values[59], 0.0001);
+        static::assertSame(['previous'], $labels($read(1)[Metric::SYSTEM_CPU]));
+        static::assertSame([], $read(0)[Metric::SYSTEM_CPU]->others);
+    }
+
+    #[DataProvider('connections')]
+    public function testTheOtherKeysChosenAreTheSameWhileEachWritesInTheCurrentBucketInTurn(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+        $aggregator = new Aggregator(1000);
+        $storage = new DbalStorage($connection, 604800);
+        $write = static fn(string $key, int $at) => $storage->store($aggregator->measures([Metric::SYSTEM_CPU => 20.0], $key, $at), $at);
+        $chosen = static fn(): array => array_map(
+            static fn(OtherSeries $other): ?string => $other->label,
+            (new DbalReader($connection))->averages(Period::OneHour, self::NOW, [Metric::SYSTEM_CPU], 'web1', 2)[Metric::SYSTEM_CPU]->others,
+        );
+        foreach (['web2', 'web3', 'web4', 'web5'] as $key) {
+            $write($key, self::NOW - 60);
+            $write($key, self::NOW - 120);
+        }
+
+        $before = $chosen();
+
+        static::assertCount(2, $before);
+        foreach (['web2', 'web3', 'web4', 'web5'] as $key) {
+            $write($key, self::NOW);
+            static::assertSame($before, $chosen());
+        }
     }
 
     #[DataProvider('connections')]

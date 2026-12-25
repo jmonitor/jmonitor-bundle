@@ -1427,6 +1427,11 @@ body.jm .jm-header {
     stroke: none;
 }
 
+.jm-sparkline .jm-curve__other {
+    stroke: var(--jm-muted);
+    stroke-width: 1;
+}
+
 .jm-curve--warn .jm-curve__line {
     stroke: var(--jm-card-dot-warn);
 }
@@ -1508,9 +1513,15 @@ body.jm .jm-header {
     background: var(--jm-card-dot-bad);
 }
 
+.jm-curve .jm-curve__dot--other {
+    background: var(--jm-muted);
+}
+
 .jm .jm-curve-tip {
-    display: flex;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 8px;
     padding: 3px 8px;
     pointer-events: none;
     font-variant-numeric: tabular-nums;
@@ -1521,8 +1532,21 @@ body.jm .jm-header {
     display: none;
 }
 
-.jm-curve-tip__time {
+.jm-curve-tip__time,
+.jm-curve-tip__server {
     color: var(--jm-muted);
+}
+
+.jm-curve-tip__server {
+    grid-column: 1 / -1;
+    width: 0;
+    min-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.jm-curve-tip__server:empty {
+    display: none;
 }
 
 .jm .jm-panel__age,
@@ -5904,6 +5928,10 @@ body.jm .jm-tv {
         stroke: CanvasText;
     }
 
+    .jm-sparkline .jm-curve__other {
+        stroke: GrayText;
+    }
+
     .jm-sparkline .jm-curve__area {
         fill: none;
     }
@@ -5914,7 +5942,8 @@ body.jm .jm-tv {
     }
 
     .jm-curve__guide,
-    .jm-curve__dot {
+    .jm-curve__dot,
+    .jm-curve .jm-curve__dot--other {
         forced-color-adjust: none;
         background: CanvasText;
         box-shadow: none;

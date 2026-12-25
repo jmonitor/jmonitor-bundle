@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Twig;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -34,6 +35,7 @@ final class JmonitorExtension extends AbstractExtension
 
     /**
      * A value per bucket on a tinted ground, filled down to 0; a bucket without value breaks the line, and a value alone between two of them is a dot.
+     * The other series are drawn behind it, without an area.
      *
      * @param 'count'|'percent' $unit counts are scaled to their peak, percentages from 0 to 100, or to their peak above it
      * @param ?string           $tone the tone of the check that judges the value: a raised one colours the curve
@@ -41,50 +43,90 @@ final class JmonitorExtension extends AbstractExtension
     public function curve(Series $series, string $label, string $unit = 'count', ?string $tone = null): string
     {
         $percent = $unit === 'percent';
-        $values = $series->values;
+        $peak = self::peak($series->values);
+        $highest = max(0.0, $peak ?? 0.0, ...array_map(static fn(OtherSeries $other): float => self::peak($other->values) ?? 0.0, $series->others));
+        $top = $percent ? max(100.0, $highest) : ($highest > 0 ? $highest : 1.0);
+        $text = static fn(int|float $value): string => $percent ? Figures::percent((float) $value) : Format::number(max(0, $value));
+        $points = array_map(static fn(int|float|null $value): ?array => $value === null ? null : [self::height($value, $top), $text($value)], $series->values);
+        [$line, $area] = self::paths($series->values, $top);
+        $behind = '';
+
+        foreach ($series->others as $other) {
+            $behind .= sprintf('<path class="jm-curve__other" d="%s" fill="none" vector-effect="non-scaling-stroke"/>', self::paths($other->values, $top)[0]);
+
+            foreach ($other->values as $index => $value) {
+                if ($value !== null) {
+                    $points[$index] ??= [self::height($value, $top), $text($value), $other->label ?? 'Another server'];
+                }
+            }
+        }
+
+        $spoken = [
+            $label . ' over the period',
+            ...($peak === null && $series->others !== [] ? [] : ['peak ' . ($percent ? Figures::percent($peak ?? 0.0) : Format::number($peak ?? 0.0) . ' per interval')]),
+            ...($series->others === [] ? [] : ['with ' . Format::count(\count($series->others), 'other server')]),
+        ];
+
+        return sprintf(
+            '<div class="jm-curve%s" data-jm-curve-last="%d" data-jm-curve-step="%d" data-jm-curve-points="%s">'
+            . '<svg class="jm-sparkline" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s">'
+            . '<path class="jm-curve__area" d="%s"/>%s'
+            . '<path class="jm-curve__line" d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg></div>',
+            $tone === 'warn' || $tone === 'bad' ? ' jm-curve--' . $tone : '',
+            $series->lastBucket,
+            $series->bucketSeconds,
+            htmlspecialchars(json_encode($points, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE), \ENT_QUOTES),
+            self::WIDTH,
+            self::HEIGHT,
+            htmlspecialchars(implode(', ', $spoken), \ENT_QUOTES),
+            $area,
+            $behind,
+            $line,
+        );
+    }
+
+    /**
+     * @param list<int|float|null> $values
+     */
+    private static function peak(array $values): ?float
+    {
         $present = array_filter($values, static fn(int|float|null $value): bool => $value !== null);
-        $peak = $present === [] ? 0.0 : (float) max(0, ...$present);
-        $top = $percent ? max(100.0, $peak) : ($peak > 0 ? $peak : 1.0);
+
+        return $present === [] ? null : (float) max(0, ...$present);
+    }
+
+    private static function height(int|float $value, float $top): float
+    {
+        return round(self::HEIGHT - max(0, $value) / $top * (self::HEIGHT - self::TOP_PADDING), 2);
+    }
+
+    /**
+     * @param list<int|float|null> $values
+     *
+     * @return array{string, string} the line and the area under it
+     */
+    private static function paths(array $values, float $top): array
+    {
         $step = \count($values) > 1 ? self::WIDTH / (\count($values) - 1) : 0;
-        $range = self::HEIGHT - self::TOP_PADDING;
-        $bottom = self::HEIGHT;
         $line = '';
         $area = '';
         $run = [];
-        $points = [];
 
         foreach ([...$values, null] as $index => $value) {
             if ($value === null) {
                 if (\count($run) > 1) {
-                    $area .= ' M' . explode(',', $run[0])[0] . ',' . $bottom . ' L' . implode(' L', $run) . ' L' . explode(',', $run[\count($run) - 1])[0] . ',' . $bottom . ' Z';
+                    $area .= ' M' . explode(',', $run[0])[0] . ',' . self::HEIGHT . ' L' . implode(' L', $run) . ' L' . explode(',', $run[\count($run) - 1])[0] . ',' . self::HEIGHT . ' Z';
                 }
                 $run = [];
 
                 continue;
             }
 
-            $y = round($bottom - max(0, $value) / $top * $range, 2);
-            $point = round($index * $step, 2) . ',' . $y;
+            $point = round($index * $step, 2) . ',' . self::height($value, $top);
             $line .= ($run === [] ? ' M' : ' L') . $point . ($run === [] && ($values[$index + 1] ?? null) === null ? ' L' . $point : '');
             $run[] = $point;
-            $points[$index] = [$y, $percent ? Figures::percent((float) $value) : Format::number(max(0, $value))];
         }
 
-        return sprintf(
-            '<div class="jm-curve%s" data-jm-curve-last="%d" data-jm-curve-step="%d" data-jm-curve-points="%s">'
-            . '<svg class="jm-sparkline" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s over the period, peak %s">'
-            . '<path class="jm-curve__area" d="%s"/>'
-            . '<path class="jm-curve__line" d="%s" fill="none" vector-effect="non-scaling-stroke"/></svg></div>',
-            $tone === 'warn' || $tone === 'bad' ? ' jm-curve--' . $tone : '',
-            $series->lastBucket,
-            $series->bucketSeconds,
-            htmlspecialchars(json_encode(array_map(static fn(int $index): ?array => $points[$index] ?? null, array_keys($values)), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), \ENT_QUOTES),
-            self::WIDTH,
-            self::HEIGHT,
-            htmlspecialchars($label, \ENT_QUOTES),
-            $percent ? Figures::percent($peak) : Format::number($peak) . ' per interval',
-            ltrim($area),
-            ltrim($line),
-        );
+        return [ltrim($line), ltrim($area)];
     }
 }

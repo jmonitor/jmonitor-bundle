@@ -51,6 +51,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -122,10 +123,23 @@ final class OverviewScreenTest extends TestCase
 
         $server = $screen->stack(false, $reader, Period::SixHours, self::NOW)?->server;
 
-        static::assertSame([[Period::SixHours, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY, Metric::SYSTEM_DISK], 'web1']], $reader->averageRequests);
+        static::assertSame([[Period::SixHours, self::NOW, [Metric::SYSTEM_CPU, Metric::SYSTEM_MEMORY, Metric::SYSTEM_DISK], 'web1', 7]], $reader->averageRequests);
         static::assertSame([$cpu, null, $disk], array_map(static fn(Gauge $gauge): ?array => $gauge->curve?->values, $server?->gauges ?? []), 'a period without a measure draws no curve');
         static::assertSame([Period::SixHours->bucketFor(self::NOW), 360], [$server?->gauges[0]->curve?->lastBucket, $server?->gauges[0]->curve?->bucketSeconds]);
         static::assertSame('7 %', $server?->gauges[0]->value);
+    }
+
+    public function testAServerThatWasNotMeasuredYetStillDrawsTheOthers(): void
+    {
+        $screen = $this->screen(stack: new FixedGlance(new StackGlance(new ServerCard('ok', [new Gauge('CPU', '7 %', 7.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok')]), node: 'web2')));
+        $reader = new FixedReader();
+        $web1 = new OtherSeries('web1', [...array_fill(0, 58, 12.0), null, null]);
+        $reader->otherAverages = [Metric::SYSTEM_CPU => [$web1]];
+
+        $gauges = $screen->stack(false, $reader, Period::OneHour, self::NOW)?->server?->gauges ?? [];
+
+        static::assertSame([$web1], $gauges[0]->curve?->others);
+        static::assertNull($gauges[1]->curve);
     }
 
     public function testWithoutStorageOrServerNoCurveIsRead(): void

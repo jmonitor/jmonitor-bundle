@@ -13,7 +13,7 @@ The server, with its processor, its memory and its disk, then one name per compo
 - A component that was looked for and not found keeps a greyed-out pill, with the reason on hover or on a tap.
 - A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.
-- The curves of the CPU, the memory and the disk are those of the web server that answered, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
+- The curves of the CPU, the memory and the disk draw the web server that answered over the other servers of the period, and a minute without a measure leaves a gap: see [The curves of the server](recording.md#the-curves-of-the-server).
 
 ## When it reads
 

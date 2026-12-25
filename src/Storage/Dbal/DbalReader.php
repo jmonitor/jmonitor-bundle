@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -287,32 +288,70 @@ final class DbalReader implements ReaderInterface
         return new Series($series, $current, $size);
     }
 
-    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
     {
-        $size = $period->bucketSeconds();
+        [$size, $since] = self::window($period, $now);
         $current = $period->bucketFor($now);
-        $averages = array_fill_keys($metricTypes, array_fill(0, self::SERIES_BUCKETS, null));
+        $hash = AggregatesTable::keyHash($key);
 
         try {
+            $hashes = $others > 0 ? $this->latestKeys($size, $since, $current - $size, $metricTypes, $hash, $others) : [];
             $rows = $this->connection->fetchAllAssociative(
-                'SELECT metric_type, bucket, SUM(value_sum) AS value_sum, SUM(entry_count) AS entry_count FROM ' . AggregatesTable::NAME
+                'SELECT key_hash, metric_type, bucket, SUM(value_sum) AS value_sum, SUM(entry_count) AS entry_count FROM ' . AggregatesTable::NAME
                 . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ')'
-                . ' AND bucket > ? AND key_hash = ? GROUP BY metric_type, bucket',
-                [$size, ...$metricTypes, $current - $period->value, AggregatesTable::keyHash($key)],
+                . ' AND bucket > ? AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes) + 1, '?')) . ') GROUP BY key_hash, metric_type, bucket',
+                [$size, ...$metricTypes, $since, $hash, ...$hashes],
             );
         } catch (TableNotFoundException) {
+            $hashes = [];
             $rows = [];
         }
+
+        $averages = array_fill_keys($metricTypes, []);
 
         foreach ($rows as $row) {
             $index = self::SERIES_BUCKETS - 1 - intdiv($current - (int) $row['bucket'], $size);
             $count = (int) $row['entry_count'];
-            if (isset($averages[$row['metric_type']]) && $index >= 0 && $index < self::SERIES_BUCKETS && $count > 0) {
-                $averages[$row['metric_type']][$index] = (float) $row['value_sum'] / $count;
+            if ($index >= 0 && $index < self::SERIES_BUCKETS && $count > 0) {
+                $averages[$row['metric_type']][$row['key_hash']][$index] = (float) $row['value_sum'] / $count;
             }
         }
 
-        return array_map(static fn(array $values): Series => new Series($values, $current, $size), $averages);
+        $labels = $hashes === [] ? [] : $this->labelsByHash($hashes);
+        $values = static fn(array $found): array => array_values(array_replace(array_fill(0, self::SERIES_BUCKETS, null), $found));
+
+        return array_map(static fn(array $keys): Series => new Series(
+            $values($keys[$hash] ?? []),
+            $current,
+            $size,
+            array_map(
+                static fn(string $other): OtherSeries => new OtherSeries($labels[$other] ?? null, $values($keys[$other])),
+                array_values(array_filter($hashes, static fn(string $other): bool => isset($keys[$other]))),
+            ),
+        ), $averages);
+    }
+
+    /**
+     * A key with a single bucket comes last: a task run once from a machine of its own never takes the place of a server.
+     *
+     * @param int                    $recent      the bucket from which keys are equally recent, so that the choice holds while each writes in turn
+     * @param non-empty-list<string> $metricTypes
+     *
+     * @return list<string> the hashes of the other keys, the one measured last first
+     */
+    private function latestKeys(int $resolution, int $since, int $recent, array $metricTypes, string $hash, int $limit): array
+    {
+        $params = [$resolution, ...$metricTypes, $since, $hash, $recent, $recent, $limit];
+        $last = \count($params) - 1;
+
+        return array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT key_hash FROM ' . AggregatesTable::NAME
+            . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ? AND key_hash <> ?'
+            . ' GROUP BY key_hash'
+            . ' ORDER BY CASE WHEN COUNT(DISTINCT bucket) > 1 THEN 0 ELSE 1 END, CASE WHEN MAX(bucket) >= ? THEN ? ELSE MAX(bucket) END DESC, key_hash LIMIT ?',
+            $params,
+            [$last - 2 => ParameterType::INTEGER, $last - 1 => ParameterType::INTEGER, $last => ParameterType::INTEGER],
+        ));
     }
 
     /** @return array{int, int} the resolution of the period and the last bucket before its window */
