@@ -35,8 +35,9 @@ interface ReaderInterface
      * The average of each bucket of the period for one key, null where the bucket has no entry.
      *
      * @param non-empty-list<string> $metricTypes
+     * @param int                    $others      how many other keys come along at most, those measured last
      *
      * @return array<string, Series> metric type => its averages
      */
-    public function averages(Period $period, int $now, array $metricTypes, string $key): array;
+    public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array;
 }

@@ -640,6 +640,7 @@
             tip.setAttribute('popover', 'manual');
             tip.appendChild(curvePart('span', 'jm-curve-tip__time'));
             tip.appendChild(curvePart('span', 'jm-curve-tip__value'));
+            tip.appendChild(curvePart('span', 'jm-curve-tip__server'));
             curveMarks[rank] = { tip: tip, dot: curvePart('span', 'jm-curve__dot'), guide: curvePart('span', 'jm-curve__guide') };
         }
 
@@ -686,7 +687,9 @@
         }
 
         tip.firstChild.textContent = curveTime(curveStart(element, index, points.length));
-        tip.lastChild.textContent = points[index][1];
+        tip.children[1].textContent = points[index][1];
+        tip.lastChild.textContent = points[index][2] || '';
+        mark.dot.classList.toggle('jm-curve__dot--other', Boolean(points[index][2]));
         tip.hidden = false;
 
         if (tip.showPopover && !isOpen(tip)) {

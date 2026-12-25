@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
@@ -26,8 +27,11 @@ final class FixedReader implements ReaderInterface
     /** @var list<list<string>> */
     public array $keyedRequests = [];
 
-    /** @var list<array{Period, int, list<string>, string}> */
+    /** @var list<array{Period, int, list<string>, string, int}> */
     public array $averageRequests = [];
+
+    /** @var array<string, list<OtherSeries>> metric type => the series of the other keys */
+    public array $otherAverages = [];
 
     /** @var array<string, list<?float>> metric type => the averages of its buckets */
     public array $averages = [];
@@ -67,10 +71,10 @@ final class FixedReader implements ReaderInterface
         return new Totals(array_intersect_key($this->totals, array_flip($metricTypes)), array_intersect_key($this->keyTotals, array_flip($keyed)));
     }
 
-    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
     {
-        $this->averageRequests[] = [$period, $now, $metricTypes, $key];
+        $this->averageRequests[] = [$period, $now, $metricTypes, $key, $others];
 
-        return array_map(fn(string $type): Series => new Series($this->averages[$type] ?? array_fill(0, 60, null), $period->bucketFor($now), $period->bucketSeconds()), array_combine($metricTypes, $metricTypes));
+        return array_map(fn(string $type): Series => new Series($this->averages[$type] ?? array_fill(0, 60, null), $period->bucketFor($now), $period->bucketSeconds(), \array_slice($this->otherAverages[$type] ?? [], 0, $others)), array_combine($metricTypes, $metricTypes));
     }
 }

@@ -628,10 +628,10 @@ final class TimedReader implements ReaderInterface
         return $totals;
     }
 
-    public function averages(Period $period, int $now, array $metricTypes, string $key): array
+    public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
     {
         $start = hrtime(true);
-        $averages = $this->reader->averages($period, $now, $metricTypes, $key);
+        $averages = $this->reader->averages($period, $now, $metricTypes, $key, $others);
         $this->millis['averages'] = ($this->millis['averages'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $averages;
@@ -657,7 +657,7 @@ function raiseEveryCheck(Connection $connection, int $now): void
 }
 
 /**
- * A measure of the CPU and the memory of one web server every ten seconds, in every bucket of every period.
+ * A measure of the CPU, the memory and the disk of eight web servers every ten seconds, in every bucket of every period.
  */
 function fillServerMeasures(Connection $connection, int $now): void
 {
@@ -668,7 +668,9 @@ function fillServerMeasures(Connection $connection, int $now): void
         for ($bucket = 0; $bucket < 60; ++$bucket) {
             $at = $period->bucketFor($now) - $bucket * $period->bucketSeconds();
             foreach ([Metric::SYSTEM_CPU => 20.0, Metric::SYSTEM_MEMORY => 40.0, Metric::SYSTEM_DISK => 60.0] as $type => $value) {
-                $aggregates[] = new Aggregate($period, $at, $type, 'bench', $count, $value * $count, $value + 5.0);
+                foreach (['bench', 'bench-2', 'bench-3', 'bench-4', 'bench-5', 'bench-6', 'bench-7', 'bench-8'] as $server) {
+                    $aggregates[] = new Aggregate($period, $at, $type, $server, $count, $value * $count, $value + 5.0);
+                }
             }
         }
         $storage->store($aggregates, $now, []);

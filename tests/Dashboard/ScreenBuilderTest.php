@@ -729,7 +729,7 @@ final class ScreenBuilderTest extends TestCase
                 throw new \RuntimeException('Storage is down');
             }
 
-            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
             {
                 return [];
             }
@@ -784,7 +784,7 @@ final class ScreenBuilderTest extends TestCase
                 return new Totals([self::SERVER_ERRORS => new MetricValue(1, 0.0, 0.0)]);
             }
 
-            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
             {
                 return [];
             }
@@ -838,7 +838,7 @@ final class ScreenBuilderTest extends TestCase
                 throw $this->failure;
             }
 
-            public function averages(Period $period, int $now, array $metricTypes, string $key): array
+            public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
             {
                 return [];
             }

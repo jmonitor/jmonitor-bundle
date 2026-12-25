@@ -89,7 +89,8 @@ Each time a web server, a worker or a command writes to the database, it also me
 
 - A measure reads a few files of `/proc` and of the cgroup and the free space of `/`, about 0.1 ms, and adds 3 rows per period kept to the write. A write then happens at each `flush_interval`, even when nothing was recorded since the last one, as long as a request or a worker runs, and at each refresh of an open page.
 - No measure is taken without recording, with `stack.system: false` or `stack: false`, or outside Linux. A minute without any write, on an application without traffic that nobody watches, leaves a gap in the curves.
-- Each server keeps its own curves; the page draws those of the web server that answered.
+- Each server keeps its own curves. The strong line is the one of the web server that answered; behind it, a thin line shows each of the other servers of the period, seven at most, those measured last. Where the server that answered has no measure, before a deployment that replaced the server for instance, pointing at the curve tells the value of another one, with its name.
+- A worker or a scheduled task that runs on a machine of its own counts as a server there.
 
 ### Which period a measure falls in
 

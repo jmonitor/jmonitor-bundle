@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Twig;
 
+use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Twig\JmonitorExtension;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DomCrawler\Crawler;
 
 final class JmonitorExtensionTest extends TestCase
 {
@@ -61,6 +63,22 @@ final class JmonitorExtensionTest extends TestCase
     {
         static::assertStringStartsWith('<div class="jm-curve" data-jm-curve-last="1765000000" data-jm-curve-step="60" data-jm-curve-points="[[28.3,&quot;12.3' . "\u{a0}" . '%&quot;],null,[17,&quot;50' . "\u{a0}" . '%&quot;]]">', $this->curve([12.34, null, 50.0]));
         static::assertStringContainsString('data-jm-curve-points="[[32,&quot;0&quot;],[2,&quot;1,204&quot;]]"', $this->curve([0, 1204], 'Requests', 'count'));
+    }
+
+    public function testTheOtherServersAreDrawnBehindAndTellTheirValueAndNameWhereTheServerHasNone(): void
+    {
+        $curve = $this->extension->curve(new Series([null, null, 50.0], 1_765_000_000, 60, [
+            new OtherSeries('web<1>', [null, 100.0, 100.0]),
+            new OtherSeries(null, [0.0, 0.0, null]),
+        ]), 'CPU', 'percent');
+
+        static::assertStringContainsString('<path class="jm-curve__area" d=""/><path class="jm-curve__other" d="M60,2 L120,2" fill="none" vector-effect="non-scaling-stroke"/><path class="jm-curve__other" d="M0,32 L60,32" fill="none" vector-effect="non-scaling-stroke"/><path class="jm-curve__line" d="M120,17 L120,17"', $curve);
+        static::assertStringContainsString('aria-label="CPU over the period, peak 50' . "\u{a0}" . '%, with 2 other servers"', $curve);
+        static::assertSame([[32, "0\u{a0}%", 'Another server'], [2, "100\u{a0}%", 'web<1>'], [17, "50\u{a0}%"]], json_decode((string) (new Crawler($curve))->filter('.jm-curve')->attr('data-jm-curve-points'), true));
+
+        $older = $this->extension->curve(new Series([null, null], 1_765_000_000, 60, [new OtherSeries('web1', [200.0, 100.0])]), 'CPU', 'percent');
+        static::assertStringContainsString('<path class="jm-curve__other" d="M0,2 L120,17"', $older, 'another server raises the scale to its peak');
+        static::assertStringContainsString('aria-label="CPU over the period, with 1 other server"', $older, 'without a measure of its own, no peak is told');
     }
 
     /**
