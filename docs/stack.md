@@ -187,4 +187,4 @@ To silence a check, add its identifier to `jmonitor.ignore_checks`, the list tha
 
 - A component that was read before but cannot be read again keeps its last reading in its detail, and its `.failed` check says why.
 - A database server that cannot be reached is `Critical`: the application cannot reach it either.
-- The support status of MySQL and MariaDB is not looked up for Percona Server, TiDB and Aurora, whose versions follow cycles of their own.
+- The support status of MySQL and MariaDB is not looked up for Percona Server, TiDB and Aurora, whose versions follow cycles of their own. A Percona Server that does not say its name is recognised by its build number, as in `8.4.10-10`.

@@ -104,7 +104,6 @@ final readonly class MysqlReading
             str_contains(strtolower($fullVersion), 'mariadb') => 'MariaDB',
             default => 'MySQL',
         };
-        $fork = preg_match('/percona|tidb|aurora/i', $fullVersion . ' ' . $versionComment) === 1;
 
         $connections = Values::int($status['Threads_connected'] ?? null);
         $maxConnections = Values::int($variables['max_connections'] ?? null);
@@ -130,7 +129,7 @@ final readonly class MysqlReading
             $product,
             $version,
             $versionComment,
-            $fork ? null : EndOfLife::status($snapshot->data($product === 'MariaDB' ? 'eol.mariadb' : 'eol.mysql'), $version, $today),
+            self::isFork((string) $fullVersion, (string) $versionComment) ? null : EndOfLife::status($snapshot->data($product === 'MariaDB' ? 'eol.mariadb' : 'eol.mysql'), $version, $today),
             Values::int($status['Uptime'] ?? null),
             Values::string($variables['time_zone'] ?? null),
             Values::string($variables['system_time_zone'] ?? null),
@@ -173,6 +172,16 @@ final readonly class MysqlReading
             Values::int($status['Innodb_data_read'] ?? null),
             Values::int($status['Innodb_data_written'] ?? null),
         );
+    }
+
+    private static function isFork(string $version, string $comment): bool
+    {
+        if (preg_match('/percona|tidb|aurora/i', $version . ' ' . $comment) === 1) {
+            return true;
+        }
+
+        // Percona Server built by a host keeps its build number (8.4.10-10); MySQL on Debian has a revision in the same place
+        return preg_match('/^\d+\.\d+\.\d+-\d{1,3}(?![\w+~])/', $version) === 1 && stripos($comment, 'debian') === false;
     }
 
     /**
