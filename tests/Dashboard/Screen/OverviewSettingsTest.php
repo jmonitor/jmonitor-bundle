@@ -28,7 +28,7 @@ final class OverviewSettingsTest extends TestCase
             new CardSetting('Slow query', 'from 100 ms', 'jmonitor.recording.sql.slow_threshold'),
             new CardSetting('N+1', 'from 10 runs', 'jmonitor.recording.sql.n_plus_one_threshold'),
             new CardSetting('Permission', 'debug mode only', 'jmonitor.dashboard.permission'),
-            new CardSetting('Ignored checks', 'none', 'jmonitor.stack.ignore_checks'),
+            new CardSetting('Ignored checks', 'none', 'jmonitor.ignore_checks'),
         ], $settings);
     }
 
@@ -44,8 +44,15 @@ final class OverviewSettingsTest extends TestCase
             new CardSetting('Slow query', 'from 40 ms', 'jmonitor.recording.sql.slow_threshold'),
             new CardSetting('N+1', 'from 25 runs', 'jmonitor.recording.sql.n_plus_one_threshold'),
             new CardSetting('Permission', 'ROLE_ADMIN', 'jmonitor.dashboard.permission'),
-            new CardSetting('Ignored checks', '2', 'jmonitor.stack.ignore_checks: php.opcache_memory, redis.memory'),
+            new CardSetting('Ignored checks', '2', 'jmonitor.ignore_checks: php.opcache_memory, redis.memory'),
         ], $settings);
+    }
+
+    public function testTheRoutesWithTheirOwnThresholdAreCounted(): void
+    {
+        $settings = new OverviewSettings(true, 10, 604800, 'default', 1000, 100, 10, null, null, [], null, ['app_ai' => 8000, 'export_*' => 30000]);
+
+        static::assertEquals(new CardSetting('Slow routes', '2', 'jmonitor.recording.slow_routes: app_ai from 8,000 ms, export_* from 30,000 ms'), self::setting($settings, 'Slow routes'));
     }
 
     public function testWithoutAConnectionToStoreTheMetricsTheStorageIsNone(): void

@@ -6,6 +6,8 @@ namespace Jmonitor\JmonitorBundle\Dashboard\Check;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
+use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
+use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 final class ApplicationChecks
@@ -13,8 +15,14 @@ final class ApplicationChecks
     /** @var array<string, CheckInterface> by id */
     private readonly array $checks;
 
-    /** @param iterable<CheckInterface> $checks */
-    public function __construct(iterable $checks)
+    /** @var array<string, true> */
+    private readonly array $ignored;
+
+    /**
+     * @param iterable<CheckInterface> $checks
+     * @param list<string>             $ignored ids of the checks to silence, or "id:name" for one name of a check
+     */
+    public function __construct(iterable $checks, array $ignored = [])
     {
         $byId = [];
 
@@ -23,12 +31,19 @@ final class ApplicationChecks
         }
 
         $this->checks = $byId;
+        $this->ignored = array_fill_keys($ignored, true);
     }
 
-    /** null when no check has this id */
+    /** @param ?string $name what the check judges, a cache pool for instance; null for the check as a whole */
+    public function isIgnored(string $id, ?string $name = null): bool
+    {
+        return isset($this->ignored[$id]) || ($name !== null && isset($this->ignored[$id . ':' . $name]));
+    }
+
+    /** null when no check has this id, or when it is silenced */
     public function severity(string $id): ?Severity
     {
-        return isset($this->checks[$id]) ? $this->checks[$id]->severity() : null;
+        return isset($this->checks[$id]) && !$this->isIgnored($id) ? $this->checks[$id]->severity() : null;
     }
 
     /** the id of the screen that details it, null when no check has this id */
@@ -37,10 +52,10 @@ final class ApplicationChecks
         return isset($this->checks[$id]) ? $this->checks[$id]->screen() : null;
     }
 
-    /** The line of a check that a count of the screen raises; null at zero, or when no check has this id. */
+    /** The line of a check that a count of the screen raises; null at zero, when no check has this id or when it is silenced. */
     public function line(string $id, int $count): ?CheckLine
     {
-        if ($count <= 0 || !isset($this->checks[$id])) {
+        if ($count <= 0 || !isset($this->checks[$id]) || $this->isIgnored($id)) {
             return null;
         }
 
@@ -77,7 +92,7 @@ final class ApplicationChecks
 
         foreach ($this->checks as $id => $check) {
             if ($check instanceof KeyedCheckInterface) {
-                if ($check->raisedBy(array_intersect_key($read->keys, array_flip($check->metrics())))) {
+                if ($check->raisedBy($this->withoutIgnored($id, array_intersect_key($read->keys, array_flip($check->metrics()))))) {
                     $raised[$id] = $check;
                 }
 
@@ -93,7 +108,25 @@ final class ApplicationChecks
             }
         }
 
-        return new RaisedChecks($raised, $totals);
+        return new RaisedChecks(array_diff_key($raised, $this->ignored), $totals, array_intersect_key($raised, $this->ignored));
+    }
+
+    /**
+     * @param array<string, array<string, MetricValue>> $keys metric type => key hash => total
+     *
+     * @return array<string, array<string, MetricValue>>
+     */
+    private function withoutIgnored(string $id, array $keys): array
+    {
+        $hashes = [];
+
+        foreach (array_keys($this->ignored) as $ignored) {
+            if (str_starts_with($ignored, $id . ':')) {
+                $hashes[AggregatesTable::keyHash(substr($ignored, \strlen($id) + 1))] = true;
+            }
+        }
+
+        return $hashes === [] ? $keys : array_map(static fn(array $values): array => array_diff_key($values, $hashes), $keys);
     }
 
     /**

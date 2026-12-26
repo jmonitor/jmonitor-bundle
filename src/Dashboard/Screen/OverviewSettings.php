@@ -18,7 +18,8 @@ final class OverviewSettings
     private const STANDALONE = 'Jmonitor\\JmonitorBundle\\Controller\\';
 
     /**
-     * @param list<string> $ignoredChecks
+     * @param list<string>       $ignoredChecks
+     * @param array<string, int> $slowRoutes route name or pattern => its own threshold, in ms
      */
     public function __construct(
         private readonly bool $recording,
@@ -32,6 +33,7 @@ final class OverviewSettings
         private readonly ?string $easyAdminPermission,
         private readonly array $ignoredChecks,
         private readonly ?RequestStack $requests = null,
+        private readonly array $slowRoutes = [],
     ) {}
 
     /**
@@ -52,11 +54,23 @@ final class OverviewSettings
             new CardSetting('Kept for', self::retention($kept === [] ? $this->retention : end($kept)->value), 'jmonitor.storage.retention'),
             new CardSetting('Storage', $storage ? $this->connection : 'none', 'jmonitor.storage.connection'),
             new CardSetting('Slow request', 'from ' . Format::number($this->slowRequest) . ' ms', 'jmonitor.recording.slow_threshold'),
+            $this->slowRoutes(),
             new CardSetting('Slow query', 'from ' . Format::number($this->slowQuery) . ' ms', 'jmonitor.recording.sql.slow_threshold'),
             new CardSetting('N+1', 'from ' . Format::number($this->nPlusOne) . ' runs', 'jmonitor.recording.sql.n_plus_one_threshold'),
             $this->permission(),
-            new CardSetting('Ignored checks', $ignored === 0 ? 'none' : Format::number($ignored), 'jmonitor.stack.ignore_checks' . ($ignored === 0 ? '' : ': ' . implode(', ', $this->ignoredChecks))),
+            new CardSetting('Ignored checks', $ignored === 0 ? 'none' : Format::number($ignored), 'jmonitor.ignore_checks' . ($ignored === 0 ? '' : ': ' . implode(', ', $this->ignoredChecks))),
         ]));
+    }
+
+    private function slowRoutes(): ?CardSetting
+    {
+        if ($this->slowRoutes === []) {
+            return null;
+        }
+
+        $routes = array_map(static fn(string|int $route, int $threshold): string => $route . ' from ' . Format::number($threshold) . ' ms', array_keys($this->slowRoutes), $this->slowRoutes);
+
+        return new CardSetting('Slow routes', Format::number(\count($routes)), 'jmonitor.recording.slow_routes: ' . implode(', ', $routes));
     }
 
     private function permission(): ?CardSetting

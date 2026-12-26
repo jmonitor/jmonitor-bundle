@@ -34,7 +34,6 @@ jmonitor:
     stack:
         enabled: true            # false: no stack on the page and nothing read; `stack: false` does the same
         end_of_life: true        # look up the support dates on endoflife.date, once a day
-        ignore_checks: []        # identifiers of the checks to silence, e.g. ['symfony.flex_recipes']
         exclude_connections: []  # Doctrine connections never read, as fnmatch patterns, e.g. ['*_replica']
         system: auto             # auto | true | false
         php: auto
@@ -129,7 +128,7 @@ In containers, give each web server its own host name: two containers that share
 
 ## Checks
 
-To silence a check, add its identifier to `ignore_checks`: it is no longer shown, nor counted in the state of its component nor in the counters of the header. A check is a `Warning` unless the table says otherwise.
+To silence a check, add its identifier to `jmonitor.ignore_checks`, the list that also [silences those of the application](screens.md#silencing-a-check): it is no longer shown, nor counted in the state of its component nor in the counters of the header. A check is a `Warning` unless the table says otherwise.
 
 | Identifier | Raised when |
 |---|---|

@@ -78,7 +78,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $commands = self::sorted($this->commands($reader, $period, $now, $report), $sort, $direction);
         $rows = array_map(static fn(array $command): Row => self::row($command, $now), \array_slice($commands, 0, self::LIMIT));
         if ($report->other !== null) {
-            $rows[] = self::row(self::command($report->other), $now, true);
+            $rows[] = self::row($this->command($report->other), $now, true);
         }
 
         return new ScreenView(
@@ -120,7 +120,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $table = DigestTable::of(
             $columns,
             array_map(static fn(array $command): Row => self::digestRow($command, $context->now), $commands),
-            $report->other === null ? [] : [self::digestRow(self::command($report->other), $context->now, true)],
+            $report->other === null ? [] : [self::digestRow($this->command($report->other), $context->now, true)],
             $sort,
             'last',
             followed: false,
@@ -151,7 +151,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     {
         $commands = [];
         foreach ([...$report->rows, ...$this->lastRuns->read($reader, $period, $now, Family::Command, $report, [Metric::COMMAND_LAST_RUN])->rows] as $row) {
-            $commands[$row->hash] ??= self::command($row);
+            $commands[$row->hash] ??= $this->command($row);
         }
 
         return array_values($commands);
@@ -184,7 +184,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     }
 
     /** @return Command */
-    private static function command(ReportRow $row): array
+    private function command(ReportRow $row): array
     {
         $runs = $row->count(Metric::COMMAND_DURATION);
 
@@ -193,7 +193,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             'runs' => $runs,
             'avg' => $runs === 0 ? -1.0 : $row->sum(Metric::COMMAND_DURATION) / $runs,
             'max' => $row->max(Metric::COMMAND_DURATION),
-            'failed' => $row->count(Metric::COMMAND_FAILED),
+            'failed' => $this->checks->isIgnored(self::CHECK) ? 0 : $row->count(Metric::COMMAND_FAILED),
             'last' => (int) $row->max(Metric::COMMAND_LAST_RUN),
         ];
     }

@@ -21,6 +21,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
+use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -301,6 +302,35 @@ final class ApplicationChecksTest extends TestCase
         foreach (['requests', 'queries', 'cache', 'http', 'background'] as $screen) {
             static::assertSame('ok', $checks->tone($raised, $screen), $screen);
         }
+    }
+
+    public function testAnIgnoredCheckIsFoundButNeitherRaisedNorTold(): void
+    {
+        $checks = new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck()], ['requests.server_errors']);
+        $raised = $checks->raised(new FixedReader(totals: [self::SERVER_ERRORS => new MetricValue(2, 0.0, 0.0)]), Period::OneHour, self::NOW);
+
+        static::assertSame([false, true, true], [$raised->has('requests.server_errors'), $raised->found('requests.server_errors'), $raised->any()]);
+        static::assertFalse($raised->found('requests.slow'));
+        static::assertSame('ok', $checks->tone($raised, 'requests'));
+        static::assertNull($checks->severity('requests.server_errors'));
+        static::assertNull($checks->line('requests.server_errors', 2));
+        static::assertNotNull($checks->line('requests.slow', 2));
+        static::assertSame('requests', $checks->screen('requests.server_errors'));
+    }
+
+    public function testAnIgnoredPoolRaisesNothingWhileTheOthersDo(): void
+    {
+        $checks = new ApplicationChecks([new CacheHitRateCheck()], ['cache.low_hit_rate:app.search']);
+        $misses = static fn(string ...$pools): FixedReader => new FixedReader(keyTotals: [
+            Metric::CACHE_MISS => array_fill_keys(array_map(AggregatesTable::keyHash(...), $pools), new MetricValue(40, 0.0, 0.0)),
+        ]);
+
+        static::assertFalse($checks->raised($misses('app.search'), Period::OneHour, self::NOW)->has('cache.low_hit_rate'));
+        static::assertTrue($checks->raised($misses('app.search', 'cache.app'), Period::OneHour, self::NOW)->has('cache.low_hit_rate'));
+        static::assertSame(
+            [true, false, false],
+            [$checks->isIgnored('cache.low_hit_rate', 'app.search'), $checks->isIgnored('cache.low_hit_rate', 'cache.app'), $checks->isIgnored('cache.low_hit_rate')],
+        );
     }
 
     private static function checks(): ApplicationChecks

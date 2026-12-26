@@ -90,10 +90,10 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Cache));
 
-        $rows = self::sorted($this->pools($report), $sort, $direction);
-        $poolRows = array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice($rows, 0, self::LIMIT));
+        $rows = $this->sorted($this->pools($report), $sort, $direction);
+        $poolRows = array_map(fn(ReportRow $row): Row => $this->row($row), \array_slice($rows, 0, self::LIMIT));
         if ($report->other !== null) {
-            $poolRows[] = self::row($report->other, true);
+            $poolRows[] = $this->row($report->other, true);
         }
 
         return new ScreenView(
@@ -111,8 +111,8 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
         $tiles = $this->tiles($report);
         $table = DigestTable::of(
             $columns,
-            array_map(static fn(ReportRow $row): Row => self::row($row), \array_slice(self::sorted($this->pools($report), $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
-            $report->other === null ? [] : [self::row($report->other, true)],
+            array_map(fn(ReportRow $row): Row => $this->row($row), \array_slice($this->sorted($this->pools($report), $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
+            $report->other === null ? [] : [$this->row($report->other, true)],
             $sort,
             noun: 'pools',
         );
@@ -188,7 +188,8 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
     {
         $hits = self::total($report, Metric::CACHE_HIT);
         $reads = $hits + self::total($report, Metric::CACHE_MISS);
-        $low = \count(array_filter($report->rows, static fn(ReportRow $row): bool => self::isLow($row)));
+        $found = \count(array_filter($report->rows, self::isLow(...)));
+        $low = $this->checks->isIgnored(self::CHECK) ? $found : \count(array_filter($report->rows, $this->isRaised(...)));
         $severity = $low > 0 ? $this->checks->severity(self::CHECK) : null;
 
         return [
@@ -197,7 +198,7 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
             new Tile(
                 CacheHitRateCheck::lowPoolsLabel(),
                 Format::number($low),
-                CacheHitRateCheck::lowPoolsDefinition(),
+                CacheHitRateCheck::lowPoolsDefinition($found - $low),
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : 'problems',
                 table: $severity === null ? null : 'pools',
@@ -221,11 +222,16 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
         return CacheHitRateCheck::isLow($row->count(Metric::CACHE_HIT), self::reads($row));
     }
 
-    private static function row(ReportRow $row, bool $other = false): Row
+    private function isRaised(ReportRow $row): bool
+    {
+        return self::isLow($row) && !$this->checks->isIgnored(self::CHECK, $row->key);
+    }
+
+    private function row(ReportRow $row, bool $other = false): Row
     {
         $hits = $row->count(Metric::CACHE_HIT);
         $reads = self::reads($row);
-        $low = !$other && self::isLow($row);
+        $low = !$other && $this->isRaised($row);
 
         return new Row($row->hash, [
             'pool' => $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code'),
@@ -244,17 +250,17 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
      *
      * @return list<ReportRow>
      */
-    private static function sorted(array $rows, string $sort, string $direction): array
+    private function sorted(array $rows, string $sort, string $direction): array
     {
         $sign = $direction === 'asc' ? 1 : -1;
         $unread = $direction === 'asc' ? 2.0 : -1.0;
         $rate = static fn(ReportRow $row): float => self::reads($row) === 0 ? $unread : $row->count(Metric::CACHE_HIT) / self::reads($row);
 
-        usort($rows, static fn(ReportRow $a, ReportRow $b): int => $sign * match ($sort) {
+        usort($rows, fn(ReportRow $a, ReportRow $b): int => $sign * match ($sort) {
             'pool' => strcmp($a->key, $b->key),
             'rate' => $rate($a) <=> $rate($b),
             'writes' => $a->count(Metric::CACHE_WRITE) <=> $b->count(Metric::CACHE_WRITE),
-            'problems' => [self::isLow($a), self::isLow($a) ? -$rate($a) : 0.0, self::reads($a)] <=> [self::isLow($b), self::isLow($b) ? -$rate($b) : 0.0, self::reads($b)],
+            'problems' => [$this->isRaised($a), $this->isRaised($a) ? -$rate($a) : 0.0, self::reads($a)] <=> [$this->isRaised($b), $this->isRaised($b) ? -$rate($b) : 0.0, self::reads($b)],
             default => self::reads($a) <=> self::reads($b),
         } ?: self::reads($b) <=> self::reads($a) ?: strcmp($a->key, $b->key));
 

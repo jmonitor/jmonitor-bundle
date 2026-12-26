@@ -93,7 +93,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $tasks = self::sorted($this->tasks($reader, $period, $now, $report), $sort, $direction);
         $rows = array_map(fn(array $task): Row => $this->row($task, $now), \array_slice($tasks, 0, self::LIMIT));
         if ($report->other !== null) {
-            $rows[] = $this->row(self::ranTask($report->other->hash, $report->other, null), $now, true);
+            $rows[] = $this->row($this->ranTask($report->other->hash, $report->other, null), $now, true);
         }
 
         return new ScreenView(
@@ -132,7 +132,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $sort = $context->sort($card, $columns, 'next', 'asc');
         $tasks = self::sorted($this->tasks($context->reader, $context->period, $context->now, $report), $sort->sort, $sort->direction);
         $late = self::late($tasks);
-        $other = $report->other === null ? [] : [$this->digestRow(self::ranTask($report->other->hash, $report->other, null), $context->now, true)];
+        $other = $report->other === null ? [] : [$this->digestRow($this->ranTask($report->other->hash, $report->other, null), $context->now, true)];
         $coming = array_map(fn(array $task): Row => $this->digestRow($task, $context->now), self::sorted($tasks, 'next', 'asc'));
         $counted = \count($tasks) + \count($other);
 
@@ -177,7 +177,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     /** @return list<Task> the declared ones, and those that ran in the period without being declared any more */
     private function tasks(ReaderInterface $reader, Period $period, int $now, Report $report): array
     {
-        $kept = self::withRows([], $this->lastRuns->read($reader, $period, $now, Family::Task, $report, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED, Metric::TASK_DURATION])->rows);
+        $kept = $this->withRows([], $this->lastRuns->read($reader, $period, $now, Family::Task, $report, [Metric::TASK_LAST_RUN, Metric::TASK_FAILED, Metric::TASK_DURATION])->rows);
         $lastRuns = array_filter(array_map(static fn(array $task): int => $task['last'], $kept));
         $tasks = [];
 
@@ -186,7 +186,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             $tasks[$identity] = self::declaredTask($identity, $task, $this->isLate($task->due, $now, $kept[$identity]['longest'] ?? 0));
         }
 
-        $tasks = self::withRows($tasks, $report->rows);
+        $tasks = $this->withRows($tasks, $report->rows);
 
         foreach ($tasks as $identity => $task) {
             if (isset($kept[$identity])) {
@@ -220,7 +220,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         return [
             new Tile('Runs', Format::number($report->totals[Metric::TASK_DURATION]->count ?? 0), 'Runs started by the schedule.'),
             $this->problem('Failed', $report->totals[Metric::TASK_FAILED]->count ?? 0, 'Runs whose task threw.', self::FAILED, 'problems'),
-            $this->problem('Late', $late, 'Tasks that should have run by now, whatever the period.', self::LATE, 'late'),
+            ...($this->checks->isIgnored(self::LATE) ? [] : [$this->problem('Late', $late, 'Tasks that should have run by now, whatever the period.', self::LATE, 'late')]),
         ];
     }
 
@@ -264,12 +264,12 @@ final class TasksSection implements SectionInterface, DigestPartInterface
      *
      * @return array<string, Task> by identity, the rows of one task merged
      */
-    private static function withRows(array $tasks, array $rows): array
+    private function withRows(array $tasks, array $rows): array
     {
         foreach ($rows as $row) {
             $key = TaskKey::parse($row->key);
             $identity = $key?->identity() ?? $row->key;
-            $ran = self::ranTask($key === null ? $row->hash : hash('xxh128', $identity), $row, $key);
+            $ran = $this->ranTask($key === null ? $row->hash : hash('xxh128', $identity), $row, $key);
             $tasks[$identity] = isset($tasks[$identity]) ? self::withRuns($tasks[$identity], $ran) : $ran;
         }
 
@@ -277,7 +277,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     }
 
     /** @return Task */
-    private static function ranTask(string $rowKey, ReportRow $row, ?TaskKey $key): array
+    private function ranTask(string $rowKey, ReportRow $row, ?TaskKey $key): array
     {
         $runs = $row->count(Metric::TASK_DURATION);
         $total = $row->sum(Metric::TASK_DURATION);
@@ -291,7 +291,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'runs' => $runs,
             'total' => $total,
             'avg' => $runs === 0 ? -1.0 : $total / $runs,
-            'failed' => $row->count(Metric::TASK_FAILED),
+            'failed' => $this->checks->isIgnored(self::FAILED) ? 0 : $row->count(Metric::TASK_FAILED),
             'last' => (int) $row->max(Metric::TASK_LAST_RUN),
             'lastFailed' => (int) $row->max(Metric::TASK_FAILED),
             'longest' => (int) ceil($row->max(Metric::TASK_DURATION) / 1000),
@@ -335,7 +335,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
                 $task['next'] !== null => Cell::when($task['next'], $now),
                 default => $none,
             },
-            'last' => $lastFailed ? new Cell(Format::ago($task['last'], $now) . ' · failed', 'bad') : self::ranAt($task['last'], $now),
+            'last' => $lastFailed ? new Cell(Format::ago($task['last'], $now) . ' · failed', $this->checks->isIgnored(self::FAILED) ? null : 'bad') : self::ranAt($task['last'], $now),
             'runs' => new Cell(Format::number($task['runs']), $ran ? null : 'zero'),
             'avg' => $ran ? new Cell(Format::duration($task['avg'])) : $none,
             'problems' => Cell::tags(self::tags($task['failed'])),

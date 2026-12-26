@@ -71,7 +71,7 @@ The two counters of the header add up the critical checks and the warnings raise
 | Check | Severity | Screen | Raised by | Threshold |
 |---|---|---|---|---|
 | `requests.server_errors` | Critical | Requests | a response with a 5xx status | none |
-| `requests.slow` | Warning | Requests | a request that took the threshold or more | `recording.slow_threshold` |
+| `requests.slow` | Warning | Requests | a request that took the threshold or more | `recording.slow_threshold`, or the one of its route in `recording.slow_routes` |
 | `queries.slow` | Warning | Queries | a query execution that took the threshold or more | `recording.sql.slow_threshold` |
 | `queries.repeated` | Warning | Queries | the same `SELECT` run the threshold number of times or more within one request, command, message or task (N+1) | `recording.sql.n_plus_one_threshold` |
 | `http.failures` | Critical | HTTP | an outgoing call that got no answer: a timeout or a network error | none |
@@ -82,9 +82,38 @@ The two counters of the header add up the critical checks and the warnings raise
 | `tasks.late` | Critical | Background | a scheduled task that should have run by now: see [Late tasks](recording.md#late-tasks) | 5 minutes after its time, plus its longest run, not configurable |
 | `commands.failed` | Critical | Background | a command run that ended with a non-zero exit code | none |
 
-- No option silences one of these checks: `stack.ignore_checks` only applies to the checks of the stack.
 - `cache.low_hit_rate` leaves aside the pools added up on the `Other pools` row.
 - Exceptions shows no check of its own: the errors behind its exceptions show on Requests and Background. Users shows the two checks of Requests for the signed-in users.
+
+### Silencing a check
+
+A route that is slow by nature, such as one that waits for an AI service, keeps its check with a threshold of its own:
+
+```yaml
+# config/packages/jmonitor.yaml
+jmonitor:
+    recording:
+        slow_threshold: 1000
+        slow_routes:
+            app_ai_estimate: 10000   # slow from 10 s on
+            'app_export_*': 30000
+```
+
+The key is the name of the route, without its method. An exact name comes before a pattern, and the first pattern that matches is used. The threshold applies when a request is recorded: the requests already counted as slow stay so until they leave the period.
+
+Any other check, of the application or of [the stack](stack.md#checks), is silenced by its identifier:
+
+```yaml
+jmonitor:
+    ignore_checks:
+        - http.errors
+        - symfony.flex_recipes
+        - 'cache.low_hit_rate:app.search'   # this cache pool only
+```
+
+- A silenced check is no longer tagged, listed nor counted in the header. The figure stays on its screen, but for `tasks.late`: no task is said late any more.
+- It applies at once, to what is already recorded too.
+- Only `cache.low_hit_rate` takes a name, the one of a pool.
 
 ## The Overview
 

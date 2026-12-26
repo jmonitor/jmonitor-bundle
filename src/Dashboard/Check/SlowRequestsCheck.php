@@ -33,4 +33,10 @@ final class SlowRequestsCheck implements CheckInterface
     {
         return [Metric::REQUEST_SLOW];
     }
+
+    /** @param array<string, int> $routes route name or pattern => its own threshold, in ms */
+    public static function limit(int $thresholdMs, array $routes): string
+    {
+        return Format::duration($thresholdMs) . ' or more' . ($routes === [] ? '.' : ', or the threshold of their route.');
+    }
 }

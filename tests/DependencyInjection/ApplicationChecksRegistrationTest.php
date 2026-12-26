@@ -70,6 +70,15 @@ final class ApplicationChecksRegistrationTest extends TestCase
         static::assertSame([Severity::Critical, 'background'], [$checks->severity('tasks.late'), $checks->screen('tasks.late')]);
     }
 
+    public function testTheIgnoredChecksOfTheConfigurationAreSilenced(): void
+    {
+        $checks = $this->checks(['ignore_checks' => ['http.errors', 'cache.low_hit_rate:app.search']]);
+
+        static::assertNull($checks->severity('http.errors'));
+        static::assertSame(Severity::Warning, $checks->severity('cache.low_hit_rate'));
+        static::assertTrue($checks->isIgnored('cache.low_hit_rate', 'app.search'));
+    }
+
     public function testTheChecksOfQueriesStayWhileSqlRecordingIsOff(): void
     {
         $checks = $this->checks(['recording' => ['sql' => ['enabled' => false]]]);

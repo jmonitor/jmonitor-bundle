@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
+use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\FaceSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
@@ -48,10 +49,12 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
         self::SLOW_SORT => [Metric::USER_SLOW, 'count'],
     ];
 
+    /** @param array<string, int> $slowRoutes route name or pattern => its own threshold, in ms */
     public function __construct(
         private readonly bool $available,
         private readonly ApplicationChecks $checks,
         private readonly int $slowThresholdMs,
+        private readonly array $slowRoutes = [],
     ) {}
 
     public function id(): string
@@ -96,7 +99,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
-        $report = $reader->read(self::query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
+        $report = $reader->read($this->query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
         $shown = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
 
         if ($shown === []) {
@@ -105,7 +108,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
 
         $raised = $this->checks->raised($reader, $period, $now, [Metric::REQUEST_DURATION]);
         $largest = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::USER_DURATION), $shown));
-        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
+        $rows = array_map(fn(ReportRow $row): Row => $this->row($row, $largest, $row === $report->other), $shown);
 
         return new ScreenView(
             tables: [self::table($rows, max(0, $report->keyCount - \count($report->rows)))],
@@ -119,9 +122,9 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
     {
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
-        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
+        $report = $context->reader->read($this->query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
         $tiles = $this->tiles($report, null);
-        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, 0, false), $report->rows);
+        $rows = array_map(fn(ReportRow $row): Row => $this->row($row, 0, false), $report->rows);
         $empty = $report->rows === [] && $report->other === null;
 
         return new Digest(
@@ -133,7 +136,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
             table: DigestTable::of(
                 $columns,
                 $rows,
-                $report->other === null ? [] : [self::row($report->other, 0, true)],
+                $report->other === null ? [] : [$this->row($report->other, 0, true)],
                 $sort,
                 self::RESTING,
             ),
@@ -171,15 +174,18 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
         return $count === '1' ? 'request' : 'requests';
     }
 
-    private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
+    private function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
     {
         $sort = isset(self::SORTS[$sort]) ? $sort : self::PROBLEMS;
-        [$metric, $field] = self::SORTS[$sort];
         $then = match ($sort) {
-            self::PROBLEMS => [self::SORTS[self::SLOW_SORT]],
-            self::SLOW_SORT => [self::SORTS[self::PROBLEMS]],
-            default => [],
+            self::PROBLEMS => array_values(array_filter([
+                $this->checks->isIgnored(self::SERVER_ERRORS) ? null : self::SORTS[self::PROBLEMS],
+                $this->checks->isIgnored(self::SLOW) ? null : self::SORTS[self::SLOW_SORT],
+            ])),
+            self::SLOW_SORT => [self::SORTS[self::SLOW_SORT], self::SORTS[self::PROBLEMS]],
+            default => [self::SORTS[$sort]],
         };
+        [$metric, $field] = array_shift($then) ?? self::SORTS[self::RESTING];
 
         return new ReportQuery($period, $now, Family::User, $metric, $field, $descending, $limit, then: $then, tie: self::SORTS[self::RESTING]);
     }
@@ -224,7 +230,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
                 'Requests of signed-in users.' . ($all === null || $all < max(1, $requests) ? '' : ' ' . Format::percent($requests / $all) . ' of all the requests.'),
             ),
             $this->problem('Server errors', $report->totals[Metric::USER_ERROR]->count ?? 0, 'Responses with a 5xx status sent to a signed-in user.', self::SERVER_ERRORS, self::PROBLEMS),
-            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, self::SLOW_SORT),
+            $this->problem('Slow requests', $report->totals[Metric::USER_SLOW]->count ?? 0, 'Requests of a signed-in user that took ' . SlowRequestsCheck::limit($this->slowThresholdMs, $this->slowRoutes), self::SLOW, self::SLOW_SORT),
         ];
     }
 
@@ -242,7 +248,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
         );
     }
 
-    private static function row(ReportRow $row, int $largest, bool $other): Row
+    private function row(ReportRow $row, int $largest, bool $other): Row
     {
         $count = $row->count(Metric::USER_DURATION);
 
@@ -250,7 +256,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
             'user' => $other ? new Cell('Other users') : Cell::user($row->key),
             'requests' => Cell::bar(Format::number($count), $largest > 0 ? $count / $largest : 0.0),
             'avg' => new Cell(Format::duration($count === 0 ? 0 : $row->sum(Metric::USER_DURATION) / $count)),
-            'problems' => Cell::tags(self::tags($row)),
+            'problems' => Cell::tags($this->tags($row)),
         ], [
             'data-jm-user' => $row->key,
             'data-jm-requests' => (string) $count,
@@ -258,15 +264,15 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
     }
 
     /** @return list<Tag> */
-    private static function tags(ReportRow $row): array
+    private function tags(ReportRow $row): array
     {
         $tags = [];
 
-        if ($row->count(Metric::USER_ERROR) > 0) {
+        if ($row->count(Metric::USER_ERROR) > 0 && !$this->checks->isIgnored(self::SERVER_ERRORS)) {
             $tags[] = new Tag(Format::number($row->count(Metric::USER_ERROR)) . ' × 5xx', 'bad', 'exceptions');
         }
 
-        if ($row->count(Metric::USER_SLOW) > 0) {
+        if ($row->count(Metric::USER_SLOW) > 0 && !$this->checks->isIgnored(self::SLOW)) {
             $tags[] = new Tag(Format::number($row->count(Metric::USER_SLOW)) . ' slow', 'warn');
         }
 

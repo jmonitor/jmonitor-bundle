@@ -103,11 +103,13 @@ Defaults, all optional:
 ```yaml
 # config/packages/jmonitor.yaml
 jmonitor:
+    ignore_checks: []            # identifiers of the checks to silence, e.g. ['symfony.flex_recipes']
     logger: ~                    # name of a logger service; default: "logger", on the "jmonitor" channel with Monolog
     recording:
         enabled: ~               # default: true, except in the "test" environment
         flush_interval: 10       # seconds between two writes to the database (300 maximum)
         slow_threshold: 1000     # ms from which a request counts as slow
+        slow_routes: {}          # routes with their own threshold, in ms, fnmatch patterns allowed (e.g. app_report: 5000)
         ignore_routes: []        # route names not recorded, fnmatch patterns allowed (e.g. 'app_health*')
         buffer_dir: ~            # existing directory for the buffer; default: the system temporary directory
         sql:

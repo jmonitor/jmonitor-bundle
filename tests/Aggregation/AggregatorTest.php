@@ -131,6 +131,30 @@ class AggregatorTest extends TestCase
         static::assertNull($this->find($aggregates, Period::OneHour, Metric::REQUEST_SLOW, 'GET app_home'));
     }
 
+    public function testARouteHasItsOwnSlowThreshold(): void
+    {
+        $slow = fn(string $key, float $durationMs): bool => $this->find(
+            (new Aggregator(1000, slowRoutes: ['export_*' => 5000, 'export_big' => 30000, 'app_fast' => 50]))
+                ->aggregate([new Entry(Entry::TYPE_REQUEST, $key, 1700000045.0, $durationMs, ['status' => 200])]),
+            Period::OneHour,
+            Metric::REQUEST_SLOW,
+            $key,
+        ) !== null;
+
+        static::assertSame([false, true], [$slow('GET export_csv', 4999.0), $slow('POST export_csv', 5000.0)], 'a pattern');
+        static::assertSame([false, true], [$slow('GET export_big', 29999.0), $slow('GET export_big', 30000.0)], 'a name wins over a pattern written before it');
+        static::assertSame([false, true], [$slow('GET app_fast', 49.0), $slow('GET app_fast', 50.0)], 'a lower threshold');
+        static::assertSame([false, true], [$slow('GET app_home', 999.0), $slow('GET app_home', 1000.0)], 'any other route');
+    }
+
+    public function testTheUserOfARouteWithItsOwnThresholdFollowsIt(): void
+    {
+        $entry = new Entry(Entry::TYPE_REQUEST, 'POST app_ai', 1700000045.0, 3600.0, ['status' => 200], [new Entry(Entry::TYPE_USER, 'alice', 1700000045.0, 0.0, ['n' => 1])]);
+
+        static::assertSame(1, $this->find((new Aggregator(1000))->aggregate([$entry]), Period::OneHour, Metric::USER_SLOW, 'alice')?->count);
+        static::assertNull($this->find((new Aggregator(1000, slowRoutes: ['app_ai' => 8000]))->aggregate([$entry]), Period::OneHour, Metric::USER_SLOW, 'alice'));
+    }
+
     public function testOverflowBound(): void
     {
         $aggregates = (new Aggregator(1000))->aggregate([$this->request(12000.0, ['status' => 200, 'memory' => 1])]);

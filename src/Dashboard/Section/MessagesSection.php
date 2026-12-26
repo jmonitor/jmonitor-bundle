@@ -100,7 +100,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $messages = self::sorted($this->all($reader, $period, $now, $report), $sort, $direction);
         $rows = array_map(static fn(array $message): Row => self::row($message, $now), \array_slice($messages, 0, self::LIMIT));
         if ($report->other !== null) {
-            $rows[] = self::row(self::message($report->other), $now, true);
+            $rows[] = self::row($this->message($report->other), $now, true);
         }
 
         return new ScreenView(
@@ -144,7 +144,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $table = DigestTable::of(
             $columns,
             array_map(static fn(array $message): Row => self::digestRow($message, $context->now), $messages),
-            $report->other === null ? [] : [self::digestRow(self::message($report->other), $context->now, true)],
+            $report->other === null ? [] : [self::digestRow($this->message($report->other), $context->now, true)],
             $sort,
             'runs',
             followed: false,
@@ -184,7 +184,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         }
 
         foreach ([...$report->rows, ...$kept] as $row) {
-            $messages[$row->hash] ??= ['last' => $last[$row->hash] ?? 0] + self::message($row);
+            $messages[$row->hash] ??= ['last' => $last[$row->hash] ?? 0] + $this->message($row);
         }
 
         return array_values($messages);
@@ -212,7 +212,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     }
 
     /** @return Message */
-    private static function message(ReportRow $row): array
+    private function message(ReportRow $row): array
     {
         $handled = $row->count(Metric::MESSAGE_DURATION);
 
@@ -222,7 +222,7 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
             'handled' => $handled,
             'avg' => $handled === 0 ? -1.0 : $row->sum(Metric::MESSAGE_DURATION) / $handled,
             'p95' => $handled === 0 ? -1.0 : Percentile::estimate($row->countsByPrefix(Metric::MESSAGE_DURATION_LE_PREFIX), 0.95, $row->max(Metric::MESSAGE_DURATION)),
-            'failed' => $row->count(Metric::MESSAGE_FAILED),
+            'failed' => $this->checks->isIgnored(self::CHECK) ? 0 : $row->count(Metric::MESSAGE_FAILED),
             'retried' => $row->count(Metric::MESSAGE_RETRIED),
             'last' => (int) $row->max(Metric::MESSAGE_LAST_RUN),
         ];

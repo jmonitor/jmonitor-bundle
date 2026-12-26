@@ -916,7 +916,7 @@ final class ComponentScreenTest extends TestCase
     }
 
     /**
-     * @param list<string> $ignored the checks of stack.ignore_checks
+     * @param list<string> $ignored the checks of ignore_checks
      */
     private function screen(StackReaderInterface $reader, Component $component, array $ignored = []): ComponentScreen
     {
