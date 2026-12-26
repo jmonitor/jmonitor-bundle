@@ -48,6 +48,18 @@ final class ModalTest extends TestCase
         static::assertFalse($modal->wide);
     }
 
+    public function testTheChecksOfAScreenThatDrawsItsFiguresItselfComeWithoutTotals(): void
+    {
+        $critical = new CheckLine('requests.server_errors', 'bad', 'Critical', '2 server errors');
+        $routes = Block::table(self::table('routes'));
+
+        $modal = Modal::of(self::page([Block::checks([new Tile('Requests', '12'), new Tile('Server errors', '2', sort: 'problems', table: 'routes', check: $critical)]), $routes]));
+
+        static::assertSame([['line' => $critical, 'sort' => 'problems', 'anchor' => 'jm-routes-wrap']], $modal->checks);
+        static::assertSame([], $modal->totals);
+        static::assertSame([$routes], $modal->main);
+    }
+
     public function testACheckOnlyLeadsToATableThePageShows(): void
     {
         $line = new CheckLine('queries.repeated', 'warn', 'Warning', '3 repeated queries (N+1)');

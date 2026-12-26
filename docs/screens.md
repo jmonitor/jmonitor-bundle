@@ -7,7 +7,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Screen | Address | What it shows |
 |---|---|---|
 | Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with what needs a look; the version of the bundle in the header, and its settings in a panel |
-| Requests | `/jmonitor/requests` | per route: requests, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
+| Requests | `/jmonitor/requests` | the traffic, the responses by the family of their status (2xx, 3xx, 4xx, 5xx) and the response times, over the period and [bucket by bucket](#the-requests-screen); then per route: requests, statuses, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | per SQL query: runs, total, average and maximum time, slow runs; then the queries repeated within one request, command, message or task (N+1), with where they run |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
@@ -43,6 +43,14 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - The browser keeps the screen on only over HTTPS or on `localhost`. Elsewhere, the sleep settings of the machine apply.
 - The browser only enters full screen on a click: a page that reloads, once your session has expired for instance, leaves the mode.
 - The button is hidden on a narrow window, and where the browser does not allow full screen.
+
+## The Requests screen
+
+- The curves have 60 points: one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. The last one is still filling up.
+- The success rate is the share of the 2xx and 3xx responses. No check judges it: only a 5xx response raises `requests.server_errors`.
+- A key of the legend of the responses hides its family, and shows it again; the scale follows what is left. The address keeps the choice (`?hide=2xx,3xx`), so that a link or a reload shows the same plot.
+- The median, the p95 and the p99 are estimates: a request is counted under the first of ten bounds it does not exceed, from 10 ms to 10 s, and a percentile is read between two bounds. The average and the slowest request are exact.
+- The dashed line of the slow requests is `recording.slow_threshold`. It is drawn on the distribution when the threshold is one of the ten bounds, and on the curve of the response times once its scale reaches it. The threshold of a route in `recording.slow_routes` is not drawn.
 
 ## Tables
 

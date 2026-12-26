@@ -7,6 +7,8 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class Block
 {
     public const TILES = 'tiles';
+    public const CHECKS = 'checks';
+    public const HEADING = 'heading';
     public const TABLE = 'table';
     public const NOTICE = 'notice';
     public const COMPONENT_HEAD = 'component_head';
@@ -34,6 +36,17 @@ final class Block
     public static function tiles(array $tiles): self
     {
         return new self(self::TILES, BlockState::Ready, $tiles);
+    }
+
+    /** @param list<Tile> $tiles the figures of a screen that tells them in its cards: only the checks they raise are listed */
+    public static function checks(array $tiles): self
+    {
+        return new self(self::CHECKS, BlockState::Ready, $tiles);
+    }
+
+    public static function heading(Heading $heading): self
+    {
+        return new self(self::HEADING, BlockState::Ready, $heading);
     }
 
     public static function table(Table $table): self

@@ -296,10 +296,14 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertCount(1, $crawler->filter('h1'));
         static::assertSame('Requests', $modal->filter('h2#jm-modal-title')->text());
-        static::assertSame(['Requests', 'Average', 'p95', 'Server errors', 'Slow requests'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame(['Traffic', 'Responses Critical', 'Response time'], $modal->filter('h3.jm-dheading')->each(static fn(Crawler $heading): string => $heading->text()));
+        static::assertSame(
+            ['/admin/jmonitor/requests?period=1h&hide=5xx', '/admin/jmonitor/_fragment/requests?period=1h&hide=5xx'],
+            [$modal->filter('#jm-plot-requests-responses-5xx')->attr('href'), $modal->filter('#jm-plot-requests-responses-5xx')->attr('data-jm-modal')],
+        );
         static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-tile'));
         $check = $modal->filter('[data-jm-check="requests.server_errors"] a');
-        static::assertSame(['1 server error', '1 Critical'], [$check->text(), $modal->filter('[data-jm-figure="Server errors"] dd')->text()]);
+        static::assertSame(['1 server error', '1'], [$check->text(), $modal->filter('.jm-slist [data-jm-figure="5xx"] .jm-tag')->text()]);
         static::assertSame(['/admin/jmonitor/requests?period=1h&sort=problems&dir=desc#jm-routes-wrap', '/admin/jmonitor/_fragment/requests?period=1h&sort=problems&dir=desc'], [$check->attr('href'), $check->attr('data-jm-modal')]);
         $tag = $modal->filter('tr[data-jm-route="GET app_boom"] a.jm-tag--bad');
         static::assertSame(['/admin/jmonitor/exceptions?period=1h', '/admin/jmonitor/_fragment/exceptions?period=1h'], [$tag->attr('href'), $tag->attr('data-jm-modal')]);

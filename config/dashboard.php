@@ -161,7 +161,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([tagged_iterator('jmonitor.screen')]);
 
     $services->set(RequestsScreen::class)
-        ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold'), param('jmonitor.recording.slow_routes')])
+        ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold'), param('jmonitor.recording.slow_routes'), param('jmonitor.recording.ignore_routes')])
         ->tag('jmonitor.screen', ['priority' => 100]);
 
     $background = array_filter(

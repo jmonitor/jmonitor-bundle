@@ -76,6 +76,7 @@ use Jmonitor\JmonitorBundle\Storage\Dbal\KeysTable;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Storage\TableUsage;
 use Psr\Clock\ClockInterface;
@@ -636,6 +637,15 @@ final class TimedReader implements ReaderInterface
         $this->millis['averages'] = ($this->millis['averages'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $averages;
+    }
+
+    public function timeline(Period $period, int $now, array $metricTypes): Timeline
+    {
+        $start = hrtime(true);
+        $timeline = $this->reader->timeline($period, $now, $metricTypes);
+        $this->millis['timeline'] = ($this->millis['timeline'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $timeline;
     }
 }
 

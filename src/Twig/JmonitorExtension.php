@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Twig;
 
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\View\Polyline;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
 use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
@@ -107,26 +108,6 @@ final class JmonitorExtension extends AbstractExtension
      */
     private static function paths(array $values, float $top): array
     {
-        $step = \count($values) > 1 ? self::WIDTH / (\count($values) - 1) : 0;
-        $line = '';
-        $area = '';
-        $run = [];
-
-        foreach ([...$values, null] as $index => $value) {
-            if ($value === null) {
-                if (\count($run) > 1) {
-                    $area .= ' M' . explode(',', $run[0])[0] . ',' . self::HEIGHT . ' L' . implode(' L', $run) . ' L' . explode(',', $run[\count($run) - 1])[0] . ',' . self::HEIGHT . ' Z';
-                }
-                $run = [];
-
-                continue;
-            }
-
-            $point = round($index * $step, 2) . ',' . self::height($value, $top);
-            $line .= ($run === [] ? ' M' : ' L') . $point . ($run === [] && ($values[$index + 1] ?? null) === null ? ' L' . $point : '');
-            $run[] = $point;
-        }
-
-        return [ltrim($line), ltrim($area)];
+        return Polyline::paths(array_map(static fn(int|float|null $value): ?float => $value === null ? null : self::height($value, $top), $values), self::WIDTH, self::HEIGHT);
     }
 }

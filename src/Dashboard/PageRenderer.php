@@ -293,6 +293,7 @@ final class PageRenderer
             $display,
             $deferred,
             $cardSorts,
+            array_values(array_filter(explode(',', self::query($request, HidingScreenInterface::PARAMETER) ?? ''), static fn(string $series): bool => $series !== '')),
         );
     }
 

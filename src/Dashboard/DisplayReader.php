@@ -8,10 +8,11 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
+use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-/** The reader of one display: a report, totals or averages asked twice are read once, and a read that threw is remembered. */
+/** The reader of one display: a report, totals, averages or a timeline asked twice are read once, and a read that threw is remembered. */
 final class DisplayReader implements ReaderInterface
 {
     /** @var array<string, Report> */
@@ -22,6 +23,9 @@ final class DisplayReader implements ReaderInterface
 
     /** @var array<string, array<string, Series>> */
     private array $averages = [];
+
+    /** @var array<string, Timeline> */
+    private array $timelines = [];
 
     private bool $failed = false;
 
@@ -45,6 +49,11 @@ final class DisplayReader implements ReaderInterface
     public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
     {
         return $this->averages[serialize([$period, $now, $metricTypes, $key, $others])] ??= $this->guarded(fn(): array => $this->reader->averages($period, $now, $metricTypes, $key, $others));
+    }
+
+    public function timeline(Period $period, int $now, array $metricTypes): Timeline
+    {
+        return $this->timelines[serialize([$period, $now, $metricTypes])] ??= $this->guarded(fn(): Timeline => $this->reader->timeline($period, $now, $metricTypes));
     }
 
     public function failed(): bool

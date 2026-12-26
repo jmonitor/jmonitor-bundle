@@ -10,7 +10,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class SharePart
 {
     /**
-     * @param 'used'|'spare'|'free' $kind  used takes the tone of the bar, spare is a second share, such as what is ready and not used, free is the rest
+     * @param 'used'|'spare'|'free'|'php'|'sql'|'http' $kind used takes the tone of the bar, spare is a second share, such as what is ready and not used, free is the rest; php, sql and http are the parts of an average run
      * @param string                $value what its legend counts, as it is written
      * @param ?string               $hint  read on hover
      * @param bool                  $bare  only its value is written, at the end of the legend, such as the limit a bar ends on; its label is read aloud

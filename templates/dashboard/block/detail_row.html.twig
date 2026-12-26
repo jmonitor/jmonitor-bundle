@@ -1,16 +1,17 @@
 {% autoescape 'html' %}
 {% set items = block.content.items %}
+{% set nav = page is defined ? {urls: urls, path: path ?? page.screen.id, query: (page.period ? {period: page.period.label} : {})|merge(page.sortQuery)|merge(page.query)} : null %}
 {% if items is not empty %}
 <div class="jm-drow">
 {% for item in items %}
 {% if item.cards is defined %}
     <div class="jm-drow__item jm-drow__item--w{{ item.weight }} jm-dcolumn">
 {% for card in item.cards %}
-        {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: in_modal}, with_context = false) }}
+        {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: in_modal, nav: nav}, with_context = false) }}
 {% endfor %}
     </div>
 {% else %}
-    {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: item, placed: ' jm-drow__item jm-drow__item--w' ~ item.weight, in_modal: in_modal}, with_context = false) }}
+    {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: item, placed: ' jm-drow__item jm-drow__item--w' ~ item.weight, in_modal: in_modal, nav: nav}, with_context = false) }}
 {% endif %}
 {% endfor %}
 </div>

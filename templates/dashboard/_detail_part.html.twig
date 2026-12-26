@@ -1,5 +1,92 @@
 {% autoescape 'html' %}
-{% if part.percent is defined %}
+{% if part.series is defined %}
+{% set keys = part.keys %}
+{% set ticks = part.ticks %}
+<figure class="jm-plot jm-plot--{{ part.kind }}" id="jm-plot-{{ part.id }}">
+    <div class="jm-plot__scale" aria-hidden="true">
+{% for tick in ticks %}
+        <span class="jm-plot__tick">{{ tick.text }}</span>
+{% endfor %}
+    </div>
+    <div class="jm-plot__area jm-curve" data-jm-curve-last="{{ part.lastBucket }}" data-jm-curve-step="{{ part.bucketSeconds }}" data-jm-curve-points="{{ part.points|json_encode }}">
+            <svg class="jm-plot__svg" viewBox="0 0 {{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') }} {{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::HEIGHT') }}" preserveAspectRatio="none" role="img" aria-label="{{ part.spoken }}" focusable="false">
+{% for tick in ticks %}
+                <path class="jm-plot__grid{{ loop.first ? ' jm-plot__grid--base' }}" d="M0,{{ tick.at }} H{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') }}" vector-effect="non-scaling-stroke"/>
+{% endfor %}
+{% for line in part.lines %}
+{% if line.area is not null and line.area is not same as('') %}
+                <path class="jm-plot__wash jm-plot__wash--{{ line.kind }}" d="{{ line.area }}"/>
+{% endif %}
+                <path class="jm-plot__line jm-plot__line--{{ line.kind }}" d="{{ line.line }}" vector-effect="non-scaling-stroke"/>
+{% endfor %}
+{% for bar in part.bars %}
+                <rect class="jm-plot__bar jm-plot__bar--{{ bar.kind }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"/>
+{% endfor %}
+{% if part.limitAt is not null %}
+                <path class="jm-plot__limit" d="M0,{{ part.limitAt }} H{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') }}" vector-effect="non-scaling-stroke"/>
+{% endif %}
+            </svg>
+    </div>
+    <div class="jm-plot__times" aria-hidden="true">
+{% for time in part.times %}
+        <time class="jm-plot__time" datetime="{{ time|date('c', 'UTC') }}" data-jm-at="{{ time }}" hidden></time>
+{% endfor %}
+    </div>
+{% if keys is not empty %}
+    <ul class="jm-plot__keys">
+{% for key in keys %}
+{% set mark %}<span class="jm-plot__mark jm-plot__mark--{{ key.kind }}" aria-hidden="true"></span>{% endset %}
+{% if key.toggle is not null and nav is not null %}
+{% set target = nav.query|filter((value, name) => name != part.parameter)|merge(key.toggle is same as('') ? {} : {(part.parameter): key.toggle}) %}
+        <li class="jm-plot__key"><a class="jm-plot__toggle{{ key.shown ? '' : ' jm-plot__toggle--off' }}" id="jm-plot-{{ part.id }}-{{ key.kind }}" href="{{ nav.urls.page(nav.path, target) }}" data-jm-modal="{{ nav.urls.fragment(nav.path, target) }}"{% if key.hint is not null %} title="{{ key.hint }}"{% endif %}>{{ mark }}<span class="jm-visually-hidden">{{ key.shown ? 'Hide' : 'Show' }} </span>{{ key.label }}</a></li>
+{% else %}
+        <li class="jm-plot__key{{ key.shown ? '' : ' jm-plot__key--off' }}"{% if key.hint is not null %} title="{{ key.hint }}"{% endif %}>{{ mark }}{{ key.label }}</li>
+{% endif %}
+{% endfor %}
+    </ul>
+{% endif %}
+</figure>
+{% elseif part.lines is defined %}
+<ul class="jm-slist" aria-label="{{ part.label }}">
+{% for line in part.lines %}
+    <li class="jm-slist__line{{ line.count <= 0 ? ' jm-slist__line--zero' }}" data-jm-figure="{{ line.name }}" data-jm-value="{{ line.value }}"{% if line.hint is not null %} title="{{ line.hint }}"{% endif %}>
+        <span class="jm-slist__name"><span class="jm-plot__mark jm-plot__mark--{{ line.kind }}" aria-hidden="true"></span>{{ line.name }}{% if line.hint is not null %}<span class="jm-visually-hidden"> {{ line.hint }}</span>{% endif %}</span>
+        <svg class="jm-slist__bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="jm-bar__rail" width="100" height="8"/>{% if line.count > 0 %}<rect class="jm-slist__fill jm-slist__fill--{{ line.kind }}" width="{{ max(1.5, min(100, line.percent))|round(2) }}" height="8"/>{% endif %}</svg>
+        <span class="jm-slist__count">{% if line.tone is not null %}<span class="jm-tag jm-tag--{{ line.tone }}">{{ line.value }}</span>{% else %}{{ line.value }}{% endif %}</span>
+        <span class="jm-slist__share">{{ line.share }}</span>
+    </li>
+{% endfor %}
+</ul>
+{% elseif part.bars is defined %}
+{% set lines = part.levels %}
+{% set columns = part.columns %}
+<figure class="jm-histo">
+    <svg class="jm-histo__svg" width="100%" height="{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Histogram::HEIGHT') }}" role="img" aria-label="{{ part.label }}: {% for bar in part.bars %}{{ bar.bound == 'more' ? 'more' : 'up to ' ~ bar.bound }} {{ bar.value }}{{ loop.last ? '' : ', ' }}{% endfor %}" focusable="false">
+        <line class="jm-histo__base" x1="0" x2="100%" y1="{{ lines.base }}" y2="{{ lines.base }}"/>
+{% for column in columns %}
+{% if column.height > 0 %}
+        <rect class="jm-histo__bar" x="{{ column.left }}%" y="{{ column.top }}" width="{{ column.width }}%" height="{{ column.height }}" rx="2"/>
+{% endif %}
+        <text class="jm-histo__count{{ column.bar.count <= 0 ? ' jm-histo__count--zero' }}" x="{{ column.middle }}%" y="{{ column.top - 6 }}" text-anchor="middle" aria-hidden="true">{{ column.bar.count > 0 ? column.bar.value }}</text>
+{% if column.bar.marks is not empty %}
+        <text class="jm-histo__mark" x="{{ column.middle }}%" y="{{ lines.marks }}" text-anchor="middle" aria-hidden="true">{{ column.bar.marks|join(' · ') }}</text>
+{% endif %}
+        <text class="jm-histo__bound{{ loop.index0 is odd ? ' jm-histo__bound--odd' }}" x="{{ column.middle }}%" y="{{ lines.bounds }}" text-anchor="middle" aria-hidden="true">{{ column.bar.bound }}</text>
+{% endfor %}
+{% if part.limitAt is not null %}
+        <line class="jm-histo__limit" x1="{{ part.limitAt }}%" x2="{{ part.limitAt }}%" y1="4" y2="{{ lines.base }}"/>
+        <text class="jm-histo__limitword" x="{{ part.limitAt + 1 }}%" y="{{ lines.marks }}" aria-hidden="true">{{ part.limitLabel }}</text>
+{% endif %}
+    </svg>
+{% set told = columns|filter(column => column.bar.marks is not empty) %}
+{% if told is not empty or part.limitAt is not null %}
+    <p class="jm-visually-hidden">{% for column in told %}{{ column.bar.marks|join(', ') }}: {{ column.bar.bound == 'more' ? 'above the last bound' : 'up to ' ~ column.bar.bound }}. {% endfor %}{% if part.limitAt is not null %}{{ part.limitLabel }}: above {{ part.bars[part.limitAfter].bound }}.{% endif %}</p>
+{% endif %}
+{% if part.note is not null %}
+    <figcaption class="jm-histo__note">{{ part.note }}</figcaption>
+{% endif %}
+</figure>
+{% elseif part.percent is defined %}
 <figure class="jm-dgauge jm-dgauge--{{ part.tone }}{{ part.titled ? ' jm-dgauge--titled' }}" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.missing ? '' : part.value }}"{% if part.hint is not null %} title="{{ part.hint }}"{% endif %}>
     <figcaption class="jm-dgauge__label{{ part.titled ? ' jm-visually-hidden' }}">{{ part.label }}</figcaption>
     <svg class="jm-dgauge__arc" viewBox="0 0 120 66" aria-hidden="true" focusable="false">

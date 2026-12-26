@@ -20,7 +20,7 @@ final class Cell
      * @param 'warn'|'bad'|'zero'|null                         $tone
      * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when' $kind
      * @param array<string, string>                            $data
-     * @param array<'php'|'sql'|'http', float>                 $parts the three parts of a split, in ms
+     * @param array<string, float>                             $parts the parts of a split: the time of each in ms, or the count of each status
      * @param list<Tag>                                        $tags
      */
     public function __construct(
@@ -82,6 +82,18 @@ final class Cell
         $spoken = implode(', ', array_map(static fn(string $part, string $name): string => $name . ' ' . ($kept[$part] > 0 ? Format::duration($kept[$part]) : '0 ms'), array_keys(self::PARTS), self::PARTS));
 
         return new self($text, kind: 'split', data: ['spoken' => $spoken], parts: $kept);
+    }
+
+    /**
+     * The responses of a route split by the family of their status, counted on hover.
+     *
+     * @param array<string, int> $counts family => responses, in the order they are drawn
+     */
+    public static function statuses(array $counts): self
+    {
+        $spoken = implode(', ', array_map(static fn(string $family, int $count): string => $family . ' ' . Format::number(max(0, $count)), array_keys($counts), $counts));
+
+        return new self('', kind: 'split', data: ['spoken' => $spoken, 'title' => $spoken], parts: array_map(static fn(int $count): float => (float) max(0, $count), $counts));
     }
 
     /**

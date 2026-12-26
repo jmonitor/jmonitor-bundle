@@ -10,7 +10,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 final class DetailZone
 {
     /**
-     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote|ShareBar> $parts
+     * @param list<Gauge|FigureList|BigValue|NameList|DetailNote|ShareBar|ShareList|Plot|Histogram> $parts
      * @param int<1, 3>                                                    $weight its share of the width of the card
      * @param bool                                                         $aligned its list starts on the first line of the titled list of the zone beside it, in place of the middle
      */

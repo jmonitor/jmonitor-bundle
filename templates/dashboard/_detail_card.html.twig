@@ -2,7 +2,7 @@
 {% set id = 'jm-detail-' ~ card.key %}
 {% set named = card.zones|reduce((gauges, zone) => gauges|merge(zone.parts|filter(part => part.percent is defined and part.titled)), []) %}
 {% set words = named|filter(gauge => gauge.word is not null) %}
-<section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.narrow ? ' jm-dcard--narrow' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}" id="{{ id }}" aria-label="{{ card.title }}">
+<section class="jm-card jm-dcard{{ placed }}{{ card.bounded ? ' jm-dcard--bounded' }}{{ card.narrow ? ' jm-dcard--narrow' }}{{ card.zones is empty and card.tabs is empty ? ' jm-dcard--bare' }}{{ card.untitled ? ' jm-dcard--untitled' }}" id="{{ id }}" aria-label="{{ card.title }}">
 {% if card.tabs is not empty %}
     <div class="jm-card__head jm-dcard__head jm-dcard__head--tabs">
         <div class="jm-dcard__tabs" role="tablist" aria-label="{{ card.title }}">
@@ -16,12 +16,13 @@
 {% for tab in card.tabs %}
         <div class="jm-dcard__pane" role="tabpanel" id="{{ id }}-pane-{{ loop.index }}" aria-labelledby="{{ id }}-tab-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
 {% for part in tab.parts %}
-            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part, nav: nav ?? null}, with_context = false) }}
 {% endfor %}
         </div>
 {% endfor %}
     </div>
 {% else %}
+{% if not card.untitled %}
     <div class="jm-card__head jm-dcard__head">
         <{{ in_modal ? 'h3' : 'h2' }} class="jm-card__title"{% if card.hint is not null %} title="{{ card.hint }}"{% endif %}>{{ card.title }}</{{ in_modal ? 'h3' : 'h2' }}>
 {% if card.badges is not empty or words is not empty %}
@@ -40,6 +41,7 @@
 {% endif %}
         {{- include('@Jmonitor/dashboard/_detail_age.html.twig', {age: card.age}, with_context = false) }}
     </div>
+{% endif %}
 {% if card.zones is not empty %}
     <div class="jm-card__body jm-dcard__body" id="{{ id }}-body"{% if card.bounded %} role="region" tabindex="0" aria-label="{{ card.title }}"{% endif %}>
 {% if card.zones|length > 1 %}
@@ -47,7 +49,7 @@
 {% for zone in card.zones %}
             <div class="jm-dzone jm-dzone--w{{ zone.weight }}{{ zone.aligned ? ' jm-dzone--aligned' }}">
 {% for part in zone.parts %}
-                {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+                {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part, nav: nav ?? null}, with_context = false) }}
 {% endfor %}
             </div>
 {% endfor %}
@@ -55,7 +57,7 @@
 {% else %}
         <div class="jm-dzone">
 {% for part in (card.zones|first).parts %}
-            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part}, with_context = false) }}
+            {{ include('@Jmonitor/dashboard/_detail_part.html.twig', {part: part, nav: nav ?? null}, with_context = false) }}
 {% endfor %}
         </div>
 {% endif %}

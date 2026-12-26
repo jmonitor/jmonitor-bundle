@@ -15,7 +15,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\HidingScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
@@ -37,7 +37,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
  * @phpstan-type Route array{row: ReportRow, cell: Cell, requests: int, total: float, avg: float, p95: float, errors: int, slow: int, nPlusOne: bool}
  * @phpstan-type Totals array{requests: int, total: float, errors: int, slow: int, p95: float}
  */
-final class RequestsScreen implements StorageScreenInterface, CurveSourceInterface
+final class RequestsScreen implements HidingScreenInterface, CurveSourceInterface
 {
     private const LIMIT = 50;
     private const SERVER_ERRORS = 'requests.server_errors';
@@ -48,11 +48,15 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
     private const OTHER_ROUTES = 'Other routes';
     private const FASTER = '95 % of the requests are faster.';
 
-    /** @param array<string, int> $slowRoutes route name or pattern => its own threshold, in ms */
+    /**
+     * @param array<string, int> $slowRoutes    route name or pattern => its own threshold, in ms
+     * @param list<string>       $ignoredRoutes route names or patterns not recorded
+     */
     public function __construct(
         private readonly ApplicationChecks $checks,
         private readonly int $slowThresholdMs,
         private readonly array $slowRoutes = [],
+        private readonly array $ignoredRoutes = [],
     ) {}
 
     public function id(): string
@@ -97,7 +101,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
         ];
     }
 
-    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
+    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, array $hidden = []): ScreenView
     {
         $report = $reader->read(new ReportQuery($period, $now, Family::Request, seriesMetric: Metric::REQUEST_DURATION));
 
@@ -129,11 +133,17 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             $rows[] = self::row($other, $largest, true);
         }
 
+        $all = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
+        $hidden = array_values(array_intersect(array_keys(RequestsDetail::FAMILIES), $hidden));
+        $detail = new RequestsDetail($this->checks, $this->slowThresholdMs, $this->slowRoutes, $this->ignoredRoutes);
+
         return new ScreenView(
             tables: [self::table($rows, max(0, \count($routes) - self::LIMIT))],
             raised: $raised,
-            tiles: $this->tiles(self::totals([...$report->rows, ...($report->other === null ? [] : [$report->other])]), $report->series),
+            tiles: $this->tiles(self::totals($all), $report->series),
             sort: $resting ? self::RESTING : null,
+            detail: $detail->rows($all, $report->series, $reader->timeline($period, $now, RequestsDetail::metrics()), $period, $hidden),
+            query: $hidden === [] ? [] : [self::PARAMETER => implode(',', $hidden)],
         );
     }
 
@@ -198,6 +208,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
         return new Table('routes', 'Routes', [
             new Column('route', 'Route', false, 'route'),
             new Column('requests', 'Requests', sort: 'requests'),
+            new Column('status', 'Status', false, definition: 'The responses by the family of their status.'),
             new Column('total', 'Total time', sort: 'total', definition: 'Requests × average.'),
             new Column('avg', 'Avg', sort: 'avg'),
             new Column('p95', 'p95', sort: 'p95', definition: self::FASTER),
@@ -304,6 +315,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
         return new Row($route['row']->hash, [
             'route' => $other ? new Cell(self::OTHER_ROUTES) : $route['cell'],
             'requests' => RouteCells::requests($route['row']),
+            'status' => RouteCells::statuses($route['row']),
             'total' => RouteCells::total($route['row'], $largest),
             'avg' => new Cell(Format::duration($route['avg'])),
             'p95' => new Cell(Format::duration($route['p95']), $route['slow'] * 20 > $route['requests'] ? 'warn' : null),

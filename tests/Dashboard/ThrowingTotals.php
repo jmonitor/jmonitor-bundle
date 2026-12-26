@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 
 /** A storage that fails whatever it is asked. */
@@ -35,6 +36,11 @@ final class ThrowingTotals implements ReaderInterface
     }
 
     public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
+    {
+        throw $this->failure;
+    }
+
+    public function timeline(Period $period, int $now, array $metricTypes): Timeline
     {
         throw $this->failure;
     }

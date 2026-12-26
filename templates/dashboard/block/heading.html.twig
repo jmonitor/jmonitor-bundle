@@ -1,0 +1,5 @@
+{% autoescape 'html' %}
+{% set heading = block.content %}
+{% set tag = in_modal ? 'h3' : 'h2' %}
+<{{ tag }} class="jm-dheading" id="jm-heading-{{ heading.id }}">{{ heading.title }}{% if heading.mark is not null %} <span class="jm-tag jm-tag--{{ heading.mark.tone }}">{{ heading.mark.label }}</span>{% endif %}</{{ tag }}>
+{% endautoescape %}

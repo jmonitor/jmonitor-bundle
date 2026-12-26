@@ -48,7 +48,7 @@ final class ReadCostTest extends KernelTestCase
 
     /** @var array<string, int> screen id => SQL statements read to display it once, the flush aside */
     private const BUDGET = [
-        'requests' => 8,
+        'requests' => 9,
         'queries' => 11,
         'cache' => 2,
         'http' => 4,

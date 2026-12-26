@@ -52,14 +52,21 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\FigureBox;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\Heading;
+use Jmonitor\JmonitorBundle\Dashboard\View\Histogram;
+use Jmonitor\JmonitorBundle\Dashboard\View\HistogramBar;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Plot;
+use Jmonitor\JmonitorBundle\Dashboard\View\PlotSeries;
 use Jmonitor\JmonitorBundle\Dashboard\View\Reference;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareLine;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareList;
 use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -2613,6 +2620,147 @@ final class TemplatesTest extends TestCase
         );
     }
 
+    public function testAPlotDrawsItsScaleItsBarsAndALegendThatHidesAndShowsEachSeries(): void
+    {
+        $block = Block::detailRow(new DetailRow([new DetailCard('plot', 'Responses per minute', [new DetailZone([self::statusPlot(['3xx'])])], weight: 2)]));
+        $page = new Page(new StubBlockScreen('stack'), [$block], Period::OneHour, '', '', [], ['hide' => '3xx', 'connection' => 'reports']);
+        $html = $this->render('_screen.html.twig', ['page' => $page, 'path' => 'stack']);
+        $plot = (new Crawler($html))->filter('#jm-detail-plot figure#jm-plot-responses');
+
+        static::assertSame('jm-plot jm-plot--bars', $plot->attr('class'));
+        static::assertSame(['0', '5', '10'], $plot->filter('.jm-plot__scale > .jm-plot__tick')->each(static fn(Crawler $tick): string => $tick->text()));
+        $area = $plot->filter('.jm-plot__area.jm-curve');
+        static::assertSame(['1800000000', '60', '[[0,"2xx 8 \u00b7 5xx 2"],[90,"5xx 1"]]'], [$area->attr('data-jm-curve-last'), $area->attr('data-jm-curve-step'), $area->attr('data-jm-curve-points')]);
+        static::assertStringContainsString('<svg class="jm-plot__svg" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Responses over the period: 2xx, 5xx, peak 10" focusable="false">', $html);
+        static::assertSame(
+            ['jm-plot__bar jm-plot__bar--2xx', 'jm-plot__bar jm-plot__bar--5xx', 'jm-plot__bar jm-plot__bar--5xx'],
+            $area->filter('svg > rect')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')),
+        );
+        static::assertCount(3, $area->filter('svg > path.jm-plot__grid'));
+        static::assertCount(0, $area->filter('svg > path.jm-plot__line, svg > path.jm-plot__limit'));
+        static::assertSame(
+            [['1799999940', ''], ['1800000000', '']],
+            [$plot->filter('.jm-plot__times > time')->first()->extract(['data-jm-at', 'hidden'])[0], $plot->filter('.jm-plot__times > time')->last()->extract(['data-jm-at', 'hidden'])[0]],
+        );
+        static::assertSame(
+            [
+                ['jm-plot-responses-2xx', 'jm-plot__toggle', '/host/page/stack?menu=3&period=1h&connection=reports&hide=2xx%2C3xx', '/host/fragment/stack?menu=3&period=1h&connection=reports&hide=2xx%2C3xx', 'Success', 'Hide 2xx'],
+                ['jm-plot-responses-3xx', 'jm-plot__toggle jm-plot__toggle--off', '/host/page/stack?menu=3&period=1h&connection=reports', '/host/fragment/stack?menu=3&period=1h&connection=reports', null, 'Show 3xx'],
+                ['jm-plot-responses-5xx', 'jm-plot__toggle', '/host/page/stack?menu=3&period=1h&connection=reports&hide=3xx%2C5xx', '/host/fragment/stack?menu=3&period=1h&connection=reports&hide=3xx%2C5xx', null, 'Hide 5xx'],
+            ],
+            $plot->filter('ul.jm-plot__keys > li.jm-plot__key > a')->each(static fn(Crawler $key): array => [$key->attr('id'), $key->attr('class'), $key->attr('href'), $key->attr('data-jm-modal'), $key->attr('title'), $key->text()]),
+            'a key keeps the rest of the address and leads to no anchor, so that the modal stays where it is',
+        );
+        static::assertSame(
+            ['jm-plot__mark jm-plot__mark--2xx', 'jm-plot__mark jm-plot__mark--3xx', 'jm-plot__mark jm-plot__mark--5xx'],
+            $plot->filter('.jm-plot__keys .jm-plot__mark')->each(static fn(Crawler $mark): string => (string) $mark->attr('class')),
+        );
+    }
+
+    public function testAPlotOfLinesDrawsItsLimitAndNamesItInALegendWithoutLink(): void
+    {
+        $plot = new Plot('time', 'Response time', Plot::LINES, [new PlotSeries('average', 'Average', [120.0, 200.0, 300.0], filled: true), new PlotSeries('p95', 'p95', [200.0, 300.0, 1400.0], hint: 'a hint')], 1800000000, 60, 'duration', 1000.0, 'slow, from 1.0 s');
+        $drawn = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('time', 'Response time', [new DetailZone([$plot])])])))))->filter('#jm-plot-time');
+
+        static::assertSame(['0', '500 ms', '1.0 s', '1.5 s'], $drawn->filter('.jm-plot__tick')->each(static fn(Crawler $tick): string => $tick->text()));
+        static::assertSame(
+            ['jm-plot__grid jm-plot__grid--base', 'jm-plot__grid', 'jm-plot__grid', 'jm-plot__grid', 'jm-plot__line jm-plot__line--p95', 'jm-plot__wash jm-plot__wash--average', 'jm-plot__line jm-plot__line--average', 'jm-plot__limit'],
+            $drawn->filter('svg > path')->each(static fn(Crawler $path): string => (string) $path->attr('class')),
+        );
+        static::assertSame('M0,33.33 H600', $drawn->filter('path.jm-plot__limit')->attr('d'));
+        static::assertCount(0, $drawn->filter('svg > rect, a'));
+        static::assertSame(
+            [['jm-plot__key', null, 'Average'], ['jm-plot__key', 'a hint', 'p95'], ['jm-plot__key', null, 'slow, from 1.0 s']],
+            $drawn->filter('.jm-plot__keys > li')->each(static fn(Crawler $key): array => [$key->attr('class'), $key->attr('title'), $key->text()]),
+        );
+    }
+
+    public function testAPlotOfOneSeriesHasNoLegend(): void
+    {
+        $plot = new Plot('traffic', 'Requests', Plot::AREA, [new PlotSeries('requests', 'Requests', [1, 4, 2], filled: true)], 1800000000, 60);
+        $drawn = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('traffic', 'Requests per minute', [new DetailZone([$plot])])])))))->filter('#jm-plot-traffic');
+
+        static::assertCount(1, $drawn->filter('svg > path.jm-plot__wash--requests'));
+        static::assertCount(0, $drawn->filter('.jm-plot__keys'));
+        static::assertCount(0, $drawn->filter('.jm-plot__times > time:not([hidden])'), 'the browser writes the times in its own zone');
+    }
+
+    public function testAShareListNamesEachLineWithItsBarItsCountAndItsShare(): void
+    {
+        $list = new ShareList('Responses by status', [
+            new ShareLine('2xx', '2xx', 98, '98', 98.0, '98 %', hint: 'Success'),
+            new ShareLine('3xx', '3xx', 0, '0', 0.0, '0 %'),
+            new ShareLine('5xx', '5xx', 2, '2', 0.02, '<0.1 %', 'bad', 'Server error'),
+        ]);
+        $drawn = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('responses', 'Responses', [new DetailZone([$list])], untitled: true)])))))->filter('#jm-detail-responses ul.jm-slist');
+
+        static::assertSame('Responses by status', $drawn->attr('aria-label'));
+        static::assertSame(
+            [
+                ['jm-slist__line', '2xx', '98', 'Success', '2xx Success', '98', '98 %'],
+                ['jm-slist__line jm-slist__line--zero', '3xx', '0', null, '3xx', '0', '0 %'],
+                ['jm-slist__line', '5xx', '2', 'Server error', '5xx Server error', '2', '<0.1 %'],
+            ],
+            $drawn->filter('li')->each(static fn(Crawler $line): array => [
+                $line->attr('class'), $line->attr('data-jm-figure'), $line->attr('data-jm-value'), $line->attr('title'),
+                $line->filter('.jm-slist__name')->text(), $line->filter('.jm-slist__count')->text(), $line->filter('.jm-slist__share')->text(),
+            ]),
+        );
+        static::assertSame(['98', null, '1.5'], $drawn->filter('li')->each(static fn(Crawler $line): ?string => $line->filter('rect.jm-slist__fill')->count() > 0 ? $line->filter('rect.jm-slist__fill')->attr('width') : null), 'a line that counts stays visible');
+        static::assertSame(['jm-tag jm-tag--bad'], $drawn->filter('.jm-slist__count > .jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+    }
+
+    public function testAHistogramDrawsABarPerBoundWithItsCountItsMarksAndItsLimit(): void
+    {
+        $histogram = new Histogram('Requests by response time', [
+            new HistogramBar('500 ms', 50, '50', ['median']),
+            new HistogramBar('1 s', 0, '0'),
+            new HistogramBar('more', 100, '100', ['p95']),
+        ], 1, 'slow', 'Up to each bound.');
+        $html = $this->screen(Block::detailRow(new DetailRow([new DetailCard('distribution', 'Distribution', [new DetailZone([$histogram])])])));
+        $drawn = (new Crawler($html))->filter('#jm-detail-distribution figure.jm-histo');
+
+        static::assertStringContainsString('aria-label="Requests by response time: up to 500 ms 50, up to 1 s 0, more 100"', $html);
+        static::assertSame([['27.333%', '44'], ['27.333%', '88']], $drawn->filter('rect.jm-histo__bar')->each(static fn(Crawler $bar): array => [$bar->attr('width'), $bar->attr('height')]), 'a bound that counts none has no bar');
+        static::assertSame(['50', '', '100'], $drawn->filter('text.jm-histo__count')->each(static fn(Crawler $count): string => $count->text()));
+        static::assertSame(['500 ms', '1 s', 'more'], $drawn->filter('text.jm-histo__bound')->each(static fn(Crawler $bound): string => $bound->text()));
+        static::assertSame(['median', 'p95'], $drawn->filter('text.jm-histo__mark')->each(static fn(Crawler $mark): string => $mark->text()));
+        static::assertSame(['66.667%', '66.667%', 'slow'], [$drawn->filter('line.jm-histo__limit')->attr('x1'), $drawn->filter('line.jm-histo__limit')->attr('x2'), $drawn->filter('text.jm-histo__limitword')->text()]);
+        static::assertSame('median: up to 500 ms. p95: above the last bound. slow: above 1 s.', $drawn->filter('p.jm-visually-hidden')->text());
+        static::assertSame('Up to each bound.', $drawn->filter('figcaption.jm-histo__note')->text());
+    }
+
+    public function testAHeadingNamesTheRowsUnderItAndACardUnderItKeepsItsTitleForScreenReadersOnly(): void
+    {
+        $row = Block::detailRow(new DetailRow([new DetailCard('responses', 'Responses', [new DetailZone([new BigValue('Requests', '12', labelled: true)])], untitled: true)]));
+        $crawler = new Crawler($this->screen(Block::heading(new Heading('requests-responses', 'Responses', new Mark('bad', 'Critical'))), Block::heading(new Heading('requests-traffic', 'Traffic')), $row));
+
+        static::assertSame(
+            [['jm-heading-requests-responses', 'Responses Critical'], ['jm-heading-requests-traffic', 'Traffic']],
+            $crawler->filter('h2.jm-dheading')->each(static fn(Crawler $heading): array => [$heading->attr('id'), $heading->text()]),
+        );
+        static::assertSame(['jm-tag jm-tag--bad'], $crawler->filter('.jm-dheading > .jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
+        $card = $crawler->filter('#jm-detail-responses');
+        static::assertSame('Responses', $card->attr('aria-label'));
+        static::assertStringContainsString('jm-dcard--untitled', (string) $card->attr('class'));
+        static::assertCount(0, $card->filter('.jm-card__head, h2, h3'));
+        static::assertSame('12', $card->filter('[data-jm-figure="Requests"]')->attr('data-jm-value'));
+    }
+
+    public function testTheSortLinksAndTheStatusOfARowKeepWhatThePageHides(): void
+    {
+        $table = new Table('stubs', 'Stubs', [new Column('name', 'Name', false, 'name'), new Column('status', 'Status', false)], [
+            new Row('k1', ['name' => new Cell('a'), 'status' => Cell::statuses(['2xx' => 3, '5xx' => 1])]),
+        ]);
+        $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts(), ['hide' => '2xx']);
+        $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $page, 'block' => Block::table($table)]));
+
+        static::assertStringEndsWith('&hide=2xx', (string) $crawler->filter('thead a.jm-sort')->attr('href'));
+        $status = $crawler->filter('tbody .jm-split');
+        static::assertSame(['jm-split jm-split--status', '2xx 3, 5xx 1', '2xx 3, 5xx 1'], [$status->attr('class'), $status->attr('title'), $status->filter('.jm-visually-hidden')->text()]);
+        static::assertSame(['jm-split__part jm-split__part--2xx', 'jm-split__part jm-split__part--5xx'], $status->filter('rect')->each(static fn(Crawler $part): string => (string) $part->attr('class')));
+    }
+
     public function testATickOfAShareBarIsDrawnOverItsPartsAndNamedBeforeWhatIsFree(): void
     {
         $bar = new ShareBar('Connections', [
@@ -2877,6 +3025,12 @@ final class TemplatesTest extends TestCase
                 new DetailCard('opcache', 'OPcache', [new DetailZone([new Gauge('Memory', '92 %', 92.4, 'warn', 'Almost full', '88 MB / 95 MB', 'a hint')], 2), new DetailZone([new Gauge('Hit rate', Tile::NO_VALUE, null, 'info', hint: 'later')])]),
             ]))],
             'boxes' => ['jm-fboxes', Block::figureBoxes([FigureBox::beingRead('More figures')])],
+            'heading' => ['jm-dheading', Block::heading(new Heading('responses', 'Responses', new Mark('bad', 'Critical')))],
+            'plots' => ['jm-drow', Block::detailRow(new DetailRow([
+                new DetailCard('shares', 'Responses', [new DetailZone([new ShareList('Responses by status', [new ShareLine('5xx', '5xx', 2, '2', 2.0, '2 %', 'bad', 'Server error')])])], untitled: true),
+                new DetailCard('plot', 'Responses per minute', [new DetailZone([self::statusPlot(['3xx'])])], weight: 2),
+                new DetailCard('histogram', 'Distribution', [new DetailZone([new Histogram('Requests by response time', [new HistogramBar('10 ms', 3, '3', ['median']), new HistogramBar('more', 1, '1')], 0, 'slow', 'a note')])]),
+            ]))],
         ];
         $names = ['card', 'placed', 'part', 'items', 'item', 'tab', 'zone', 'badge', 'id', 'head', 'heading', 'check', 'checks', 'box', 'boxes', 'row', 'rows', 'head_at', 'head_reached', 'figure', 'name', 'note', 'drawn', 'tone', 'age', 'block', 'section', 'page_title', 'opening', 'lead_titles', 'screens', 'path', 'reading', 'hint', 'mark', 'share', 'title', 'version', 'notes', 'figures', 'names', 'class'];
         $globals = ['a string', ['stack'], new \ArrayObject(['id' => 'x', 'name' => 'x', 'verdict' => 'bad', 'version' => 'x', 'notes' => ['x'], 'reading' => true, 'readAt' => 1, 'word' => 'x', 'tone' => 'bad', 'title' => 'x', 'explanation' => 'x', 'cause' => 'x', 'age' => 'x', 'figures' => [], 'names' => ['x'], 'hint' => 'x', 'label' => 'x', 'value' => 'x', 'mark' => null, 'share' => 50.0, 'setting' => true, 'muted' => true, 'missing' => true, 'empty' => false, 'text' => 'x', 'reason' => 'x', 'content' => null]), new \stdClass(), true, false, null];
@@ -2999,6 +3153,16 @@ final class TemplatesTest extends TestCase
         ));
 
         return $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]);
+    }
+
+    /** @param list<string> $hidden */
+    private static function statusPlot(array $hidden): Plot
+    {
+        return new Plot('responses', 'Responses', Plot::BARS, [
+            new PlotSeries('2xx', '2xx', [8, 0], hint: 'Success'),
+            new PlotSeries('3xx', '3xx', [4, 4], hidden: \in_array('3xx', $hidden, true)),
+            new PlotSeries('5xx', '5xx', [2, 1]),
+        ], 1800000000, 60, parameter: 'hide');
     }
 
     private function composed(Block ...$blocks): string

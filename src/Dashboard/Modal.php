@@ -27,7 +27,7 @@ final class Modal
 {
     /**
      * @param list<Check>  $checks  the raised checks, each with the sort and the anchor of the table that lists what raised it
-     * @param list<Totals> $totals  the figures, one group per section
+     * @param list<Totals> $totals  the figures, one group per section, but those a screen tells in its cards
      * @param list<Block>  $tallies
      * @param list<Block>  $main    the tables, the sections reduced to theirs, and whatever stands in their place
      * @param bool         $wide    whether one of its tables needs the whole width
@@ -118,7 +118,7 @@ final class Modal
                         }
                     }
 
-                    if ($block->content !== []) {
+                    if ($block->content !== [] && $block->type === Block::TILES) {
                         $totals[] = ['id' => 'totals', 'title' => 'Totals', 'tiles' => $block->content];
                     }
 
@@ -229,6 +229,6 @@ final class Modal
     /** @phpstan-assert-if-true list<Tile> $block->content */
     private static function isTiles(Block $block): bool
     {
-        return $block->type === Block::TILES && $block->state === BlockState::Ready;
+        return \in_array($block->type, [Block::TILES, Block::CHECKS], true) && $block->state === BlockState::Ready;
     }
 }
