@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\Delta;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\DatabasePayloads;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class MysqlReadingTest extends TestCase
@@ -170,6 +171,32 @@ final class MysqlReadingTest extends TestCase
         self::assertNull($aurora->support);
         self::assertSame('8.0.39', $toldByItsComment->version);
         self::assertNull($toldByItsComment->support);
+    }
+
+    #[DataProvider('buildNumbers')]
+    public function testAPerconaServerThatDoesNotSayItsNameIsToldByItsBuildNumber(string $version, string $comment, ?SupportStatus $support): void
+    {
+        $ended = ['eol' => '2020-04-30', 'support' => '2020-04-30'];
+        $reading = MysqlReading::of(self::snapshot(
+            ['version' => $version, 'version_comment' => $comment],
+            ['eol.mysql' => ['cycles' => ['5.5' => $ended, '5.7' => $ended, '8.0' => $ended, '8.4' => $ended]]],
+        ), self::today());
+
+        self::assertSame($support, $reading->support);
+    }
+
+    /** @return iterable<string, array{string, string, ?SupportStatus}> */
+    public static function buildNumbers(): iterable
+    {
+        yield 'Percona Server built by a host' => ['8.4.10-10', 'Exherbo', null];
+        yield 'with its logs on' => ['5.7.44-48-log', 'Source distribution', null];
+        yield 'a cluster' => ['8.0.36-28.1', 'Source distribution', null];
+        yield 'MySQL' => ['8.4.10', 'MySQL Community Server - GPL', SupportStatus::Ended];
+        yield 'MySQL with its logs on' => ['5.7.44-log', 'MySQL Community Server (GPL)', SupportStatus::Ended];
+        yield 'MySQL of Ubuntu' => ['8.0.36-0ubuntu0.22.04.1', '(Ubuntu)', SupportStatus::Ended];
+        yield 'MySQL of Debian' => ['8.0.46-1', '(Debian)', SupportStatus::Ended];
+        yield 'MySQL of an older Debian' => ['5.5.62-0+deb8u1', '(Debian)', SupportStatus::Ended];
+        yield 'MySQL dated by a host' => ['5.7.18-20170830-log', 'Source distribution', SupportStatus::Ended];
     }
 
     public function testWithoutASecondReadingTheRatesWait(): void
