@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Dashboard\DisplayReader;
 use Jmonitor\JmonitorBundle\Dashboard\FaceSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\PartsSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\RecordedScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\Release\PackageVersions;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
@@ -117,12 +118,12 @@ final class OverviewScreen implements RecordedScreenInterface
 
     /**
      * @param bool            $refresh the page is asked again: the slow reads of the stack may start
-     * @param ?ReaderInterface $reader  where the curves of the server are read, null when the storage cannot be read
+     * @param ?ReaderInterface $reader  where the measures of the server are read, null when the storage cannot be read
      * @param bool            $silent  a failure to read the curves is left for a later read to tell
      */
     public function stack(bool $refresh = false, ?ReaderInterface $reader = null, Period $period = Period::OneHour, int $now = 0, bool $silent = false): ?StackGlance
     {
-        $glance = $this->stack?->glance($refresh);
+        $glance = $this->stack?->glance($refresh, $reader === null ? null : new RecentMemory($reader, $now));
         $server = $glance?->server;
 
         if ($glance === null || $server === null || $server->gauges === [] || $reader === null) {

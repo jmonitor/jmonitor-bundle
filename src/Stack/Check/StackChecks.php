@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Check;
 
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Stack\Collector\FailureKind;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Metric\Figures;
@@ -59,7 +60,10 @@ final class StackChecks
             && $php->opcacheLookups >= ($php->opcacheScripts ?? 0) * self::LOOKUPS_PER_SCRIPT;
     }
 
-    public function health(StackState $state): StackHealth
+    /**
+     * @param ?float $recentMemory the average memory of the server over the last minutes, null when it was not measured
+     */
+    public function health(StackState $state, ?float $recentMemory = null): StackHealth
     {
         $now = $this->clock->now();
         $findings = [];
@@ -68,7 +72,7 @@ final class StackChecks
         foreach ($state->components as $component) {
             foreach ($component->instances as $instance) {
                 $found = array_values(array_filter(
-                    $this->instance($component->component, $instance, $now),
+                    $this->instance($component->component, $instance, $now, $recentMemory),
                     fn(Finding $finding): bool => !in_array($finding->id, $this->ignored, true),
                 ));
                 array_push($findings, ...$found);
@@ -104,7 +108,7 @@ final class StackChecks
     /**
      * @return list<Finding>
      */
-    private function instance(Component $component, InstanceState $instance, \DateTimeImmutable $now): array
+    private function instance(Component $component, InstanceState $instance, \DateTimeImmutable $now, ?float $recentMemory): array
     {
         $snapshot = $instance->snapshot;
         $error = $instance->error ?? $snapshot?->error;
@@ -148,7 +152,7 @@ final class StackChecks
         return [
             ...self::failures($component, $snapshot, $raise, $fail),
             ...match ($component) {
-                Component::System => self::server(ServerReading::of($snapshot), $raise),
+                Component::System => self::server(ServerReading::of($snapshot), $recentMemory, $raise),
                 Component::Php => $this->php(PhpReading::of($snapshot, $now), $snapshot, $raise),
                 Component::Symfony => self::symfony(SymfonyReading::of($snapshot, $now), $raise),
                 Component::FrankenPhp => WebServerChecks::frankenPhp(FrankenPhpReading::of($snapshot), $snapshot, $raise),
@@ -268,17 +272,22 @@ final class StackChecks
      *
      * @return list<Finding>
      */
-    private static function server(ServerReading $server, \Closure $raise): array
+    private static function server(ServerReading $server, ?float $recentMemory, \Closure $raise): array
     {
         $findings = [];
+        $memory = $server->memoryPercent;
 
-        if ($server->memoryPercent !== null && $server->memoryPercent >= 85) {
+        // A short peak passes, unless the memory is about to run out.
+        $overTime = $memory !== null && $memory < 95 && $recentMemory !== null;
+        $judged = $overTime ? $recentMemory : $memory;
+
+        if ($judged !== null && $judged >= 85) {
             $findings[] = $raise(
                 'system.memory',
-                $server->memoryPercent >= 95 ? Severity::Critical : Severity::Warning,
-                sprintf('Memory is %s used', Figures::percent($server->memoryPercent)),
+                $judged >= 95 ? Severity::Critical : Severity::Warning,
+                sprintf('Memory is %s used', Figures::percent($judged)) . ($overTime ? sprintf(' over the last %d minutes', RecentMemory::MINUTES) : ''),
                 'When memory runs out, the system swaps or stops processes, and requests slow down or fail. Find what uses it, or give the server more memory.',
-                'system',
+                ...($overTime ? [] : ['system']),
             );
         }
 
