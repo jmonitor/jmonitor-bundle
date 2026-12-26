@@ -101,7 +101,7 @@ jmonitor:
 
 The key is the name of the route, without its method. An exact name comes before a pattern, and the first pattern that matches is used. The threshold applies when a request is recorded: the requests already counted as slow stay so until they leave the period.
 
-Any other check, of the application or of [the stack](stack.md#checks), is silenced by its identifier:
+Any check, of the application or of [the stack](stack.md#checks), is silenced by its identifier:
 
 ```yaml
 jmonitor:

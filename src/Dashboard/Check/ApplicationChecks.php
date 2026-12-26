@@ -120,7 +120,7 @@ final class ApplicationChecks
     {
         $hashes = [];
 
-        foreach (array_keys($this->ignored) as $ignored) {
+        foreach (array_map('strval', array_keys($this->ignored)) as $ignored) {
             if (str_starts_with($ignored, $id . ':')) {
                 $hashes[AggregatesTable::keyHash(substr($ignored, \strlen($id) + 1))] = true;
             }

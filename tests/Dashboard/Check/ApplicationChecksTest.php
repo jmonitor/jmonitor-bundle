@@ -318,6 +318,13 @@ final class ApplicationChecksTest extends TestCase
         static::assertSame('requests', $checks->screen('requests.server_errors'));
     }
 
+    public function testAnUnknownIdentifierMadeOfDigitsIsIgnoredWithoutFailing(): void
+    {
+        $checks = new ApplicationChecks([new CacheHitRateCheck()], ['404']);
+
+        static::assertFalse($checks->raised(new FixedReader(), Period::OneHour, self::NOW)->any());
+    }
+
     public function testAnIgnoredPoolRaisesNothingWhileTheOthersDo(): void
     {
         $checks = new ApplicationChecks([new CacheHitRateCheck()], ['cache.low_hit_rate:app.search']);
