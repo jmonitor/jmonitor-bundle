@@ -2721,11 +2721,12 @@ final class TemplatesTest extends TestCase
         $drawn = (new Crawler($html))->filter('#jm-detail-distribution figure.jm-histo');
 
         static::assertStringContainsString('aria-label="Requests by response time: up to 500 ms 50, up to 1 s 0, more 100"', $html);
-        static::assertSame([['27.333%', '44'], ['27.333%', '88']], $drawn->filter('rect.jm-histo__bar')->each(static fn(Crawler $bar): array => [$bar->attr('width'), $bar->attr('height')]), 'a bound that counts none has no bar');
+        static::assertSame([['27.333%', '42'], ['27.333%', '84']], $drawn->filter('rect.jm-histo__bar')->each(static fn(Crawler $bar): array => [$bar->attr('width'), $bar->attr('height')]), 'a bound that counts none has no bar');
         static::assertSame(['50', '', '100'], $drawn->filter('text.jm-histo__count')->each(static fn(Crawler $count): string => $count->text()));
         static::assertSame(['500 ms', '1 s', 'more'], $drawn->filter('text.jm-histo__bound')->each(static fn(Crawler $bound): string => $bound->text()));
         static::assertSame(['median', 'p95'], $drawn->filter('text.jm-histo__mark')->each(static fn(Crawler $mark): string => $mark->text()));
         static::assertSame(['66.667%', '66.667%', 'slow'], [$drawn->filter('line.jm-histo__limit')->attr('x1'), $drawn->filter('line.jm-histo__limit')->attr('x2'), $drawn->filter('text.jm-histo__limitword')->text()]);
+        static::assertNotSame($drawn->filter('text.jm-histo__mark')->last()->attr('y'), $drawn->filter('text.jm-histo__limitword')->attr('y'), 'a mark over the bar after the limit is not written over its word');
         static::assertSame('median: up to 500 ms. p95: above the last bound. slow: above 1 s.', $drawn->filter('p.jm-visually-hidden')->text());
         static::assertSame('Up to each bound.', $drawn->filter('figcaption.jm-histo__note')->text());
     }

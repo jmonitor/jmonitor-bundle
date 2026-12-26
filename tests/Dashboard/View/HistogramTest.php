@@ -16,12 +16,13 @@ final class HistogramTest extends TestCase
         $columns = $histogram->columns();
         $levels = $histogram->levels();
 
-        static::assertSame([0.0, 44.0, 88.0], array_column($columns, 'height'));
-        static::assertSame([(float) $levels['base'], $levels['base'] - 44.0, $levels['base'] - 88.0], array_column($columns, 'top'));
+        static::assertSame([0.0, 42.0, 84.0], array_column($columns, 'height'));
+        static::assertSame([(float) $levels['base'], $levels['base'] - 42.0, $levels['base'] - 84.0], array_column($columns, 'top'));
         static::assertSame([16.667, 50.0, 83.333], array_column($columns, 'middle'));
         static::assertSame([27.333, 27.333, 27.333], array_column($columns, 'width'));
         static::assertSame(66.667, $histogram->limitAt());
-        static::assertLessThan($levels['base'] - 88.0, $levels['marks']);
+        static::assertLessThan($levels['limit'], $levels['marks'], 'the word of the limit stands on a line of its own, under the marks');
+        static::assertLessThan($levels['base'] - 84.0, $levels['limit']);
         static::assertLessThan(Histogram::HEIGHT, $levels['bounds']);
     }
 

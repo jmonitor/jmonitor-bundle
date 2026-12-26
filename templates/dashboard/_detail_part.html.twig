@@ -74,8 +74,8 @@
         <text class="jm-histo__bound{{ loop.index0 is odd ? ' jm-histo__bound--odd' }}" x="{{ column.middle }}%" y="{{ lines.bounds }}" text-anchor="middle" aria-hidden="true">{{ column.bar.bound }}</text>
 {% endfor %}
 {% if part.limitAt is not null %}
-        <line class="jm-histo__limit" x1="{{ part.limitAt }}%" x2="{{ part.limitAt }}%" y1="4" y2="{{ lines.base }}"/>
-        <text class="jm-histo__limitword" x="{{ part.limitAt + 1 }}%" y="{{ lines.marks }}" aria-hidden="true">{{ part.limitLabel }}</text>
+        <line class="jm-histo__limit" x1="{{ part.limitAt }}%" x2="{{ part.limitAt }}%" y1="{{ lines.marks + 4 }}" y2="{{ lines.base }}"/>
+        <text class="jm-histo__limitword" x="{{ part.limitAt + 1 }}%" y="{{ lines.limit }}" aria-hidden="true">{{ part.limitLabel }}</text>
 {% endif %}
     </svg>
 {% set told = columns|filter(column => column.bar.marks is not empty) %}

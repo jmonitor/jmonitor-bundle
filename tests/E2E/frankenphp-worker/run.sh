@@ -157,6 +157,31 @@ word_of() {
     printf '%s\n' "$1" | sed -n 's|.*<span class="jm-visually-hidden"> *\([^<]*\)</span>.*|\1|p'
 }
 
+dcard_of() {
+    modal_of "$1" | sed 's|<section class="jm-card jm-dcard|\n&|g' | grep "^<section [^>]*id=\"jm-detail-$2\"" | sed 's|</section>.*||' || true
+}
+
+dcard_value() {
+    figure_value "$(dcard_of "$1" "$2")" "$3"
+}
+
+heading_of() {
+    modal_of "$1" | sed -n "s|.*\(<h3 class=\"jm-dheading\" id=\"jm-heading-$2\">\)|\1|p" | sed 's|</h3>.*||'
+}
+
+expect_dcard() {
+    found=0
+    for _ in $(seq 1 30); do
+        page="$(curl -sf "$BASE$1")" || fail "GET $1 did not return 2xx"
+        if [ "$(dcard_value "$page" "$2" "$3")" = "$4" ]; then
+            found=1
+            break
+        fi
+        sleep 1
+    done
+    [ "$found" = 1 ] || fail "$5 within 30 s"
+}
+
 check_line() {
     modal_of "$1" | sed 's|<li class="jm-mchecks__line"|\n&|g' | grep "data-jm-check=\"$2\"" | sed 's|</li>.*||' || true
 }
@@ -541,11 +566,9 @@ printf '%s\n' "$page" | grep -Eq 'data-jm-route="GET app_hello"[^>]*data-jm-requ
 if printf '%s\n' "$page" | grep -q 'data-jm-route="[A-Z]* [^"]*jmonitor'; then
     fail "the Requests screen lists a request to a JMonitor screen after the stopped MySQL server"
 fi
-[ "$(total_value "$(total "$page" totals Requests)")" = 31 ] || fail "the totals of the Requests screen do not count 31 requests after the stopped MySQL server"
-for label in 'Server errors' 'Slow requests'; do
-    problem="$(total "$page" totals "$label")"
-    [ "$(total_value "$problem")" = 0 ] || fail "the $label total of the Requests screen does not show 0 without a server error or a slow request: $problem"
-done
+[ "$(dcard_value "$page" requests-traffic Requests)" = 31 ] || fail "the Requests screen does not count 31 requests after the stopped MySQL server"
+[ "$(dcard_value "$page" requests-responses 5xx)" = 0 ] || fail "the responses of the Requests screen do not show 0 server error: $(dcard_of "$page" requests-responses)"
+[ "$(dcard_value "$page" requests-time 'Slow requests')" = 0 ] || fail "the response time of the Requests screen does not show 0 slow request: $(dcard_of "$page" requests-time)"
 if modal_of "$page" | grep -q 'data-jm-check='; then
     fail "the Requests screen raises a check without a server error, a slow request or a repeated query"
 fi
@@ -722,11 +745,10 @@ printf '%s\n' "$page" | grep -Eq 'data-jm-nplus1="GET app_n_plus_one"[^>]*data-j
 
 # The first round runs in a worker that has already served the requests above, the second in a new one.
 captures_round 1
-expect_total /jmonitor/requests Requests 40 'the totals of the Requests screen did not count 40 requests'
+expect_dcard /jmonitor/requests requests-traffic Requests 40 'the Requests screen did not count 40 requests'
 titled "$page" Requests || fail "the Requests screen does not open as a modal titled by its name"
-server_errors="$(total "$page" totals 'Server errors')"
-[ "$(total_value "$server_errors")" = 2 ] || fail "the totals of the Requests screen do not count 2 server errors: $server_errors"
-[ "$(word_of "$server_errors")" = Critical ] || fail "the server errors of the Requests screen are not told as Critical: $server_errors"
+[ "$(dcard_value "$page" requests-responses 5xx)" = 2 ] || fail "the responses of the Requests screen do not count 2 server errors: $(dcard_of "$page" requests-responses)"
+heading_of "$page" requests-responses | grep -q '<span class="jm-tag jm-tag--bad">Critical</span>' || fail "the responses of the Requests screen are not told as Critical: $(heading_of "$page" requests-responses)"
 errors_line="$(check_line "$page" requests.server_errors)"
 printf '%s\n' "$errors_line" | grep -q 'data-jm-severity="bad"' || fail "the Requests screen does not raise requests.server_errors as critical: $errors_line"
 printf '%s\n' "$errors_line" | grep -q 'href="/jmonitor/requests?[^"]*sort=problems[^"]*#jm-routes-wrap"' || fail "the line of the server errors does not lead to the routes sorted by their problems: $errors_line"
@@ -743,8 +765,8 @@ digest_of "$cards" queries | grep -q 'data-jm-verdict="warn"' || fail "the Queri
 admin="$(curl -s -u "$ADMIN" -w '\n%{http_code}' "$BASE/admin/jmonitor/requests")" || fail "GET /admin/jmonitor/requests failed"
 status="$(printf '%s\n' "$admin" | tail -n 1)"
 [ "$status" = 200 ] || fail "GET /admin/jmonitor/requests answered $status instead of 200"
-[ "$(total_value "$(total "$admin" totals Requests)")" = 40 ] || fail "the totals of the Requests screen inside EasyAdmin do not count 40 requests"
-[ "$(word_of "$(total "$admin" totals 'Server errors')")" = Critical ] || fail "the server errors of the Requests screen inside EasyAdmin are not told as Critical"
+[ "$(dcard_value "$admin" requests-traffic Requests)" = 40 ] || fail "the Requests screen inside EasyAdmin does not count 40 requests"
+heading_of "$admin" requests-responses | grep -q '<span class="jm-tag jm-tag--bad">Critical</span>' || fail "the responses of the Requests screen inside EasyAdmin are not told as Critical"
 
 # The Redis server is also the one of cache.app, so of the cache of the stack.
 $COMPOSE stop redis >/dev/null 2>&1 || fail "the Redis server could not be stopped"

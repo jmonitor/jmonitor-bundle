@@ -11,7 +11,8 @@ final class Histogram
 {
     public const HEIGHT = 156;
     private const MARKS = 12;
-    private const TOP = 44;
+    private const LIMIT = 27;
+    private const TOP = 48;
     private const BASE = 132;
     private const BAR_SHARE = 0.82;
     private const BAR_MIN = 2.0;
@@ -62,9 +63,9 @@ final class Histogram
         return $this->limitAfter === null || !isset($this->bars[$this->limitAfter]) ? null : round(($this->limitAfter + 1) * 100 / \count($this->bars), 3);
     }
 
-    /** @return array{marks: int, base: int, bounds: int} where its lines of text and its baseline stand, from the top */
+    /** @return array{marks: int, limit: int, base: int, bounds: int} where its lines of text and its baseline stand, from the top */
     public function levels(): array
     {
-        return ['marks' => self::MARKS, 'base' => self::BASE, 'bounds' => self::BASE + 17];
+        return ['marks' => self::MARKS, 'limit' => self::LIMIT, 'base' => self::BASE, 'bounds' => self::BASE + 17];
     }
 }
