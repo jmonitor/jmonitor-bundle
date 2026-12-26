@@ -132,7 +132,7 @@ To silence a check, add its identifier to `jmonitor.ignore_checks`, the list tha
 
 | Identifier | Raised when |
 |---|---|
-| `system.memory` | memory is 85% used or more (`Critical` from 95%) |
+| `system.memory` | memory is 85% used or more on average over the last 10 minutes, from [the measures of the server](recording.md#the-curves-of-the-server), so that a short peak raises nothing (`Critical` from 95%, on average or at the time of the reading); without a measure in those minutes, the reading alone is judged |
 | `system.disk` | the disk is 85% full or more (`Critical` from 95%) |
 | `system.load` | the load over 1 minute reaches 100% of the CPU cores (`Critical` from 200%, `Info` in a container) |
 | `php.opcache_disabled` | OPcache is not running, or its status cannot be read (`Info` in debug mode) |

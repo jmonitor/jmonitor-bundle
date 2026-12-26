@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
@@ -42,7 +43,7 @@ final class OverviewGlance implements StackGlanceInterface
         $this->parts = new StackScreenParts($services, $clock);
     }
 
-    public function glance(bool $refresh = false): StackGlance
+    public function glance(bool $refresh = false, ?RecentMemory $memory = null): StackGlance
     {
         $state = $this->parts->reader()->overview($refresh ? ReadMode::Fragment : ReadMode::Page);
 
@@ -50,7 +51,7 @@ final class OverviewGlance implements StackGlanceInterface
             return new StackGlance(notice: StackScreenParts::engineFailure($state->error), node: $state->node);
         }
 
-        $health = $this->parts->health($state);
+        $health = $this->parts->health($state, $memory);
         $working = $state->cache !== CacheState::OutOfOrder;
         $server = null;
         $pills = [];

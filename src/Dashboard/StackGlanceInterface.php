@@ -12,7 +12,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 interface StackGlanceInterface
 {
     /**
-     * @param bool $refresh the screen is asked again for a page already shown: the slow reads may start
+     * @param bool          $refresh the screen is asked again for a page already shown: the slow reads may start
+     * @param ?RecentMemory $memory  null when the storage cannot be read
      */
-    public function glance(bool $refresh = false): StackGlance;
+    public function glance(bool $refresh = false, ?RecentMemory $memory = null): StackGlance;
 }

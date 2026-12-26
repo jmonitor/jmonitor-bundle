@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Aggregation\Metric;
+use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\Alert;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentPill;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Stack\Check\Finding;
 use Jmonitor\JmonitorBundle\Stack\Check\Severity;
@@ -25,6 +29,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\DatabasePayloads;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\FakeStackReader;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Snapshots;
@@ -175,6 +180,28 @@ final class OverviewGlanceTest extends TestCase
         $pill = $this->glance(new FakeStackReader($state))->glance()->pills[0];
 
         self::assertSame(['bad', false, 'Debug mode is on in the prod environment'], [$pill->tone, $pill->info, $pill->hint]);
+    }
+
+    public function testTheMemoryOfTheServerThatAnsweredIsJudgedOverTheLastMinutes(): void
+    {
+        $system = Snapshots::system();
+        $system['ram']['available'] = (int) ($system['ram']['total'] * 0.1);
+        $state = Snapshots::state(['system' => [new InstanceState(null, null, null, Snapshots::of(Component::System, ['system' => $system]))]]);
+        $state = new StackState('web-1', $state->readAt, $state->cache, $state->components, $state->notDetected);
+        $reader = new FixedReader();
+        $server = fn(array $ignored = []): ?ServerCard => $this->glance(new FakeStackReader($state), $ignored)->glance(false, new RecentMemory($reader, Snapshots::NOW))->server;
+
+        self::assertSame('warn', $server()?->tone, 'without a measure, the one of now is judged');
+        self::assertSame([[Period::OneHour, Snapshots::NOW, [Metric::SYSTEM_MEMORY], 'web-1', 0]], $reader->averageRequests);
+
+        $reader->averages = [Metric::SYSTEM_MEMORY => array_fill(0, 60, 80.0)];
+
+        self::assertSame(['ok', "90\u{00A0}%"], [$server()?->tone, $server()?->gauges[1]->value], 'the gauge keeps the value of now');
+
+        $reader->averageRequests = [];
+        $server(['system.memory']);
+
+        self::assertSame([], $reader->averageRequests, 'an ignored check reads nothing');
     }
 
     public function testAnInstanceWithACriticalAndAWarningCheckIsCritical(): void

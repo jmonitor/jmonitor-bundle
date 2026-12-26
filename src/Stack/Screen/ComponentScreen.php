@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 use Jmonitor\JmonitorBundle\Dashboard\ActionScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\BlockScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DetailScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\ServerCurves;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
@@ -108,7 +109,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
             return [$bare, Block::notice(StackScreenParts::engineFailure($state->error))];
         }
 
-        $health = $this->parts->health($state);
+        $health = $this->parts->health($state, $request->reader === null ? null : new RecentMemory($request->reader, $request->now));
         $component = $state->component($this->component);
         $instance = $component === null ? null : self::shown($component, $asked);
         $blocks = [];

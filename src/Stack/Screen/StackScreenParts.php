@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -199,7 +200,7 @@ final class StackScreenParts
     /**
      * The instances listed without being read are left out: they have nothing to judge.
      */
-    public function health(StackState $state): StackHealth
+    public function health(StackState $state, ?RecentMemory $memory = null): StackHealth
     {
         $components = array_map(static fn(ComponentState $component): ComponentState => new ComponentState(
             $component->component,
@@ -207,7 +208,13 @@ final class StackScreenParts
             $component->unread,
         ), $state->components);
 
-        return $this->checks()->health(new StackState($state->node, $state->readAt, $state->cache, $components, $state->notDetected, $state->error));
+        $checks = $this->checks();
+        $judged = $memory !== null && $state->component(Component::System) !== null && $checks->judges('system.memory');
+
+        return $checks->health(
+            new StackState($state->node, $state->readAt, $state->cache, $components, $state->notDetected, $state->error),
+            $judged ? $memory->percent($state->node) : null,
+        );
     }
 
     public function reader(): StackReaderInterface

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Stack\Screen;
 
+use Jmonitor\JmonitorBundle\Aggregation\Metric;
+use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\ComponentCheck;
@@ -41,6 +43,7 @@ use Jmonitor\JmonitorBundle\Stack\Snapshot\CacheState;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\CollectorResult;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ComponentSnapshot;
 use Jmonitor\JmonitorBundle\Stack\Snapshot\ResultState;
+use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\DatabasePayloads;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\FakeStackReader;
 use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\RedisPayloads;
@@ -193,6 +196,23 @@ final class ComponentScreenTest extends TestCase
         $fresh = $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::System, ['system' => $system]))), Component::System)->blocks(new ScreenRequest(Snapshots::NOW));
 
         self::assertSame([null, null], array_map(static fn(ComponentCheck $check): ?string => $check->age, self::checks($fresh)));
+    }
+
+    public function testTheDetailOfTheServerJudgesItsMemoryOverTheLastMinutes(): void
+    {
+        $reader = new FixedReader();
+        $reader->averages = [Metric::SYSTEM_MEMORY => array_fill(0, 60, 88.0)];
+
+        $blocks = $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::System, ['system' => Snapshots::system()]))), Component::System)
+            ->blocks(new ScreenRequest(Snapshots::NOW, period: Period::SixHours, reader: $reader));
+
+        self::assertSame(["Memory is 88\u{00A0}% used over the last 10 minutes"], array_map(static fn(ComponentCheck $check): string => $check->title, self::checks($blocks)));
+        self::assertContains([Period::OneHour, Snapshots::NOW, [Metric::SYSTEM_MEMORY], 'web-1', 0], $reader->averageRequests);
+
+        $reader->averageRequests = [];
+        $this->screen(new FakeStackReader(self::stack(Snapshots::of(Component::Php, ['php' => Snapshots::php()]))), Component::Php)->blocks(new ScreenRequest(Snapshots::NOW, reader: $reader));
+
+        self::assertSame([], $reader->averageRequests, 'another component does not read it');
     }
 
     public function testTheHeadOfACardedDetailSaysTheAgeOfAnOlderMainValueAndItsNextTry(): void

@@ -167,6 +167,41 @@ final class StackChecksTest extends TestCase
         );
     }
 
+    #[DataProvider('recentMemories')]
+    public function testTheMemoryIsJudgedOverTheLastMinutesUnlessItIsAboutToRunOut(int $now, float $recent, ?Severity $severity, ?string $sentence): void
+    {
+        $finding = self::find(self::checks()->health(Snapshots::stack(Snapshots::of(Component::System, ['system' => self::memory($now)])), $recent), 'system.memory');
+
+        self::assertSame([$severity, $sentence], [$finding?->severity, $finding?->sentence]);
+    }
+
+    /**
+     * @return iterable<string, array{int, float, ?Severity, ?string}>
+     */
+    public static function recentMemories(): iterable
+    {
+        yield 'a peak at 94.9 %' => [949, 84.9, null, null];
+        yield 'a peak at 95 %' => [950, 70.0, Severity::Critical, "Memory is 95\u{00A0}% used"];
+        yield '85 % over the last minutes, less now' => [700, 85.0, Severity::Warning, "Memory is 85\u{00A0}% used over the last 10 minutes"];
+        yield '94.9 % over the last minutes' => [900, 94.9, Severity::Warning, "Memory is 94.9\u{00A0}% used over the last 10 minutes"];
+        yield '95 % over the last minutes, less now' => [940, 95.0, Severity::Critical, "Memory is 95\u{00A0}% used over the last 10 minutes"];
+    }
+
+    public function testTheMemoryOverTheLastMinutesIsNotJudgedWithoutTheOneOfNow(): void
+    {
+        $health = self::checks()->health(Snapshots::stack(Snapshots::of(Component::System, [], ['system' => ResultState::Failed])), 90.0);
+
+        self::assertNull(self::find($health, 'system.memory'));
+    }
+
+    public function testTheMemoryOverTheLastMinutesHasNoAge(): void
+    {
+        $stack = Snapshots::stack(Snapshots::of(Component::System, ['system' => self::memory(900)], ['system' => ResultState::Stale]));
+
+        self::assertSame(Snapshots::STALE_AGE, self::find(self::checks()->health($stack), 'system.memory')?->age);
+        self::assertNull(self::find(self::checks()->health($stack, 90.0), 'system.memory')?->age);
+    }
+
     public function testTheSentenceCarriesTheValue(): void
     {
         $health = self::checks()->health(Snapshots::stack(

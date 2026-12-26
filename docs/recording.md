@@ -86,7 +86,7 @@ A task is late once the run that follows its last one is overdue by more than 5 
 
 ### The curves of the server
 
-Each time a web server, a worker or a command writes to the database, it also measures the CPU, the memory and the disk of the server it runs on, as the Server card shows them, and stores them under its host name, for the curves of the Server card.
+Each time a web server, a worker or a command writes to the database, it also measures the CPU, the memory and the disk of the server it runs on, as the Server card shows them, and stores them under its host name, for the curves of the Server card and the [`system.memory`](stack.md#checks) check.
 
 - A measure reads a few files of `/proc` and of the cgroup and the free space of `/`, about 0.1 ms, and adds 3 rows per period kept to the write. A write then happens at each `flush_interval`, even when nothing was recorded since the last one, as long as a request or a worker runs, and at each refresh of an open page.
 - No measure is taken without recording, with `stack.system: false` or `stack: false`, or outside Linux. A minute without any write, on an application without traffic that nobody watches, leaves a gap in the curves.
