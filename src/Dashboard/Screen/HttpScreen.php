@@ -96,11 +96,11 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
 
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
-        $report = $reader->read(self::query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
+        $report = $reader->read($this->query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
 
         $shown = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
         $largest = $shown === [] ? 0.0 : max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::HTTP_DURATION), $shown));
-        $rows = array_map(static fn(ReportRow $row): Row => self::row($row, $largest, $row === $report->other), $shown);
+        $rows = array_map(fn(ReportRow $row): Row => $this->row($row, $largest, $row === $report->other), $shown);
 
         return new ScreenView(
             tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host')],
@@ -113,13 +113,13 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
     {
         $columns = self::cardColumns();
         $sort = $context->sort($this->id(), $columns, self::PROBLEMS);
-        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
+        $report = $context->reader->read($this->query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES));
         $tiles = $this->tiles($report);
         $empty = $report->rows === [] && $report->other === null;
         $table = DigestTable::of(
             $columns,
-            array_map(static fn(ReportRow $row): Row => self::row($row, 0.0, false), $report->rows),
-            $report->other === null ? [] : [self::row($report->other, 0.0, true)],
+            array_map(fn(ReportRow $row): Row => $this->row($row, 0.0, false), $report->rows),
+            $report->other === null ? [] : [$this->row($report->other, 0.0, true)],
             $sort,
             self::RESTING,
             'hosts',
@@ -141,10 +141,14 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
         );
     }
 
-    private static function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
+    private function query(Period $period, int $now, string $sort, bool $descending, int $limit): ReportQuery
     {
         $sort = isset(self::SORTS[$sort]) ? $sort : self::PROBLEMS;
-        [$metric, $field] = self::SORTS[$sort];
+        $then = $sort !== self::PROBLEMS ? [self::SORTS[$sort]] : [
+            ...($this->checks->isIgnored(self::FAILURES) ? [] : [self::SORTS[self::PROBLEMS]]),
+            ...($this->checks->isIgnored(self::ERRORS) ? [] : [[self::SERVER_ERRORS, 'count'], [self::CLIENT_ERRORS, 'count']]),
+        ];
+        [$metric, $field] = array_shift($then) ?? self::SORTS[self::RESTING];
 
         return new ReportQuery(
             $period,
@@ -154,7 +158,7 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
             $field,
             $descending,
             $limit,
-            then: $sort === self::PROBLEMS ? [[self::SERVER_ERRORS, 'count'], [self::CLIENT_ERRORS, 'count']] : [],
+            then: $then,
             tie: self::SORTS[self::RESTING],
         );
     }
@@ -221,7 +225,7 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
         return $report->totals[Metric::HTTP_FAILED]->count ?? 0;
     }
 
-    private static function row(ReportRow $row, float $largest, bool $other): Row
+    private function row(ReportRow $row, float $largest, bool $other): Row
     {
         $calls = $row->count(Metric::HTTP_DURATION);
         $total = $row->sum(Metric::HTTP_DURATION);
@@ -232,7 +236,7 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
             'total' => Cell::bar(Format::duration($total), $largest > 0 ? $total / $largest : 0.0),
             'avg' => new Cell(Format::duration($calls === 0 ? 0 : $total / $calls)),
             'max' => new Cell(Format::duration($row->max(Metric::HTTP_DURATION))),
-            'problems' => Cell::tags(self::tags($row)),
+            'problems' => Cell::tags($this->tags($row)),
         ], [
             'data-jm-host' => $row->key,
             'data-jm-calls' => (string) $calls,
@@ -240,19 +244,20 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
     }
 
     /** @return list<Tag> */
-    private static function tags(ReportRow $row): array
+    private function tags(ReportRow $row): array
     {
         $tags = [];
+        $errors = !$this->checks->isIgnored(self::ERRORS);
 
-        if ($row->count(Metric::HTTP_FAILED) > 0) {
+        if ($row->count(Metric::HTTP_FAILED) > 0 && !$this->checks->isIgnored(self::FAILURES)) {
             $tags[] = new Tag(Format::number($row->count(Metric::HTTP_FAILED)) . ' no answer', 'bad');
         }
 
-        if ($row->count(self::SERVER_ERRORS) > 0) {
+        if ($errors && $row->count(self::SERVER_ERRORS) > 0) {
             $tags[] = new Tag(Format::number($row->count(self::SERVER_ERRORS)) . ' × 5xx', 'warn');
         }
 
-        if ($row->count(self::CLIENT_ERRORS) > 0) {
+        if ($errors && $row->count(self::CLIENT_ERRORS) > 0) {
             $tags[] = new Tag(Format::number($row->count(self::CLIENT_ERRORS)) . ' × 4xx', 'warn');
         }
 

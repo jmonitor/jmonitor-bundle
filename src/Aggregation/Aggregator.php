@@ -15,10 +15,12 @@ final class Aggregator
     private const MAX_UNIT_DURATION_MS = 7 * 86_400_000;
     private const CACHE_COUNTERS = ['h' => Metric::CACHE_HIT, 'mi' => Metric::CACHE_MISS, 'w' => Metric::CACHE_WRITE, 'de' => Metric::CACHE_DELETE];
 
+    /** @param array<string, int> $slowRoutes route name or fnmatch pattern => its own threshold, in ms */
     public function __construct(
         private readonly int $slowThresholdMs,
         private readonly ?HotKeys $hotKeys = null,
         private readonly int $retention = Period::SevenDays->value,
+        private readonly array $slowRoutes = [],
     ) {}
 
     /**
@@ -112,7 +114,7 @@ final class Aggregator
             self::add($counters, Metric::REQUEST_STATUS_PREFIX . intdiv((int) $status, 100) . 'xx', 1.0);
         }
 
-        if ($entry->durationMs >= $this->slowThresholdMs) {
+        if ($this->isSlow($entry)) {
             self::add($counters, Metric::REQUEST_SLOW, 1.0);
         }
 
@@ -121,6 +123,26 @@ final class Aggregator
         unset($counters);
 
         $this->addChildren($groups, $minute, $entry);
+    }
+
+    private function isSlow(Entry $request): bool
+    {
+        return $request->durationMs >= $this->slowThreshold(substr(strstr($request->key, ' ') ?: '', 1));
+    }
+
+    private function slowThreshold(string $route): int
+    {
+        if (isset($this->slowRoutes[$route])) {
+            return $this->slowRoutes[$route];
+        }
+
+        foreach ($this->slowRoutes as $pattern => $threshold) {
+            if (fnmatch((string) $pattern, $route)) {
+                return $threshold;
+            }
+        }
+
+        return $this->slowThresholdMs;
     }
 
     /**
@@ -368,7 +390,7 @@ final class Aggregator
         $counters = &self::counters($groups, $minute, Family::User, $child->key);
         self::add($counters, Metric::USER_DURATION, $unit->durationMs * $weight, $unit->durationMs, $count);
 
-        if ($unit->durationMs >= $this->slowThresholdMs) {
+        if ($this->isSlow($unit)) {
             self::add($counters, Metric::USER_SLOW, 0.0, 0.0, $count);
         }
 

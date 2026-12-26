@@ -722,7 +722,7 @@ final class StackScreenTest extends WebTestCase
         self::needsMysql();
         $client = $this->client([
             'connections' => ['dead' => ['url' => 'mysql://jmonitor:jmonitor@127.0.0.1:1/jmonitor']],
-            'jmonitor' => ['stack' => ['system' => false, 'php' => false, 'ignore_checks' => ['mysql.failed']]],
+            'jmonitor' => ['ignore_checks' => ['mysql.failed'], 'stack' => ['system' => false, 'php' => false]],
         ]);
 
         $client->request('GET', '/jmonitor/');

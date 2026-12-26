@@ -528,6 +528,7 @@ class JmonitorBundleTest extends TestCase
     public static function invalidSqlThresholds(): iterable
     {
         yield 'slow threshold' => [['slow_threshold' => 0]];
+        yield 'slow threshold of a route' => [['slow_routes' => ['app_home' => 0]]];
         yield 'N+1 threshold' => [['n_plus_one_threshold' => 0]];
     }
 
@@ -905,18 +906,45 @@ class JmonitorBundleTest extends TestCase
     public function testIgnoredChecksAreAListOfIdentifiers(): void
     {
         $default = $this->loadBundle([], bundles: ['FrameworkBundle' => FrameworkBundle::class]);
-        $set = $this->loadBundle(['stack' => ['ignore_checks' => ['symfony.flex_recipes', 'x.y']]]);
+        $set = $this->loadBundle(['ignore_checks' => ['symfony.flex_recipes', 'x.y', 'cache.low_hit_rate:app.search']]);
 
-        static::assertSame([], $default->getParameter('jmonitor.stack.ignore_checks'));
-        static::assertSame(['symfony.flex_recipes', 'x.y'], $set->getParameter('jmonitor.stack.ignore_checks'));
+        static::assertSame([], $default->getParameter('jmonitor.ignore_checks'));
+        static::assertSame(['symfony.flex_recipes', 'x.y', 'cache.low_hit_rate:app.search'], $set->getParameter('jmonitor.ignore_checks'));
     }
 
     public function testIgnoredChecksRefuseAnythingButStrings(): void
     {
         $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage('"jmonitor.stack.ignore_checks');
+        $this->expectExceptionMessage('"jmonitor.ignore_checks');
 
-        $this->loadBundle(['stack' => ['ignore_checks' => [['a']]]]);
+        $this->loadBundle(['ignore_checks' => [['a']]]);
+    }
+
+    #[DataProvider('namesNoCheckTakes')]
+    public function testOnlyTheHitRateIsIgnoredForOneName(string $ignored): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('only takes a name after "cache.low_hit_rate:"');
+
+        $this->loadBundle(['ignore_checks' => [$ignored]]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function namesNoCheckTakes(): iterable
+    {
+        yield 'a route' => ['requests.slow:app_home'];
+        yield 'a check of the stack' => ['mysql.failed:default'];
+        yield 'no name' => ['cache.low_hit_rate:'];
+    }
+
+    public function testTheSlowRoutesAreThresholdsByRouteName(): void
+    {
+        $default = $this->loadBundle([]);
+        $set = $this->loadBundle(['recording' => ['slow_routes' => ['api.estimate-v2' => 8000, 'export_*' => 30000]]]);
+
+        static::assertSame([], $default->getParameter('jmonitor.recording.slow_routes'));
+        static::assertSame(['api.estimate-v2' => 8000, 'export_*' => 30000], $set->getParameter('jmonitor.recording.slow_routes'));
+        static::assertSame('%jmonitor.recording.slow_routes%', (string) $set->getDefinition(Aggregator::class)->getArgument(3));
     }
 
     public function testTheExcludedConnectionsAreAListOfPatterns(): void

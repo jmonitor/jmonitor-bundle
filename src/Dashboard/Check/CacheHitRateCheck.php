@@ -49,9 +49,10 @@ final class CacheHitRateCheck implements KeyedCheckInterface
         return 'Pools under ' . Format::percent(self::LOW_RATE);
     }
 
-    public static function lowPoolsDefinition(): string
+    /** @param int $ignored the low pools left out of the count */
+    public static function lowPoolsDefinition(int $ignored = 0): string
     {
-        return 'With ' . self::MIN_READS . ' reads or more.';
+        return 'With ' . self::MIN_READS . ' reads or more.' . ($ignored === 0 ? '' : ' ' . Format::number($ignored) . ' more ignored.');
     }
 
     public function raisedBy(array $keys): bool

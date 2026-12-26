@@ -89,6 +89,7 @@ final class JmonitorBundle extends AbstractBundle
         $builder->setParameter('jmonitor.recording.enabled', $recordingEnabled);
         $builder->setParameter('jmonitor.recording.flush_interval', $config['recording']['flush_interval']);
         $builder->setParameter('jmonitor.recording.slow_threshold', $config['recording']['slow_threshold']);
+        $builder->setParameter('jmonitor.recording.slow_routes', $config['recording']['slow_routes']);
         $builder->setParameter('jmonitor.recording.ignore_routes', $config['recording']['ignore_routes']);
         $builder->setParameter('jmonitor.recording.buffer_dir', $config['recording']['buffer_dir']);
         $builder->setParameter('jmonitor.recording.sql.enabled', $config['recording']['sql']['enabled']);
@@ -112,12 +113,12 @@ final class JmonitorBundle extends AbstractBundle
         $builder->setParameter('jmonitor.easyadmin.permission', $easyAdminPermission);
         $builder->setParameter('jmonitor.easyadmin.permission_required', $easyAdminPermission !== null);
         $builder->setParameter('jmonitor.logger', $config['logger'] ?: null);
+        $builder->setParameter('jmonitor.ignore_checks', $config['ignore_checks']);
         $builder->setParameter('jmonitor.stack.enabled', $stackEnabled);
         $builder->setParameter('jmonitor.stack.end_of_life', $config['stack']['end_of_life']);
         $builder->setParameter('jmonitor.stack.symfony.flex', $config['stack']['symfony']['flex']);
         $builder->setParameter('jmonitor.stack.symfony.advisories', $config['stack']['symfony']['advisories']);
         $builder->setParameter('jmonitor.stack.symfony.messenger', $config['stack']['symfony']['messenger']);
-        $builder->setParameter('jmonitor.stack.ignore_checks', $config['stack']['ignore_checks']);
         $builder->setParameter('jmonitor.stack.exclude_connections', $config['stack']['exclude_connections']);
         $builder->setParameter('jmonitor.stack.components', [
             'system' => ['enabled' => $config['stack']['system']],
@@ -162,12 +163,32 @@ final class JmonitorBundle extends AbstractBundle
         $definition->rootNode()
             ->children() // jmonitor
                 ->scalarNode('logger')->defaultNull()->info('Name of a Psr\Log\LoggerInterface service.')->end()
+                ->arrayNode('ignore_checks')
+                    ->info("Identifiers of the checks to silence, e.g. ['symfony.flex_recipes'], or 'cache.low_hit_rate:<pool>' for one cache pool.")
+                    ->scalarPrototype()->end()
+                    ->defaultValue([])
+                    ->validate()
+                        ->ifTrue(static fn(array $ids): bool => array_filter($ids, static fn(mixed $id): bool => !\is_string($id)) !== [])
+                        ->thenInvalid('The "ignore_checks" option takes a list of strings.')
+                    ->end()
+                    ->validate()
+                        ->ifTrue(static fn(array $ids): bool => array_filter($ids, static fn(string $id): bool => str_contains($id, ':') && preg_match('/^cache\.low_hit_rate:./', $id) !== 1) !== [])
+                        ->thenInvalid('The "ignore_checks" option only takes a name after "cache.low_hit_rate:", the one of a cache pool: %s')
+                    ->end()
+                ->end()
                 ->arrayNode('recording')
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->booleanNode('enabled')->defaultNull()->info('Record HTTP requests, console commands, messages and scheduled tasks. Defaults to true, except in the "test" environment.')->end()
                         ->integerNode('flush_interval')->defaultValue(10)->min(1)->max(300)->info('Seconds between two flushes of the buffer to the storage.')->end()
                         ->integerNode('slow_threshold')->defaultValue(1000)->min(1)->info('Duration in ms from which a request counts as slow.')->end()
+                        ->arrayNode('slow_routes')
+                            ->normalizeKeys(false)
+                            ->useAttributeAsKey('route')
+                            ->integerPrototype()->min(1)->end()
+                            ->defaultValue([])
+                            ->info('Duration in ms from which a request to these routes counts as slow, in place of "slow_threshold", by route name. fnmatch patterns allowed.')
+                        ->end()
                         ->arrayNode('ignore_routes')
                             ->scalarPrototype()->end()
                             ->defaultValue([])
@@ -250,15 +271,6 @@ final class JmonitorBundle extends AbstractBundle
                     ->end()
                     ->children()
                         ->booleanNode('end_of_life')->defaultTrue()->info('Look up support dates on endoflife.date, once a day per product.')->end()
-                        ->arrayNode('ignore_checks')
-                            ->info("Identifiers of the checks to silence, e.g. ['symfony.flex_recipes'].")
-                            ->scalarPrototype()->end()
-                            ->defaultValue([])
-                            ->validate()
-                                ->ifTrue(static fn(array $ids): bool => array_filter($ids, static fn(mixed $id): bool => !\is_string($id)) !== [])
-                                ->thenInvalid('The "ignore_checks" option takes a list of strings.')
-                            ->end()
-                        ->end()
                         ->arrayNode('exclude_connections')
                             ->info('Doctrine connections the Stack screen never reads, as shell patterns (*, ?).')
                             ->beforeNormalization()

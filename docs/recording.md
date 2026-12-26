@@ -12,7 +12,8 @@ Main requests only, per method and route name.
 
 - Not recorded: the routes whose name starts with `jmonitor_`, a JMonitor page shown by another host (EasyAdmin included), the web debug toolbar and the profiler, sub-requests, and the routes matching `ignore_routes` (fnmatch patterns, such as `app_health*`).
 - A request that matches no route is recorded as `(unmatched)`.
-- A localized route is one route, whatever the locale: `app_home`, not `app_home.fr` and `app_home.en`. `ignore_routes` matches that name.
+- A localized route is one route, whatever the locale: `app_home`, not `app_home.fr` and `app_home.en`. `ignore_routes` and `slow_routes` match that name.
+- A request is slow from `slow_threshold` on, or from the threshold of its route in `slow_routes`: see [Silencing a check](screens.md#silencing-a-check).
 - Methods other than GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are grouped under `OTHER`.
 
 ### SQL queries

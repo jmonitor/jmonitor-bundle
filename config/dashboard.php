@@ -122,7 +122,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ]);
 
     $services->set(ApplicationChecks::class)
-        ->args([tagged_iterator('jmonitor.check')]);
+        ->args([tagged_iterator('jmonitor.check'), param('jmonitor.ignore_checks')]);
 
     $services->set(ServerErrorsCheck::class)
         ->tag('jmonitor.check');
@@ -161,7 +161,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->args([tagged_iterator('jmonitor.screen')]);
 
     $services->set(RequestsScreen::class)
-        ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold')])
+        ->args([service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold'), param('jmonitor.recording.slow_routes')])
         ->tag('jmonitor.screen', ['priority' => 100]);
 
     $background = array_filter(
@@ -201,8 +201,9 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             param('jmonitor.recording.sql.n_plus_one_threshold'),
             param('jmonitor.dashboard.permission'),
             param('jmonitor.easyadmin.permission'),
-            param('jmonitor.stack.ignore_checks'),
+            param('jmonitor.ignore_checks'),
             service('request_stack')->nullOnInvalid(),
+            param('jmonitor.recording.slow_routes'),
         ]);
 
     if (isset($builder->getParameter('kernel.bundles')['FrameworkBundle'])) {
@@ -292,7 +293,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
 
     if ($security) {
         $services->set(UsersScreen::class)
-            ->args([param('jmonitor.recording.users'), service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold')])
+            ->args([param('jmonitor.recording.users'), service(ApplicationChecks::class), param('jmonitor.recording.slow_threshold'), param('jmonitor.recording.slow_routes')])
             ->tag('jmonitor.screen', ['priority' => 20]);
     }
 

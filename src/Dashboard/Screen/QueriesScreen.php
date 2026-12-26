@@ -98,9 +98,10 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $raised = $this->checks->raised($reader, $period, $now);
-        $repeats = $raised->has(self::REPEATED) ? $reader->read(RepeatedQueriesCheck::query($period, $now)) : null;
+        $repeats = $raised->found(self::REPEATED) ? $reader->read(RepeatedQueriesCheck::query($period, $now)) : null;
         $texts = $repeats === null ? [] : RepeatedQueriesCheck::texts($reader, $repeats);
-        $report = $reader->read(self::query($period, $now, $sort, $direction !== 'asc', self::LIMIT, $texts));
+        $tagged = $raised->has(self::REPEATED) ? $texts : [];
+        $report = $reader->read($this->query($period, $now, $sort, $direction !== 'asc', self::LIMIT, $tagged));
 
         if ($report->rows === [] && $report->other === null) {
             return new ScreenView([self::queriesTable([], 0)], raised: $raised, emptyState: [
@@ -110,8 +111,8 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         }
 
         $largest = max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::QUERY_DURATION), $report->other === null ? $report->rows : [...$report->rows, $report->other]));
-        $listed = array_map(static fn(ReportRow $row): Row => self::queryRow($row, $largest, false, self::isRepeated($row, $texts)), $report->rows);
-        $tables = [self::queriesTable($report->other === null ? $listed : [...$listed, self::queryRow($report->other, $largest, true, false)], max(0, $report->keyCount - \count($report->rows)))];
+        $listed = array_map(fn(ReportRow $row): Row => $this->queryRow($row, $largest, false, self::isRepeated($row, $tagged)), $report->rows);
+        $tables = [self::queriesTable($report->other === null ? $listed : [...$listed, $this->queryRow($report->other, $largest, true, false)], max(0, $report->keyCount - \count($report->rows)))];
         $repeatedTable = $repeats === null ? null : self::repeatedQueries($repeats, $texts);
         if ($repeatedTable !== null && $repeatedTable->rows !== []) {
             $tables[] = $repeatedTable;
@@ -128,7 +129,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
     public function digest(DigestContext $context): Digest
     {
         $sort = $context->sort($this->id(), self::cardColumns(), self::PROBLEMS);
-        $report = $context->reader->read(self::query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES, $context->repeatedQueries()));
+        $report = $context->reader->read($this->query($context->period, $context->now, $sort->sort, $sort->isDescending(), Digest::MAX_LINES, $context->repeatedQueries()));
         $figures = [[DigestFigure::curved($this->digestTitle(), $report->totals[Metric::QUERY_DURATION]->count ?? 0, $report->series)]];
 
         if ($report->rows === [] && $report->other === null) {
@@ -146,8 +147,8 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
             alerts: $context->alerts($this->id(), $this->label(), $tiles),
             table: DigestTable::of(
                 self::cardColumns(),
-                array_map(static fn(ReportRow $row): Row => self::queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),
-                $report->other === null ? [] : [self::queryRow($report->other, 0.0, true, false)],
+                array_map(fn(ReportRow $row): Row => $this->queryRow($row, 0.0, false, self::isRepeated($row, $context->repeatedQueries())), $report->rows),
+                $report->other === null ? [] : [$this->queryRow($report->other, 0.0, true, false)],
                 $sort,
                 self::RESTING,
             ),
@@ -156,10 +157,15 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
     }
 
     /** @param array<string, string> $repeated query id => SQL text of the repeated queries, after the slow ones in the order of the problems */
-    private static function query(Period $period, int $now, string $sort, bool $descending, int $limit, array $repeated): ReportQuery
+    private function query(Period $period, int $now, string $sort, bool $descending, int $limit, array $repeated): ReportQuery
     {
         $sort = isset(self::SORTS[$sort]) ? $sort : self::PROBLEMS;
         [$metric, $field] = self::SORTS[$sort];
+
+        if ($sort === self::PROBLEMS && $this->checks->isIgnored(self::SLOW)) {
+            // no query has this metric: the repeated ones come first, then the resting order
+            $metric = Metric::NPLUS1_CALLS;
+        }
 
         return new ReportQuery(
             $period,
@@ -232,11 +238,11 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return $row->label !== null && \in_array($row->label, $texts, true);
     }
 
-    private static function queryRow(ReportRow $row, float $largest, bool $other, bool $nPlusOne): Row
+    private function queryRow(ReportRow $row, float $largest, bool $other, bool $nPlusOne): Row
     {
         $executions = $row->count(Metric::QUERY_DURATION);
         $total = $row->sum(Metric::QUERY_DURATION);
-        $slow = $row->count(Metric::QUERY_SLOW);
+        $slow = $this->checks->isIgnored(self::SLOW) ? 0 : $row->count(Metric::QUERY_SLOW);
 
         return new Row($row->hash, [
             'sql' => $other ? new Cell(self::OTHER_QUERIES) : self::sqlCell($row->label),

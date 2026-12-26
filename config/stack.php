@@ -190,7 +190,7 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
     $services->alias(StackReaderInterface::class, LocalStackReader::class);
 
     $services->set(StackChecks::class)
-        ->args([param('jmonitor.stack.ignore_checks'), param('kernel.debug'), service('jmonitor.clock')]);
+        ->args([param('jmonitor.ignore_checks'), param('kernel.debug'), service('jmonitor.clock')]);
 
     $services->set(CardBuilder::class)
         ->args([service('jmonitor.clock')]);

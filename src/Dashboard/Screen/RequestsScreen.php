@@ -11,6 +11,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Percentile;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
@@ -47,9 +48,11 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
     private const OTHER_ROUTES = 'Other routes';
     private const FASTER = '95 % of the requests are faster.';
 
+    /** @param array<string, int> $slowRoutes route name or pattern => its own threshold, in ms */
     public function __construct(
         private readonly ApplicationChecks $checks,
         private readonly int $slowThresholdMs,
+        private readonly array $slowRoutes = [],
     ) {}
 
     public function id(): string
@@ -115,8 +118,8 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             $repeating = self::repeatingRoutes($reader->read(RepeatedQueriesCheck::query($period, $now)));
         }
 
-        $routes = array_map(static fn(ReportRow $row): array => self::route($row, isset($repeating[$row->key])), $listed);
-        $other = $otherRow === null ? null : self::route($otherRow, false);
+        $routes = array_map(fn(ReportRow $row): array => $this->route($row, isset($repeating[$row->key])), $listed);
+        $other = $otherRow === null ? null : $this->route($otherRow, false);
 
         $top = \array_slice(self::sorted($routes, $sort, $direction), 0, self::LIMIT);
         $largest = max(array_map(static fn(array $route): float => $route['total'], [...$top, ...($other === null ? [] : [$other])]));
@@ -150,7 +153,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
 
         foreach ($report->rows as $row) {
             if ($row->count(Metric::REQUEST_DURATION) > 0) {
-                $routes[] = self::route($row, isset($repeating[$row->key]));
+                $routes[] = $this->route($row, isset($repeating[$row->key]));
             }
         }
 
@@ -168,7 +171,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             table: DigestTable::of(
                 $columns,
                 array_map($row, \array_slice(self::sorted($routes, $sort->sort, $sort->direction), 0, Digest::MAX_LINES)),
-                $report->other === null || $report->other->count(Metric::REQUEST_DURATION) === 0 ? [] : [self::row(self::route($report->other, false), 0.0, true)],
+                $report->other === null || $report->other->count(Metric::REQUEST_DURATION) === 0 ? [] : [self::row($this->route($report->other, false), 0.0, true)],
                 $sort,
                 self::RESTING,
                 'routes',
@@ -258,7 +261,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             new Tile('Average', Format::duration($totals['total'] / $totals['requests']), 'The mean response time.'),
             new Tile('p95', Format::duration($totals['p95']), self::FASTER),
             $this->problem('Server errors', $totals['errors'], 'Responses with a 5xx status.', self::SERVER_ERRORS),
-            $this->problem('Slow requests', $totals['slow'], Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW),
+            $this->problem('Slow requests', $totals['slow'], SlowRequestsCheck::limit($this->slowThresholdMs, $this->slowRoutes), self::SLOW),
         ];
     }
 
@@ -277,7 +280,7 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
     }
 
     /** @return Route */
-    private static function route(ReportRow $row, bool $nPlusOne): array
+    private function route(ReportRow $row, bool $nPlusOne): array
     {
         $requests = $row->count(Metric::REQUEST_DURATION);
         $total = $row->sum(Metric::REQUEST_DURATION);
@@ -289,8 +292,8 @@ final class RequestsScreen implements StorageScreenInterface, CurveSourceInterfa
             'total' => $total,
             'avg' => $total / $requests,
             'p95' => Percentile::estimate($row->countsByPrefix(Metric::REQUEST_DURATION_LE_PREFIX), 0.95, $row->max(Metric::REQUEST_DURATION)),
-            'errors' => $row->count(Metric::REQUEST_STATUS_PREFIX . '5xx'),
-            'slow' => $row->count(Metric::REQUEST_SLOW),
+            'errors' => $this->checks->isIgnored(self::SERVER_ERRORS) ? 0 : $row->count(Metric::REQUEST_STATUS_PREFIX . '5xx'),
+            'slow' => $this->checks->isIgnored(self::SLOW) ? 0 : $row->count(Metric::REQUEST_SLOW),
             'nPlusOne' => $nPlusOne,
         ];
     }
