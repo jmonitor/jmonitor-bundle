@@ -33,7 +33,8 @@ final class RecentMemory
             return null;
         }
 
-        $minutes = array_filter(\array_slice($series->values ?? [], -self::MINUTES), static fn(int|float|null $value): bool => $value !== null);
+        // The current minute is left out: its first measure alone would weigh as much as a whole minute.
+        $minutes = array_filter(\array_slice($series->values ?? [], -self::MINUTES - 1, self::MINUTES), static fn(int|float|null $value): bool => $value !== null);
 
         return $minutes === [] ? null : array_sum($minutes) / \count($minutes);
     }

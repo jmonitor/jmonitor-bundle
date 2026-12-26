@@ -43,6 +43,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\CommandsSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
+use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
@@ -934,8 +935,10 @@ foreach ($bases as $name => $connection) {
         new PackageVersions(null),
         new OverviewSettings(true, 1, 604_800, 'default', 1000, 100, 10, null, null, []),
         new class implements StackGlanceInterface {
-            public function glance(bool $refresh = false): StackGlance
+            public function glance(bool $refresh = false, ?RecentMemory $memory = null): StackGlance
             {
+                $memory?->percent('bench');
+
                 return new StackGlance(new ServerCard('ok', [new Gauge('CPU', '20 %', 20.0, 'ok'), new Gauge('Memory', '40 %', 40.0, 'ok'), new Gauge('Disk', '11 %', 11.0, 'ok')]), node: 'bench');
             }
         },
