@@ -8,7 +8,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 |---|---|---|
 | Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with what needs a look; the version of the bundle in the header, and its settings in a panel |
 | Requests | `/jmonitor/requests` | the traffic, the responses by the family of their status (2xx, 3xx, 4xx, 5xx) and the response times, over the period and [bucket by bucket](#the-requests-screen); then per route: requests, statuses, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
-| Queries | `/jmonitor/queries` | per SQL query: runs, total, average and maximum time, slow runs; then the queries repeated within one request, command, message or task (N+1), with where they run |
+| Queries | `/jmonitor/queries` | the queries by statement (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), over the period and [bucket by bucket](#the-queries-screen), and where the SQL time goes; the slow queries, then the queries repeated within one request, command, message or task (N+1) with where they run; then per SQL query: runs, total, average and maximum time, slow runs |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
 | Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
@@ -51,6 +51,13 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - A key of the legend of the responses hides its family, and shows it again; the scale follows what is left. The address keeps the choice (`?hide=2xx,3xx`), so that a link or a reload shows the same plot.
 - The median, the p95 and the p99 are estimates: a request is counted under the first of ten bounds it does not exceed, from 10 ms to 10 s, and a percentile is read between two bounds. The average and the slowest request are exact.
 - The dashed line of the slow requests is `recording.slow_threshold`. It is drawn on the distribution when the threshold is one of the ten bounds, and on the curve of the response times once its scale reaches it. The threshold of a route in `recording.slow_routes` is not drawn.
+
+## The Queries screen
+
+- A query counts under `SELECT`, `INSERT`, `UPDATE` or `DELETE` by the keyword it starts with; a `WITH` that only reads counts as a `SELECT`. `Other` is every query left: another statement such as `CREATE TABLE` or `REPLACE`, a `WITH` that writes, and a query whose text is not kept.
+- A key of the legend of the queries hides its statement, and shows it again; the scale follows what is left. The address keeps the choice (`?hide=select`), as it keeps a table shown whole (`?all=slow,nplus1`).
+- `Where the SQL time goes` ranks the five requests, commands and messages that spent the most time in SQL, each with its share of the SQL time of the period. The queries of a scheduled task count in the figures of the screen, but a task is not ranked there.
+- The tables of the slow and of the repeated queries show five rows until you ask for all of them: at most the fifty queries with the most slow runs, and the repeated queries that are tracked one by one.
 
 ## Tables
 

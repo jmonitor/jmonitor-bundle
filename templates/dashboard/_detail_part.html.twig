@@ -1,8 +1,41 @@
 {% autoescape 'html' %}
-{% if part.series is defined %}
+{% if part.slices is defined %}
+<div class="jm-donut">
+    <div class="jm-donut__top">
+        <div class="jm-donut__ring" data-jm-figure="{{ part.label }}" data-jm-value="{{ part.total }}">
+            <svg class="jm-donut__svg" viewBox="0 0 42 42" aria-hidden="true" focusable="false">
+                <circle class="jm-donut__track" cx="21" cy="21" r="15.915"/>
+{% for slice in part.slices %}
+                <circle class="jm-donut__slice jm-donut__slice--{{ slice.kind }}" cx="21" cy="21" r="15.915" stroke-dasharray="{{ slice.length }} {{ 100 - slice.length }}" stroke-dashoffset="{{ slice.offset }}"/>
+{% endfor %}
+            </svg>
+            <p class="jm-donut__total"><span class="jm-donut__value">{{ part.total }}</span> <span class="jm-donut__noun">{{ part.noun }}</span></p>
+        </div>
+{% if part.figures is not empty %}
+        <dl class="jm-donut__figures">
+{% for figure in part.figures %}
+            <div class="jm-donut__figure" data-jm-figure="{{ figure.label }}" data-jm-value="{{ figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                <dt class="jm-donut__label">{{ figure.label }}</dt>
+                <dd class="jm-donut__figured">{{ figure.value }}{% if figure.hint is not null %}<span class="jm-visually-hidden"> {{ figure.hint }}</span>{% endif %}</dd>
+            </div>
+{% endfor %}
+        </dl>
+{% endif %}
+    </div>
+    <ul class="jm-donut__keys" aria-label="{{ part.label }}">
+{% for share in part.shares %}
+        <li class="jm-donut__key{{ share.count <= 0 ? ' jm-donut__key--zero' }}" data-jm-figure="{{ share.name }}" data-jm-value="{{ share.value }}"{% if share.hint is not null %} title="{{ share.hint }}"{% endif %}>
+            <span class="jm-donut__name"><span class="jm-donut__mark jm-donut__mark--{{ share.kind }}" aria-hidden="true"></span>{{ share.name }}{% if share.hint is not null %}<span class="jm-visually-hidden"> {{ share.hint }}</span>{% endif %}</span>
+            <span class="jm-donut__count">{{ share.value }}</span>
+            <span class="jm-donut__share">{{ share.share }}</span>
+        </li>
+{% endfor %}
+    </ul>
+</div>
+{% elseif part.series is defined %}
 {% set keys = part.keys %}
 {% set ticks = part.ticks %}
-<figure class="jm-plot jm-plot--{{ part.kind }}" id="jm-plot-{{ part.id }}">
+<figure class="jm-plot jm-plot--{{ part.kind }}{{ part.tall ? ' jm-plot--tall' }}" id="jm-plot-{{ part.id }}">
     <div class="jm-plot__scale" aria-hidden="true">
 {% for tick in ticks %}
         <span class="jm-plot__tick">{{ tick.text }}</span>

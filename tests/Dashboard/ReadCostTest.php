@@ -49,12 +49,15 @@ final class ReadCostTest extends KernelTestCase
     /** @var array<string, int> screen id => SQL statements read to display it once, the flush aside */
     private const BUDGET = [
         'requests' => 9,
-        'queries' => 11,
+        'queries' => 22,
         'cache' => 2,
         'http' => 4,
         'exceptions' => 6,
         'users' => 5,
     ];
+
+    /** SQL statements the Queries screen spares while its table already lists the slow queries first */
+    private const SLOW_QUERIES_READ = 4;
 
     /** SQL statements the Overview reads while no query is repeated: the totals of the checks, then the report of each digest */
     private const OVERVIEW_BUDGET = 34;
@@ -160,13 +163,13 @@ final class ReadCostTest extends KernelTestCase
                 $view = $screen->build(new DbalReader($connection), Period::OneHour, self::NOW, $sort, $direction);
 
                 static::assertSame(['Warning', 'Warning'], [$view->tiles[2]->tag?->text, $view->tiles[3]->tag?->text]);
-                static::assertSame(['queries', 'nplus1'], array_map(static fn(Table $table): string => $table->id, $view->tables));
+                static::assertSame(['slow', 'nplus1', 'queries'], array_map(static fn(Table $table): string => $table->id, [...array_values(array_filter($view->detail, static fn(object $part): bool => $part instanceof Table)), ...$view->tables]));
                 $reads[$sort . ' ' . $direction] = \count($recorder->statements);
             }
         }
 
         static::assertSame(
-            array_fill_keys(array_keys($reads), self::BUDGET['queries']),
+            array_replace(array_fill_keys(array_keys($reads), self::BUDGET['queries']), ['problems desc' => self::BUDGET['queries'] - self::SLOW_QUERIES_READ]),
             $reads,
         );
     }

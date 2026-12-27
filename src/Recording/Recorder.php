@@ -94,7 +94,8 @@ final class Recorder implements ResetInterface
             try {
                 $pressure = $this->buffer->isUnderPressure();
                 if ($pressure === false || ($pressure === true && ($this->sampler)())) {
-                    $children = $unit->children($this->queries);
+                    [$children, $statements] = $unit->children($this->queries);
+                    $attributes = array_replace($attributes, $statements);
                     if ($pressure && $children !== []) {
                         $attributes['cw'] = self::SAMPLE_WEIGHT;
                     }

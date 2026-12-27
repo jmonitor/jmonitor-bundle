@@ -23,10 +23,10 @@ class FamilyTest extends TestCase
 
     public function testCapsAndOpenness(): void
     {
-        static::assertSame([300, 200, 100, 50, 100, 200, 50, 20, 100, 100, 100], array_map(static fn(Family $f): int => $f->cap(), Family::cases()));
-        static::assertSame([false, true, true, false, false, true, true, false, false, false, false], array_map(static fn(Family $f): bool => $f->isOpen(), Family::cases()));
+        static::assertSame([300, 200, 1, 100, 50, 100, 200, 50, 20, 100, 100, 100], array_map(static fn(Family $f): int => $f->cap(), Family::cases()));
+        static::assertSame([false, true, false, true, false, false, true, true, false, false, false, false], array_map(static fn(Family $f): bool => $f->isOpen(), Family::cases()));
         static::assertSame(
-            ['request.duration', 'query.duration', 'nplus1.duration', 'exception.count', 'exception_where.count', 'user.duration', 'http.duration', 'cache.hit', 'command.duration', 'message.duration', 'task.duration'],
+            ['request.duration', 'query.duration', 'statement.select', 'nplus1.duration', 'exception.count', 'exception_where.count', 'user.duration', 'http.duration', 'cache.hit', 'command.duration', 'message.duration', 'task.duration'],
             array_map(static fn(Family $f): string => $f->weightMetric(), Family::cases()),
         );
     }

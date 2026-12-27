@@ -321,13 +321,17 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertCount(1, $crawler->filter('h1'));
         static::assertSame('Queries', $modal->filter('h2#jm-modal-title')->text());
-        static::assertSame(['Queries', 'SQL time', 'Slow queries', 'Repeated queries'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
+        static::assertSame(['Activity', 'Slow queries', 'Repeated queries (N+1) Warning'], $modal->filter('h3.jm-dheading')->each(static fn(Crawler $heading): string => $heading->text()));
+        static::assertSame(
+            ['/admin/jmonitor/queries?period=1h&hide=select', '/admin/jmonitor/_fragment/queries?period=1h&hide=select'],
+            [$modal->filter('#jm-plot-queries-statements-select')->attr('href'), $modal->filter('#jm-plot-queries-statements-select')->attr('data-jm-modal')],
+        );
         static::assertCount(0, $crawler->filter('.jm h1, .jm .jm-tile'));
         $check = $modal->filter('[data-jm-check="queries.repeated"] a');
-        static::assertSame(['1 repeated query (N+1)', '1 Warning'], [$check->text(), $modal->filter('[data-jm-figure="Repeated queries"] dd')->text()]);
+        static::assertSame(['1 repeated query (N+1)', '1'], [$check->text(), $modal->filter('#jm-detail-queries-repeats [data-jm-figure="repeated query"]')->attr('data-jm-value')]);
         static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $check->attr('href'));
         static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
-        static::assertSame('Repeated queries (N+1)', $modal->filter('h3#jm-nplus1-title')->text());
+        static::assertSame('Repeated queries (N+1)', $modal->filter('#jm-nplus1-wrap')->attr('aria-label'));
         static::assertCount(0, $crawler->filter('.jm .jm-panel__meta'));
 
         $requests = $client->request('GET', '/admin/jmonitor/requests');

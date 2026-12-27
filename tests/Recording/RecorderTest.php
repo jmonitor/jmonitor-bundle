@@ -239,7 +239,7 @@ final class RecorderTest extends TestCase
         $recorder->end($token, 'GET app_home', 12.0, ['status' => 200]);
 
         $entry = $this->buffer->entries[0];
-        static::assertSame(['status' => 200, 'sql_ms' => 3.873, 'sql_n' => 3], $entry->attributes);
+        static::assertSame(['status' => 200, 'sql_ms' => 3.873, 'sql_n' => 3, 'qs' => 3], $entry->attributes);
         static::assertCount(1, $entry->children);
         $child = $entry->children[0];
         static::assertSame(Entry::TYPE_QUERY, $child->type);
@@ -259,7 +259,7 @@ final class RecorderTest extends TestCase
         $recorder->end($inner, 'app:import', 2.0);
         $recorder->end($outer, 'GET app_home', 3.0);
 
-        static::assertSame(['sql_ms' => 1.0, 'sql_n' => 1], $this->buffer->entries[0]->attributes);
+        static::assertSame(['sql_ms' => 1.0, 'sql_n' => 1, 'qs' => 1], $this->buffer->entries[0]->attributes);
         static::assertCount(1, $this->buffer->entries[0]->children);
         static::assertSame(['sql_ms' => 1.0, 'sql_n' => 1], $this->buffer->entries[1]->attributes);
         static::assertSame([], $this->buffer->entries[1]->children);
@@ -309,7 +309,7 @@ final class RecorderTest extends TestCase
         [$dropped, $sampled] = $this->buffer->entries;
         static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1], $dropped->attributes);
         static::assertSame([], $dropped->children);
-        static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1, 'cw' => Recorder::SAMPLE_WEIGHT], $sampled->attributes);
+        static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1, 'qs' => 1, 'cw' => Recorder::SAMPLE_WEIGHT], $sampled->attributes);
         static::assertSame(10, $sampled->attributes['cw']);
         static::assertCount(1, $sampled->children);
     }
@@ -360,7 +360,7 @@ final class RecorderTest extends TestCase
         static::assertSame(65_536, \strlen($longest));
         static::assertSame(65_537, \strlen($tooLong));
         $entry = $this->buffer->entries[0];
-        static::assertSame(['sql_ms' => 6.0, 'sql_n' => 3], $entry->attributes);
+        static::assertSame(['sql_ms' => 6.0, 'sql_n' => 3, 'qs' => 1], $entry->attributes);
         static::assertSame([SqlNormalizer::id((string) SqlNormalizer::normalize($longest, SqlDialect::Sqlite)), QueryDigester::OTHER], array_map(static fn(Entry $child): string => $child->key, $entry->children));
         static::assertSame(['n' => 2, 'm' => 3.0], $entry->children[1]->attributes);
     }
@@ -613,7 +613,7 @@ final class RecorderTest extends TestCase
         [$dropped, $sampled] = $this->buffer->entries;
         static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1, 'http_ms' => 4.0, 'http_n' => 1], $dropped->attributes);
         static::assertSame([], $dropped->children);
-        static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1, 'http_ms' => 4.0, 'http_n' => 1, 'cw' => Recorder::SAMPLE_WEIGHT], $sampled->attributes);
+        static::assertSame(['sql_ms' => 2.0, 'sql_n' => 1, 'http_ms' => 4.0, 'http_n' => 1, 'qs' => 1, 'cw' => Recorder::SAMPLE_WEIGHT], $sampled->attributes);
         static::assertSame(10, $sampled->attributes['cw']);
         static::assertSame([Entry::TYPE_QUERY, Entry::TYPE_HTTP], array_map(static fn(Entry $child): string => $child->type, $sampled->children));
     }
@@ -654,7 +654,7 @@ final class RecorderTest extends TestCase
         $recorder->end($token, 'GET app_home', 12.5, ['status' => 200, 'memory' => 2_097_152]);
 
         static::assertSame(
-            '{"t":"request","k":"GET app_home","s":1700000000.25,"d":12.5,"a":{"status":200,"memory":2097152,"sql_ms":4.25,"sql_n":3},"c":[["597fdddc6d533c76",1.75,2,1.25],["aacb387c71b230c8",2.5,1,2.5]]}',
+            '{"t":"request","k":"GET app_home","s":1700000000.25,"d":12.5,"a":{"status":200,"memory":2097152,"sql_ms":4.25,"sql_n":3,"qs":3},"c":[["597fdddc6d533c76",1.75,2,1.25],["aacb387c71b230c8",2.5,1,2.5]]}',
             $this->buffer->entries[0]->toLine(),
         );
     }
@@ -774,7 +774,7 @@ final class RecorderTest extends TestCase
         [$commandEntry, $requestEntry] = $this->buffer->entries;
         $totals = ['sql_ms' => 12.0, 'sql_n' => 3, 'http_ms' => 40.0, 'http_n' => 2];
         static::assertSame(Entry::TYPE_COMMAND, $commandEntry->type);
-        static::assertSame($totals, $commandEntry->attributes);
+        static::assertSame($totals + ['qs' => 3], $commandEntry->attributes);
         static::assertSame([Entry::TYPE_QUERY, Entry::TYPE_QUERY, Entry::TYPE_HTTP], array_map(static fn(Entry $child): string => $child->type, $commandEntry->children));
         static::assertSame($totals, $requestEntry->attributes);
         static::assertSame([], $requestEntry->children);
@@ -791,7 +791,7 @@ final class RecorderTest extends TestCase
         $recorder->end($request, 'GET app_home', 80.0, ['status' => 200]);
 
         $requestEntry = $this->buffer->entries[1];
-        static::assertSame(['status' => 200, 'sql_ms' => 17.0, 'sql_n' => 4, 'http_ms' => 40.0, 'http_n' => 2], $requestEntry->attributes);
+        static::assertSame(['status' => 200, 'sql_ms' => 17.0, 'sql_n' => 4, 'http_ms' => 40.0, 'http_n' => 2, 'qs' => 1], $requestEntry->attributes);
         static::assertCount(1, $requestEntry->children);
         static::assertSame(Entry::TYPE_QUERY, $requestEntry->children[0]->type);
         static::assertSame(['n' => 1, 'm' => 5.0], $requestEntry->children[0]->attributes);
@@ -829,7 +829,7 @@ final class RecorderTest extends TestCase
         $recorder->end($request, 'GET app_home', 80.0);
 
         [$commandEntry, $requestEntry] = $this->buffer->entries;
-        static::assertSame(['sql_ms' => 12.0, 'sql_n' => 3, 'http_ms' => 40.0, 'http_n' => 2], $commandEntry->attributes);
+        static::assertSame(['sql_ms' => 12.0, 'sql_n' => 3, 'http_ms' => 40.0, 'http_n' => 2, 'qs' => 3], $commandEntry->attributes);
         static::assertSame([], $requestEntry->attributes);
     }
 

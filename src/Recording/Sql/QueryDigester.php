@@ -15,7 +15,7 @@ final class QueryDigester
     private const CACHE_LIFETIME = 600;
 
     /**
-     * @var array<string, array{string, bool}|null> dialect value + hash of a raw SQL => [id, is a select] for a label known to exist,
+     * @var array<string, array{string, 'select'|'insert'|'update'|'delete'|null}|null> dialect value + hash of a raw SQL => [id, statement] for a label known to exist,
      *                                              null for a text that cannot be normalized
      */
     private array $known = [];
@@ -40,7 +40,7 @@ final class QueryDigester
 
         /** @var array<string, array{int, float, float, int}> $groups */
         $groups = [];
-        $selects = [];
+        $statements = [];
         $other = null;
         $writes = 0;
 
@@ -53,7 +53,7 @@ final class QueryDigester
                     continue;
                 }
 
-                [$id, $selects[$id]] = $label;
+                [$id, $statements[$id]] = $label;
                 $groups[$id] = self::merge($groups[$id] ?? null, $stats);
             }
         }
@@ -65,17 +65,21 @@ final class QueryDigester
         if ($other !== null) {
             $children[] = self::query(self::OTHER, $other, $startedAt);
         }
+        $byStatement = [];
         foreach ($groups as $id => [$n, $ms]) {
-            if ($selects[$id] && $n >= $this->nPlusOneThreshold) {
+            if ($statements[$id] === 'select' && $n >= $this->nPlusOneThreshold) {
                 $children[] = new Entry(Entry::TYPE_NPLUS1, (string) $id, $startedAt, $ms, ['n' => $n]);
+            }
+            if ($statements[$id] !== null) {
+                $byStatement[$statements[$id]] = ($byStatement[$statements[$id]] ?? 0) + $n;
             }
         }
 
-        return new QueryDigest($children);
+        return new QueryDigest($children, $byStatement);
     }
 
     /**
-     * @return array{string, bool}|null null when the text cannot be normalized, or its label does not exist and cannot be written
+     * @return array{string, 'select'|'insert'|'update'|'delete'|null}|null null when the text cannot be normalized, or its label does not exist and cannot be written
      */
     private function label(string $sql, SqlDialect $dialect, int &$writes): ?array
     {
@@ -102,7 +106,7 @@ final class QueryDigester
             }
         }
 
-        return $this->known[$hash] = [$id, SqlNormalizer::isSelect($normalized)];
+        return $this->known[$hash] = [$id, SqlNormalizer::statement($normalized)];
     }
 
     /**

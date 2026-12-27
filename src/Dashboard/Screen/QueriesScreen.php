@@ -14,13 +14,15 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\CurveSourceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
+use Jmonitor\JmonitorBundle\Dashboard\ExpandingScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
-use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
+use Jmonitor\JmonitorBundle\Dashboard\View\Fold;
+use Jmonitor\JmonitorBundle\Dashboard\View\Mark;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -32,14 +34,16 @@ use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
-final class QueriesScreen implements StorageScreenInterface, CurveSourceInterface
+final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterface
 {
-    private const LIMIT = 50;
+    public const LIMIT = 50;
+    private const FOLDED = 5;
     private const UNAVAILABLE_TEXT = '(query text unavailable)';
     private const OTHER_QUERIES = 'Other queries';
     private const SLOW = 'queries.slow';
     private const REPEATED = 'queries.repeated';
     private const REPEATED_TABLE = 'nplus1';
+    private const SLOW_TABLE = 'slow';
     private const PROBLEMS = 'problems';
     private const RESTING = 'total';
     private const TOTAL = 'Runs × average.';
@@ -95,7 +99,7 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return array_fill_keys(array_keys(self::SORTS), 'desc');
     }
 
-    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
+    public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction, array $hidden = [], array $whole = []): ScreenView
     {
         $raised = $this->checks->raised($reader, $period, $now);
         $repeats = $raised->found(self::REPEATED) ? $reader->read(RepeatedQueriesCheck::query($period, $now)) : null;
@@ -112,17 +116,31 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
 
         $largest = max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::QUERY_DURATION), $report->other === null ? $report->rows : [...$report->rows, $report->other]));
         $listed = array_map(fn(ReportRow $row): Row => $this->queryRow($row, $largest, false, self::isRepeated($row, $tagged)), $report->rows);
-        $tables = [self::queriesTable($report->other === null ? $listed : [...$listed, $this->queryRow($report->other, $largest, true, false)], max(0, $report->keyCount - \count($report->rows)))];
-        $repeatedTable = $repeats === null ? null : self::repeatedQueries($repeats, $texts);
-        if ($repeatedTable !== null && $repeatedTable->rows !== []) {
-            $tables[] = $repeatedTable;
-        }
+        $repeated = $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats);
+        $hidden = array_values(array_intersect(QueriesDetail::statements(), $hidden));
+        $whole = array_values(array_intersect([self::SLOW_TABLE, self::REPEATED_TABLE], $whole));
+        $slowest = $this->slowest($reader, $report, $period, $now, $sort, $direction);
 
         return new ScreenView(
-            tables: $tables,
+            tables: [self::queriesTable($report->other === null ? $listed : [...$listed, $this->queryRow($report->other, $largest, true, false)], max(0, $report->keyCount - \count($report->rows)))],
             raised: $raised,
-            tiles: $this->tiles($report, $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats)),
+            tiles: $this->tiles($report, $repeated),
             sort: $sort === self::PROBLEMS && !Row::anyTagged($listed) ? self::RESTING : null,
+            detail: (new QueriesDetail($this->slowThresholdMs, $this->nPlusOneThreshold))->rows(
+                $reader,
+                $report,
+                $repeats,
+                $reader->timeline($period, $now, QueriesDetail::metrics()),
+                $period,
+                $now,
+                $hidden,
+                $this->mark(self::SLOW, $report->totals[Metric::QUERY_SLOW]->count ?? 0),
+                $this->mark(self::REPEATED, $repeated),
+                \count($slowest),
+                $this->slowQueries($slowest, $whole),
+                $repeats === null ? null : self::repeatedQueries($repeats, $texts, $whole),
+            ),
+            query: array_filter([self::PARAMETER => implode(',', $hidden), self::WHOLE => implode(',', $whole)], static fn(string $listed): bool => $listed !== ''),
         );
     }
 
@@ -199,12 +217,12 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return [
             new Tile('Queries', Format::number($report->totals[Metric::QUERY_DURATION]->count ?? 0), series: $report->series),
             new Tile('SQL time', Format::duration($report->totals[Metric::QUERY_DURATION]->sum ?? 0), 'Time your code spent waiting for the database.'),
-            $this->problem('Slow queries', $report->totals[Metric::QUERY_SLOW]->count ?? 0, Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, sort: self::PROBLEMS),
-            $this->problem('Repeated queries', $repeated, 'The same SELECT ' . $this->nPlusOneThreshold . ' times or more in one request, command, message or task.', self::REPEATED, table: self::REPEATED_TABLE),
+            $this->problem('Slow queries', $report->totals[Metric::QUERY_SLOW]->count ?? 0, Format::duration($this->slowThresholdMs) . ' or more.', self::SLOW, self::SLOW_TABLE),
+            $this->problem('Repeated queries', $repeated, 'The same SELECT ' . $this->nPlusOneThreshold . ' times or more in one request, command, message or task.', self::REPEATED, self::REPEATED_TABLE),
         ];
     }
 
-    private function problem(string $label, int $count, string $definition, string $check, ?string $sort = null, ?string $table = null): Tile
+    private function problem(string $label, int $count, string $definition, string $check, string $table): Tile
     {
         $severity = $count > 0 ? $this->checks->severity($check) : null;
 
@@ -213,16 +231,103 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
             Format::number($count),
             $definition,
             $severity === null ? null : new Tag($severity->label(), $severity->tone()),
-            sort: $severity === null ? null : $sort,
             table: $severity === null ? null : $table,
             check: $this->checks->line($check, $count),
         );
     }
 
+    private function mark(string $check, int $count): ?Mark
+    {
+        $severity = $count > 0 ? $this->checks->severity($check) : null;
+
+        return $severity === null ? null : new Mark($severity->tone(), $severity->label());
+    }
+
+    /**
+     * @param Report $report the queries as the screen lists them
+     *
+     * @return list<ReportRow> the queries that were slow at least once, the one slow the most often first
+     */
+    private function slowest(ReaderInterface $reader, Report $report, Period $period, int $now, string $sort, string $direction): array
+    {
+        if (($report->totals[Metric::QUERY_SLOW]->count ?? 0) <= 0) {
+            return [];
+        }
+
+        if ($sort !== self::PROBLEMS || $direction === 'asc' || $this->checks->isIgnored(self::SLOW)) {
+            $report = $reader->read(new ReportQuery($period, $now, Family::Query, Metric::QUERY_SLOW, 'count', true, self::LIMIT, tie: self::SORTS[self::RESTING]));
+        }
+
+        return array_values(array_filter($report->rows, static fn(ReportRow $row): bool => $row->count(Metric::QUERY_SLOW) > 0));
+    }
+
+    /**
+     * @param list<ReportRow> $slowest
+     * @param list<string>    $whole   the tables shown whole
+     */
+    private function slowQueries(array $slowest, array $whole): ?Table
+    {
+        if ($slowest === []) {
+            return null;
+        }
+
+        $most = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::QUERY_SLOW), $slowest));
+        $rows = [];
+
+        foreach ($slowest as $row) {
+            $executions = $row->count(Metric::QUERY_DURATION);
+            $slow = $row->count(Metric::QUERY_SLOW);
+            $rows[] = new Row($row->hash, [
+                'sql' => self::sqlCell($row->label),
+                'slow' => Cell::bar(Format::number($slow), $slow / $most),
+                'executions' => new Cell(Format::number($executions)),
+                'avg' => new Cell(Format::duration($executions === 0 ? 0 : $row->sum(Metric::QUERY_DURATION) / $executions)),
+                'max' => new Cell(Format::duration($row->max(Metric::QUERY_DURATION))),
+            ], [
+                'data-jm-slow-query' => $row->hash,
+                'data-jm-slow' => (string) $slow,
+            ]);
+        }
+
+        [$rows, $fold] = self::folded(self::SLOW_TABLE, $rows, $whole, \count($slowest) >= self::LIMIT);
+
+        return new Table(self::SLOW_TABLE, 'Slow queries', [
+            new Column('sql', 'Query', false),
+            new Column('slow', 'Slow runs', definition: Format::duration($this->slowThresholdMs) . ' or more.'),
+            new Column('executions', 'Runs'),
+            new Column('avg', 'Avg'),
+            new Column('max', 'Max'),
+        ], $rows, 0, 'query', 'queries', titled: false, wide: true, fold: $fold);
+    }
+
+    /**
+     * @param list<Row>    $rows   every row read
+     * @param list<string> $whole  the tables shown whole
+     * @param bool         $capped whether the period holds more rows than those read
+     *
+     * @return array{list<Row>, ?Fold} the rows shown, with the link that shows the others or hides them
+     */
+    private static function folded(string $table, array $rows, array $whole, bool $capped): array
+    {
+        if (\count($rows) <= self::FOLDED) {
+            return [$rows, null];
+        }
+
+        $open = \in_array($table, $whole, true);
+        $toggled = array_values(array_intersect([self::SLOW_TABLE, self::REPEATED_TABLE], $open ? array_diff($whole, [$table]) : [...$whole, $table]));
+        $label = match (true) {
+            $open => 'Show fewer',
+            $capped => 'Show the first ' . Format::number(\count($rows)),
+            default => 'Show all ' . Format::number(\count($rows)),
+        };
+
+        return [$open ? $rows : \array_slice($rows, 0, self::FOLDED), new Fold(self::WHOLE, implode(',', $toggled), $open, $label)];
+    }
+
     /** @param list<Row> $rows */
     private static function queriesTable(array $rows, int $remaining): Table
     {
-        return new Table('queries', 'Queries', [
+        return new Table('queries', 'All queries', [
             new Column('sql', 'Query', false),
             new Column('executions', 'Runs', sort: 'count'),
             new Column('total', 'Total time', sort: 'total', definition: self::TOTAL),
@@ -271,8 +376,11 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
         return $tags;
     }
 
-    /** @param array<string, string> $texts query id => SQL text */
-    private static function repeatedQueries(Report $report, array $texts): Table
+    /**
+     * @param array<string, string> $texts query id => SQL text
+     * @param list<string>          $whole the tables shown whole
+     */
+    private static function repeatedQueries(Report $report, array $texts, array $whole): ?Table
     {
         $rows = [];
         foreach ($report->rows as $row) {
@@ -290,13 +398,20 @@ final class QueriesScreen implements StorageScreenInterface, CurveSourceInterfac
             $rows[] = self::repeatedRow($report->other, Aggregator::OTHER, ['where' => new Cell('Other repeated queries')], true);
         }
 
+        if ($rows === []) {
+            return null;
+        }
+
+        $capped = $report->keyCount > \count($report->rows);
+        [$rows, $fold] = self::folded(self::REPEATED_TABLE, $rows, $whole, $capped);
+
         return new Table(self::REPEATED_TABLE, 'Repeated queries (N+1)', [
             new Column('where', 'Where', false),
             new Column('sql', 'Query', false),
             new Column('calls', 'Times', definition: 'How many requests, commands, messages or tasks repeated it.'),
             new Column('repeats', 'Repeats', definition: 'Runs in one request, command, message or task, on average.'),
             new Column('total', 'Total time'),
-        ], $rows, max(0, $report->keyCount - \count($report->rows)), 'query', 'queries', wide: true);
+        ], $rows, $fold === null || $fold->open ? max(0, $report->keyCount - \count($report->rows)) : 0, 'query', 'queries', titled: false, wide: true, fold: $fold);
     }
 
     /** @param array<string, Cell> $cells */

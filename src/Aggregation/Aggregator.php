@@ -9,6 +9,8 @@ use Jmonitor\JmonitorBundle\Recording\Entry;
 final class Aggregator
 {
     public const OTHER = '(other)';
+    /** The key of a family that counts the whole application under one key. */
+    public const ALL = '(all)';
 
     private const MAX_OCCURRENCES = 1e9;
     private const MAX_WEIGHT = 1e6;
@@ -253,6 +255,15 @@ final class Aggregator
     {
         $weight = self::number($unit->attributes['cw'] ?? null);
         $weight = $weight !== null && $weight >= 1 && $weight <= self::MAX_WEIGHT ? $weight : 1.0;
+
+        foreach (Entry::STATEMENT_ATTRIBUTES as $statement => $attribute) {
+            $queries = self::number($unit->attributes[$attribute] ?? null);
+            if ($queries !== null && $queries > 0 && $queries <= self::MAX_OCCURRENCES) {
+                $counters = &self::counters($groups, $minute, Family::Statement, self::ALL);
+                self::add($counters, Metric::STATEMENT_PREFIX . $statement, 0.0, 0.0, (int) round($queries * $weight));
+                unset($counters);
+            }
+        }
 
         $user = null;
         foreach ($unit->children as $child) {

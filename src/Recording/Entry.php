@@ -18,6 +18,8 @@ final class Entry
     public const TYPE_EXCEPTION = 'ex';
     public const TYPE_USER = 'u';
     public const KEY_SEPARATOR = "\x1f";
+    /** The attributes of a unit that count the queries its children hold, by statement. */
+    public const STATEMENT_ATTRIBUTES = ['select' => 'qs', 'insert' => 'qi', 'update' => 'qu', 'delete' => 'qd'];
 
     /**
      * @param array<string, int|float|string> $attributes

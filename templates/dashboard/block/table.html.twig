@@ -95,8 +95,16 @@
             </tbody>
         </table>
     </div>
-    {% if table.remaining > 0 %}
-        <p class="jm-panel__footer">{{ table.remaining|jmonitor_number }} more {{ table.nounFor(table.remaining) }} not shown</p>
+    {% if table.remaining > 0 or table.fold is not null %}
+        <p class="jm-panel__footer{{ table.fold is not null ? ' jm-panel__footer--fold' }}">
+{% if table.remaining > 0 %}
+            <span>{{ table.remaining|jmonitor_number }} more {{ table.nounFor(table.remaining) }} not shown</span>
+{% endif %}
+{% if table.fold is not null %}
+{% set fold_query = (page.period ? {period: page.period.label} : {})|merge(page.sortQuery)|merge(page.query)|filter((value, name) => name != table.fold.parameter)|merge(table.fold.toggle is same as('') ? {} : {(table.fold.parameter): table.fold.toggle}) %}
+            <a class="jm-fold{{ table.fold.open ? ' jm-fold--open' }}" id="jm-{{ table.id }}-fold" href="{{ urls.page(path ?? page.screen.id, fold_query) }}#jm-{{ table.id }}-wrap"{% if inside %} data-jm-modal="{{ urls.fragment(path ?? page.screen.id, fold_query) }}"{% endif %}>{{ table.fold.label }}<svg class="jm-fold__chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg></a>
+{% endif %}
+        </p>
     {% endif %}
 </{{ panel }}>
 {% endautoescape %}

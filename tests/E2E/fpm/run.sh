@@ -245,11 +245,11 @@ for _ in $(seq 1 30); do
 done
 [ "$repeated" = 1 ] || fail 'the Queries screen did not list the N+1 of "GET app_n_plus_one" within 30 s'
 
-expect_total /jmonitor/queries Queries 39 'the totals of the Queries screen did not count 39 SQL queries'
+expect_dcard /jmonitor/queries queries-activity Queries 39 'the Queries screen did not count 39 SQL queries'
 titled "$page" Queries || fail "the Queries screen does not open as a modal titled by its name"
-repeated_total="$(total "$page" totals 'Repeated queries')"
-[ "$(total_value "$repeated_total")" = 1 ] || fail "the totals of the Queries screen do not count 1 repeated query: $repeated_total"
-[ "$(word_of "$repeated_total")" = Warning ] || fail "the repeated queries of the Queries screen are not told as a Warning: $repeated_total"
+[ "$(dcard_value "$page" queries-activity SELECT)" -ge 36 ] || fail "the Queries screen does not count the 36 SELECT of the repeated query: $(dcard_of "$page" queries-activity)"
+[ "$(dcard_value "$page" queries-repeats 'repeated query')" = 1 ] || fail "the Queries screen does not count 1 repeated query: $(dcard_of "$page" queries-repeats)"
+heading_of "$page" queries-repeats | grep -q '<span class="jm-tag jm-tag--warn">Warning</span>' || fail "the repeated queries of the Queries screen are not told as a Warning: $(heading_of "$page" queries-repeats)"
 repeated_line="$(check_line "$page" queries.repeated)"
 printf '%s\n' "$repeated_line" | grep -q 'data-jm-severity="warn"' || fail "the Queries screen does not raise queries.repeated as a warning: $repeated_line"
 printf '%s\n' "$repeated_line" | grep -q 'href="/jmonitor/queries?[^"]*#jm-nplus1-wrap"' || fail "the line of the repeated queries does not lead to their table: $repeated_line"
