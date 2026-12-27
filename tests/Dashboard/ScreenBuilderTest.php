@@ -746,6 +746,11 @@ final class ScreenBuilderTest extends TestCase
                 return new KeyTimelines([], 0, 60, 60);
             }
 
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
+            }
+
             public function before(Period $period, int $now, array $metricTypes): ?Totals
             {
                 return null;
@@ -821,6 +826,11 @@ final class ScreenBuilderTest extends TestCase
                 return new KeyTimelines([], 0, 60, 60);
             }
 
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
+            }
+
             public function before(Period $period, int $now, array $metricTypes): ?Totals
             {
                 return null;
@@ -893,6 +903,11 @@ final class ScreenBuilderTest extends TestCase
             public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
             {
                 return new KeyTimelines([], 0, 60, 60);
+            }
+
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
             }
 
             public function before(Period $period, int $now, array $metricTypes): ?Totals

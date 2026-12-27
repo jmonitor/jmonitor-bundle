@@ -587,6 +587,38 @@ final class DbalReaderTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testKeyCountsCountTheKeysOfEachBucketWithoutTheOneThatHoldsTheRest(Connection $connection): void
+    {
+        $bucket = Period::OneHour->bucketFor(self::NOW);
+        $this->store($connection, [
+            new Aggregate(Period::OneHour, $bucket, Metric::USER_DURATION, 'alice', 4, 800.0, 400.0),
+            new Aggregate(Period::OneHour, $bucket, Metric::USER_DURATION, 'bob', 1, 20.0, 20.0),
+            new Aggregate(Period::OneHour, $bucket, Metric::USER_DURATION, Aggregator::OTHER, 9, 90.0, 20.0),
+            new Aggregate(Period::OneHour, $bucket, Metric::USER_SLOW, 'carol', 1, 0.0, 0.0),
+            new Aggregate(Period::OneHour, $bucket - 120, Metric::USER_DURATION, 'alice', 2, 100.0, 60.0),
+            new Aggregate(Period::OneHour, $bucket - 3600, Metric::USER_DURATION, 'alice', 2, 100.0, 60.0),
+            new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW), Metric::USER_DURATION, 'dave', 2, 100.0, 60.0),
+        ]);
+
+        $counts = (new DbalReader($connection))->keyCounts(Period::OneHour, self::NOW, Metric::USER_DURATION);
+
+        static::assertSame([57 => 1, 59 => 2], array_filter($counts->values));
+        static::assertCount(60, $counts->values);
+        static::assertSame([$bucket, 60], [$counts->lastBucket, $counts->bucketSeconds]);
+    }
+
+    #[DataProvider('connections')]
+    public function testKeyCountsAreAtZeroWithoutTheTables(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+
+        $counts = (new DbalReader($connection))->keyCounts(Period::OneHour, self::NOW, Metric::USER_DURATION);
+
+        static::assertSame(array_fill(0, 60, 0), $counts->values);
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60], [$counts->lastBucket, $counts->bucketSeconds]);
+    }
+
+    #[DataProvider('connections')]
     public function testTheStretchBeforeAPeriodIsReadInTheBucketsOfTheNextOne(Connection $connection): void
     {
         $this->seed($connection, [

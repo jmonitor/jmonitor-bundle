@@ -59,6 +59,11 @@ interface ReaderInterface
     public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines;
 
     /**
+     * How many keys each bucket of the period holds of a metric type, the key that holds the rest left out.
+     */
+    public function keyCounts(Period $period, int $now, string $metricType): Series;
+
+    /**
      * The totals of metric types over the stretch as long as the period that ended before it started, read in the
      * buckets of the next period: it ends up to one of those buckets before the period starts.
      *
