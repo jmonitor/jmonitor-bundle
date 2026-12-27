@@ -72,7 +72,7 @@ interface ReaderInterface
      *
      * @param list<string> $hashes the keys asked about
      *
-     * @return ?list<string> those that were, null when no longer period was stored before it started
+     * @return ?list<string> those that were, null when it cannot be told: no longer period was stored before it started, or the key that holds the rest was
      */
     public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array;
 }

@@ -633,6 +633,50 @@ final class DbalReaderTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testAKeySeenInTheBucketThatStraddlesTheStartOfThePeriodCountsBeforeIt(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->request('GET app_home', self::NOW - 9000, 20.0, 200, 1000),
+            $this->failing('GET app_boom', self::NOW - 3600, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 3500, \LogicException::class),
+            $this->failing('GET app_boom', self::NOW - 20, \LogicException::class),
+            $this->failing('GET app_boom', self::NOW - 3600, \DomainException::class),
+            $this->failing('GET app_boom', self::NOW - 3500, \DomainException::class),
+        ]);
+        $hashes = array_map(AggregatesTable::keyHash(...), [\RuntimeException::class, \LogicException::class, \DomainException::class]);
+
+        $seen = (new DbalReader($connection))->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes);
+
+        static::assertNotNull($seen);
+        sort($seen);
+        $expected = [$hashes[0], $hashes[2]];
+        sort($expected);
+        static::assertSame($expected, $seen, 'the second was only thrown in the part of that bucket the period covers');
+    }
+
+    #[DataProvider('connections')]
+    public function testTheKeysSeenBeforeAPeriodAreUnknownAfterTheKeyThatHoldsTheRest(Connection $connection): void
+    {
+        $this->store($connection, [
+            new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW - 9000), Metric::EXCEPTION_COUNT, \RuntimeException::class, 1, 0.0, (float) (self::NOW - 9000)),
+            new Aggregate(Period::OneHour, Period::OneHour->bucketFor(self::NOW), Metric::EXCEPTION_COUNT, Aggregator::OTHER, 2, 0.0, (float) self::NOW),
+            new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW), Metric::EXCEPTION_COUNT, Aggregator::OTHER, 2, 0.0, (float) self::NOW),
+        ]);
+        $reader = new DbalReader($connection);
+        $hashes = [AggregatesTable::keyHash(\RuntimeException::class)];
+
+        static::assertSame($hashes, $reader->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes), 'the rest of the period itself hides nothing');
+
+        $this->store($connection, [
+            new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW - 9000), Metric::EXCEPTION_COUNT, Aggregator::OTHER, 4, 0.0, (float) (self::NOW - 9000)),
+            new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW - 9000), Metric::EXCEPTION_COUNT, \RuntimeException::class, 1, 0.0, (float) (self::NOW - 9000)),
+        ]);
+
+        static::assertNull($reader->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes), 'nothing tells which classes the rest held');
+    }
+
+    #[DataProvider('connections')]
     public function testTheKeysSeenBeforeAPeriodAreUnknownWhenNothingWasStoredBeforeIt(Connection $connection): void
     {
         $this->seed($connection, [$this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class)]);

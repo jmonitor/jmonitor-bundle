@@ -442,20 +442,25 @@ final class DbalReader implements ReaderInterface
 
     public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
     {
+        $next = $period->next();
+
+        if ($next === null) {
+            return null;
+        }
+
         $start = self::start($period, $now);
         $stretches = [];
         $bounds = [];
 
-        for ($longer = $period->next(); $longer !== null; $longer = $longer->next()) {
+        for ($longer = $next; $longer !== null; $longer = $longer->next()) {
             $stretches[] = '(resolution = ? AND bucket <= ?)';
             array_push($bounds, $longer->bucketSeconds(), $start - $longer->bucketSeconds());
         }
 
-        if ($stretches === []) {
-            return null;
-        }
-
         $before = '(' . implode(' OR ', $stretches) . ')';
+        $coarse = $next->bucketSeconds();
+        $straddling = intdiv($start, $coarse) * $coarse;
+        $other = AggregatesTable::keyHash(Aggregator::OTHER);
 
         try {
             if ($this->connection->fetchOne('SELECT 1 FROM ' . AggregatesTable::NAME . ' WHERE ' . $before . ' LIMIT 1', $bounds) === false) {
@@ -466,13 +471,19 @@ final class DbalReader implements ReaderInterface
                 return [];
             }
 
-            return array_map('strval', $this->connection->fetchFirstColumn(
-                'SELECT DISTINCT key_hash FROM ' . AggregatesTable::NAME . ' WHERE metric_type = ? AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes), '?')) . ') AND ' . $before,
-                [$metricType, ...$hashes, ...$bounds],
+            // The bucket of the next period that straddles the start counts a key before it when it counts more than the buckets of the period it covers.
+            $seen = array_map('strval', $this->connection->fetchFirstColumn(
+                'SELECT key_hash FROM ' . AggregatesTable::NAME . ' WHERE metric_type = ? AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes) + 1, '?')) . ')'
+                . ' AND (' . $before . ' OR (resolution = ? AND bucket = ?) OR (resolution = ? AND bucket >= ? AND bucket < ?))'
+                . ' GROUP BY key_hash HAVING SUM(CASE WHEN bucket < ? THEN 1 ELSE 0 END) > 0'
+                . ' OR SUM(CASE WHEN resolution = ? AND bucket = ? THEN entry_count ELSE 0 END) > SUM(CASE WHEN resolution = ? THEN entry_count ELSE 0 END)',
+                [$metricType, ...$hashes, $other, ...$bounds, $coarse, $straddling, $period->bucketSeconds(), $start, $straddling + $coarse, $straddling, $coarse, $straddling, $period->bucketSeconds()],
             ));
         } catch (TableNotFoundException) {
             return null;
         }
+
+        return \in_array($other, $seen, true) ? null : $seen;
     }
 
     /**

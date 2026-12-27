@@ -63,7 +63,7 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 
 - A class, and each place where it was thrown, has a strip of 60 cells: one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. A cell is darker as it counts more, on four levels that cut in four the largest count of a cell of the listed classes; the key over the strips gives their bounds, and pointing at a cell tells its count.
 - `Hour before` is what the hour that ended as the period started counted, `6 hours before` over `6h`. It is read in the buckets of the next period, so it ends up to 6 minutes before the period starts, 24 minutes over `6h`. It is not told over `24h` and `7d`, nor while nothing was stored that far back.
-- `New` marks a class that was not thrown before the period started, as far back as `storage.retention` goes. No class is marked over `7d`, nor while nothing older than the period is stored.
+- `New` marks a class that was not thrown before the period started, as far back as `storage.retention` goes. No class is marked over `7d`, nor while nothing older than the period is stored, nor when classes were counted together under `Other exceptions` before it: nothing tells which ones.
 - The bar counts the exceptions by what threw them. Its `Other` part is what was thrown where the place is not tracked one by one.
 - At most the 100 places that threw the most are listed under their classes.
 
