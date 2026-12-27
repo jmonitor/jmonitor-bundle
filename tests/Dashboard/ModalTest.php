@@ -17,6 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
@@ -62,6 +63,19 @@ final class ModalTest extends TestCase
         static::assertSame([$routes], $modal->main);
     }
 
+    public function testSheetsKeepTheTotalsAsideAndTakeTheChecksOfTheirTiles(): void
+    {
+        $line = new CheckLine('http.failures', 'bad', 'Critical', '2 calls without an answer');
+        $tiles = [new Tile('Calls', '12'), new Tile('No answer', '2', sort: 'problems', table: 'hosts', check: $line)];
+        $sheets = Block::sheets(new Sheets('hosts', 'Hosts', [], [], 'Average time', 'avg', 'duration', ['ok' => 'Answered', 'warn' => '4xx or 5xx', 'bad' => 'No answer'], 0, 60, 60));
+
+        $modal = Modal::of(self::page([Block::tiles($tiles), $sheets]));
+
+        static::assertSame([['line' => $line, 'sort' => 'problems', 'anchor' => 'jm-hosts-wrap']], $modal->checks);
+        static::assertSame([['id' => 'totals', 'title' => 'Totals', 'tiles' => $tiles]], $modal->totals);
+        static::assertSame([$sheets], $modal->main);
+    }
+
     public function testACheckOnlyLeadsToATableThePageShows(): void
     {
         $line = new CheckLine('queries.repeated', 'warn', 'Warning', '3 repeated queries (N+1)');
@@ -84,6 +98,7 @@ final class ModalTest extends TestCase
     {
         static::assertTrue(Modal::of(self::page([Block::table(self::table('routes', wide: true))]))->wide);
         static::assertTrue(Modal::of(self::page([Block::lanes(new Lanes('exceptions', 'Exceptions by class', [new Column('name', 'Name', false)], new Lane('', [], []), [], 'Per minute', 0, 60, 60))]))->wide);
+        static::assertTrue(Modal::of(self::page([Block::sheets(new Sheets('hosts', 'Hosts', [], [], 'Average time', 'avg', 'duration', ['ok' => 'Answered', 'warn' => '4xx or 5xx', 'bad' => 'No answer'], 0, 60, 60))]))->wide);
         static::assertTrue(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages', wide: true))]))]))->wide);
         static::assertFalse(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages'))]))]))->wide);
     }

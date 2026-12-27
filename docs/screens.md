@@ -10,7 +10,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Requests | `/jmonitor/requests` | the traffic, the responses by the family of their status (2xx, 3xx, 4xx, 5xx) and the response times, over the period and [bucket by bucket](#the-requests-screen); then per route: requests, statuses, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | the queries by statement (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), over the period and [bucket by bucket](#the-queries-screen), and where the SQL time goes; the slow queries, then the queries repeated within one request, command, message or task (N+1) with where they run; then per SQL query: runs, total, average and maximum time, slow runs |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
-| HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
+| HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses, and for the first hosts their average time and what went wrong [bucket by bucket](#the-http-screen) |
 | Exceptions | `/jmonitor/exceptions` | the exceptions of the period beside the stretch before it, and what threw them: requests, messages, commands or scheduled tasks; then per exception class, [bucket by bucket](#the-exceptions-screen): its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
 | Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
@@ -66,6 +66,13 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - `New` marks a class that was not thrown before the period started, as far back as `storage.retention` goes. No class is marked over `7d`, nor while nothing older than the period is stored, nor when classes were counted together under `Other exceptions` before it: nothing tells which ones.
 - The bar counts the exceptions by what threw them. Its `Other` part is what was thrown where the place is not tracked one by one.
 - At most the 100 places that threw the most are listed under their classes.
+
+## The HTTP screen
+
+- The first six hosts of the sort have a card each, the others a row in the table under them. At most 50 hosts are shown; the hosts that are not tracked one by one count together as `Other hosts`.
+- The curve of a card is the average time of the calls of each bucket, on a scale of its own: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. It breaks where no call was made.
+- The strip under the curve has one cell per bucket where a call was made. The cell is taller when a call was answered with a 4xx or 5xx status, and the tallest when one got no answer; pointing at the curve tells the average of the bucket and what went wrong in it.
+- A check listed in `ignore_checks` no longer marks its cells: with `http.errors` ignored, a bucket with a 4xx response is drawn as answered.
 
 ## Tables
 

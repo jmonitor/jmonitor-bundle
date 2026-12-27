@@ -46,7 +46,7 @@ final class HttpClientRecordingTest extends WebTestCase
             $client->request('GET', '/call');
             static::assertResponseIsSuccessful();
         }
-        $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
+        $crawler = self::requestUntil($client, '/jmonitor/http', '.jm-sheet[data-jm-host="api.example.com:8443"][data-jm-calls="2"]');
 
         static::assertResponseIsSuccessful();
         static::assertSame('HTTP', $crawler->filter('#jm-modal[open] #jm-modal-title')->text());
@@ -72,12 +72,13 @@ final class HttpClientRecordingTest extends WebTestCase
 
         $client->request('GET', '/call-flaky');
         static::assertResponseIsSuccessful();
-        $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="flaky.example.com"][data-jm-calls="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/http', '.jm-sheet[data-jm-host="flaky.example.com"][data-jm-calls="1"]');
 
         $row = self::hostRows($crawler);
         static::assertSame(['flaky.example.com'], $row->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host')));
         static::assertSame(['1'], $row->each(static fn(Crawler $row): ?string => $row->attr('data-jm-calls')));
-        static::assertSame('', trim($row->filter('td.jm-col-problems')->text()));
+        static::assertCount(0, $row->filter('.jm-tag'));
+        static::assertCount(1, $row->filter('.jm-card__dot--ok'));
     }
 
     public function testACallWithoutAnswerIsCriticalOnHttp(): void
@@ -91,8 +92,8 @@ final class HttpClientRecordingTest extends WebTestCase
             static::assertResponseIsSuccessful();
             static::assertSame('No answer', $client->getResponse()->getContent());
         }
-        self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
-        $crawler = self::requestUntil($client, '/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="2"]');
+        self::requestUntil($client, '/jmonitor/http', '.jm-sheet[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
+        $crawler = self::requestUntil($client, '/jmonitor/http', '.jm-sheet[data-jm-host="down.example.com"][data-jm-calls="2"]');
 
         $modal = $crawler->filter('#jm-modal[open]');
         static::assertSame(['HTTP'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
@@ -109,8 +110,11 @@ final class HttpClientRecordingTest extends WebTestCase
         $hosts = self::hostRows($crawler)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host'));
         sort($hosts);
         static::assertSame(['api.example.com:8443', 'down.example.com'], $hosts);
-        static::assertSame(['2 no answer'], $crawler->filter('tr[data-jm-host="down.example.com"] .jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertSame('', trim($crawler->filter('tr[data-jm-host="api.example.com:8443"] td.jm-col-problems')->text()));
+        static::assertSame(['2 no answer'], $crawler->filter('.jm-sheet[data-jm-host="down.example.com"] .jm-tag--bad')->each(static fn(Crawler $tag): string => $tag->text()));
+        static::assertCount(0, $crawler->filter('.jm-sheet[data-jm-host="api.example.com:8443"] .jm-tag'));
+        static::assertSame(['Critical', 'Healthy'], [$crawler->filter('.jm-sheet[data-jm-host="down.example.com"] .jm-sheet__head .jm-visually-hidden')->text(), $crawler->filter('.jm-sheet[data-jm-host="api.example.com:8443"] .jm-sheet__head .jm-visually-hidden')->text()]);
+        static::assertCount(1, $crawler->filter('.jm-sheet[data-jm-host="down.example.com"] .jm-sheet__cell--bad'));
+        static::assertCount(0, $crawler->filter('.jm-sheet[data-jm-host="api.example.com:8443"] .jm-sheet__cell--bad, .jm-sheet[data-jm-host="api.example.com:8443"] .jm-sheet__cell--warn'));
         $sorted = $client->request('GET', (string) $checks->filter('a')->attr('href'));
 
         static::assertSame(['down.example.com', 'api.example.com:8443'], self::hostRows($sorted)->each(static fn(Crawler $row): ?string => $row->attr('data-jm-host')));
@@ -131,7 +135,7 @@ final class HttpClientRecordingTest extends WebTestCase
         $html = (string) $client->getResponse()->getContent();
 
         static::assertResponseIsSuccessful();
-        static::assertSame('<script>alert(1)</script>', $crawler->filter('tr[data-jm-host] th')->text());
+        static::assertSame('<script>alert(1)</script>', $crawler->filter('.jm-sheet[data-jm-host] .jm-sheet__name')->text());
         static::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         static::assertStringNotContainsString('<script>alert(1)', $html);
     }
@@ -157,6 +161,6 @@ final class HttpClientRecordingTest extends WebTestCase
 
     private static function hostRows(Crawler $crawler): Crawler
     {
-        return $crawler->filter('tbody tr');
+        return $crawler->filter('#jm-hosts-wrap .jm-sheet');
     }
 }

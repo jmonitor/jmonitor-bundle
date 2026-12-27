@@ -20,7 +20,17 @@ final class Format
 
         $seconds = $ms / 1000;
 
-        return $seconds < 10 ? number_format($seconds, 1) . ' s' : number_format($seconds) . ' s';
+        if ($seconds < 10) {
+            return number_format($seconds, 1) . ' s';
+        }
+
+        $seconds = (int) round($seconds);
+
+        return match (true) {
+            $seconds < 100 => $seconds . ' s',
+            $seconds < 3600 => intdiv($seconds, 60) . ' min ' . str_pad((string) ($seconds % 60), 2, '0', \STR_PAD_LEFT) . ' s',
+            default => number_format(intdiv($seconds, 3600)) . ' h ' . str_pad((string) intdiv($seconds % 3600, 60), 2, '0', \STR_PAD_LEFT) . ' min',
+        };
     }
 
     public static function number(int|float $value, int $decimals = 0): string

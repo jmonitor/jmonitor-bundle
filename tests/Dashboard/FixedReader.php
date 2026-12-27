@@ -45,7 +45,7 @@ final class FixedReader implements ReaderInterface
     /** @var array<string, array<int, MetricValue>> metric type => rank of the bucket => its value */
     public array $timeline = [];
 
-    /** @var list<array{Period, int, list<string>}> */
+    /** @var list<array{Period, int, list<string>, list<string>}> */
     public array $keyTimelineRequests = [];
 
     /** @var array<string, list<KeyTimeline>> metric type => its keys */
@@ -112,11 +112,16 @@ final class FixedReader implements ReaderInterface
         return new Timeline(array_intersect_key($this->timeline, array_flip($metricTypes)), $period->bucketFor($now), $period->bucketSeconds(), 60);
     }
 
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
     {
-        $this->keyTimelineRequests[] = [$period, $now, $metricTypes];
+        $this->keyTimelineRequests[] = [$period, $now, $metricTypes, $hashes];
+        $keys = array_intersect_key($this->keyTimelines, array_flip($metricTypes));
 
-        return new KeyTimelines(array_intersect_key($this->keyTimelines, array_flip($metricTypes)), $period->bucketFor($now), $period->bucketSeconds(), 60);
+        if ($hashes !== []) {
+            $keys = array_map(static fn(array $timelines): array => array_values(array_filter($timelines, static fn(KeyTimeline $timeline): bool => \in_array($timeline->hash, $hashes, true))), $keys);
+        }
+
+        return new KeyTimelines($keys, $period->bucketFor($now), $period->bucketSeconds(), 60);
     }
 
     public function before(Period $period, int $now, array $metricTypes): ?Totals

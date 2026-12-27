@@ -54,8 +54,9 @@ interface ReaderInterface
      * What each bucket of the period counts of metric types, key by key.
      *
      * @param non-empty-list<string> $metricTypes
+     * @param list<string>           $hashes      the only keys read, every key when empty
      */
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines;
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines;
 
     /**
      * The totals of metric types over the stretch as long as the period that ended before it started, read in the

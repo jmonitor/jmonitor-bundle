@@ -1,0 +1,94 @@
+{% autoescape 'html' %}
+{% set sheets = block.content %}
+{% set title_id = 'jm-' ~ sheets.id ~ '-title' %}
+{% set inside = in_modal %}
+{% set heading = inside ? 'h3' : 'h2' %}
+{% set naming = inside ? 'h4' : 'h3' %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical'} %}
+{% set width = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') %}
+{% set height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::HEIGHT') %}
+{% set cell = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::CELL') %}
+{% set heights = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::HEIGHTS') %}
+{% set strip_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::STRIP_HEIGHT') %}
+{% set times = sheets.times %}
+<section class="jm-sheets" id="jm-{{ sheets.id }}-wrap" aria-labelledby="{{ title_id }}">
+    <div class="jm-sheets__head">
+        <{{ heading }} class="jm-sheets__title" id="{{ title_id }}">{{ sheets.title }}</{{ heading }}>
+{% if sheets.sorts is not empty %}
+        <ul class="jm-sheets__sorts" aria-label="Sort by">
+            <li class="jm-sheets__sort jm-sheets__sort--label" aria-hidden="true">Sort by</li>
+{% for sort, label in sheets.sorts %}
+{% set active = sort == page.sort %}
+{% set sort_query = page.period ? {period: page.period.label, sort: sort, dir: page.directionFor(sort)}|merge(page.query) : {} %}
+            <li class="jm-sheets__sort{{ active ? ' is-sorted' }}"><a class="jm-sort" href="{{ urls.page(path ?? page.screen.id, sort_query) }}"{% if inside %} id="jm-{{ sheets.id }}-sort-{{ sort }}" data-jm-modal="{{ urls.fragment(path ?? page.screen.id, sort_query) }}"{% endif %}{% if active %} aria-current="true"{% endif %}><span>{{ label }}</span><span class="jm-sort__icon" aria-hidden="true">{{ active ? (page.direction == 'asc' ? '↑' : '↓') : '↕' }}</span>{% if active %}<span class="jm-visually-hidden">, {{ page.direction == 'asc' ? 'ascending' : 'descending' }}</span>{% endif %}</a></li>
+{% endfor %}
+        </ul>
+{% endif %}
+        <ul class="jm-sheets__states" aria-hidden="true">
+{% for tone, word in sheets.states %}
+            <li class="jm-sheets__state"><svg class="jm-sheets__swatch" width="{{ cell }}" height="{{ strip_height }}" viewBox="0 0 {{ cell }} {{ strip_height }}" focusable="false"><rect class="jm-sheet__cell jm-sheet__cell--{{ tone }}" y="{{ (strip_height - heights[tone]) / 2 }}" width="{{ cell }}" height="{{ heights[tone] }}"/></svg>{{ word }}</li>
+{% endfor %}
+        </ul>
+    </div>
+    <div class="jm-sheets__grid">
+{% for sheet in sheets.sheets %}
+{% set name_id = 'jm-' ~ sheets.id ~ '-' ~ sheet.key ~ '-name' %}
+{% set plot = sheets.plot(sheet) %}
+{% set ticks = plot.ticks %}
+        <article class="jm-card jm-sheet" aria-labelledby="{{ name_id }}"{% for name, value in sheet.attributes %} {{ name|e('html_attr') }}="{{ value }}"{% endfor %}>
+            <div class="jm-sheet__head">
+                <span class="jm-visually-hidden">{{ words[sheet.tone] }}</span>
+                {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: sheet.tone, class: 'jm-sheet__dot'}, with_context = false) }}
+                <{{ naming }} class="jm-sheet__name" id="{{ name_id }}" title="{{ sheet.name }}">{{ sheet.name }}</{{ naming }}>
+{% if sheet.tags is not empty %}
+                <span class="jm-sheet__tags">
+{%- for tag in sheet.tags -%}
+                    <span class="jm-tag jm-tag--{{ tag.tone }}">{{ tag.text }}</span>
+{%- endfor -%}
+                </span>
+{% endif %}
+            </div>
+            <div class="jm-sheet__figures">
+                <div class="jm-sheet__main" data-jm-figure="{{ sheets.figure }}" data-jm-value="{{ sheet.value }}" title="{{ sheets.figure }}"><span class="jm-sheet__value">{{ sheet.value }}</span> <span class="jm-sheet__unit">{{ sheets.unit }}</span></div>
+                <dl class="jm-sheet__facts">
+{% for fact in sheet.facts %}
+                    <div class="jm-sheet__fact" data-jm-figure="{{ fact.label }}" data-jm-value="{{ fact.value }}"{% if fact.hint is not null %} title="{{ fact.hint }}"{% endif %}>
+                        <dt class="jm-sheet__label">{{ fact.label }}</dt>
+                        <dd class="jm-sheet__number">{{ fact.value }}</dd>
+                    </div>
+{% endfor %}
+                </dl>
+            </div>
+            <figure class="jm-plot jm-plot--area jm-sheet__plot">
+                <div class="jm-plot__scale" aria-hidden="true">
+                    <span class="jm-plot__tick">{{ (ticks|first).text }}</span>
+                    <span class="jm-plot__tick">{{ (ticks|last).text }}</span>
+                </div>
+                <div class="jm-plot__area jm-curve" data-jm-curve-last="{{ sheets.lastBucket }}" data-jm-curve-step="{{ sheets.bucketSeconds }}" data-jm-curve-points="{{ sheets.points(sheet)|json_encode }}">
+                    <svg class="jm-plot__svg" viewBox="0 0 {{ width }} {{ height }}" preserveAspectRatio="none" role="img" aria-label="{{ plot.spoken }}" focusable="false">
+                        <path class="jm-plot__grid jm-plot__grid--base" d="M0,{{ height }} H{{ width }}" vector-effect="non-scaling-stroke"/>
+                        <path class="jm-plot__grid" d="M0,0 H{{ width }}" vector-effect="non-scaling-stroke"/>
+{% for line in plot.lines %}
+{% if line.area is not null and line.area is not same as('') %}
+                        <path class="jm-plot__wash jm-plot__wash--{{ line.kind }}" d="{{ line.area }}"/>
+{% endif %}
+                        <path class="jm-plot__line jm-plot__line--{{ line.kind }}" d="{{ line.line }}" vector-effect="non-scaling-stroke"/>
+{% endfor %}
+                    </svg>
+                </div>
+                <svg class="jm-sheet__strip" viewBox="0 0 {{ width }} {{ strip_height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="jm-sheet__track" d="M{{ -cell / 2 }},{{ strip_height / 2 }}H{{ width + cell / 2 }}" stroke-width="{{ heights.ok }}" stroke-dasharray="{{ cell }} {{ sheets.gap }}"/>
+{%- for drawn in sheets.cells(sheet) -%}
+                    <rect class="jm-sheet__cell jm-sheet__cell--{{ drawn.tone }}" x="{{ drawn.x }}" y="{{ drawn.y }}" width="{{ cell }}" height="{{ drawn.height }}"/>
+{%- endfor -%}
+                </svg>
+                <div class="jm-plot__times" aria-hidden="true">
+{% for time in times %}
+                    <time class="jm-plot__time" datetime="{{ time|date('c', 'UTC') }}" data-jm-at="{{ time }}" hidden></time>
+{% endfor %}
+                </div>
+            </figure>
+        </article>
+{% endfor %}
+    </div>
+</section>
+{% endautoescape %}

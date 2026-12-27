@@ -348,8 +348,8 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $client->request('GET', '/call-down');
         static::assertResponseIsSuccessful();
-        self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
-        $crawler = self::requestUntil($client, '/admin/jmonitor/http', 'tr[data-jm-host="down.example.com"][data-jm-calls="1"]');
+        self::requestUntil($client, '/admin/jmonitor/http', '.jm-sheet[data-jm-host="api.example.com:8443"][data-jm-calls="1"]');
+        $crawler = self::requestUntil($client, '/admin/jmonitor/http', '.jm-sheet[data-jm-host="down.example.com"][data-jm-calls="1"]');
         $modal = $crawler->filter('.jm #jm-modal[open]');
 
         static::assertSame(['Monitoring'], [self::titleOf($crawler)]);
@@ -362,7 +362,7 @@ final class EasyAdminPageTest extends WebTestCase
         $sorted = $client->request('GET', (string) $check->attr('href'));
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['down.example.com', 'api.example.com:8443'], $sorted->filter('.jm #jm-hosts-wrap tbody tr')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
+        static::assertSame(['down.example.com', 'api.example.com:8443'], $sorted->filter('.jm #jm-hosts-wrap .jm-sheet')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
     }
 
     public function testTheCardsTakeTheToneOfTheirChecksAndOpenTheirModalUnderEasyAdmin(): void

@@ -12,6 +12,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Digest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Drawer;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Version;
@@ -117,7 +118,7 @@ final class Page
     {
         foreach ($this->blocks as $block) {
             foreach ($block->content instanceof Section ? $block->content->blocks : [$block] as $inner) {
-                if ($inner->content instanceof Table && $inner->content->id === $id) {
+                if (($inner->content instanceof Table || $inner->content instanceof Sheets) && $inner->content->id === $id) {
                     return true;
                 }
             }

@@ -741,7 +741,7 @@ final class ScreenBuilderTest extends TestCase
                 return new Timeline([], 0, 60, 60);
             }
 
-            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
             {
                 return new KeyTimelines([], 0, 60, 60);
             }
@@ -816,7 +816,7 @@ final class ScreenBuilderTest extends TestCase
                 return new Timeline([], 0, 60, 60);
             }
 
-            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
             {
                 return new KeyTimelines([], 0, 60, 60);
             }
@@ -890,7 +890,7 @@ final class ScreenBuilderTest extends TestCase
                 return new Timeline([], 0, 60, 60);
             }
 
-            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
             {
                 return new KeyTimelines([], 0, 60, 60);
             }

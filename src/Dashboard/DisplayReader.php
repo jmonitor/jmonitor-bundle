@@ -57,9 +57,9 @@ final class DisplayReader implements ReaderInterface
         return $this->timelines[serialize([$period, $now, $metricTypes])] ??= $this->guarded(fn(): Timeline => $this->reader->timeline($period, $now, $metricTypes));
     }
 
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
     {
-        return $this->guarded(fn(): KeyTimelines => $this->reader->keyTimelines($period, $now, $metricTypes));
+        return $this->guarded(fn(): KeyTimelines => $this->reader->keyTimelines($period, $now, $metricTypes, $hashes));
     }
 
     public function before(Period $period, int $now, array $metricTypes): ?Totals

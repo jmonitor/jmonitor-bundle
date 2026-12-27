@@ -6009,6 +6009,206 @@ body.jm .jm-modal .jm-table-wrap {
     }
 }
 
+.jm-sheets {
+    min-width: 0;
+}
+
+.jm-sheets__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 20px;
+    margin-bottom: 12px;
+}
+
+.jm .jm-sheets__title {
+    margin: 0;
+    color: var(--jm-text-strong);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 22px;
+}
+
+.jm .jm-sheets__sorts,
+.jm .jm-sheets__states {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.jm .jm-sheets__states {
+    gap: 2px 14px;
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.jm .jm-sheets__sort,
+.jm .jm-sheets__state {
+    margin: 0;
+}
+
+.jm-sheets__sort--label {
+    color: var(--jm-faint);
+}
+
+.jm-sheets__sort .jm-sort__icon {
+    position: static;
+}
+
+.jm-sheets__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.jm-sheets__swatch {
+    flex: none;
+}
+
+.jm-sheets__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    gap: 20px;
+}
+
+.jm-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 20px 14px;
+}
+
+.jm-sheet__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+}
+
+.jm .jm-sheet__dot {
+    flex: none;
+    margin: 0;
+}
+
+.jm .jm-sheet__name {
+    flex: 1 1 140px;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--jm-text-strong);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jm-sheet__tags {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.jm-sheet__figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px 16px;
+}
+
+.jm-sheet__main {
+    white-space: nowrap;
+}
+
+.jm-sheet__value {
+    color: var(--jm-text-strong);
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 32px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-sheet__unit {
+    color: var(--jm-muted);
+    font-size: 13px;
+}
+
+.jm .jm-sheet__facts {
+    display: flex;
+    gap: 18px;
+    margin: 0 0 3px;
+}
+
+.jm-sheet__fact {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.jm .jm-sheet__label {
+    margin: 0;
+    color: var(--jm-muted);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 14px;
+}
+
+.jm .jm-sheet__number {
+    margin: 0;
+    color: var(--jm-text);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm .jm-sheet__plot {
+    flex: none;
+}
+
+.jm .jm-sheet__plot > .jm-plot__area {
+    height: 64px;
+}
+
+.jm-sheet__strip {
+    display: block;
+    grid-column: 2;
+    width: 100%;
+    height: 10px;
+    margin-top: 6px;
+    overflow: visible;
+}
+
+.jm-sheet__track {
+    fill: none;
+    stroke: var(--jm-text);
+    stroke-opacity: .055;
+}
+
+.jm-sheet__cell--ok {
+    fill: var(--jm-primary);
+    fill-opacity: .38;
+}
+
+.jm-sheet__cell--warn {
+    fill: var(--jm-card-dot-warn);
+}
+
+.jm-sheet__cell--bad {
+    fill: var(--jm-card-dot-bad);
+}
+
 @media (min-width: 1440px) {
     .jm-split__text {
         max-width: 200px;
@@ -6875,18 +7075,31 @@ body.jm .jm-tv {
 
     .jm-lanes__cells,
     .jm-lanes__bars,
-    .jm-lanes__swatch {
+    .jm-lanes__swatch,
+    .jm-sheet__strip,
+    .jm-sheets__swatch {
         forced-color-adjust: none;
     }
 
-    .jm-lanes__track {
+    .jm-lanes__track,
+    .jm-sheet__track {
         stroke: CanvasText;
         stroke-opacity: .15;
     }
 
     .jm-lanes__cell,
-    .jm-lanes__bars rect {
+    .jm-lanes__bars rect,
+    .jm-sheet__cell--bad {
         fill: CanvasText;
+    }
+
+    .jm-sheet__cell--ok {
+        fill: GrayText;
+        fill-opacity: 1;
+    }
+
+    .jm-sheet__cell--warn {
+        fill: Highlight;
     }
 
     .jm-histo__count,
