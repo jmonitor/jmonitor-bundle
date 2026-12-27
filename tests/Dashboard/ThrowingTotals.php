@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
@@ -41,6 +42,21 @@ final class ThrowingTotals implements ReaderInterface
     }
 
     public function timeline(Period $period, int $now, array $metricTypes): Timeline
+    {
+        throw $this->failure;
+    }
+
+    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    {
+        throw $this->failure;
+    }
+
+    public function before(Period $period, int $now, array $metricTypes): ?Totals
+    {
+        throw $this->failure;
+    }
+
+    public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
     {
         throw $this->failure;
     }

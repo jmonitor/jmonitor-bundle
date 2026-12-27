@@ -10,6 +10,8 @@ use Doctrine\DBAL\ParameterType;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -360,6 +362,119 @@ final class DbalReader implements ReaderInterface
         return new Timeline($values, $current, $size, self::SERIES_BUCKETS);
     }
 
+    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    {
+        [$size, $since] = self::window($period, $now);
+        $current = $period->bucketFor($now);
+
+        try {
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT metric_type, key_hash, bucket, SUM(entry_count) AS entry_count, MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ? GROUP BY metric_type, key_hash, bucket',
+                [$size, ...$metricTypes, $since],
+            );
+        } catch (TableNotFoundException) {
+            $rows = [];
+        }
+
+        $counts = [];
+        $maxima = [];
+
+        foreach ($rows as $row) {
+            $rank = self::SERIES_BUCKETS - 1 - intdiv($current - (int) $row['bucket'], $size);
+
+            if ($rank >= 0 && $rank < self::SERIES_BUCKETS) {
+                $type = (string) $row['metric_type'];
+                $hash = (string) $row['key_hash'];
+                $counts[$type][$hash][$rank] = (int) $row['entry_count'];
+                $maxima[$type][$hash] = max($maxima[$type][$hash] ?? 0.0, (float) $row['value_max']);
+            }
+        }
+
+        $otherHash = AggregatesTable::keyHash(Aggregator::OTHER);
+        $labels = $this->labelsByHash(array_map('strval', array_keys(array_replace(...array_values($counts), ...[[]]))));
+        $keys = [];
+
+        foreach ($counts as $type => $hashes) {
+            foreach ($hashes as $hash => $buckets) {
+                $hash = (string) $hash;
+                $keys[(string) $type][] = new KeyTimeline($hash, $hash === $otherHash ? Aggregator::OTHER : $labels[$hash] ?? $hash, $buckets, $maxima[$type][$hash]);
+            }
+        }
+
+        return new KeyTimelines($keys, $current, $size, self::SERIES_BUCKETS);
+    }
+
+    public function before(Period $period, int $now, array $metricTypes): ?Totals
+    {
+        $next = $period->next();
+
+        if ($next === null || $period->value % $next->bucketSeconds() !== 0) {
+            return null;
+        }
+
+        $size = $next->bucketSeconds();
+        $end = intdiv(self::start($period, $now), $size) * $size;
+        $from = $end - $period->value;
+
+        try {
+            if ($this->connection->fetchOne('SELECT 1 FROM ' . AggregatesTable::NAME . ' WHERE resolution = ? AND bucket < ? LIMIT 1', [$size, $from]) === false) {
+                return null;
+            }
+
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT metric_type, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket >= ? AND bucket < ? GROUP BY metric_type',
+                [$size, ...$metricTypes, $from, $end],
+            );
+        } catch (TableNotFoundException) {
+            return null;
+        }
+
+        $types = [];
+
+        foreach ($rows as $row) {
+            $types[(string) $row['metric_type']] = new MetricValue((int) $row['entry_count'], (float) $row['value_sum'], (float) $row['value_max']);
+        }
+
+        return new Totals($types);
+    }
+
+    public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+    {
+        $start = self::start($period, $now);
+        $stretches = [];
+        $bounds = [];
+
+        for ($longer = $period->next(); $longer !== null; $longer = $longer->next()) {
+            $stretches[] = '(resolution = ? AND bucket <= ?)';
+            array_push($bounds, $longer->bucketSeconds(), $start - $longer->bucketSeconds());
+        }
+
+        if ($stretches === []) {
+            return null;
+        }
+
+        $before = '(' . implode(' OR ', $stretches) . ')';
+
+        try {
+            if ($this->connection->fetchOne('SELECT 1 FROM ' . AggregatesTable::NAME . ' WHERE ' . $before . ' LIMIT 1', $bounds) === false) {
+                return null;
+            }
+
+            if ($hashes === []) {
+                return [];
+            }
+
+            return array_map('strval', $this->connection->fetchFirstColumn(
+                'SELECT DISTINCT key_hash FROM ' . AggregatesTable::NAME . ' WHERE metric_type = ? AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes), '?')) . ') AND ' . $before,
+                [$metricType, ...$hashes, ...$bounds],
+            ));
+        } catch (TableNotFoundException) {
+            return null;
+        }
+    }
+
     /**
      * A key with a single bucket comes last: a task run once from a machine of its own never takes the place of a server.
      *
@@ -387,6 +502,12 @@ final class DbalReader implements ReaderInterface
     private static function window(Period $period, int $now): array
     {
         return [$period->bucketSeconds(), $period->bucketFor($now) - $period->value];
+    }
+
+    /** The first second of the period. */
+    private static function start(Period $period, int $now): int
+    {
+        return $period->bucketFor($now) - $period->value + $period->bucketSeconds();
     }
 
     /**

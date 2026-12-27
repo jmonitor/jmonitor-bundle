@@ -8,6 +8,8 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\OtherSeries;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
@@ -42,6 +44,24 @@ final class FixedReader implements ReaderInterface
 
     /** @var array<string, array<int, MetricValue>> metric type => rank of the bucket => its value */
     public array $timeline = [];
+
+    /** @var list<array{Period, int, list<string>}> */
+    public array $keyTimelineRequests = [];
+
+    /** @var array<string, list<KeyTimeline>> metric type => its keys */
+    public array $keyTimelines = [];
+
+    /** @var list<array{Period, int, list<string>}> */
+    public array $beforeRequests = [];
+
+    /** @var ?array<string, MetricValue> metric type => its total over the stretch before the period, null when it is not known */
+    public ?array $before = null;
+
+    /** @var list<array{Period, int, string, list<string>}> */
+    public array $seenRequests = [];
+
+    /** @var ?list<string> the hashes seen before the period, null when it is not known */
+    public ?array $seen = null;
 
     /**
      * @param Report|\Closure(ReportQuery): Report       $report
@@ -90,5 +110,26 @@ final class FixedReader implements ReaderInterface
         $this->timelineRequests[] = [$period, $now, $metricTypes];
 
         return new Timeline(array_intersect_key($this->timeline, array_flip($metricTypes)), $period->bucketFor($now), $period->bucketSeconds(), 60);
+    }
+
+    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    {
+        $this->keyTimelineRequests[] = [$period, $now, $metricTypes];
+
+        return new KeyTimelines(array_intersect_key($this->keyTimelines, array_flip($metricTypes)), $period->bucketFor($now), $period->bucketSeconds(), 60);
+    }
+
+    public function before(Period $period, int $now, array $metricTypes): ?Totals
+    {
+        $this->beforeRequests[] = [$period, $now, $metricTypes];
+
+        return $this->before === null ? null : new Totals(array_intersect_key($this->before, array_flip($metricTypes)));
+    }
+
+    public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+    {
+        $this->seenRequests[] = [$period, $now, $metricType, $hashes];
+
+        return $this->seen === null ? null : array_values(array_intersect($this->seen, $hashes));
     }
 }

@@ -23,6 +23,18 @@ enum Period: int
         return intdiv((int) floor($timestamp), $size) * $size;
     }
 
+    /** The next longer period, null after the longest. */
+    public function next(): ?self
+    {
+        foreach (self::cases() as $period) {
+            if ($period->value > $this->value) {
+                return $period;
+            }
+        }
+
+        return null;
+    }
+
     public function label(): string
     {
         return match ($this) {

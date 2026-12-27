@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
+use Jmonitor\JmonitorBundle\Aggregation\EntryPointKey;
 use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
@@ -23,6 +24,7 @@ use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Dbal\AggregatesTable;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -512,6 +514,136 @@ final class DbalReaderTest extends TestCase
         static::assertEquals([Metric::SYSTEM_CPU => new Series(array_fill(0, 60, null), Period::SixHours->bucketFor(self::NOW), 360)], (new DbalReader($connection))->averages(Period::SixHours, self::NOW, [Metric::SYSTEM_CPU], 'web1'));
     }
 
+    #[DataProvider('connections')]
+    public function testKeyTimelinesCountEachKeyBucketByBucket(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 15, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 125, \RuntimeException::class),
+            $this->failing('POST app_save', self::NOW - 125, \LogicException::class),
+            $this->failing('GET app_boom', self::NOW - 3700, \RuntimeException::class),
+            $this->request('GET app_home', self::NOW - 20, 20.0, 200, 1000),
+        ]);
+
+        $timelines = (new DbalReader($connection))->keyTimelines(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT, Metric::EXCEPTION_WHERE_COUNT]);
+
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60, 60], [$timelines->lastBucket, $timelines->bucketSeconds, $timelines->length]);
+        $classes = self::keyed($timelines->keys[Metric::EXCEPTION_COUNT]);
+        static::assertSame([\LogicException::class, \RuntimeException::class], array_keys($classes));
+        static::assertSame([57 => 1, 59 => 2], self::ranked($classes[\RuntimeException::class]->counts), 'an exception older than the period is left out');
+        static::assertSame([57 => 1], self::ranked($classes[\LogicException::class]->counts));
+        static::assertSame(3, $classes[\RuntimeException::class]->count());
+        static::assertSame((float) (self::NOW - 15), $classes[\RuntimeException::class]->max);
+        static::assertSame(AggregatesTable::keyHash(\RuntimeException::class), $classes[\RuntimeException::class]->hash);
+
+        $places = self::keyed($timelines->keys[Metric::EXCEPTION_WHERE_COUNT]);
+        $boom = (new EntryPointKey(Entry::TYPE_REQUEST, 'GET app_boom', \RuntimeException::class))->toString();
+        static::assertCount(2, $places);
+        static::assertSame([57 => 1, 59 => 2], self::ranked($places[$boom]->counts));
+    }
+
+    #[DataProvider('connections')]
+    public function testKeyTimelinesNameTheKeyThatHoldsTheRest(Connection $connection): void
+    {
+        $this->store($connection, [
+            new Aggregate(Period::OneHour, Period::OneHour->bucketFor(self::NOW), Metric::EXCEPTION_COUNT, Aggregator::OTHER, 4, 0.0, (float) self::NOW),
+        ]);
+
+        $keys = (new DbalReader($connection))->keyTimelines(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT])->keys[Metric::EXCEPTION_COUNT];
+
+        static::assertSame([[Aggregator::OTHER, [59 => 4]]], array_map(static fn(KeyTimeline $key): array => [$key->key, $key->counts], $keys));
+    }
+
+    #[DataProvider('connections')]
+    public function testKeyTimelinesAreEmptyWithoutTheTables(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+
+        $timelines = (new DbalReader($connection))->keyTimelines(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]);
+
+        static::assertSame([], $timelines->keys);
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60, 60], [$timelines->lastBucket, $timelines->bucketSeconds, $timelines->length]);
+    }
+
+    #[DataProvider('connections')]
+    public function testTheStretchBeforeAPeriodIsReadInTheBucketsOfTheNextOne(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 3700, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 5000, \LogicException::class),
+            $this->failing('GET app_boom', self::NOW - 7400, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 30000, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 50000, \RuntimeException::class),
+        ]);
+        $reader = new DbalReader($connection);
+
+        static::assertSame(2, $reader->before(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT])?->types[Metric::EXCEPTION_COUNT]->count);
+        static::assertSame(1, $reader->before(Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT])?->types[Metric::EXCEPTION_COUNT]->count);
+        static::assertNull($reader->before(Period::OneDay, self::NOW, [Metric::EXCEPTION_COUNT]), 'the buckets of 7 days do not cut 24 hours');
+        static::assertNull($reader->before(Period::SevenDays, self::NOW, [Metric::EXCEPTION_COUNT]));
+    }
+
+    #[DataProvider('connections')]
+    public function testTheStretchBeforeAPeriodCountsNothingOfATypeThatDidNotHappen(Connection $connection): void
+    {
+        $this->seed($connection, [$this->request('GET app_home', self::NOW - 7400, 20.0, 200, 1000)]);
+
+        static::assertEquals(new Totals(), (new DbalReader($connection))->before(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]));
+    }
+
+    #[DataProvider('connections')]
+    public function testTheStretchBeforeAPeriodIsUnknownWhenNothingWasStoredBeforeIt(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 3700, \RuntimeException::class),
+        ]);
+        static::assertNull((new DbalReader($connection))->before(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]));
+
+        ConnectionProvider::dropTables($connection);
+        static::assertNull((new DbalReader($connection))->before(Period::OneHour, self::NOW, [Metric::EXCEPTION_COUNT]));
+    }
+
+    #[DataProvider('connections')]
+    public function testTheKeysSeenBeforeAPeriodAreThoseOfTheLongerOnes(Connection $connection): void
+    {
+        $this->seed($connection, [
+            $this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 5000, \RuntimeException::class),
+            $this->failing('GET app_boom', self::NOW - 20, \LogicException::class),
+            $this->failing('GET app_boom', self::NOW - 20, \DomainException::class),
+            $this->failing('GET app_boom', self::NOW - 100000, \DomainException::class),
+            $this->failing('GET app_boom', self::NOW - 5000, \LengthException::class),
+        ]);
+        $reader = new DbalReader($connection);
+        $hashes = array_map(AggregatesTable::keyHash(...), [\RuntimeException::class, \LogicException::class, \DomainException::class]);
+
+        $seen = $reader->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes);
+
+        static::assertNotNull($seen);
+        sort($seen);
+        $expected = [$hashes[0], $hashes[2]];
+        sort($expected);
+        static::assertSame($expected, $seen, 'only the keys asked about, in the buckets of 6 hours as in those of 7 days');
+        static::assertSame([], $reader->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, []));
+        static::assertSame([$hashes[2]], $reader->seenBefore(Period::OneDay, self::NOW, Metric::EXCEPTION_COUNT, $hashes));
+        static::assertNull($reader->seenBefore(Period::SevenDays, self::NOW, Metric::EXCEPTION_COUNT, $hashes), 'no longer period');
+    }
+
+    #[DataProvider('connections')]
+    public function testTheKeysSeenBeforeAPeriodAreUnknownWhenNothingWasStoredBeforeIt(Connection $connection): void
+    {
+        $this->seed($connection, [$this->failing('GET app_boom', self::NOW - 20, \RuntimeException::class)]);
+        $hashes = [AggregatesTable::keyHash(\RuntimeException::class)];
+
+        static::assertNull((new DbalReader($connection))->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes));
+
+        ConnectionProvider::dropTables($connection);
+        static::assertNull((new DbalReader($connection))->seenBefore(Period::OneHour, self::NOW, Metric::EXCEPTION_COUNT, $hashes));
+    }
+
     public function testTotalsOfNoTypeAreRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -607,6 +739,39 @@ final class DbalReaderTest extends TestCase
             $this->request('GET app_home', self::NOW - 10, 60.0, 500, 2000),
             $this->request('POST app_cart_add', self::NOW - 5, 1500.0, 200, 500),
         ];
+    }
+
+    private function failing(string $key, int $startedAt, string $class): Entry
+    {
+        return new Entry(Entry::TYPE_REQUEST, $key, (float) $startedAt, 10.0, ['status' => 500, 'memory' => 1000], [new Entry(Entry::TYPE_EXCEPTION, $class, (float) $startedAt, 0.0, ['n' => 1])]);
+    }
+
+    /**
+     * @param list<KeyTimeline> $keys
+     *
+     * @return array<string, KeyTimeline> by key, in the order of the keys
+     */
+    private static function keyed(array $keys): array
+    {
+        $keyed = [];
+        foreach ($keys as $key) {
+            $keyed[$key->key] = $key;
+        }
+        ksort($keyed, \SORT_STRING);
+
+        return $keyed;
+    }
+
+    /**
+     * @param array<int, int> $counts
+     *
+     * @return array<int, int> the oldest bucket first
+     */
+    private static function ranked(array $counts): array
+    {
+        ksort($counts);
+
+        return $counts;
     }
 
     private function request(string $key, int $startedAt, float $durationMs, int $status, int $memory): Entry
