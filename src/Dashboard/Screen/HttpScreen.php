@@ -19,11 +19,15 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheet;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -32,6 +36,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
 {
     private const LIMIT = 50;
+    private const SHEETS = 6;
     private const PROBLEMS = 'problems';
     private const RESTING = 'avg';
     private const TILES = 3;
@@ -97,15 +102,51 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
     public function build(ReaderInterface $reader, Period $period, int $now, string $sort, string $direction): ScreenView
     {
         $report = $reader->read($this->query($period, $now, $sort, $direction !== 'asc', self::LIMIT));
+        $drawn = \array_slice($report->rows, 0, self::SHEETS);
+        $listed = [...\array_slice($report->rows, self::SHEETS), ...($report->other === null ? [] : [$report->other])];
+        $largest = $listed === [] ? 0.0 : max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::HTTP_DURATION), $listed));
+        $rows = array_map(fn(ReportRow $row): Row => $this->row($row, $largest, $row === $report->other), $listed);
+        $remaining = max(0, $report->keyCount - \count($report->rows));
 
-        $shown = [...$report->rows, ...($report->other === null ? [] : [$report->other])];
-        $largest = $shown === [] ? 0.0 : max(array_map(static fn(ReportRow $row): float => $row->sum(Metric::HTTP_DURATION), $shown));
-        $rows = array_map(fn(ReportRow $row): Row => $this->row($row, $largest, $row === $report->other), $shown);
+        if ($drawn === []) {
+            return new ScreenView(tables: [new Table('hosts', 'Hosts', self::columns(), $rows, $remaining, 'host')], tiles: $this->tiles($report));
+        }
+
+        $timelines = $reader->keyTimelines(
+            $period,
+            $now,
+            [Metric::HTTP_DURATION, Metric::HTTP_FAILED, self::SERVER_ERRORS, self::CLIENT_ERRORS],
+            array_map(static fn(ReportRow $row): string => $row->hash, $drawn),
+        );
+        $buckets = [];
+
+        foreach ($timelines->keys as $type => $keys) {
+            foreach ($keys as $key) {
+                $buckets[$key->hash][$type] = $key;
+            }
+        }
+
+        $length = max(1, $timelines->length);
+        $sheets = array_map(fn(ReportRow $row): Sheet => $this->sheet($row, $buckets[$row->hash] ?? [], $length), $drawn);
+        $tagged = array_filter($sheets, static fn(Sheet $sheet): bool => $sheet->tags !== []) !== [] || Row::anyTagged(\array_slice($rows, 0, \count($listed) - ($report->other === null ? 0 : 1)));
 
         return new ScreenView(
-            tables: [new Table('hosts', 'Hosts', self::columns(), $rows, max(0, $report->keyCount - \count($report->rows)), 'host')],
+            tables: $rows === [] ? [] : [new Table('more-hosts', 'More hosts', self::columns(), $rows, $remaining, 'host')],
             tiles: $this->tiles($report),
-            sort: $sort === self::PROBLEMS && !Row::anyTagged(\array_slice($rows, 0, \count($report->rows))) ? self::RESTING : null,
+            sort: $sort === self::PROBLEMS && !$tagged ? self::RESTING : null,
+            detail: [new Sheets(
+                'hosts',
+                'Hosts',
+                $sheets,
+                array_column(array_filter(self::columns(), static fn(Column $column): bool => $column->sort !== null), 'label', 'sort'),
+                'Average time of a call',
+                'avg',
+                'duration',
+                ['ok' => 'Answered', 'warn' => '4xx or 5xx', 'bad' => 'No answer'],
+                $timelines->lastBucket,
+                $timelines->bucketSeconds,
+                $length,
+            )],
         );
     }
 
@@ -138,6 +179,65 @@ final class HttpScreen implements StorageScreenInterface, FaceSourceInterface
                 static fn(Row $row): FaceItem => FaceItem::of($row, 'host', 'calls', $row->cells['calls']->text === '1' ? 'call' : 'calls', 'avg ' . $row->cells['avg']->text),
                 \array_slice($table->rows ?? [], 0, self::TILES),
             )),
+        );
+    }
+
+    /**
+     * @param array<string, KeyTimeline> $buckets metric type => what each bucket counts of it for the host
+     * @param int<1, max>                $length
+     */
+    private function sheet(ReportRow $row, array $buckets, int $length): Sheet
+    {
+        $calls = $row->count(Metric::HTTP_DURATION);
+        $total = $row->sum(Metric::HTTP_DURATION);
+        $timed = $buckets[Metric::HTTP_DURATION] ?? null;
+        $kinds = [
+            Metric::HTTP_FAILED => [self::FAILURES, ' no answer'],
+            self::SERVER_ERRORS => [self::ERRORS, ' × 5xx'],
+            self::CLIENT_ERRORS => [self::ERRORS, ' × 4xx'],
+        ];
+        $values = [];
+        $problems = [];
+
+        for ($rank = 0; $rank < $length; ++$rank) {
+            $count = $timed->counts[$rank] ?? 0;
+            $values[] = $count > 0 ? ($timed->sums[$rank] ?? 0.0) / $count : null;
+            $texts = [];
+
+            foreach ($kinds as $type => [$check, $noun]) {
+                $wrong = $this->checks->isIgnored($check) ? 0 : $buckets[$type]->counts[$rank] ?? 0;
+
+                if ($count > 0 && $wrong > 0) {
+                    $texts[$type] = Format::number($wrong) . $noun;
+                }
+            }
+
+            if ($texts !== []) {
+                $problems[$rank] = ['tone' => isset($texts[Metric::HTTP_FAILED]) ? 'bad' : 'warn', 'text' => implode(' · ', $texts)];
+            }
+        }
+
+        $tags = $this->tags($row);
+        $tones = array_map(static fn(Tag $tag): string => $tag->tone, $tags);
+
+        return new Sheet(
+            $row->hash,
+            $row->key,
+            match (true) {
+                \in_array('bad', $tones, true) => 'bad',
+                $tones !== [] => 'warn',
+                default => 'ok',
+            },
+            $tags,
+            Format::duration($calls === 0 ? 0 : $total / $calls),
+            [
+                new Figure('Calls', Format::number($calls)),
+                new Figure('Max', Format::duration($row->max(Metric::HTTP_DURATION)), 'The slowest call.'),
+                new Figure('Total', Format::duration($total), 'Time your code waited for this host.'),
+            ],
+            $values,
+            $problems,
+            ['data-jm-host' => $row->key, 'data-jm-calls' => (string) $calls],
         );
     }
 

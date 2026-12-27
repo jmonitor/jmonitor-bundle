@@ -15,7 +15,7 @@ final class ScreenView
      * @param list<Digest>                            $digests
      * @param ?string                                 $sort       the sort its first table shows in place of the default one, in descending order
      * @param bool                                    $idle       whether its tables only list what recorded nothing
-     * @param list<Heading|DetailRow|Table|Lanes>     $detail     the cards over its tables, which tell its figures in place of its tiles, and the tables or the lanes that stand among them; the tiles then only give their checks
+     * @param list<Heading|DetailRow|Table|Lanes|Sheets> $detail  what stands over its tables: the cards, which tell its figures in place of its tiles, and the tables, the lanes or the sheets among them; with a card, the tiles only give their checks
      * @param array<string, string>                   $query      what a link to the screen carries to show it the same, beside its period and its sort
      */
     public function __construct(
@@ -33,6 +33,11 @@ final class ScreenView
         public readonly array $query = [],
     ) {}
 
+    public function hasCards(): bool
+    {
+        return array_filter($this->detail, static fn(object $part): bool => $part instanceof DetailRow) !== [];
+    }
+
     public function isEmpty(): bool
     {
         if ($this->idle) {
@@ -40,7 +45,7 @@ final class ScreenView
         }
 
         foreach ($this->detail as $part) {
-            if ($part instanceof Lanes && $part->lanes !== []) {
+            if (($part instanceof Lanes && $part->lanes !== []) || ($part instanceof Sheets && $part->sheets !== [])) {
                 return false;
             }
         }

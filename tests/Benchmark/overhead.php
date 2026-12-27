@@ -48,6 +48,7 @@ use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -571,7 +572,11 @@ function displayMillis(Connection $connection, int $now, StorageScreenInterface|
         $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [])) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
         $timings[] = (hrtime(true) - $start) / 1_000_000;
         $rows = array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables))
-            + array_sum(array_map(static fn(object $part): int => $part instanceof Lanes ? \count($part->lanes) : 0, $view->detail));
+            + array_sum(array_map(static fn(object $part): int => match (true) {
+                $part instanceof Lanes => \count($part->lanes),
+                $part instanceof Sheets => \count($part->sheets),
+                default => 0,
+            }, $view->detail));
     }
     sort($timings);
 
@@ -654,10 +659,10 @@ final class TimedReader implements ReaderInterface
         return $timeline;
     }
 
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
     {
         $start = hrtime(true);
-        $timelines = $this->reader->keyTimelines($period, $now, $metricTypes);
+        $timelines = $this->reader->keyTimelines($period, $now, $metricTypes, $hashes);
         $this->millis['keyTimelines'] = ($this->millis['keyTimelines'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $timelines;

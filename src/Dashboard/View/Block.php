@@ -11,6 +11,7 @@ final class Block
     public const HEADING = 'heading';
     public const TABLE = 'table';
     public const LANES = 'lanes';
+    public const SHEETS = 'sheets';
     public const NOTICE = 'notice';
     public const COMPONENT_HEAD = 'component_head';
     public const COMPONENT_CHECKS = 'component_checks';
@@ -58,6 +59,11 @@ final class Block
     public static function lanes(Lanes $lanes): self
     {
         return new self(self::LANES, BlockState::Ready, $lanes);
+    }
+
+    public static function sheets(Sheets $sheets): self
+    {
+        return new self(self::SHEETS, BlockState::Ready, $sheets);
     }
 
     public static function notice(Notice $notice): self

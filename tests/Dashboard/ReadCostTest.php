@@ -51,7 +51,7 @@ final class ReadCostTest extends KernelTestCase
         'requests' => 9,
         'queries' => 22,
         'cache' => 2,
-        'http' => 4,
+        'http' => 6,
         'exceptions' => 7,
         'users' => 5,
     ];
@@ -259,7 +259,7 @@ final class ReadCostTest extends KernelTestCase
                 $page = $builder->create($registry->get($id), Period::OneHour->label(), $sort, 'desc');
                 $reads[$id . ' ' . $sort] = \count($recorder->statements);
 
-                static::assertSame([Block::TILES, Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks), $id);
+                static::assertSame([Block::TILES, $id === 'http' ? Block::SHEETS : Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks), $id);
                 $tags = [];
                 foreach ($page->blocks[0]->content as $tile) {
                     \assert($tile instanceof Tile);

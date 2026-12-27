@@ -15,6 +15,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
@@ -31,7 +32,7 @@ final class Modal
      * @param list<Totals> $totals  the figures, one group per section, but those a screen tells in its cards
      * @param list<Block>  $tallies
      * @param list<Block>  $main    the tables, the sections reduced to theirs, and whatever stands in their place
-     * @param bool         $wide    whether one of its tables, or its lanes, need the whole width
+     * @param bool         $wide    whether one of its tables, its lanes or its sheets need the whole width
      * @param ?ComponentHead        $head      of a component of the stack, told by the head of the modal
      * @param ?InstanceNav          $instances the instances of that component, under the head
      * @param list<ComponentCheck>  $findings  the checks of that component, each with its explanation
@@ -126,7 +127,7 @@ final class Modal
                     continue;
                 }
 
-                $wide = $wide || ($block->content instanceof Table && $block->content->wide) || $block->content instanceof Lanes;
+                $wide = $wide || ($block->content instanceof Table && $block->content->wide) || $block->content instanceof Lanes || $block->content instanceof Sheets;
                 $main[] = $block;
 
                 continue;

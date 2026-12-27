@@ -17,6 +17,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Heading;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
@@ -395,13 +396,14 @@ final class ScreenBuilder
         }
 
         if ($view->detail !== []) {
-            $blocks[] = Block::checks($view->tiles);
+            $blocks[] = $view->hasCards() ? Block::checks($view->tiles) : Block::tiles($view->tiles);
 
             foreach ($view->detail as $part) {
                 $blocks[] = match (true) {
                     $part instanceof Heading => Block::heading($part),
                     $part instanceof Table => Block::table($part),
                     $part instanceof Lanes => Block::lanes($part),
+                    $part instanceof Sheets => Block::sheets($part),
                     default => Block::detailRow($part),
                 };
             }

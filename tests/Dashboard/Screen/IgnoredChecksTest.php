@@ -31,6 +31,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
@@ -106,7 +107,7 @@ final class IgnoredChecksTest extends TestCase
         $tile = self::tile($ignored, $label);
         static::assertSame([$value, null, null, null, null], [$tile->value, $tile->check, $tile->tag, $tile->sort, $tile->table]);
         static::assertSame($left, self::tags($ignored));
-        if ($left === []) {
+        if ($left === [] && $ignored->tables !== []) {
             static::assertSame([], array_filter($ignored->tables[0]->rows[0]->cells, static fn($cell): bool => \in_array($cell->tone, ['warn', 'bad'], true)));
         }
     }
@@ -237,6 +238,8 @@ final class IgnoredChecksTest extends TestCase
     /** @return list<string> */
     private static function tags(ScreenView $view): array
     {
-        return array_map(static fn(Tag $tag): string => $tag->text, $view->tables[0]->rows[0]->cells['problems']->tags);
+        $sheets = $view->detail[0] ?? null;
+
+        return array_map(static fn(Tag $tag): string => $tag->text, $sheets instanceof Sheets ? $sheets->sheets[0]->tags : $view->tables[0]->rows[0]->cells['problems']->tags);
     }
 }
