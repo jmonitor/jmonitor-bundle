@@ -6088,8 +6088,9 @@ body.jm .jm-modal .jm-table-wrap {
 
 .jm-sheet__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
     min-width: 0;
 }
 
@@ -6099,7 +6100,7 @@ body.jm .jm-modal .jm-table-wrap {
 }
 
 .jm .jm-sheet__name {
-    flex: 1 1 auto;
+    flex: 1 1 140px;
     min-width: 0;
     margin: 0;
     overflow: hidden;
@@ -6113,7 +6114,8 @@ body.jm .jm-modal .jm-table-wrap {
 
 .jm-sheet__tags {
     display: inline-flex;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     gap: 6px;
 }
 
