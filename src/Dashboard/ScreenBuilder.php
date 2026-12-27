@@ -13,6 +13,8 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Heading;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -404,6 +406,7 @@ final class ScreenBuilder
                     $part instanceof Table => Block::table($part),
                     $part instanceof Lanes => Block::lanes($part),
                     $part instanceof Sheets => Block::sheets($part),
+                    $part instanceof DetailCard => Block::detailRow(new DetailRow([$part])),
                     default => Block::detailRow($part),
                 };
             }
