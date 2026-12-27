@@ -11,7 +11,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Queries | `/jmonitor/queries` | the queries by statement (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), over the period and [bucket by bucket](#the-queries-screen), and where the SQL time goes; the slow queries, then the queries repeated within one request, command, message or task (N+1) with where they run; then per SQL query: runs, total, average and maximum time, slow runs |
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses |
-| Exceptions | `/jmonitor/exceptions` | per exception class: its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
+| Exceptions | `/jmonitor/exceptions` | the exceptions of the period beside the stretch before it, and what threw them: requests, messages, commands or scheduled tasks; then per exception class, [bucket by bucket](#the-exceptions-screen): its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
 | Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
 | A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
@@ -58,6 +58,14 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - A key of the legend of the queries hides its statement, and shows it again; the scale follows what is left. The address keeps the choice (`?hide=select`), as it keeps a table shown whole (`?all=slow,nplus1`).
 - `Where the SQL time goes` ranks the five requests, commands and messages that spent the most time in SQL, each with its share of the SQL time of the period. The queries of a scheduled task count in the figures of the screen, but a task is not ranked there.
 - The tables of the slow and of the repeated queries show five rows until you ask for all of them: at most the fifty queries with the most slow runs, and the repeated queries that are tracked one by one.
+
+## The Exceptions screen
+
+- A class, and each place where it was thrown, has a strip of 60 cells: one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. A cell is darker as it counts more, on four levels that cut in four the largest count of a cell of the listed classes; the key over the strips gives their bounds, and pointing at a cell tells its count.
+- `Hour before` is what the hour that ended as the period started counted, `6 hours before` over `6h`. It is read in the buckets of the next period, so it ends up to 6 minutes before the period starts, 24 minutes over `6h`. It is not told over `24h` and `7d`, nor while nothing was stored that far back.
+- `New` marks a class that was not thrown before the period started, as far back as `storage.retention` goes. No class is marked over `7d`, nor while nothing older than the period is stored.
+- The bar counts the exceptions by what threw them. Its `Other` part is what was thrown where the place is not tracked one by one.
+- At most the 100 places that threw the most are listed under their classes.
 
 ## Tables
 

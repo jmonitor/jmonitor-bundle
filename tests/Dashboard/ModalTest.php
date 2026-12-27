@@ -12,6 +12,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lane;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
@@ -81,6 +83,7 @@ final class ModalTest extends TestCase
     public function testAWideTableWidensTheModal(): void
     {
         static::assertTrue(Modal::of(self::page([Block::table(self::table('routes', wide: true))]))->wide);
+        static::assertTrue(Modal::of(self::page([Block::lanes(new Lanes('exceptions', 'Exceptions by class', [new Column('name', 'Name', false)], new Lane('', [], []), [], 'Per minute', 0, 60, 60))]))->wide);
         static::assertTrue(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages', wide: true))]))]))->wide);
         static::assertFalse(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages'))]))]))->wide);
     }

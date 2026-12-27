@@ -1,0 +1,88 @@
+{% autoescape 'html' %}
+{% set lanes = block.content %}
+{% set title_id = 'jm-' ~ lanes.id ~ '-title' %}
+{% set inside = in_modal %}
+{% set heading = inside ? 'h3' : 'h2' %}
+{% set width = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Lanes::WIDTH') %}
+{% set cell = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Lanes::CELL') %}
+{% set strip_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Lanes::STRIP_HEIGHT') %}
+{% set bars_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Lanes::BARS_HEIGHT') %}
+<section class="jm-card jm-lanes" id="jm-{{ lanes.id }}-wrap" aria-labelledby="{{ title_id }}">
+    <div class="jm-card__head jm-lanes__head">
+        <{{ heading }} class="jm-card__title" id="{{ title_id }}">{{ lanes.title }}</{{ heading }}>
+        <ul class="jm-lanes__scale" aria-label="{{ lanes.unit }}">
+            <li class="jm-lanes__unit" aria-hidden="true">{{ lanes.unit }}</li>
+{% for step in lanes.scale %}
+            <li class="jm-lanes__step"><svg class="jm-lanes__swatch" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect class="jm-lanes__cell jm-lanes__cell--{{ loop.index }}" width="10" height="10" rx="2"/></svg>{{ step }}</li>
+{% endfor %}
+        </ul>
+    </div>
+    <div class="jm-lanes__grid" role="table" aria-labelledby="{{ title_id }}">
+        <div class="jm-lanes__lane jm-lanes__lane--head" role="row">
+{% for column in lanes.columns %}
+{% set active = column.sort is not null and column.sort == page.sort %}
+            <span class="jm-lanes__{{ loop.first ? 'name' : 'num' }}{{ active ? ' is-sorted' }}" role="columnheader"{% if active %} aria-sort="{{ page.direction == 'asc' ? 'ascending' : 'descending' }}"{% endif %}>
+{%- if column.sort is not null -%}
+{% set sort_query = page.period ? {period: page.period.label, sort: column.sort, dir: page.directionFor(column.sort)}|merge(page.query) : {} %}
+                <a class="jm-sort" href="{{ urls.page(path ?? page.screen.id, sort_query) }}"{% if inside %} id="jm-{{ lanes.id }}-sort-{{ column.sort }}" data-jm-modal="{{ urls.fragment(path ?? page.screen.id, sort_query) }}"{% endif %}><span>{{ column.label }}</span><span class="jm-sort__icon" aria-hidden="true">{{ active ? (page.direction == 'asc' ? '↑' : '↓') : '↕' }}</span></a>
+{%- else -%}
+                {{ column.label }}
+{%- endif -%}
+            </span>
+{% if loop.first %}
+            <span class="jm-lanes__strip" role="columnheader"><span class="jm-visually-hidden">{{ lanes.unit }}</span></span>
+{% endif %}
+{% endfor %}
+        </div>
+{% for lane in [lanes.total]|merge(lanes.lanes) %}
+{% set total = loop.first %}
+        <div class="jm-lanes__lane jm-lanes__lane--{{ total ? 'total' : (lane.nested ? 'nested' : 'key') }}{{ lane.muted ? ' jm-lanes__lane--muted' }}" role="row"{% for name, value in lane.attributes %} {{ name|e('html_attr') }}="{{ value }}"{% endfor %}>
+{% for column in lanes.columns %}
+{% set shown = lane.cells[column.id] ?? null %}
+            <span class="jm-lanes__{{ loop.first ? 'name' : 'num' }}" role="{{ loop.first ? 'rowheader' : 'cell' }}">
+                {%- if shown is null -%}
+                {%- elseif shown.kind == 'code' -%}
+                    <code class="jm-code">{% for name in shown.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>
+                {%- elseif shown.kind == 'route' -%}
+                    {% set method = (shown.data.method ?? '')|lower %}
+                    <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ shown.data.method ?? '' }}</span>
+                    <code class="jm-route{{ shown.text == '(unmatched)' ? ' jm-route--unmatched' }}">{% for name in shown.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>
+                {%- else -%}
+                    {{ shown.text }}
+                {%- endif -%}
+                {%- if loop.first and lane.mark is not null %} <span class="jm-tag jm-tag--{{ lane.mark.tone }}"{% if lane.hint is not null %} title="{{ lane.hint }}"{% endif %}>{{ lane.mark.label }}</span>{% if lane.hint is not null %}<span class="jm-visually-hidden"> {{ lane.hint }}</span>{% endif %}{% endif -%}
+            </span>
+{% if loop.first %}
+            <span class="jm-lanes__strip jm-curve" role="cell" data-jm-curve-last="{{ lanes.lastBucket }}" data-jm-curve-step="{{ lanes.bucketSeconds }}" data-jm-curve-points="{{ lanes.points(lane)|json_encode }}">
+{% if total %}
+                <svg class="jm-lanes__bars" viewBox="0 0 {{ width }} {{ bars_height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+{%- for bar in lanes.bars -%}
+                    <rect x="{{ bar.x }}" y="{{ bar.y }}" width="{{ cell }}" height="{{ bar.height }}"/>
+{%- endfor -%}
+                </svg>
+{% else %}
+                <svg class="jm-lanes__cells" viewBox="0 0 {{ width }} {{ strip_height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="jm-lanes__track" d="M{{ -cell / 2 }},{{ strip_height / 2 }}H{{ width + cell / 2 }}" stroke-width="{{ strip_height }}" stroke-dasharray="{{ cell }} {{ lanes.gap }}"/>
+{%- for drawn in lanes.cells(lane) -%}
+                    <rect class="jm-lanes__cell jm-lanes__cell--{{ drawn.level }}" x="{{ drawn.x }}" width="{{ cell }}" height="{{ strip_height }}"/>
+{%- endfor -%}
+                </svg>
+{% endif %}
+                <span class="jm-visually-hidden">{{ lanes.spoken(lane) }}</span>
+            </span>
+{% endif %}
+{% endfor %}
+        </div>
+{% endfor %}
+        <div class="jm-lanes__lane jm-lanes__lane--foot" aria-hidden="true">
+            <span class="jm-lanes__times">
+{% for time in lanes.times %}
+                <time class="jm-lanes__time" datetime="{{ time|date('c', 'UTC') }}" data-jm-at="{{ time }}" hidden></time>
+{% endfor %}
+            </span>
+        </div>
+    </div>
+{% if lanes.remaining > 0 %}
+    <p class="jm-panel__footer"><span>{{ lanes.remaining|jmonitor_number }} more {{ lanes.nounFor(lanes.remaining) }} not shown</span></p>
+{% endif %}
+</section>
+{% endautoescape %}

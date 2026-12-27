@@ -103,6 +103,8 @@ The `/jmonitor` page. The Overview is the page; every other screen of the bundle
 - The cache of the releases is `jmonitor.release.cache`, a child of `cache.app` that is not declared under `framework.cache.pools`, so that its reads are not counted on the Cache screen. No test reads GitHub: the test kernel puts `FakeReleaseSource` in its place.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
 - A key of the legend of a plot hides its series by a link to the address that names it (`hide`, `HidingScreenInterface`): the page draws what is left, never `public/jmonitor.js`, and the links of the modal keep it through `ScreenView::$query`. A table that folds shows itself whole the same way (`all`, `ExpandingScreenInterface`, `Fold`).
+- A strip or a bar that tells its buckets on hover (`data-jm-curve-points`) centres the mark of a bucket on `rank × width / (buckets − 1)`: `public/jmonitor.js` places its tooltip there, so the first and the last overflow by half, into the padding of their box.
+- What a screen compares with the time before the period (`ReaderInterface::before()`, `seenBefore()`) is `null` while nothing was stored that far back: the screen then shows neither the comparison nor its tag, never a zero.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 
 ## Live stack

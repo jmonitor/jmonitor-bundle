@@ -15,7 +15,7 @@ final class ScreenView
      * @param list<Digest>                            $digests
      * @param ?string                                 $sort       the sort its first table shows in place of the default one, in descending order
      * @param bool                                    $idle       whether its tables only list what recorded nothing
-     * @param list<Heading|DetailRow|Table>           $detail     the cards over its tables, which tell its figures in place of its tiles, and the tables that stand among them; the tiles then only give their checks
+     * @param list<Heading|DetailRow|Table|Lanes>     $detail     the cards over its tables, which tell its figures in place of its tiles, and the tables or the lanes that stand among them; the tiles then only give their checks
      * @param array<string, string>                   $query      what a link to the screen carries to show it the same, beside its period and its sort
      */
     public function __construct(
@@ -35,6 +35,16 @@ final class ScreenView
 
     public function isEmpty(): bool
     {
-        return $this->idle || !isset($this->tables[0]) || $this->tables[0]->rows === [];
+        if ($this->idle) {
+            return true;
+        }
+
+        foreach ($this->detail as $part) {
+            if ($part instanceof Lanes && $part->lanes !== []) {
+                return false;
+            }
+        }
+
+        return !isset($this->tables[0]) || $this->tables[0]->rows === [];
     }
 }

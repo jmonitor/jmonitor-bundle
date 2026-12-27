@@ -14,6 +14,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Heading;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -400,6 +401,7 @@ final class ScreenBuilder
                 $blocks[] = match (true) {
                     $part instanceof Heading => Block::heading($part),
                     $part instanceof Table => Block::table($part),
+                    $part instanceof Lanes => Block::lanes($part),
                     default => Block::detailRow($part),
                 };
             }
