@@ -357,11 +357,11 @@ final class RequestsScreenTest extends TestCase
 
         static::assertSame(
             [
-                [['1,234 × 5xx', 'bad', 'exceptions', null], ['2 slow', 'warn', null, null], ['N+1', 'warn', 'queries', 'nplus1']],
-                [['1 slow', 'warn', null, null]],
-                [['N+1', 'warn', 'queries', 'nplus1']],
+                [['1,234 × 5xx', 'bad', 'exceptions', null, false], ['2 slow', 'warn', null, null, false], ['N+1', 'warn', 'queries', 'nplus1', true]],
+                [['1 slow', 'warn', null, null, false]],
+                [['N+1', 'warn', 'queries', 'nplus1', true]],
             ],
-            array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path, $tag->table], $row->cells['problems']->tags), $table->rows),
+            array_map(static fn(Row $row): array => array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone, $tag->path, $tag->table, $tag->whole], $row->cells['problems']->tags), $table->rows),
         );
     }
 

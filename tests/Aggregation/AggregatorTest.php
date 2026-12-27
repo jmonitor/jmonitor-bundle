@@ -369,6 +369,31 @@ class AggregatorTest extends TestCase
         static::assertSame([2, 0.0, 0.0], [$slow->count, $slow->sum, $slow->max]);
     }
 
+    public function testTheQueriesOfAUnitAreCountedByStatementUnderOneKey(): void
+    {
+        $aggregates = (new Aggregator(1000))->aggregate([
+            new Entry(Entry::TYPE_REQUEST, 'GET a', 1700000045.0, 50.0, ['qs' => 4, 'qi' => 1, 'qd' => 0]),
+            new Entry(Entry::TYPE_COMMAND, 'app:import', 1700000046.0, 50.0, ['qs' => 2, 'qu' => 3, 'cw' => 10]),
+            new Entry(Entry::TYPE_MESSAGE, 'App\\Message\\Import', 1700000047.0, 50.0, ['qi' => 5]),
+            new Entry(Entry::TYPE_TASK, 'app:purge', 1700000048.0, 50.0, ['qd' => 2, 'qu' => 'many', 'qs' => -1]),
+        ]);
+
+        $counted = [];
+        foreach ($aggregates as $aggregate) {
+            if ($aggregate->period === Period::OneHour && str_starts_with($aggregate->type, Metric::STATEMENT_PREFIX)) {
+                $counted[$aggregate->type] = [$aggregate->key, $aggregate->count, $aggregate->sum, $aggregate->max];
+            }
+        }
+        ksort($counted);
+
+        static::assertSame([
+            'statement.delete' => [Aggregator::ALL, 2, 0.0, 0.0],
+            'statement.insert' => [Aggregator::ALL, 6, 0.0, 0.0],
+            'statement.select' => [Aggregator::ALL, 24, 0.0, 0.0],
+            'statement.update' => [Aggregator::ALL, 30, 0.0, 0.0],
+        ], $counted);
+    }
+
     public function testTheWeightOfSampledChildrenIsApplied(): void
     {
         $unit = new Entry(Entry::TYPE_REQUEST, 'GET a', 1700000045.0, 50.0, ['cw' => 10], [

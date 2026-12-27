@@ -23,6 +23,7 @@ Every query run through Doctrine DBAL during a recorded request, command, messag
 - The values bound to a query as parameters are never read, so they are never stored.
 - The text of a query is read with the rules of the database of its connection (MySQL or MariaDB, PostgreSQL, SQLite): its comments are removed, the numbers and strings written in it are replaced by `?`, and its `IN (…)` and multi-row `VALUES (…)` lists are folded.
 - A query whose text cannot be delimited with certainty is counted on the `Other queries` row, and its text is not kept: an unterminated string or comment, a text longer than 64 KiB, a connection to another database. The rarer cases are in [Known limits](limits.md#sql-texts).
+- A query is also counted under its statement, `SELECT`, `INSERT`, `UPDATE` or `DELETE`, read from the keyword it starts with. A query whose text is not kept is counted under none.
 - This reading assumes the server accepts the query. A query the server rejects can be stored with a value in it: pass sensitive values as bound parameters rather than concatenating them into the SQL.
 - The same `SELECT` run `n_plus_one_threshold` times or more (10 by default) within one request, command, message or task is reported as an N+1.
 

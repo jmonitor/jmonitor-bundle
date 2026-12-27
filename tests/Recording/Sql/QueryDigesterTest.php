@@ -66,6 +66,34 @@ final class QueryDigesterTest extends TestCase
         static::assertSame(12, $digest->children[0]->attributes['n']);
     }
 
+    public function testTheQueriesAreCountedByStatement(): void
+    {
+        $digest = $this->digester()->digest(self::raw([
+            'SELECT * FROM items WHERE id = 1' => [2, 3.0, 2.0, 0],
+            'SELECT * FROM items WHERE id = 2' => [1, 1.5, 1.5, 0],
+            'WITH recent AS (SELECT * FROM items) SELECT * FROM recent' => [1, 0.25, 0.25, 0],
+            'INSERT INTO items (id) VALUES (3)' => [4, 8.0, 2.0, 0],
+            'update items SET name = 4' => [1, 1.0, 1.0, 0],
+            'DELETE FROM items' => [1, 1.0, 1.0, 0],
+            'TRUNCATE TABLE items' => [5, 5.0, 1.0, 0],
+            'WITH old AS (DELETE FROM items RETURNING id) SELECT * FROM old' => [1, 1.0, 1.0, 0],
+        ]), 1000.5);
+
+        static::assertSame(['select' => 4, 'insert' => 4, 'update' => 1, 'delete' => 1], $digest->statements);
+        static::assertSame(16, self::totals($digest)[0]);
+    }
+
+    public function testAQueryThatIsNotReadIsCountedUnderNoStatement(): void
+    {
+        $unread = $this->digester()->digest([SqlDialect::Unknown->value => ['SELECT 1' => [3, 3.0, 1.0, 0]]], 1000.0);
+        $unlabelled = (new QueryDigester(new LabelStore($this->directory), maxNewLabels: 0))->digest(self::raw(['SELECT 1' => [3, 3.0, 1.0, 0]]), 1000.0);
+
+        static::assertSame([[Entry::TYPE_QUERY, QueryDigester::OTHER]], self::keys($unread));
+        static::assertSame([], $unread->statements);
+        static::assertSame([[Entry::TYPE_QUERY, QueryDigester::OTHER]], self::keys($unlabelled));
+        static::assertSame([], $unlabelled->statements);
+    }
+
     public function testBelowTheThresholdThereIsNoNPlusOne(): void
     {
         $digest = $this->digester()->digest(self::raw(['SELECT * FROM items WHERE id = ?' => [9, 9.0, 1.0, 0]]), 1000.0);

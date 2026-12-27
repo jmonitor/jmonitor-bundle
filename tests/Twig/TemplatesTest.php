@@ -20,6 +20,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\AbsentComponent;
 use Jmonitor\JmonitorBundle\Dashboard\View\AbsentDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\AwaitedDigest;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
+use Jmonitor\JmonitorBundle\Dashboard\View\Donut;
+use Jmonitor\JmonitorBundle\Dashboard\View\Fold;
 use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Dashboard\View\NameList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
@@ -2220,6 +2222,37 @@ final class TemplatesTest extends TestCase
         static::assertSame('1 × 5xx', $again->filter('#jm-stubs-77b01e-tag-exceptions')->text());
     }
 
+    public function testATagThatAsksForTheWholeOfItsTableAddsItToTheTablesAlreadyAskedWhole(): void
+    {
+        $table = new Table('stubs', 'Stubs', [new Column('name', 'Name', false), new Column('problems', 'Problems', false)], [
+            new Row('3f2a9c', ['name' => new Cell('a'), 'problems' => Cell::tags([new Tag('N+1', 'warn', 'queries', 'nplus1', whole: true), new Tag('Here', 'warn', table: 'stubs', whole: true), new Tag('Folded', 'warn', table: 'stubs')])]),
+        ]);
+        $render = function (array $query) use ($table): array {
+            $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts(), query: $query);
+            $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $page, 'block' => Block::table($table), 'screens' => ['stub', 'queries'], 'modals' => ['queries'], 'in_modal' => true]));
+
+            return $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): array => [$tag->attr('href'), $tag->attr('data-jm-modal')]);
+        };
+
+        static::assertSame(
+            [
+                ['/host/page/queries?menu=3&period=1h&all=nplus1#jm-nplus1-wrap', '/host/fragment/queries?menu=3&period=1h&all=nplus1'],
+                ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs#jm-stubs-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs'],
+                ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc#jm-stubs-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc'],
+            ],
+            $render([]),
+        );
+        static::assertSame(
+            [
+                '/host/page/queries?menu=3&period=1h&all=nplus1#jm-nplus1-wrap',
+                '/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Cstubs#jm-stubs-wrap',
+                '/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow#jm-stubs-wrap',
+            ],
+            array_column($render(['hide' => 'select', 'all' => 'slow']), 0),
+        );
+        static::assertSame('/host/page/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs#jm-stubs-wrap', $render(['all' => 'stubs'])[1][0], 'a table already asked whole is named once');
+    }
+
     public function testATagThatComesBeforeALinkedOneChangesNeitherItsIdNorTheOneOfAnotherRow(): void
     {
         $columns = [new Column('name', 'Name', false), new Column('problems', 'Problems', false)];
@@ -2710,6 +2743,82 @@ final class TemplatesTest extends TestCase
         static::assertSame(['jm-tag jm-tag--bad'], $drawn->filter('.jm-slist__count > .jm-tag')->each(static fn(Crawler $tag): string => (string) $tag->attr('class')));
     }
 
+    public function testADonutDrawsItsPartsAroundItsTotalAndNamesEachUnderItWithItsCountAndItsShare(): void
+    {
+        $donut = new Donut('Queries', '200', 'queries', [
+            new ShareLine('select', 'SELECT', 150, '150', 75.0, '75 %'),
+            new ShareLine('insert', 'INSERT', 0, '0', 0.0, '0 %'),
+            new ShareLine('other', 'Other', 50, '50', 25.0, '25 %', hint: 'Any other statement'),
+        ], [new Figure('Average rate', '3.3 / min'), new Figure('Peak', '12 / min', 'In one minute')]);
+        $html = $this->screen(Block::detailRow(new DetailRow([new DetailCard('activity', 'Queries', [new DetailZone([$donut])], untitled: true)])));
+        $drawn = (new Crawler($html))->filter('#jm-detail-activity .jm-donut');
+
+        static::assertSame(['Queries', '200', '200 queries'], [$drawn->filter('.jm-donut__ring')->attr('data-jm-figure'), $drawn->filter('.jm-donut__ring')->attr('data-jm-value'), $drawn->filter('.jm-donut__total')->text()]);
+        static::assertSame('true', $drawn->filter('svg')->attr('aria-hidden'));
+        static::assertSame(
+            [['jm-donut__slice jm-donut__slice--select', '74.2 25.8', '24.6'], ['jm-donut__slice jm-donut__slice--other', '24.2 75.8', '-50.4']],
+            $drawn->filter('circle.jm-donut__slice')->each(static fn(Crawler $slice): array => [$slice->attr('class'), $slice->attr('stroke-dasharray'), $slice->attr('stroke-dashoffset')]),
+        );
+        static::assertSame(
+            [['Average rate', '3.3 / min', null, 'Average rate', '3.3 / min'], ['Peak', '12 / min', 'In one minute', 'Peak', '12 / min In one minute']],
+            $drawn->filter('dl.jm-donut__figures > div')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value'), $figure->attr('title'), $figure->filter('dt')->text(), $figure->filter('dd')->text()]),
+        );
+        static::assertSame('Queries', $drawn->filter('ul.jm-donut__keys')->attr('aria-label'));
+        static::assertSame(
+            [
+                ['jm-donut__key', 'SELECT', '150', 'jm-donut__mark jm-donut__mark--select', 'SELECT', '150', '75 %'],
+                ['jm-donut__key jm-donut__key--zero', 'INSERT', '0', 'jm-donut__mark jm-donut__mark--insert', 'INSERT', '0', '0 %'],
+                ['jm-donut__key', 'Other', '50', 'jm-donut__mark jm-donut__mark--other', 'Other Any other statement', '50', '25 %'],
+            ],
+            $drawn->filter('li')->each(static fn(Crawler $key): array => [
+                $key->attr('class'), $key->attr('data-jm-figure'), $key->attr('data-jm-value'), $key->filter('.jm-donut__mark')->attr('class'),
+                $key->filter('.jm-donut__name')->text(), $key->filter('.jm-donut__count')->text(), $key->filter('.jm-donut__share')->text(),
+            ]),
+        );
+        static::assertStringNotContainsString(' style=', $html);
+
+        $bare = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('activity', 'Queries', [new DetailZone([new Donut('Queries', '0', 'queries', [])])], untitled: true)])))))->filter('.jm-donut');
+
+        static::assertCount(0, $bare->filter('dl, circle.jm-donut__slice'));
+        static::assertCount(1, $bare->filter('circle.jm-donut__track'));
+    }
+
+    public function testTheTextsOfADonutAreEscaped(): void
+    {
+        $h = self::HOSTILE;
+        $html = $this->screen(Block::detailRow(new DetailRow([new DetailCard('activity', 'Queries', [new DetailZone([new Donut($h, $h, $h, [new ShareLine('select', $h, 1, $h, 100.0, $h, hint: $h)], [new Figure($h, $h, $h)])])], untitled: true)])));
+
+        static::assertStringNotContainsString('<b>', $html);
+        static::assertStringNotContainsString('"x', $html);
+        static::assertSame($h, (new Crawler($html))->filter('.jm-donut__key')->attr('data-jm-figure'));
+    }
+
+    public function testATableThatFoldsEndsOnALinkToTheAddressThatShowsItWholeOrFoldsItAgain(): void
+    {
+        $render = function (Table $table, bool $inModal, array $query = []): Crawler {
+            $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts(), query: $query);
+
+            return new Crawler($this->render('block/table.html.twig', ['page' => $page, 'block' => Block::table($table), 'in_modal' => $inModal]));
+        };
+        $slim = self::slimTable();
+        $folded = new Table($slim->id, $slim->title, $slim->columns, $slim->rows, 0, $slim->noun, titled: false, fold: new Fold('all', 'slow,routes', false, 'Show all 7'));
+        $link = $render($folded, true, ['hide' => 'select', 'all' => 'slow'])->filter('p.jm-panel__footer--fold > a');
+
+        static::assertSame(['jm-fold', 'jm-routes-fold', 'Show all 7'], [$link->attr('class'), $link->attr('id'), $link->text()]);
+        static::assertSame('true', $link->filter('svg')->attr('aria-hidden'));
+        static::assertSame(
+            ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Croutes#jm-routes-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Croutes'],
+            [$link->attr('href'), $link->attr('data-jm-modal')],
+        );
+
+        $whole = new Table($slim->id, $slim->title, $slim->columns, $slim->rows, 3, $slim->noun, titled: false, fold: new Fold('all', '', true, 'Show fewer'));
+        $footer = $render($whole, false, ['all' => 'routes'])->filter('p.jm-panel__footer--fold');
+
+        static::assertSame(['3 more routes not shown', 'Show fewer'], $footer->children()->each(static fn(Crawler $part): string => $part->text()));
+        static::assertSame(['jm-fold jm-fold--open', '/host/page/stub?menu=3&period=1h&sort=name&dir=asc#jm-routes-wrap', null], [$footer->filter('a')->attr('class'), $footer->filter('a')->attr('href'), $footer->filter('a')->attr('data-jm-modal')]);
+        static::assertCount(0, $render($slim, true)->filter('.jm-fold, .jm-panel__footer--fold'));
+    }
+
     public function testAHistogramDrawsABarPerBoundWithItsCountItsMarksAndItsLimit(): void
     {
         $histogram = new Histogram('Requests by response time', [
@@ -3029,6 +3138,7 @@ final class TemplatesTest extends TestCase
             'heading' => ['jm-dheading', Block::heading(new Heading('responses', 'Responses', new Mark('bad', 'Critical')))],
             'plots' => ['jm-drow', Block::detailRow(new DetailRow([
                 new DetailCard('shares', 'Responses', [new DetailZone([new ShareList('Responses by status', [new ShareLine('5xx', '5xx', 2, '2', 2.0, '2 %', 'bad', 'Server error')])])], untitled: true),
+                new DetailCard('donut', 'Queries', [new DetailZone([new Donut('Queries', '12', 'queries', [new ShareLine('select', 'SELECT', 12, '12', 100.0, '100 %', hint: 'a hint')], [new Figure('Peak', '9 / min', 'a hint')])])], untitled: true),
                 new DetailCard('plot', 'Responses per minute', [new DetailZone([self::statusPlot(['3xx'])])], weight: 2),
                 new DetailCard('histogram', 'Distribution', [new DetailZone([new Histogram('Requests by response time', [new HistogramBar('10 ms', 3, '3', ['median']), new HistogramBar('more', 1, '1')], 0, 'slow', 'a note')])]),
             ]))],

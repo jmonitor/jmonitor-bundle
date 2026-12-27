@@ -31,6 +31,7 @@ final class Plot
      * @param 'count'|'duration'        $unit       durations are in ms
      * @param ?float                    $limit      a value marked by a dashed line while the scale reaches it
      * @param ?string                   $parameter  the query parameter that lists the kinds of the hidden series: the legend then hides and shows them
+     * @param bool                      $tall       it stands beside a card taller than a plot
      */
     public function __construct(
         public readonly string $id,
@@ -43,6 +44,7 @@ final class Plot
         public readonly ?float $limit = null,
         public readonly string $limitLabel = '',
         public readonly ?string $parameter = null,
+        public readonly bool $tall = false,
     ) {}
 
     /** The value at the top of the plot: a round one, above every value drawn. */

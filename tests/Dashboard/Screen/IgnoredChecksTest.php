@@ -31,6 +31,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
@@ -144,7 +145,7 @@ final class IgnoredChecksTest extends TestCase
         $tile = self::tile($ignored, 'Repeated queries');
         static::assertSame(['1', null, null], [$tile->value, $tile->check, $tile->tag]);
         static::assertSame([], self::tags($ignored));
-        static::assertCount(2, $ignored->tables);
+        static::assertSame(['nplus1'], array_values(array_map(static fn(Table $table): string => $table->id, array_filter($ignored->detail, static fn(object $part): bool => $part instanceof Table))));
         static::assertSame('total', $ignored->sort);
     }
 

@@ -79,7 +79,7 @@ final class RequestsDetail
     public function rows(array $rows, ?Series $series, Timeline $timeline, Period $period, array $hidden): array
     {
         $sum = self::sum($rows);
-        $interval = self::interval($timeline->bucketSeconds);
+        $interval = DetailFigures::interval($timeline->bucketSeconds);
         $errors = $sum['statuses']['5xx'] > 0 ? $this->checks->severity(self::SERVER_ERRORS) : null;
         $slow = $sum['slow'] > 0 ? $this->checks->severity(self::SLOW) : null;
         $series ??= new Series($timeline->counts(Metric::REQUEST_DURATION), $timeline->lastBucket, $timeline->bucketSeconds);
@@ -159,8 +159,8 @@ final class RequestsDetail
         return new DetailCard('requests-traffic', 'Traffic', [new DetailZone([
             new BigValue('Requests', Format::number($sum['requests']), labelled: true),
             new FigureList([
-                new Figure('Average rate', self::perMinute($sum['requests'] * 60 / $period->value), 'Over the whole period.'),
-                new Figure('Peak', self::perMinute($peak * 60 / $series->bucketSeconds), 'The busiest ' . $interval . '.'),
+                new Figure('Average rate', DetailFigures::perMinute($sum['requests'] * 60 / $period->value), 'Over the whole period.'),
+                new Figure('Peak', DetailFigures::perMinute($peak * 60 / $series->bucketSeconds), 'The busiest ' . $interval . '.'),
             ]),
         ])], untitled: true);
     }
@@ -179,7 +179,7 @@ final class RequestsDetail
         foreach (self::FAMILIES as $family => $meaning) {
             $count = $sum['statuses'][$family];
             $percent = $counted > 0 ? $count * 100 / $counted : 0.0;
-            $lines[] = new ShareLine($family, $family, $count, Format::number($count), $percent, self::share($percent), $family === '5xx' ? $errors : null, $meaning);
+            $lines[] = new ShareLine($family, $family, $count, Format::number($count), $percent, DetailFigures::share($percent), $family === '5xx' ? $errors : null, $meaning);
         }
 
         return new DetailCard('requests-responses', 'Responses', [new DetailZone([
@@ -210,7 +210,7 @@ final class RequestsDetail
                     Format::number($sum['slow']),
                     SlowRequestsCheck::limit($this->slowThresholdMs, $this->slowRoutes),
                     badge: $slow,
-                    detail: $sum['slow'] > 0 ? self::share($sum['slow'] * 100 / max(1, $sum['requests'])) : null,
+                    detail: $sum['slow'] > 0 ? DetailFigures::share($sum['slow'] * 100 / max(1, $sum['requests'])) : null,
                 ),
             ]),
         ])], untitled: true);
@@ -333,27 +333,6 @@ final class RequestsDetail
     private static function plotted(string $key, string $title, Plot $plot): DetailCard
     {
         return new DetailCard($key, $title, [new DetailZone([$plot])], weight: 2);
-    }
-
-    private static function interval(int $seconds): string
-    {
-        $minutes = intdiv($seconds, 60);
-
-        return match (true) {
-            $minutes <= 1 => 'minute',
-            $minutes < 60 => $minutes . ' minutes',
-            default => intdiv($minutes, 60) . ' h' . ($minutes % 60 === 0 ? '' : ' ' . $minutes % 60 . ' min'),
-        };
-    }
-
-    private static function perMinute(float $rate): string
-    {
-        return Format::number($rate, $rate < 10 && round($rate, 1) !== round($rate) ? 1 : 0) . ' / min';
-    }
-
-    private static function share(float $percent): string
-    {
-        return $percent > 0 && $percent < 0.1 ? '<' . Figures::percent(0.1) : Figures::percent($percent);
     }
 
     private static function bound(int $ms): string

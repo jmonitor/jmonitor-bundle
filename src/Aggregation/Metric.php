@@ -16,6 +16,7 @@ final class Metric
     public const REQUEST_HTTP_TIME = 'request.http_time';
     public const QUERY_DURATION = 'query.duration';
     public const QUERY_SLOW = 'query.slow';
+    public const STATEMENT_PREFIX = 'statement.';
     public const NPLUS1_CALLS = 'nplus1.calls';
     public const NPLUS1_DURATION = 'nplus1.duration';
     public const EXCEPTION_COUNT = 'exception.count';

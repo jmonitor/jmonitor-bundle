@@ -466,6 +466,9 @@ function fillPeriods(Connection $connection, int $now, array $dataSet): int
                 'memory' => 2_097_152 + ($route % 64) * 65_536,
                 'sql_n' => 15,
                 'sql_ms' => 4.5,
+                'qs' => 12,
+                'qi' => 2,
+                'qu' => 1,
                 'http_n' => 2,
                 'http_ms' => 24.0,
             ], $children);

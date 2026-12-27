@@ -125,11 +125,16 @@ final class Unit
     }
 
     /**
-     * @return list<Entry>
+     * @return array{list<Entry>, array<string, int>} the children, and the attributes that count their queries by statement
      */
     public function children(?QueryDigester $queries): array
     {
-        $children = $this->sql === [] || $queries === null ? [] : $queries->digest($this->sql, $this->startedAt)->children;
+        $digest = $this->sql === [] || $queries === null ? null : $queries->digest($this->sql, $this->startedAt);
+        $children = $digest === null ? [] : $digest->children;
+        $statements = [];
+        foreach ($digest === null ? [] : $digest->statements as $statement => $count) {
+            $statements[Entry::STATEMENT_ATTRIBUTES[$statement]] = $count;
+        }
 
         foreach ($this->measures as $type => $keys) {
             foreach ($keys as $key => [$occurrences, $ms, $max, $counters]) {
@@ -138,7 +143,7 @@ final class Unit
             }
         }
 
-        return $children;
+        return [$children, $statements];
     }
 
     /**

@@ -82,11 +82,25 @@ final class SqlNormalizer
 
     public static function isSelect(string $normalized): bool
     {
-        if (preg_match('~^(?:\(\s*+)*+(SELECT|WITH)\b~i', $normalized, $match) !== 1) {
-            return false;
+        return self::statement($normalized) === 'select';
+    }
+
+    /**
+     * @return 'select'|'insert'|'update'|'delete'|null a WITH that only reads is a select, one that writes is none of them
+     */
+    public static function statement(string $normalized): ?string
+    {
+        if (preg_match('~^(?:\(\s*+)*+(SELECT|INSERT|UPDATE|DELETE|WITH)\b~i', $normalized, $match) !== 1) {
+            return null;
         }
 
-        return strtoupper($match[1]) === 'SELECT' || preg_match('~\b(?:INSERT|UPDATE|DELETE|MERGE)\b~i', $normalized) === 0;
+        $word = strtolower($match[1]);
+        if ($word !== 'with') {
+            /** @var 'select'|'insert'|'update'|'delete' $word */
+            return $word;
+        }
+
+        return preg_match('~\b(?:INSERT|UPDATE|DELETE|MERGE)\b~i', $normalized) === 0 ? 'select' : null;
     }
 
     /**

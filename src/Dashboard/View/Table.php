@@ -14,6 +14,7 @@ final class Table
      * @param ?BoxAge      $age    how old its rows are, shown beside its title
      * @param ?ValueBadge  $badge  what its rows amount to, shown beside its title
      * @param bool         $wide   whether its columns need the whole width of a modal
+     * @param ?Fold        $fold   when it only shows its first rows until its reader asks for the others
      */
     public function __construct(
         public readonly string $id,
@@ -28,11 +29,12 @@ final class Table
         public readonly ?BoxAge $age = null,
         public readonly ?ValueBadge $badge = null,
         public readonly bool $wide = false,
+        public readonly ?Fold $fold = null,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age, $this->badge, $this->wide);
+        return new self($this->id, $this->title, $this->columns, $this->rows, $this->remaining, $this->noun, $this->pluralNoun, $this->titled, $this->hint, $age, $this->badge, $this->wide, $this->fold);
     }
 
     public function nounFor(int $count): string

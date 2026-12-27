@@ -463,6 +463,32 @@ final class SqlNormalizerTest extends TestCase
     }
 
     /**
+     * @return iterable<array{string, ?string}>
+     */
+    public static function statements(): iterable
+    {
+        yield ['select * FROM t', 'select'];
+        yield ['((SELECT a FROM t))', 'select'];
+        yield ['WITH x AS (SELECT ?) SELECT * FROM x', 'select'];
+        yield ['INSERT INTO t (a) VALUES (?)', 'insert'];
+        yield ['insert INTO t SELECT * FROM u', 'insert'];
+        yield ['UPDATE t SET a = ?', 'update'];
+        yield ['DELETE FROM t WHERE a = ?', 'delete'];
+        yield ['WITH x AS (SELECT ?) UPDATE t SET a = ?', null];
+        yield ['WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x', null];
+        yield ['REPLACE INTO t (a) VALUES (?)', null];
+        yield ['TRUNCATE TABLE t', null];
+        yield ['DELETED', null];
+        yield ['', null];
+    }
+
+    #[DataProvider('statements')]
+    public function testStatement(string $normalized, ?string $expected): void
+    {
+        static::assertSame($expected, SqlNormalizer::statement($normalized));
+    }
+
+    /**
      * The time the process spent on the CPU, which a loaded machine does not stretch as it does the wall clock.
      */
     private static function cpuSeconds(): float

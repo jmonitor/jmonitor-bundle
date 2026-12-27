@@ -293,8 +293,15 @@ final class PageRenderer
             $display,
             $deferred,
             $cardSorts,
-            array_values(array_filter(explode(',', self::query($request, HidingScreenInterface::PARAMETER) ?? ''), static fn(string $series): bool => $series !== '')),
+            self::listed($request, HidingScreenInterface::PARAMETER),
+            self::listed($request, ExpandingScreenInterface::WHOLE),
         );
+    }
+
+    /** @return list<string> */
+    private static function listed(Request $request, string $parameter): array
+    {
+        return array_values(array_filter(explode(',', self::query($request, $parameter) ?? ''), static fn(string $item): bool => $item !== ''));
     }
 
     /** @return array<string, array{string, 'asc'|'desc'}> the sorts asked for the cards, `sorts[<screen>]=<sort>.<direction>` */

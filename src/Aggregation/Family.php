@@ -8,6 +8,7 @@ enum Family: string
 {
     case Request = 'request';
     case Query = 'query';
+    case Statement = 'statement';
     case NPlusOne = 'nplus1';
     case Exception = 'exception';
     case ExceptionWhere = 'exception_where';
@@ -21,7 +22,7 @@ enum Family: string
     public function isOpen(): bool
     {
         return match ($this) {
-            self::Request, self::Exception, self::ExceptionWhere, self::Cache, self::Command, self::Message, self::Task => false,
+            self::Request, self::Statement, self::Exception, self::ExceptionWhere, self::Cache, self::Command, self::Message, self::Task => false,
             self::Query, self::NPlusOne, self::User, self::Http => true,
         };
     }
@@ -34,6 +35,7 @@ enum Family: string
             self::NPlusOne, self::ExceptionWhere, self::Command, self::Message, self::Task => 100,
             self::Exception, self::Http => 50,
             self::Cache => 20,
+            self::Statement => 1,
         };
     }
 
@@ -42,6 +44,7 @@ enum Family: string
         return match ($this) {
             self::Request => Metric::REQUEST_DURATION,
             self::Query => Metric::QUERY_DURATION,
+            self::Statement => Metric::STATEMENT_PREFIX . 'select',
             self::NPlusOne => Metric::NPLUS1_DURATION,
             self::Exception => Metric::EXCEPTION_COUNT,
             self::ExceptionWhere => Metric::EXCEPTION_WHERE_COUNT,
