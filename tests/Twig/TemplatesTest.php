@@ -2222,6 +2222,37 @@ final class TemplatesTest extends TestCase
         static::assertSame('1 × 5xx', $again->filter('#jm-stubs-77b01e-tag-exceptions')->text());
     }
 
+    public function testATagThatAsksForTheWholeOfItsTableAddsItToTheTablesAlreadyAskedWhole(): void
+    {
+        $table = new Table('stubs', 'Stubs', [new Column('name', 'Name', false), new Column('problems', 'Problems', false)], [
+            new Row('3f2a9c', ['name' => new Cell('a'), 'problems' => Cell::tags([new Tag('N+1', 'warn', 'queries', 'nplus1', whole: true), new Tag('Here', 'warn', table: 'stubs', whole: true), new Tag('Folded', 'warn', table: 'stubs')])]),
+        ]);
+        $render = function (array $query) use ($table): array {
+            $page = new Page(new StubScreen(), [Block::table($table)], Period::OneHour, 'name', 'asc', (new StubScreen())->sorts(), query: $query);
+            $crawler = new Crawler($this->render('block/table.html.twig', ['page' => $page, 'block' => Block::table($table), 'screens' => ['stub', 'queries'], 'modals' => ['queries'], 'in_modal' => true]));
+
+            return $crawler->filter('a.jm-tag')->each(static fn(Crawler $tag): array => [$tag->attr('href'), $tag->attr('data-jm-modal')]);
+        };
+
+        static::assertSame(
+            [
+                ['/host/page/queries?menu=3&period=1h&all=nplus1#jm-nplus1-wrap', '/host/fragment/queries?menu=3&period=1h&all=nplus1'],
+                ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs#jm-stubs-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs'],
+                ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc#jm-stubs-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc'],
+            ],
+            $render([]),
+        );
+        static::assertSame(
+            [
+                '/host/page/queries?menu=3&period=1h&all=nplus1#jm-nplus1-wrap',
+                '/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Cstubs#jm-stubs-wrap',
+                '/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow#jm-stubs-wrap',
+            ],
+            array_column($render(['hide' => 'select', 'all' => 'slow']), 0),
+        );
+        static::assertSame('/host/page/stub?menu=3&period=1h&sort=name&dir=asc&all=stubs#jm-stubs-wrap', $render(['all' => 'stubs'])[1][0], 'a table already asked whole is named once');
+    }
+
     public function testATagThatComesBeforeALinkedOneChangesNeitherItsIdNorTheOneOfAnotherRow(): void
     {
         $columns = [new Column('name', 'Name', false), new Column('problems', 'Problems', false)];

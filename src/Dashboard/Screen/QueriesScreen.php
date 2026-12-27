@@ -119,7 +119,7 @@ final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterf
         $repeated = $repeats === null ? 0 : RepeatedQueriesCheck::count($repeats);
         $hidden = array_values(array_intersect(QueriesDetail::statements(), $hidden));
         $whole = array_values(array_intersect([self::SLOW_TABLE, self::REPEATED_TABLE], $whole));
-        $slowest = $this->slowest($reader, $report, $period, $now, $sort, $direction);
+        [$slowest, $otherSlow] = $this->slowest($reader, $report, $period, $now, $sort, $direction);
 
         return new ScreenView(
             tables: [self::queriesTable($report->other === null ? $listed : [...$listed, $this->queryRow($report->other, $largest, true, false)], max(0, $report->keyCount - \count($report->rows)))],
@@ -136,8 +136,8 @@ final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterf
                 $hidden,
                 $this->mark(self::SLOW, $report->totals[Metric::QUERY_SLOW]->count ?? 0),
                 $this->mark(self::REPEATED, $repeated),
-                \count($slowest),
-                $this->slowQueries($slowest, $whole),
+                Format::number(\count($slowest)) . ($otherSlow !== null || \count($slowest) >= self::LIMIT ? '+' : ''),
+                $this->slowQueries($slowest, $otherSlow, $whole),
                 $repeats === null ? null : self::repeatedQueries($repeats, $texts, $whole),
             ),
             query: array_filter([self::PARAMETER => implode(',', $hidden), self::WHOLE => implode(',', $whole)], static fn(string $listed): bool => $listed !== ''),
@@ -246,39 +246,44 @@ final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterf
     /**
      * @param Report $report the queries as the screen lists them
      *
-     * @return list<ReportRow> the queries that were slow at least once, the one slow the most often first
+     * @return array{list<ReportRow>, ?ReportRow} the queries that were slow at least once, the one slow the most often first, then the row of those not tracked one by one when it was
      */
     private function slowest(ReaderInterface $reader, Report $report, Period $period, int $now, string $sort, string $direction): array
     {
         if (($report->totals[Metric::QUERY_SLOW]->count ?? 0) <= 0) {
-            return [];
+            return [[], null];
         }
 
         if ($sort !== self::PROBLEMS || $direction === 'asc' || $this->checks->isIgnored(self::SLOW)) {
             $report = $reader->read(new ReportQuery($period, $now, Family::Query, Metric::QUERY_SLOW, 'count', true, self::LIMIT, tie: self::SORTS[self::RESTING]));
         }
 
-        return array_values(array_filter($report->rows, static fn(ReportRow $row): bool => $row->count(Metric::QUERY_SLOW) > 0));
+        return [
+            array_values(array_filter($report->rows, static fn(ReportRow $row): bool => $row->count(Metric::QUERY_SLOW) > 0)),
+            $report->other !== null && $report->other->count(Metric::QUERY_SLOW) > 0 ? $report->other : null,
+        ];
     }
 
     /**
      * @param list<ReportRow> $slowest
+     * @param ?ReportRow      $other   the queries not tracked one by one, when some were slow
      * @param list<string>    $whole   the tables shown whole
      */
-    private function slowQueries(array $slowest, array $whole): ?Table
+    private function slowQueries(array $slowest, ?ReportRow $other, array $whole): ?Table
     {
-        if ($slowest === []) {
+        $listed = $other === null ? $slowest : [...$slowest, $other];
+        if ($listed === []) {
             return null;
         }
 
-        $most = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::QUERY_SLOW), $slowest));
+        $most = max(array_map(static fn(ReportRow $row): int => $row->count(Metric::QUERY_SLOW), $listed));
         $rows = [];
 
-        foreach ($slowest as $row) {
+        foreach ($listed as $row) {
             $executions = $row->count(Metric::QUERY_DURATION);
             $slow = $row->count(Metric::QUERY_SLOW);
             $rows[] = new Row($row->hash, [
-                'sql' => self::sqlCell($row->label),
+                'sql' => $row === $other ? new Cell(self::OTHER_QUERIES) : self::sqlCell($row->label),
                 'slow' => Cell::bar(Format::number($slow), $slow / $most),
                 'executions' => new Cell(Format::number($executions)),
                 'avg' => new Cell(Format::duration($executions === 0 ? 0 : $row->sum(Metric::QUERY_DURATION) / $executions)),
@@ -286,7 +291,7 @@ final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterf
             ], [
                 'data-jm-slow-query' => $row->hash,
                 'data-jm-slow' => (string) $slow,
-            ]);
+            ], $row === $other);
         }
 
         [$rows, $fold] = self::folded(self::SLOW_TABLE, $rows, $whole, \count($slowest) >= self::LIMIT);
@@ -370,7 +375,7 @@ final class QueriesScreen implements ExpandingScreenInterface, CurveSourceInterf
             $tags[] = new Tag(Format::number($slow) . ' slow', 'warn');
         }
         if ($nPlusOne) {
-            $tags[] = new Tag('N+1', 'warn', table: self::REPEATED_TABLE);
+            $tags[] = new Tag('N+1', 'warn', table: self::REPEATED_TABLE, whole: true);
         }
 
         return $tags;

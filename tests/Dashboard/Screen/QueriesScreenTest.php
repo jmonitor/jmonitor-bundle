@@ -488,7 +488,7 @@ final class QueriesScreenTest extends TestCase
     public function testTheQueriesAreSplitByStatementAndWhatIsLeftIsOther(): void
     {
         $count = static fn(int $queries): MetricValue => new MetricValue($queries, 0.0, 0.0);
-        $reader = $this->reader([$this->query('h1', self::SQL, 100, 500.0, 20.0)]);
+        $reader = $this->reader([$this->query('h1', self::SQL, 90, 500.0, 20.0)]);
         $reader->timeline = [
             Metric::QUERY_DURATION => [58 => $count(40), 59 => $count(60)],
             'statement.select' => [58 => $count(30), 59 => $count(50)],
@@ -503,7 +503,7 @@ final class QueriesScreenTest extends TestCase
 
         $donut = self::card($view, 'queries-activity')->zones[0]->parts[0];
         static::assertInstanceOf(Donut::class, $donut);
-        static::assertSame(['Queries', '100', 'queries'], [$donut->label, $donut->total, $donut->noun]);
+        static::assertSame(['Queries', '100', 'queries'], [$donut->label, $donut->total, $donut->noun], 'the whole is the one of the buckets its parts are read in');
         static::assertSame(
             [['select', 'SELECT', 80, '80', "80\u{a0}%"], ['insert', 'INSERT', 6, '6', "6\u{a0}%"], ['update', 'UPDATE', 4, '4', "4\u{a0}%"], ['delete', 'DELETE', 0, '0', "0\u{a0}%"], ['other', 'Other', 10, '10', "10\u{a0}%"]],
             array_map(static fn(ShareLine $share): array => [$share->kind, $share->name, $share->count, $share->value, $share->share], $donut->shares),
@@ -572,6 +572,33 @@ final class QueriesScreenTest extends TestCase
 
         static::assertCount(5, $few->rows);
         static::assertNull($few->fold);
+    }
+
+    public function testTheSlowRunsOfTheQueriesNotTrackedOneByOneAreListedLast(): void
+    {
+        $other = new ReportRow('other', Aggregator::OTHER, null, [Metric::QUERY_DURATION => new MetricValue(40, 9000.0, 800.0), Metric::QUERY_SLOW => new MetricValue(12, 0.0, 0.0)]);
+
+        $view = $this->build([$this->query('h1', self::SQL, 20, 2000.0, 400.0, 3)], 'problems', other: $other);
+        $table = self::listed($view, 'slow');
+
+        static::assertSame(['h1', 'other'], array_map(static fn(Row $row): string => $row->key, $table->rows));
+        static::assertSame([false, true], array_map(static fn(Row $row): bool => $row->muted, $table->rows));
+        static::assertSame(['Other queries', '12', '100', '40'], [$table->rows[1]->cells['sql']->text, $table->rows[1]->cells['slow']->text, $table->rows[1]->cells['slow']->data['share'], $table->rows[1]->cells['executions']->text]);
+        static::assertSame('25', $table->rows[0]->cells['slow']->data['share']);
+        static::assertSame([['Share of the queries', "25\u{a0}%"], ['Distinct queries', '1+'], ['Slowest', '800 ms']], self::figures(self::card($view, 'queries-slow')));
+
+        $alone = $this->build([$this->query('h1', self::SQL, 20, 100.0, 9.0)], other: $other);
+
+        static::assertSame(['other'], array_map(static fn(Row $row): string => $row->key, self::listed($alone, 'slow')->rows), 'the check then still leads to a table');
+        static::assertSame('slow', $alone->tiles[2]->table);
+    }
+
+    public function testATagOfARepeatedQueryAsksForTheWholeOfTheTableItLeadsTo(): void
+    {
+        $view = $this->build([$this->query(self::QUERY_ID, self::SQL, 12)], 'problems', nPlusOne: [$this->nPlusOne('n1', 'GET app_home', self::QUERY_ID)], labels: [self::QUERY_ID => self::SQL]);
+        $tags = $this->table($view)->rows[0]->cells['problems']->tags;
+
+        static::assertSame([['N+1', 'nplus1', true]], array_map(static fn(Tag $tag): array => [$tag->text, $tag->table, $tag->whole], $tags));
     }
 
     public function testTheSlowQueriesAreReadAgainUnlessTheScreenAlreadyListsThemFirst(): void

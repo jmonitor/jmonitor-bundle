@@ -345,7 +345,7 @@ final class RequestsScreen implements HidingScreenInterface, CurveSourceInterfac
         }
 
         if ($route['nPlusOne']) {
-            $tags[] = new Tag('N+1', 'warn', 'queries', 'nplus1');
+            $tags[] = new Tag('N+1', 'warn', 'queries', 'nplus1', whole: true);
         }
 
         return $tags;

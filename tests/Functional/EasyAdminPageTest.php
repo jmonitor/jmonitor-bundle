@@ -330,14 +330,14 @@ final class EasyAdminPageTest extends WebTestCase
         $check = $modal->filter('[data-jm-check="queries.repeated"] a');
         static::assertSame(['1 repeated query (N+1)', '1'], [$check->text(), $modal->filter('#jm-detail-queries-repeats [data-jm-figure="repeated query"]')->attr('data-jm-value')]);
         static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $check->attr('href'));
-        static::assertSame('/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
+        static::assertSame('/admin/jmonitor/queries?period=1h&all=nplus1#jm-nplus1-wrap', $modal->filter('tr[data-jm-query][data-jm-executions="12"] a.jm-tag--warn')->attr('href'));
         static::assertSame('Repeated queries (N+1)', $modal->filter('#jm-nplus1-wrap')->attr('aria-label'));
         static::assertCount(0, $crawler->filter('.jm .jm-panel__meta'));
 
         $requests = $client->request('GET', '/admin/jmonitor/requests');
         static::assertResponseIsSuccessful();
         $tag = $requests->filter('.jm tr[data-jm-route="GET app_n_plus_one"] a.jm-tag--warn');
-        static::assertSame(['/admin/jmonitor/queries?period=1h#jm-nplus1-wrap', '/admin/jmonitor/_fragment/queries?period=1h'], [$tag->attr('href'), $tag->attr('data-jm-modal')]);
+        static::assertSame(['/admin/jmonitor/queries?period=1h&all=nplus1#jm-nplus1-wrap', '/admin/jmonitor/_fragment/queries?period=1h&all=nplus1'], [$tag->attr('href'), $tag->attr('data-jm-modal')]);
     }
 
     public function testTheModalOfHttpLeadsFromItsCheckToItsTableUnderEasyAdmin(): void

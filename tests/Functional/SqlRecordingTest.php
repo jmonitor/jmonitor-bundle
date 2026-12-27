@@ -108,7 +108,7 @@ final class SqlRecordingTest extends WebTestCase
         static::assertSame('/jmonitor/queries?period=1h#jm-nplus1-wrap', $checks->filter('a')->attr('href'));
         $tag = $queries->filter('tr[data-jm-query][data-jm-executions="12"] .jm-tag--warn');
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertSame(['a', '/jmonitor/queries?period=1h#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
+        static::assertSame(['a', '/jmonitor/queries?period=1h&all=nplus1#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
         static::assertMatchesRegularExpression('/^jm-queries-[0-9a-f]{16}-tag-table-nplus1$/', (string) $tag->attr('id'));
         static::assertStringContainsString('demo_items', $queries->filter('tr[data-jm-query][data-jm-executions="12"]')->text());
         $repeated = $queries->filter('#jm-nplus1-wrap');
@@ -124,7 +124,7 @@ final class SqlRecordingTest extends WebTestCase
 
         $tag = $requests->filter('tr[data-jm-route="GET app_n_plus_one"] .jm-tag--warn');
         static::assertSame(['N+1'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
-        static::assertSame(['a', '/jmonitor/queries?period=1h#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
+        static::assertSame(['a', '/jmonitor/queries?period=1h&all=nplus1#jm-nplus1-wrap'], [$tag->nodeName(), $tag->attr('href')]);
         static::assertMatchesRegularExpression('/^jm-routes-[0-9a-f]{16}-tag-queries-table-nplus1$/', (string) $tag->attr('id'));
         static::assertCount(0, $requests->filter('#jm-modal [data-jm-check]'), 'the check of Queries is told on Queries');
         static::assertSame(['queries' => 'warn'], self::raisedCards($client));

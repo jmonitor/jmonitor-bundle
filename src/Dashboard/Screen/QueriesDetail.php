@@ -73,12 +73,13 @@ final class QueriesDetail
      * @param list<string> $hidden   the statements left out of the plot
      * @param ?Mark        $slow     the mark of the check the slow queries raise
      * @param ?Mark        $repeated the mark of the check the repeated queries raise
+     * @param string       $slowQueries how many different queries were slow, as it is written
      * @param ?Table       $slowest  the slow queries, null when none is listed
      * @param ?Table       $repeatedQueries the repeated queries, null when none is listed
      *
      * @return list<Heading|DetailRow|Table>
      */
-    public function rows(ReaderInterface $reader, Report $report, ?Report $repeats, Timeline $timeline, Period $period, int $now, array $hidden, ?Mark $slow, ?Mark $repeated, int $slowQueries, ?Table $slowest, ?Table $repeatedQueries): array
+    public function rows(ReaderInterface $reader, Report $report, ?Report $repeats, Timeline $timeline, Period $period, int $now, array $hidden, ?Mark $slow, ?Mark $repeated, string $slowQueries, ?Table $slowest, ?Table $repeatedQueries): array
     {
         $interval = DetailFigures::interval($timeline->bucketSeconds);
         $queries = $report->totals[Metric::QUERY_DURATION]->count ?? 0;
@@ -87,7 +88,7 @@ final class QueriesDetail
         return [
             new Heading('queries-activity', 'Activity'),
             new DetailRow([
-                self::activity($timeline, $queries, $period, $interval),
+                self::activity($timeline, $period, $interval),
                 self::plotted('queries-activity-plot', 'Queries per ' . $interval, self::statementPlot($timeline, $hidden)),
             ]),
             new DetailRow([
@@ -143,8 +144,10 @@ final class QueriesDetail
         return $counts + [self::OTHER => $rest];
     }
 
-    private static function activity(Timeline $timeline, int $queries, Period $period, string $interval): DetailCard
+    private static function activity(Timeline $timeline, Period $period, string $interval): DetailCard
     {
+        $buckets = $timeline->counts(Metric::QUERY_DURATION);
+        $queries = array_sum($buckets);
         $shares = [];
 
         foreach (self::byStatement($timeline) as $statement => $counts) {
@@ -156,7 +159,7 @@ final class QueriesDetail
             }
         }
 
-        $peak = max(0, ...$timeline->counts(Metric::QUERY_DURATION));
+        $peak = max(0, ...$buckets);
 
         return new DetailCard('queries-activity', 'Activity', [new DetailZone([new Donut('Queries', Format::number($queries), $queries === 1 ? 'query' : 'queries', $shares, [
             new Figure('Average rate', DetailFigures::perMinute($queries * 60 / $period->value), 'Over the whole period.'),
@@ -210,7 +213,7 @@ final class QueriesDetail
         );
     }
 
-    private function slow(Report $report, int $queries, int $slowQueries): DetailCard
+    private function slow(Report $report, int $queries, string $slowQueries): DetailCard
     {
         $slow = $report->totals[Metric::QUERY_SLOW]->count ?? 0;
 
@@ -218,7 +221,7 @@ final class QueriesDetail
             new BigValue(Format::duration($this->slowThresholdMs) . ' or more', Format::number($slow), labelled: true),
             new FigureList([
                 new Figure('Share of the queries', DetailFigures::share($slow * 100 / max(1, $queries))),
-                new Figure('Distinct queries', Format::number($slowQueries) . ($slowQueries >= QueriesScreen::LIMIT ? '+' : ''), 'How many different queries were slow at least once.'),
+                new Figure('Distinct queries', $slowQueries, 'How many different queries were slow at least once.'),
                 new Figure('Slowest', Format::duration($report->totals[Metric::QUERY_DURATION]->max ?? 0.0)),
             ]),
         ])], untitled: true);
