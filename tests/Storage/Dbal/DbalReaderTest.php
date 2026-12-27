@@ -556,6 +556,26 @@ final class DbalReaderTest extends TestCase
     }
 
     #[DataProvider('connections')]
+    public function testKeyTimelinesSumEachBucketAndReadTheKeysAskedAlone(Connection $connection): void
+    {
+        $bucket = Period::OneHour->bucketFor(self::NOW);
+        $this->store($connection, [
+            new Aggregate(Period::OneHour, $bucket, Metric::HTTP_DURATION, 'api.example.com', 4, 800.0, 400.0),
+            new Aggregate(Period::OneHour, $bucket - 120, Metric::HTTP_DURATION, 'api.example.com', 2, 100.5, 60.0),
+            new Aggregate(Period::OneHour, $bucket, Metric::HTTP_FAILED, 'api.example.com', 1, 0.0, 0.0),
+            new Aggregate(Period::OneHour, $bucket, Metric::HTTP_DURATION, 'cdn.example.com', 1, 5.0, 5.0),
+        ]);
+        $reader = new DbalReader($connection);
+        $told = static fn(KeyTimeline $key): array => [$key->key, self::ranked($key->counts), self::ranked($key->sums), $key->max];
+
+        $asked = $reader->keyTimelines(Period::OneHour, self::NOW, [Metric::HTTP_DURATION, Metric::HTTP_FAILED], [AggregatesTable::keyHash('api.example.com'), AggregatesTable::keyHash('unknown.example.com')])->keys;
+
+        static::assertSame([['api.example.com', [57 => 2, 59 => 4], [57 => 100.5, 59 => 800.0], 400.0]], array_map($told, $asked[Metric::HTTP_DURATION]));
+        static::assertSame([['api.example.com', [59 => 1], [59 => 0.0], 0.0]], array_map($told, $asked[Metric::HTTP_FAILED]));
+        static::assertSame(['api.example.com', 'cdn.example.com'], array_keys(self::keyed($reader->keyTimelines(Period::OneHour, self::NOW, [Metric::HTTP_DURATION])->keys[Metric::HTTP_DURATION])));
+    }
+
+    #[DataProvider('connections')]
     public function testKeyTimelinesAreEmptyWithoutTheTables(Connection $connection): void
     {
         ConnectionProvider::dropTables($connection);
@@ -807,9 +827,11 @@ final class DbalReaderTest extends TestCase
     }
 
     /**
-     * @param array<int, int> $counts
+     * @template T of int|float
      *
-     * @return array<int, int> the oldest bucket first
+     * @param array<int, T> $counts
+     *
+     * @return array<int, T> the oldest bucket first
      */
     private static function ranked(array $counts): array
     {

@@ -74,7 +74,7 @@ final class ExceptionsScreenTest extends TestCase
             $reader = self::reader([self::exception('h1', \RuntimeException::class)]);
             self::screen()->build($reader, Period::SixHours, self::NOW, $sort, 'desc');
 
-            static::assertSame([[Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT, Metric::EXCEPTION_WHERE_COUNT]]], $reader->keyTimelineRequests, $sort);
+            static::assertSame([[Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT, Metric::EXCEPTION_WHERE_COUNT], []]], $reader->keyTimelineRequests, $sort);
             static::assertSame([[Period::SixHours, self::NOW, Metric::EXCEPTION_COUNT, ['h1']]], $reader->seenRequests);
             static::assertSame([[Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT]]], $reader->beforeRequests);
             static::assertSame([[Period::SixHours, self::NOW]], array_map(static fn(array $request): array => [$request[0], $request[1]], $reader->totalRequests));

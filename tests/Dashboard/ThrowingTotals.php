@@ -46,7 +46,7 @@ final class ThrowingTotals implements ReaderInterface
         throw $this->failure;
     }
 
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
     {
         throw $this->failure;
     }

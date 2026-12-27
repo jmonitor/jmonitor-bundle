@@ -362,22 +362,25 @@ final class DbalReader implements ReaderInterface
         return new Timeline($values, $current, $size, self::SERIES_BUCKETS);
     }
 
-    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
     {
         [$size, $since] = self::window($period, $now);
         $current = $period->bucketFor($now);
 
         try {
             $rows = $this->connection->fetchAllAssociative(
-                'SELECT metric_type, key_hash, bucket, SUM(entry_count) AS entry_count, MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
-                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ? GROUP BY metric_type, key_hash, bucket',
-                [$size, ...$metricTypes, $since],
+                'SELECT metric_type, key_hash, bucket, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ?'
+                . ($hashes === [] ? '' : ' AND key_hash IN (' . implode(', ', array_fill(0, \count($hashes), '?')) . ')')
+                . ' GROUP BY metric_type, key_hash, bucket',
+                [$size, ...$metricTypes, $since, ...$hashes],
             );
         } catch (TableNotFoundException) {
             $rows = [];
         }
 
         $counts = [];
+        $sums = [];
         $maxima = [];
 
         foreach ($rows as $row) {
@@ -387,6 +390,7 @@ final class DbalReader implements ReaderInterface
                 $type = (string) $row['metric_type'];
                 $hash = (string) $row['key_hash'];
                 $counts[$type][$hash][$rank] = (int) $row['entry_count'];
+                $sums[$type][$hash][$rank] = (float) $row['value_sum'];
                 $maxima[$type][$hash] = max($maxima[$type][$hash] ?? 0.0, (float) $row['value_max']);
             }
         }
@@ -398,7 +402,7 @@ final class DbalReader implements ReaderInterface
         foreach ($counts as $type => $hashes) {
             foreach ($hashes as $hash => $buckets) {
                 $hash = (string) $hash;
-                $keys[(string) $type][] = new KeyTimeline($hash, $hash === $otherHash ? Aggregator::OTHER : $labels[$hash] ?? $hash, $buckets, $maxima[$type][$hash]);
+                $keys[(string) $type][] = new KeyTimeline($hash, $hash === $otherHash ? Aggregator::OTHER : $labels[$hash] ?? $hash, $buckets, $maxima[$type][$hash], $sums[$type][$hash]);
             }
         }
 
