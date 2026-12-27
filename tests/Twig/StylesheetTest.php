@@ -17,7 +17,7 @@ final class StylesheetTest extends TestCase
     private const ON_JM = '/^(?:\.jm|\.jm\[[^\]]+\]|body\.jm)$/';
     private const COLOUR = '/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i';
     private const STANDALONE_LAYOUT_TAGS = ['html', 'head', 'meta', 'title', 'link', 'script', 'body'];
-    private const DRAWING_TAGS = ['svg', 'defs', 'linearGradient', 'stop', 'rect', 'line', 'polyline', 'circle', 'path'];
+    private const DRAWING_TAGS = ['svg', 'defs', 'linearGradient', 'stop', 'rect', 'line', 'polyline', 'circle', 'path', 'text'];
     private const BADGE = '/\\.jm-(?:tag|mark|method)(?:--[a-z]+)?(?![a-z0-9_-])/';
     private const BADGE_SIZING = ['padding', 'border-radius', 'font-size', 'font-weight', 'letter-spacing', 'line-height', 'height', 'min-height', 'display'];
     private const TAGS_WITHOUT_BOX_DEFAULTS = ['template', 'section', 'article', 'nav', 'form', 'label', 'strong', 'time', 'wbr'];

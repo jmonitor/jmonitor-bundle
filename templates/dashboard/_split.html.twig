@@ -1,6 +1,6 @@
 {% autoescape 'html' %}
 {%- set segments = cell.segments -%}
-<span class="jm-split">
+<span class="jm-split{{ cell.data.title is defined ? ' jm-split--status' }}"{% if cell.data.title is defined %} title="{{ cell.data.title }}"{% endif %}>
     {%- if segments is not empty -%}
         <svg viewBox="0 0 {{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Cell::SPLIT_WIDTH') }} 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             {%- for segment in segments -%}

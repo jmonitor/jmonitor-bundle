@@ -31,7 +31,7 @@
                             {% if column.sort is not null %}
                                 {% set sort_query = section
                                     ? (page.period ? {period: page.period.label} : {})|merge({sort: section.id ~ '.' ~ column.sort, dir: section.directionFor(column.sort)})
-                                    : (page.period ? {period: page.period.label, sort: column.sort, dir: page.directionFor(column.sort)} : {}) %}
+                                    : (page.period ? {period: page.period.label, sort: column.sort, dir: page.directionFor(column.sort)}|merge(page.query) : {}) %}
                                 <a class="jm-sort" href="{{ urls.page(path ?? page.screen.id, sort_query) ~ (section ? '#jm-' ~ section.id) }}"{% if inside %} id="jm-{{ table.id }}-sort-{{ column.sort }}" data-jm-modal="{{ urls.fragment(path ?? page.screen.id, sort_query) }}"{% endif %}>
 {% if column.legend %}
                                     {{ include('@Jmonitor/dashboard/_legend.html.twig', {label: column.label}, with_context = false) }}

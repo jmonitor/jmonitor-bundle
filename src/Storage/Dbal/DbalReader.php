@@ -16,6 +16,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
+use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 
 final class DbalReader implements ReaderInterface
@@ -329,6 +330,34 @@ final class DbalReader implements ReaderInterface
                 array_values(array_filter($hashes, static fn(string $other): bool => isset($keys[$other]))),
             ),
         ), $averages);
+    }
+
+    public function timeline(Period $period, int $now, array $metricTypes): Timeline
+    {
+        [$size, $since] = self::window($period, $now);
+        $current = $period->bucketFor($now);
+
+        try {
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT metric_type, bucket, SUM(entry_count) AS entry_count, SUM(value_sum) AS value_sum, MAX(value_max) AS value_max FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type IN (' . implode(', ', array_fill(0, \count($metricTypes), '?')) . ') AND bucket > ? GROUP BY metric_type, bucket',
+                [$size, ...$metricTypes, $since],
+            );
+        } catch (TableNotFoundException) {
+            $rows = [];
+        }
+
+        $values = [];
+
+        foreach ($rows as $row) {
+            $rank = self::SERIES_BUCKETS - 1 - intdiv($current - (int) $row['bucket'], $size);
+
+            if ($rank >= 0 && $rank < self::SERIES_BUCKETS) {
+                $values[(string) $row['metric_type']][$rank] = new MetricValue((int) $row['entry_count'], (float) $row['value_sum'], (float) $row['value_max']);
+            }
+        }
+
+        return new Timeline($values, $current, $size, self::SERIES_BUCKETS);
     }
 
     /**

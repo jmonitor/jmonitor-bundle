@@ -52,6 +52,7 @@ use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
+use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\Release\FakeReleaseSource;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -733,6 +734,11 @@ final class ScreenBuilderTest extends TestCase
             {
                 return [];
             }
+
+            public function timeline(Period $period, int $now, array $metricTypes): Timeline
+            {
+                return new Timeline([], 0, 60, 60);
+            }
         };
         $logger = $this->logger();
         $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
@@ -789,6 +795,11 @@ final class ScreenBuilderTest extends TestCase
                 return [];
             }
 
+            public function timeline(Period $period, int $now, array $metricTypes): Timeline
+            {
+                return new Timeline([], 0, 60, 60);
+            }
+
             private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
         };
         $first = $this->section('first', rows: 1);
@@ -841,6 +852,11 @@ final class ScreenBuilderTest extends TestCase
             public function averages(Period $period, int $now, array $metricTypes, string $key, int $others = 0): array
             {
                 return [];
+            }
+
+            public function timeline(Period $period, int $now, array $metricTypes): Timeline
+            {
+                return new Timeline([], 0, 60, 60);
             }
         };
         $logger = $this->logger();

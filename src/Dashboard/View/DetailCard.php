@@ -24,6 +24,7 @@ final class DetailCard
      * @param bool               $narrow  it keeps a width of its own and leaves the rest of its row empty
      * @param ?Reference         $reference where what it says comes from, in its head
      * @param ?string            $hint    read on hover of its title, such as the whole of a name its title shortens
+     * @param bool               $untitled the heading over its row names it: its title is only read aloud
      */
     public function __construct(
         public readonly string $key,
@@ -38,10 +39,11 @@ final class DetailCard
         public readonly bool $narrow = false,
         public readonly ?Reference $reference = null,
         public readonly ?string $hint = null,
+        public readonly bool $untitled = false,
     ) {}
 
     public function withAge(BoxAge $age): self
     {
-        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age, $this->aside, $this->narrow, $this->reference, $this->hint);
+        return new self($this->key, $this->title, $this->zones, $this->tabs, $this->badges, $this->bounded, $this->weight, $age, $this->aside, $this->narrow, $this->reference, $this->hint, $this->untitled);
     }
 }

@@ -4483,6 +4483,389 @@ body.jm .jm-table-wrap {
     height: 62px;
 }
 
+.jm .jm-dheading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin: 0 0 12px;
+    color: var(--jm-text-strong);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 22px;
+}
+
+.jm-dcard--untitled > .jm-card__body {
+    padding-top: 18px;
+}
+
+.jm-dzone > .jm-bigvalue--labelled + .jm-bigvalue--labelled {
+    flex: 0 1 auto;
+}
+
+.jm-plot {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.jm-plot__scale {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: space-between;
+    min-width: 30px;
+    margin-block: -7px;
+    padding-right: 8px;
+    color: var(--jm-faint);
+    font-size: 11px;
+    line-height: 14px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm .jm-plot__area {
+    grid-column: 2;
+    flex: none;
+    max-width: none;
+    height: 132px;
+    margin: 0;
+}
+
+.jm-plot__svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.jm-plot__grid {
+    fill: none;
+    stroke: var(--jm-border-subtle);
+    stroke-width: 1;
+}
+
+.jm-plot__grid--base {
+    stroke: var(--jm-border);
+}
+
+.jm-plot__line {
+    fill: none;
+    stroke: var(--jm-primary-light);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.jm-plot__line--average {
+    stroke: var(--jm-primary);
+}
+
+.jm-plot__line--p95 {
+    stroke: var(--jm-text);
+}
+
+.jm-plot__wash {
+    fill: var(--jm-curve-area);
+}
+
+.jm-plot__limit {
+    fill: none;
+    stroke: var(--jm-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+}
+
+.jm-plot__bar--2xx,
+.jm-slist__fill--2xx {
+    fill: var(--jm-primary);
+}
+
+.jm-plot__bar--3xx,
+.jm-slist__fill--3xx {
+    fill: var(--jm-muted);
+    fill-opacity: .6;
+}
+
+.jm-plot__bar--4xx,
+.jm-slist__fill--4xx {
+    fill: var(--jm-card-dot-warn);
+}
+
+.jm-plot__bar--5xx,
+.jm-slist__fill--5xx {
+    fill: var(--jm-card-dot-bad);
+}
+
+.jm-plot__times {
+    display: flex;
+    grid-column: 2;
+    justify-content: space-between;
+    min-height: 14px;
+    margin-top: 6px;
+    color: var(--jm-faint);
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm .jm-plot__keys {
+    display: flex;
+    grid-column: 2;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--jm-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.jm .jm-plot__key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.jm .jm-plot__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 9px;
+    border: 1px solid var(--jm-pill-border);
+    border-radius: 999px;
+    color: var(--jm-text);
+    text-decoration: none;
+}
+
+.jm .jm-plot__toggle:hover {
+    background: var(--jm-flat-strong-bg);
+    color: var(--jm-text-strong);
+}
+
+.jm .jm-plot__toggle:focus-visible {
+    outline: 2px solid var(--jm-primary-light);
+    outline-offset: 2px;
+}
+
+.jm .jm-plot__toggle--off {
+    border-style: dashed;
+    color: var(--jm-faint);
+    text-decoration: line-through;
+}
+
+.jm-plot__mark {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--jm-primary);
+}
+
+.jm-plot__mark--3xx {
+    background: var(--jm-muted);
+    opacity: .6;
+}
+
+.jm-plot__mark--4xx {
+    background: var(--jm-card-dot-warn);
+}
+
+.jm-plot__mark--5xx {
+    background: var(--jm-card-dot-bad);
+}
+
+.jm-plot__mark--average,
+.jm-plot__mark--p95,
+.jm-plot__mark--limit {
+    width: 14px;
+    height: 0;
+    border-top: 2px solid var(--jm-primary);
+    border-radius: 0;
+    background: none;
+}
+
+.jm-plot__mark--p95 {
+    border-top-color: var(--jm-text);
+}
+
+.jm-plot__mark--limit {
+    border-top: 1.5px dashed var(--jm-muted);
+}
+
+.jm-plot__toggle--off > .jm-plot__mark {
+    background: none;
+    box-shadow: inset 0 0 0 1px currentColor;
+    opacity: 1;
+}
+
+.jm .jm-slist {
+    display: grid;
+    grid-template-columns: auto minmax(40px, 1fr) auto auto;
+    flex: 1 1 100%;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.jm .jm-slist__line {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    margin: 0;
+}
+
+.jm-slist__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--jm-muted);
+}
+
+.jm-slist__bar {
+    display: block;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+}
+
+.jm-slist__count {
+    color: var(--jm-text);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-slist__line--zero > .jm-slist__count {
+    color: var(--jm-faint);
+}
+
+.jm-slist__share {
+    min-width: 44px;
+    color: var(--jm-muted);
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-histo {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.jm-histo__svg {
+    display: block;
+    overflow: visible;
+}
+
+.jm-histo__base {
+    stroke: var(--jm-border);
+    stroke-width: 1;
+}
+
+.jm-histo__bar {
+    fill: var(--jm-primary);
+}
+
+.jm-histo__count {
+    fill: var(--jm-text);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-histo__bound,
+.jm-histo__mark,
+.jm-histo__limitword {
+    fill: var(--jm-faint);
+    font-size: 11px;
+}
+
+.jm-histo__mark {
+    fill: var(--jm-text);
+}
+
+.jm-histo__limit {
+    stroke: var(--jm-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+}
+
+.jm .jm-histo__note {
+    margin: 6px 0 0;
+    color: var(--jm-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.jm-dbar__part--php {
+    fill: var(--jm-part-php);
+}
+
+.jm-dbar__part--sql {
+    fill: var(--jm-part-sql);
+}
+
+.jm-dbar__part--http {
+    fill: var(--jm-part-http);
+}
+
+.jm-split--status svg {
+    width: 44px;
+}
+
+.jm-table:has(.jm-split--status) .jm-split:not(.jm-split--status) svg {
+    width: 76px;
+}
+
+.jm-table:has(.jm-split--status) .jm-bar {
+    width: 104px;
+}
+
+.jm-split__part--2xx {
+    fill: var(--jm-primary);
+}
+
+.jm-split__part--3xx {
+    fill: var(--jm-muted);
+    fill-opacity: .6;
+}
+
+.jm-split__part--4xx {
+    fill: var(--jm-card-dot-warn);
+}
+
+.jm-split__part--5xx {
+    fill: var(--jm-card-dot-bad);
+}
+
+@container jm-dcard (width < 420px) {
+    .jm-histo__bound--odd {
+        display: none;
+    }
+
+    .jm-histo__count {
+        font-size: 10px;
+    }
+
+    .jm-plot__time:nth-child(even) {
+        display: none;
+    }
+}
+
 .jm-dlist {
     flex: 1 1 140px;
     min-width: 0;
@@ -4924,6 +5307,10 @@ body.jm .jm-table-wrap {
 
 .jm .jm-modal__main > * {
     margin: 0;
+}
+
+.jm .jm-modal__main > .jm-dheading {
+    margin: 4px 0 -8px;
 }
 
 .jm .jm-modal__body > .jm-rest {
@@ -5896,9 +6283,92 @@ body.jm .jm-tv {
 
     .jm-bar svg,
     .jm-split svg,
-    .jm-dbar svg {
+    .jm-dbar svg,
+    .jm-slist__bar {
         border: 1px solid CanvasText;
         forced-color-adjust: none;
+    }
+
+    .jm-plot__svg,
+    .jm-histo__svg,
+    .jm-plot__mark {
+        forced-color-adjust: none;
+    }
+
+    .jm-plot__grid {
+        stroke: GrayText;
+    }
+
+    .jm-plot__line,
+    .jm-plot__limit,
+    .jm-histo__base,
+    .jm-histo__limit {
+        stroke: CanvasText;
+    }
+
+    .jm-plot__line--average {
+        stroke: Highlight;
+    }
+
+    .jm-plot__wash {
+        fill: none;
+    }
+
+    .jm-plot__bar,
+    .jm-slist__fill,
+    .jm-split__part--2xx,
+    .jm-split__part--3xx,
+    .jm-split__part--4xx,
+    .jm-split__part--5xx {
+        fill: GrayText;
+        fill-opacity: 1;
+    }
+
+    .jm-plot__bar--2xx,
+    .jm-slist__fill--2xx,
+    .jm-split__part--2xx,
+    .jm-histo__bar,
+    .jm-dbar .jm-dbar__part--sql {
+        fill: Highlight;
+    }
+
+    .jm-plot__bar--5xx,
+    .jm-slist__fill--5xx,
+    .jm-split__part--5xx,
+    .jm-dbar .jm-dbar__part--php {
+        fill: CanvasText;
+    }
+
+    .jm-dbar .jm-dbar__part--http {
+        fill: GrayText;
+    }
+
+    .jm-histo__count,
+    .jm-histo__bound,
+    .jm-histo__mark,
+    .jm-histo__limitword {
+        fill: CanvasText;
+    }
+
+    .jm-plot__mark {
+        background: GrayText;
+        opacity: 1;
+    }
+
+    .jm-plot__mark--2xx,
+    .jm-plot__mark--requests {
+        background: Highlight;
+    }
+
+    .jm-plot__mark--5xx {
+        background: CanvasText;
+    }
+
+    .jm-plot__mark--average,
+    .jm-plot__mark--p95,
+    .jm-plot__mark--limit {
+        border-top-color: CanvasText;
+        background: none;
     }
 
     .jm-dbar .jm-dbar__part--used {

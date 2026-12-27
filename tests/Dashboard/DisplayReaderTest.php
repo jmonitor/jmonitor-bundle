@@ -46,6 +46,19 @@ final class DisplayReaderTest extends TestCase
         static::assertCount(3, $inner->totalRequests);
     }
 
+    public function testATimelineAskedTwiceIsReadOnce(): void
+    {
+        $inner = new FixedReader();
+        $reader = new DisplayReader($inner);
+
+        $first = $reader->timeline(Period::OneHour, self::NOW, [Metric::REQUEST_DURATION]);
+
+        static::assertSame($first, $reader->timeline(Period::OneHour, self::NOW, [Metric::REQUEST_DURATION]));
+        static::assertNotSame($first, $reader->timeline(Period::OneHour, self::NOW, [Metric::REQUEST_DURATION, Metric::REQUEST_SLOW]));
+        static::assertNotSame($first, $reader->timeline(Period::SixHours, self::NOW, [Metric::REQUEST_DURATION]));
+        static::assertCount(3, $inner->timelineRequests);
+    }
+
     public function testTheLabelsAreAskedEachTime(): void
     {
         $inner = new FixedReader(labels: ['h1' => 'GET app_home']);
@@ -67,6 +80,7 @@ final class DisplayReaderTest extends TestCase
             static fn() => $reader->totals(Period::OneHour, self::NOW, [Metric::REQUEST_SLOW]),
             static fn() => $reader->read(new ReportQuery(Period::OneHour, self::NOW, Family::Request)),
             static fn() => $reader->labels(['h1']),
+            static fn() => $reader->timeline(Period::OneHour, self::NOW, [Metric::REQUEST_DURATION]),
         ] as $read) {
             try {
                 $read();

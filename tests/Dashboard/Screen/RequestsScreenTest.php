@@ -13,11 +13,16 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\RepeatedQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\ServerErrorsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsDetail;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\RequestsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenBuilder;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Plot;
+use Jmonitor\JmonitorBundle\Dashboard\View\PlotSeries;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -69,14 +74,44 @@ final class RequestsScreenTest extends TestCase
         );
     }
 
-    public function testTheScreenShowsItsTilesThenItsTableAndNothingElse(): void
+    public function testTheScreenShowsItsChecksItsThreeSectionsThenItsTable(): void
     {
         $reader = $this->reader([$this->route('GET app_a', errors: 1, slow: 1)], nPlusOne: [$this->repeat(Entry::TYPE_REQUEST, 'GET app_a')]);
         $page = (new ScreenBuilder($reader, true, new MockClock('@' . self::NOW)))->create($this->screen(), '1h', 'total', 'desc');
 
-        static::assertSame([Block::TILES, Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks));
+        static::assertSame(
+            [Block::CHECKS, Block::HEADING, Block::DETAIL_ROW, Block::HEADING, Block::DETAIL_ROW, Block::HEADING, Block::DETAIL_ROW, Block::DETAIL_ROW, Block::TABLE],
+            array_map(static fn(Block $block): string => $block->type, $page->blocks),
+        );
+        static::assertSame([], $page->query);
+    }
 
-        $view = $this->build([$this->route('GET app_a', errors: 1, slow: 1)], nPlusOne: [$this->repeat(Entry::TYPE_REQUEST, 'GET app_a')]);
+    public function testThePlotsAreReadInOneTimelineAndNotAtAllWithoutARequest(): void
+    {
+        $reader = $this->reader([$this->route('GET app_a')]);
+        $this->screen()->build($reader, Period::SixHours, self::NOW, 'total', 'desc');
+
+        static::assertSame([[Period::SixHours, self::NOW, RequestsDetail::metrics()]], $reader->timelineRequests);
+
+        $empty = $this->reader([]);
+        static::assertTrue($this->screen()->build($empty, Period::OneHour, self::NOW, 'total', 'desc')->isEmpty());
+        static::assertSame([], $empty->timelineRequests);
+    }
+
+    public function testTheHiddenFamiliesAreKeptInTheLinksOfThePageInTheirOrder(): void
+    {
+        $reader = $this->reader([$this->route('GET app_a')]);
+
+        $view = $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc', ['5xx', '2xx', 'other', '5xx']);
+
+        static::assertSame(['hide' => '2xx,5xx'], $view->query);
+        $plot = self::responsesPlot($view);
+        static::assertSame(['2xx' => true, '3xx' => false, '4xx' => false, '5xx' => true], array_combine(array_map(static fn(PlotSeries $series): string => $series->kind, $plot->series), array_map(static fn(PlotSeries $series): bool => $series->hidden, $plot->series)));
+        static::assertSame('hide', $plot->parameter);
+
+        $page = (new ScreenBuilder($reader, true, new MockClock('@' . self::NOW)))->create($this->screen(), '1h', 'total', 'desc', hidden: ['3xx']);
+        static::assertSame(['hide' => '3xx'], $page->query);
+        static::assertSame([], $this->screen()->build($reader, Period::OneHour, self::NOW, 'total', 'desc', ['other'])->query);
     }
 
     public function testTheColumnsOfTheTable(): void
@@ -87,6 +122,7 @@ final class RequestsScreenTest extends TestCase
             [
                 ['route', 'Route', false, 'route', null, false],
                 ['requests', 'Requests', true, 'requests', null, false],
+                ['status', 'Status', false, null, 'The responses by the family of their status.', false],
                 ['total', 'Total time', true, 'total', 'Requests × average.', false],
                 ['avg', 'Avg', true, 'avg', null, false],
                 ['p95', 'p95', true, 'p95', '95 % of the requests are faster.', false],
@@ -181,9 +217,9 @@ final class RequestsScreenTest extends TestCase
 
         static::assertSame(['data-jm-route' => 'GET app_a', 'data-jm-requests' => '7'], $row->attributes);
         static::assertFalse($row->muted);
-        static::assertSame(['route', 'requests', 'total', 'avg', 'p95', 'split', 'problems'], array_keys($row->cells));
+        static::assertSame(['route', 'requests', 'status', 'total', 'avg', 'p95', 'split', 'problems'], array_keys($row->cells));
         static::assertSame(
-            ['route' => 'app_a', 'requests' => '7', 'total' => '560 ms', 'avg' => '80 ms', 'p95' => '243 ms', 'split' => 'SQL 50 ms', 'problems' => ''],
+            ['route' => 'app_a', 'requests' => '7', 'status' => '', 'total' => '560 ms', 'avg' => '80 ms', 'p95' => '243 ms', 'split' => 'SQL 50 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('route', $row->cells['route']->kind);
@@ -193,6 +229,14 @@ final class RequestsScreenTest extends TestCase
         static::assertSame('tags', $row->cells['problems']->kind);
         static::assertSame('warn', $row->cells['p95']->tone);
         static::assertNull($row->cells['total']->tone);
+    }
+
+    public function testTheStatusOfARouteSplitsItsResponsesByFamily(): void
+    {
+        $row = $this->table($this->build([$this->route('GET app_a', 7, errors: 2)]))->rows[0];
+
+        static::assertSame(['2xx' => 0.0, '3xx' => 0.0, '4xx' => 0.0, '5xx' => 2.0], $row->cells['status']->parts);
+        static::assertSame('2xx 0, 3xx 0, 4xx 0, 5xx 2', $row->cells['status']->data['title']);
     }
 
     public function testTheP95OfARouteWarnsWhenMoreThanOneRequestInTwentyIsSlow(): void
@@ -598,6 +642,21 @@ final class RequestsScreenTest extends TestCase
     private function build(array $rows, string $sort = 'total', string $direction = 'desc', ?ReportRow $other = null, Period $period = Period::OneHour, array $nPlusOne = []): ScreenView
     {
         return $this->screen()->build($this->reader($rows, $other, $nPlusOne), $period, self::NOW, $sort, $direction);
+    }
+
+    private static function responsesPlot(ScreenView $view): Plot
+    {
+        foreach ($view->detail as $part) {
+            foreach ($part instanceof DetailRow ? $part->items : [] as $card) {
+                $plot = $card instanceof DetailCard && $card->key === 'requests-responses-plot' ? $card->zones[0]->parts[0] : null;
+
+                if ($plot instanceof Plot) {
+                    return $plot;
+                }
+            }
+        }
+
+        static::fail('The screen has no plot of the responses.');
     }
 
     private function table(ScreenView $view): Table

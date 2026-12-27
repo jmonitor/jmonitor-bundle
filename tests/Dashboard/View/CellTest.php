@@ -70,6 +70,16 @@ final class CellTest extends TestCase
         static::assertSame(['GET app_home', 'route', ['method' => '']], [$cell->text, $cell->kind, $cell->data]);
     }
 
+    public function testTheStatusesAreASplitThatNamesItsCounts(): void
+    {
+        $cell = Cell::statuses(['2xx' => 1200, '3xx' => 0, '4xx' => 3, '5xx' => 1]);
+
+        static::assertSame(['split', ''], [$cell->kind, $cell->text]);
+        static::assertSame(['2xx' => 1200.0, '3xx' => 0.0, '4xx' => 3.0, '5xx' => 1.0], $cell->parts);
+        static::assertSame(['spoken' => '2xx 1,200, 3xx 0, 4xx 3, 5xx 1', 'title' => '2xx 1,200, 3xx 0, 4xx 3, 5xx 1'], $cell->data);
+        static::assertSame(['2xx', '4xx', '5xx'], array_column($cell->segments(), 'part'));
+    }
+
     public function testABarIsBoundedBetweenNothingAndTheWholeTrack(): void
     {
         foreach ([[0.424, '42'], [0.005, '1'], [1.7, '100'], [-0.2, '0'], [\NAN, '0'], [\INF, '0'], [-\INF, '0']] as [$share, $percent]) {

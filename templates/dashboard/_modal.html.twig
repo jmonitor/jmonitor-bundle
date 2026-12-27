@@ -69,9 +69,6 @@
 {% if modal.checked %}
             {{ include('@Jmonitor/dashboard/block/component_checks.html.twig', {block: {content: modal.findings, reading: modal.checking}, in_modal: true}, with_context = false) }}
 {% endif %}
-{% for card in modal.cards %}
-            {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: true}, with_context = false) }}
-{% endfor %}
 {% if modal.checks is not empty %}
             <section class="jm-card jm-mchecks jm-mchecks--{{ modal.tone }}" aria-labelledby="jm-modal-checks">
                 <div class="jm-card__head">
@@ -100,6 +97,9 @@
                 </ul>
             </section>
 {% endif %}
+{% for card in modal.cards %}
+            {{ include('@Jmonitor/dashboard/_detail_card.html.twig', {card: card, placed: '', in_modal: true, nav: {urls: urls, path: path, query: here}}, with_context = false) }}
+{% endfor %}
 {% for totals in modal.totals %}
 {% set drawn = totals.tiles|filter(tile => tile.series is not null and not tile.muted)|first %}
 {% set shared = totals.tiles|filter(tile => tile.share is not null)|first %}

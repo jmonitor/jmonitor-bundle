@@ -101,6 +101,7 @@ The `/jmonitor` page. The Overview is the page; every other screen of the bundle
 - The versions of the packages read the latest releases on GitHub (`Releases`, `PackageVersions::fetchReleases()`) only while the Overview is displayed as a fragment without `cards`, at most once a day per package, a failure kept an hour; the version of the page and the modal of JMonitor read the cache alone. A development, pre-release or unknown installed version gets no tag and is not looked up.
 - The cache of the releases is `jmonitor.release.cache`, a child of `cache.app` that is not declared under `framework.cache.pools`, so that its reads are not counted on the Cache screen. No test reads GitHub: the test kernel puts `FakeReleaseSource` in its place.
 - The base rule of the links is `.jm :where(a)`, so that a class set on a link keeps its colour.
+- A key of the legend of a plot hides its series by a link to the address that names it (`hide`, `HidingScreenInterface`): the page draws what is left, never `public/jmonitor.js`, and the links of the modal keep it through `ScreenView::$query`.
 - `public/jmonitor.js` has no test suite in the repository: a change to it is checked in a browser.
 
 ## Live stack

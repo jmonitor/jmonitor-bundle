@@ -15,6 +15,8 @@ final class ScreenView
      * @param list<Digest>                            $digests
      * @param ?string                                 $sort       the sort its first table shows in place of the default one, in descending order
      * @param bool                                    $idle       whether its tables only list what recorded nothing
+     * @param list<Heading|DetailRow>                 $detail     the cards over its tables, which tell its figures in place of its tiles; the tiles then only give their checks
+     * @param array<string, string>                   $query      what a link to the screen carries to show it the same, beside its period and its sort
      */
     public function __construct(
         public readonly array $tables = [],
@@ -27,6 +29,8 @@ final class ScreenView
         public readonly ?string $sort = null,
         public readonly ?Version $version = null,
         public readonly bool $idle = false,
+        public readonly array $detail = [],
+        public readonly array $query = [],
     ) {}
 
     public function isEmpty(): bool

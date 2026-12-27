@@ -74,9 +74,10 @@ final class DbalReaderTest extends TestCase
         $home = $view->tables[0]->rows[1];
         static::assertSame('GET app_home', $home->attributes['data-jm-route']);
         static::assertSame(
-            ['route' => 'app_home', 'requests' => '3', 'total' => '120 ms', 'avg' => '40 ms', 'p95' => '60 ms', 'split' => '', 'problems' => ''],
+            ['route' => 'app_home', 'requests' => '3', 'status' => '', 'total' => '120 ms', 'avg' => '40 ms', 'p95' => '60 ms', 'split' => '', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $home->cells),
         );
+        static::assertSame(['2xx' => 2.0, '3xx' => 0.0, '4xx' => 0.0, '5xx' => 1.0], $home->cells['status']->parts);
     }
 
     #[DataProvider('connections')]
@@ -100,6 +101,44 @@ final class DbalReaderTest extends TestCase
         static::assertSame(4, array_sum($series->values));
         static::assertSame(4, $series->values[59]);
         static::assertSame([Period::OneHour->bucketFor(self::NOW), 60], [$series->lastBucket, $series->bucketSeconds], 'the series tells the time of its buckets');
+    }
+
+    #[DataProvider('connections')]
+    public function testATimelineGivesEachMetricTypeBucketByBucketOverEveryKey(Connection $connection): void
+    {
+        $this->seed($connection, [
+            ...$this->currentEntries(),
+            $this->request('GET app_home', self::NOW - 125, 30.0, 404, 1000),
+            $this->request('GET app_home', self::NOW - 3700, 30.0, 500, 1000),
+        ]);
+        $types = [Metric::REQUEST_DURATION, Metric::REQUEST_STATUS_PREFIX . '5xx', Metric::REQUEST_DURATION_LE_PREFIX . '50', Metric::REQUEST_DURATION_LE_PREFIX . '2500', Metric::REQUEST_SLOW];
+
+        $timeline = (new DbalReader($connection))->timeline(Period::OneHour, self::NOW, $types);
+
+        static::assertSame([Period::OneHour->bucketFor(self::NOW), 60, 60], [$timeline->lastBucket, $timeline->bucketSeconds, $timeline->length]);
+        $last = $timeline->at(Metric::REQUEST_DURATION, 59);
+        static::assertNotNull($last);
+        static::assertSame(4, $last->count);
+        static::assertEqualsWithDelta(1620.0, $last->sum, 0.0001);
+        static::assertEqualsWithDelta(1500.0, $last->max, 0.0001);
+        static::assertSame([57 => 1, 59 => 4], array_filter($timeline->counts(Metric::REQUEST_DURATION)), 'a request older than the period is left out');
+        static::assertSame([59 => 1], array_filter($timeline->counts(Metric::REQUEST_STATUS_PREFIX . '5xx')));
+        $bounds = $timeline->countsByPrefix(Metric::REQUEST_DURATION_LE_PREFIX, 59);
+        ksort($bounds);
+        static::assertSame(['50' => 1, '2500' => 1], $bounds, 'only the types asked for are read');
+        static::assertSame(['50' => 1], $timeline->countsByPrefix(Metric::REQUEST_DURATION_LE_PREFIX, 57));
+        static::assertSame([59 => 1], array_filter($timeline->counts(Metric::REQUEST_SLOW)));
+    }
+
+    #[DataProvider('connections')]
+    public function testATimelineIsEmptyWithoutTheTables(Connection $connection): void
+    {
+        ConnectionProvider::dropTables($connection);
+
+        $timeline = (new DbalReader($connection))->timeline(Period::OneHour, self::NOW, [Metric::REQUEST_DURATION]);
+
+        static::assertSame([], $timeline->values);
+        static::assertSame(60, $timeline->length);
     }
 
     #[DataProvider('connections')]

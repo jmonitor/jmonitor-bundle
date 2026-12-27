@@ -13,6 +13,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
+use Jmonitor\JmonitorBundle\Dashboard\View\Heading;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -49,8 +50,9 @@ final class ScreenBuilder
      * @param ?Display $display  the one of the other screens built for the same response
      * @param bool     $deferred the Overview shows the frames of its digests, read by a later request
      * @param array<string, array{string, 'asc'|'desc'}> $cardSorts the sort chosen for each card of the Overview, by the id of its screen
+     * @param list<string> $hidden the series asked hidden in the plots of the screen
      */
-    public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null, ?Display $display = null, bool $deferred = false, array $cardSorts = []): Page
+    public function create(ScreenInterface $screen, ?string $period, ?string $sort, ?string $direction, bool $storageFailed = false, bool $fragment = false, ?string $instance = null, ?Display $display = null, bool $deferred = false, array $cardSorts = [], array $hidden = []): Page
     {
         $display ??= $this->display();
         $asked = $period;
@@ -70,6 +72,7 @@ final class ScreenBuilder
         $sorts = [];
         $sorted = false;
         $raised = null;
+        $kept = [];
 
         if ($screen instanceof StorageScreenInterface) {
             $period = $this->period($period);
@@ -84,8 +87,9 @@ final class ScreenBuilder
                 $direction = $sorts[$sort];
             }
 
-            [$blocks, $view] = $this->storageBlocks($screen, $reader, $period, $now, $sort, $direction, $storageFailed);
+            [$blocks, $view] = $this->storageBlocks($screen, $reader, $period, $now, $sort, $direction, $storageFailed, $hidden);
             $raised = $view?->raised;
+            $kept = $view === null ? [] : $view->query;
 
             if (!$sorted && $view?->sort !== null) {
                 $sort = $view->sort;
@@ -107,7 +111,7 @@ final class ScreenBuilder
             $query = ['period' => $asked] + $query;
         }
 
-        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $query, raised: $raised, sorted: $sorted);
+        return new Page($screen, $blocks, $period, $sort, $direction, $sorts, $query + $kept, raised: $raised, sorted: $sorted);
     }
 
     private function period(?string $label): Period
@@ -117,8 +121,12 @@ final class ScreenBuilder
         return $period !== null && \in_array($period, $this->periods(), true) ? $period : Period::OneHour;
     }
 
-    /** @return array{list<Block>, ?ScreenView} the view is null when it could not be read */
-    private function storageBlocks(StorageScreenInterface $screen, ?DisplayReader $reader, Period $period, int $now, string $sort, string $direction, bool $storageFailed): array
+    /**
+     * @param list<string> $hidden
+     *
+     * @return array{list<Block>, ?ScreenView} the view is null when it could not be read
+     */
+    private function storageBlocks(StorageScreenInterface $screen, ?DisplayReader $reader, Period $period, int $now, string $sort, string $direction, bool $storageFailed, array $hidden): array
     {
         if ($reader === null) {
             return [[Block::unavailable(Block::TABLE, BlockState::NoConnection)], null];
@@ -129,7 +137,7 @@ final class ScreenBuilder
         }
 
         try {
-            $view = $screen->build($reader, $period, $now, $sort, $direction);
+            $view = $screen instanceof HidingScreenInterface ? $screen->build($reader, $period, $now, $sort, $direction, $hidden) : $screen->build($reader, $period, $now, $sort, $direction);
         } catch (\Throwable $e) {
             $this->logger?->error('JMonitor could not read its data: ' . $e->getMessage(), ['exception' => $e]);
 
@@ -379,7 +387,13 @@ final class ScreenBuilder
             $blocks[] = Block::digests($view->digests);
         }
 
-        if ($view->tiles !== []) {
+        if ($view->detail !== []) {
+            $blocks[] = Block::checks($view->tiles);
+
+            foreach ($view->detail as $part) {
+                $blocks[] = $part instanceof Heading ? Block::heading($part) : Block::detailRow($part);
+            }
+        } elseif ($view->tiles !== []) {
             $blocks[] = Block::tiles($view->tiles);
         }
 

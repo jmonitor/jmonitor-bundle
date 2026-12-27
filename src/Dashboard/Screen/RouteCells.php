@@ -28,6 +28,17 @@ final class RouteCells
         return new Cell(Format::number($row->count(Metric::REQUEST_DURATION)));
     }
 
+    public static function statuses(ReportRow $row): Cell
+    {
+        $counts = [];
+
+        foreach (array_keys(RequestsDetail::FAMILIES) as $family) {
+            $counts[$family] = $row->count(Metric::REQUEST_STATUS_PREFIX . $family);
+        }
+
+        return Cell::statuses($counts);
+    }
+
     /** @param float $largest the largest total time shown beside it */
     public static function total(ReportRow $row, float $largest): Cell
     {
