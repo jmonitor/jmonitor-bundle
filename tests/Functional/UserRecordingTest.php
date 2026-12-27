@@ -93,7 +93,7 @@ final class UserRecordingTest extends WebTestCase
         $rows = self::userRows($crawler);
         static::assertSame(['user', 'admin'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-user')));
         static::assertSame(['1', '3'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-requests')));
-        static::assertSame(['1 × 5xx', ''], $rows->each(static fn(Crawler $row): string => trim($row->filter('td')->eq(2)->text())));
+        static::assertSame(['1 × 5xx', ''], $rows->each(static fn(Crawler $row): string => trim($row->filter('td.jm-col-problems')->text())));
         static::assertSame('1', $crawler->filter('#jm-modal .jm-mtotals [data-jm-figure="Server errors"]')->attr('data-jm-value'));
     }
 
@@ -128,9 +128,21 @@ final class UserRecordingTest extends WebTestCase
 
         $table = $crawler->filter('#jm-users-wrap');
         static::assertSame('Users', $table->filter('.jm-card__head > h3')->text());
-        static::assertSame(['User', 'Requests ↕', 'Avg ↕', 'Problems ↓'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
-        static::assertSame('The mean response time of their requests.', $table->filter('thead th')->eq(2)->attr('title'));
-        static::assertSame(['1', '3'], $table->filter('tbody .jm-bar__value')->each(static fn(Crawler $value): string => $value->text()));
+        static::assertSame(['User', 'Activity', 'Requests ↕', 'Avg ↕', 'Problems ↓'], $table->filter('thead th')->each(static fn(Crawler $th): string => trim($th->text())));
+        static::assertSame('The mean response time of their requests.', $table->filter('thead th')->eq(3)->attr('title'));
+        static::assertSame(['1', '3'], $table->filter('tbody tr')->each(static fn(Crawler $row): string => $row->filter('td.jm-num')->first()->text()));
+        static::assertCount(3, $table->filter('thead th.jm-col-track time[data-jm-at]'));
+        static::assertSame(['Active', 'Slow request', 'Server error'], $table->filter('.jm-track-keys__key')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertSame(['Active in 1 of 60 intervals', 'Active in 1 of 60 intervals'], $table->filter('tbody svg.jm-track')->each(static fn(Crawler $track): ?string => $track->attr('aria-label')));
+        static::assertCount(1, $table->filter('tr[data-jm-user="user"] rect.jm-track__band'));
+        static::assertStringStartsWith('1 server error · ', $table->filter('tr[data-jm-user="user"] rect.jm-track__mark--bad title')->text());
+        static::assertCount(0, $table->filter('tr[data-jm-user="admin"] rect.jm-track__mark'));
+
+        $presence = $modal->filter('#jm-detail-users-presence');
+        static::assertSame('Signed-in users', $presence->filter('h3')->text());
+        static::assertSame('2', $presence->filter('[data-jm-figure="Users"]')->attr('data-jm-value'));
+        static::assertSame('2', $presence->filter('[data-jm-figure="Peak"]')->attr('data-jm-value'));
+        static::assertCount(1, $presence->filter('.jm-curve[data-jm-curve-points]'));
         $tag = $table->filter('tr[data-jm-user="user"] .jm-tag--bad');
         static::assertSame(['1 × 5xx'], $tag->each(static fn(Crawler $tag): string => $tag->text()));
         static::assertSame(['a', '/jmonitor/exceptions?period=1h'], [$tag->nodeName(), $tag->attr('href')]);

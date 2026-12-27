@@ -6,6 +6,11 @@
 {% set inside = in_modal %}
 {% set whole_parameter = constant('Jmonitor\\JmonitorBundle\\Dashboard\\ExpandingScreenInterface::WHOLE') %}
 {% set heading = inside ? 'h3' : 'h2' %}
+{% set scale = (table.columns|filter(column => column.scale is not null)|first).scale ?? null %}
+{% set track_width = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::WIDTH') %}
+{% set track_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHT') %}
+{% set track_band = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::BAND') %}
+{% set track_heights = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHTS') %}
 <{{ panel }} class="{{ section ? 'jm-panel' : 'jm-card jm-panel' }}"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
 {% if table.titled and not section %}
     <div class="jm-card__head jm-panel__header">
@@ -14,6 +19,14 @@
         <span class="jm-tag jm-panel__badge{{ table.badge.tone is not null ? ' jm-tag--' ~ table.badge.tone }}"{% if table.badge.hint is not null %} title="{{ table.badge.hint }}"{% endif %}>{{ table.badge.text }}</span>{% if table.badge.hint is not null %}<span class="jm-visually-hidden"> {{ table.badge.hint }}</span>{% endif %}
 
 {% endif %}
+{% if scale is not null %}
+        <ul class="jm-track-keys" aria-hidden="true">
+{% for kind, word in scale.keys %}
+{% set key_height = kind == 'band' ? track_band : track_heights[kind] %}
+            <li class="jm-track-keys__key"><svg class="jm-track-keys__swatch" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ track_height }}" viewBox="0 0 {{ kind == 'band' ? 14 : 6 }} {{ track_height }}" focusable="false"><rect class="{{ kind == 'band' ? 'jm-track__band' : 'jm-track__mark jm-track__mark--' ~ kind }}" y="{{ (track_height - key_height) / 2 }}" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ key_height }}"/></svg>{{ word }}</li>
+{% endfor %}
+        </ul>
+{% endif %}
 {% if table.age is not null %}
         <span class="jm-tag jm-panel__age{{ table.age.tone is not null ? ' jm-tag--' ~ table.age.tone }}"{% if table.age.reason is not null %} title="{{ table.age.reason }}"{% endif %}>{{ table.age.text }}</span>{% if table.age.reason is not null %} <span class="jm-visually-hidden">{{ table.age.reason }}</span>{% endif %}
 
@@ -21,7 +34,7 @@
     </div>
 {% endif %}
     <div class="jm-table-wrap" id="jm-{{ table.id }}-{{ panel == 'section' ? 'scroll' : 'wrap' }}" role="region" {% if section or table.titled %}aria-labelledby="{{ title_id }}"{% else %}aria-label="{{ table.title }}"{% endif %} tabindex="0">
-        <table class="jm-table{{ table.columns|filter(column => column.legend) is not empty ? ' jm-table--legend' }}">
+        <table class="jm-table{{ table.columns|filter(column => column.legend) is not empty ? ' jm-table--legend' }}{{ scale is not null ? ' jm-table--tracks' }}">
             <thead>
                 <tr>
                     {% for column in table.columns %}
@@ -44,6 +57,13 @@
                             {% else %}
 {% if column.legend %}
                                 {{ include('@Jmonitor/dashboard/_legend.html.twig', {label: column.label}, with_context = false) }}
+{% elseif column.scale is not null %}
+                                <span class="jm-visually-hidden">{{ column.label }}</span>
+                                <span class="jm-track-times" aria-hidden="true">
+{% for time in column.scale.times %}
+                                    <time class="jm-track-times__time" datetime="{{ time|date('c', 'UTC') }}" data-jm-at="{{ time }}" hidden></time>
+{% endfor %}
+                                </span>
 {% else %}
                                 {{ column.label }}
 {% endif %}
@@ -80,6 +100,15 @@
                                     {{ include('@Jmonitor/dashboard/_when.html.twig', {cell: cell}, with_context = false) }}
                                 {%- elseif cell.kind == 'user' -%}
                                     {{ include('@Jmonitor/dashboard/_avatar.html.twig', {cell: cell}, with_context = false) }}{{ cell.text }}
+                                {%- elseif cell.kind == 'track' -%}
+                                    <svg class="jm-track" viewBox="0 0 {{ track_width }} {{ track_height }}" preserveAspectRatio="none" role="img" aria-label="{{ cell.text }}" focusable="false"><path class="jm-track__rail" d="M0,{{ track_height / 2 }}H{{ track_width }}" vector-effect="non-scaling-stroke"/>
+                                    {%- for band in cell.track.bands -%}
+                                        <rect class="jm-track__band" x="{{ band.x }}" y="{{ (track_height - track_band) / 2 }}" width="{{ band.width }}" height="{{ track_band }}"/>
+                                    {%- endfor -%}
+                                    {%- for mark in cell.track.marks -%}
+                                        <rect class="jm-track__mark jm-track__mark--{{ mark.tone }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ mark.width }}" height="{{ mark.height }}"><title>{{ mark.text }}</title></rect>
+                                    {%- endfor -%}
+                                    </svg>
                                 {%- elseif cell.kind == 'tags' -%}
                                     {%- for chip in cell.tags -%}
                                         {%- set chip_here = chip.path is null and chip.table is not null -%}
