@@ -15,6 +15,9 @@ final class FormatTest extends TestCase
         static::assertSame('84 ms', Format::duration(84.4));
         static::assertSame('2.8 s', Format::duration(2840));
         static::assertSame('<1 ms', Format::duration(0.4));
+        static::assertSame(['10 s', '99 s'], [Format::duration(10_400), Format::duration(99_400)]);
+        static::assertSame(['1 min 40 s', '16 min 10 s', '59 min 59 s'], [Format::duration(99_600), Format::duration(970_000), Format::duration(3_599_400)]);
+        static::assertSame(['1 h 00 min', '8 h 20 min', '1,000 h 05 min'], [Format::duration(3_599_600), Format::duration(30_000_000), Format::duration(3_600_300_000)]);
     }
 
     public function testCount(): void
