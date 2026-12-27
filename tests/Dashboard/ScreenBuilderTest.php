@@ -48,6 +48,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -739,6 +740,21 @@ final class ScreenBuilderTest extends TestCase
             {
                 return new Timeline([], 0, 60, 60);
             }
+
+            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            {
+                return new KeyTimelines([], 0, 60, 60);
+            }
+
+            public function before(Period $period, int $now, array $metricTypes): ?Totals
+            {
+                return null;
+            }
+
+            public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+            {
+                return null;
+            }
         };
         $logger = $this->logger();
         $builder = new ScreenBuilder($reader, true, new MockClock('@1800000000'), logger: $logger, checks: new ApplicationChecks([new ServerErrorsCheck()]));
@@ -800,6 +816,21 @@ final class ScreenBuilderTest extends TestCase
                 return new Timeline([], 0, 60, 60);
             }
 
+            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            {
+                return new KeyTimelines([], 0, 60, 60);
+            }
+
+            public function before(Period $period, int $now, array $metricTypes): ?Totals
+            {
+                return null;
+            }
+
+            public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+            {
+                return null;
+            }
+
             private const SERVER_ERRORS = Metric::REQUEST_STATUS_PREFIX . '5xx';
         };
         $first = $this->section('first', rows: 1);
@@ -857,6 +888,21 @@ final class ScreenBuilderTest extends TestCase
             public function timeline(Period $period, int $now, array $metricTypes): Timeline
             {
                 return new Timeline([], 0, 60, 60);
+            }
+
+            public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+            {
+                return new KeyTimelines([], 0, 60, 60);
+            }
+
+            public function before(Period $period, int $now, array $metricTypes): ?Totals
+            {
+                return null;
+            }
+
+            public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+            {
+                return null;
             }
         };
         $logger = $this->logger();

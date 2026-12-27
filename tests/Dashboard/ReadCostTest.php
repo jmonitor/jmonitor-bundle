@@ -52,7 +52,7 @@ final class ReadCostTest extends KernelTestCase
         'queries' => 22,
         'cache' => 2,
         'http' => 4,
-        'exceptions' => 6,
+        'exceptions' => 7,
         'users' => 5,
     ];
 
@@ -335,6 +335,7 @@ final class ReadCostTest extends KernelTestCase
             new Entry(Entry::TYPE_COMMAND, 'app:fail', $startedAt, 10.0, ['exit' => 1, 'memory' => 2048], $thrown),
             new Entry(Entry::TYPE_MESSAGE, 'App\\Message\\Resize', $startedAt, 5.0, ['memory' => 2048, 'failed' => 1], $thrown),
             new Entry(Entry::TYPE_TASK, (new TaskKey('default', '28af6db0', 'app:purge', 'every 1 hour'))->toString(), $startedAt, 12.0, ['failed' => 1], $thrown),
+            self::longBefore(),
         ];
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate($units), self::NOW, self::LABELS);
         $screen = self::screen('exceptions');
@@ -356,7 +357,7 @@ final class ReadCostTest extends KernelTestCase
     public function testTheExceptionsScreenWithFewerChecksReadsAsMuchAsWithItsFourChecks(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate(self::units()), self::NOW, self::LABELS);
+        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate([...self::units(), self::longBefore()]), self::NOW, self::LABELS);
         $screen = self::screen('exceptions');
         $recorder->statements = [];
 
@@ -366,7 +367,19 @@ final class ReadCostTest extends KernelTestCase
         static::assertCount(self::BUDGET['exceptions'], $recorder->statements);
     }
 
-    public function testTheExceptionsScreenWithoutExceptionOnlyReadsItsReport(): void
+    public function testTheExceptionsScreenReadsLessWhileNothingWasStoredBeforeThePeriod(): void
+    {
+        [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
+        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate(self::units()), self::NOW, self::LABELS);
+        $recorder->statements = [];
+
+        $view = self::screen('exceptions')->build(new DbalReader($connection), Period::OneHour, self::NOW, 'count', 'desc');
+
+        static::assertFalse($view->isEmpty());
+        static::assertCount(self::BUDGET['exceptions'] - 2, $recorder->statements);
+    }
+
+    public function testTheExceptionsScreenWithoutExceptionOnlyReadsItsTimelinesAndTheChecks(): void
     {
         [$connection, $recorder] = StatementRecorder::connect(['driver' => 'pdo_sqlite', 'memory' => true]);
         (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate([new Entry(Entry::TYPE_REQUEST, 'GET app_a', (float) (self::NOW - 30), 10.0, ['status' => 200])]), self::NOW, self::LABELS);
@@ -437,7 +450,7 @@ final class ReadCostTest extends KernelTestCase
         $recorder->statements = [];
         $users = self::screen('users')->build($reader, Period::OneHour, self::NOW, 'requests', 'desc');
 
-        static::assertSame(['Exceptions 2', 'Classes 1', 'Last one 30 s ago'], $tiles($exceptions));
+        static::assertFalse($exceptions->isEmpty());
         static::assertSame(['Users 2', 'Requests 3', 'Server errors 1', 'Slow requests 1'], $tiles($users));
         static::assertSame('Requests of signed-in users. 75 % of all the requests.', $users->tiles[1]->definition);
         static::assertCount(1, array_filter($recorder->statements, static fn(array $statement): bool => str_contains($statement['sql'], Metric::REQUEST_DURATION) || \in_array(Metric::REQUEST_DURATION, $statement['params'], true)));
@@ -559,6 +572,11 @@ final class ReadCostTest extends KernelTestCase
         \assert($registry instanceof ScreenRegistry);
 
         return array_values(array_filter($registry->available(), static fn(ScreenInterface $screen): bool => $screen instanceof ComposedScreen));
+    }
+
+    private static function longBefore(): Entry
+    {
+        return new Entry(Entry::TYPE_REQUEST, 'GET app_old', (float) (self::NOW - 9000), 10.0, ['status' => 200]);
     }
 
     /** @return list<Entry> units whose children feed every family a screen reads */

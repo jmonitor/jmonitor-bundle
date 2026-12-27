@@ -5091,16 +5091,23 @@ body.jm .jm-table-wrap {
     line-height: 18px;
 }
 
-.jm-dbar__part--php {
+.jm-dbar__part--php,
+.jm-dbar__part--first {
     fill: var(--jm-part-php);
 }
 
-.jm-dbar__part--sql {
+.jm-dbar__part--sql,
+.jm-dbar__part--second {
     fill: var(--jm-part-sql);
 }
 
-.jm-dbar__part--http {
+.jm-dbar__part--http,
+.jm-dbar__part--third {
     fill: var(--jm-part-http);
+}
+
+.jm-dbar__part--fourth {
+    fill: var(--jm-text);
 }
 
 .jm-split--status svg {
@@ -5281,10 +5288,21 @@ body.jm .jm-table-wrap {
     color: var(--jm-muted);
 }
 
+.jm-dlist--tiles {
+    container-type: inline-size;
+    container-name: jm-tiles;
+}
+
 .jm-dlist--tiles .jm-dlist__figures {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
     gap: 8px;
+}
+
+@container jm-tiles (width < 440px) {
+    .jm-dlist--tiles .jm-dlist__figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .jm-dlist--tiles .jm-dlist__figure {
@@ -5304,9 +5322,13 @@ body.jm .jm-table-wrap {
 .jm .jm-dlist--tiles .jm-dlist__value {
     margin: 0;
     color: var(--jm-text-strong);
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 500;
-    line-height: 22px;
+    line-height: 28px;
+}
+
+.jm-dlist--tiles .jm-dlist__value .jm-tag {
+    vertical-align: 3px;
 }
 
 .jm-bigvalue {
@@ -5786,6 +5808,205 @@ body.jm .jm-modal .jm-table-wrap {
     font-size: 13px;
     line-height: 1.5;
     overflow-wrap: anywhere;
+}
+
+.jm-lanes__head {
+    justify-content: space-between;
+}
+
+.jm .jm-lanes__scale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--jm-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.jm .jm-lanes__unit,
+.jm .jm-lanes__step {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-lanes__grid {
+    display: grid;
+    grid-template-columns: fit-content(44%) minmax(0, 1fr) minmax(56px, auto) minmax(96px, auto);
+    column-gap: 20px;
+    padding: 0 calc(var(--jm-card-gutter) - 8px) 14px;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.jm-lanes__lane {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    padding: 0 12px;
+}
+
+.jm-lanes__lane--head {
+    padding-block: 8px;
+    color: var(--jm-muted);
+    font-size: 13px;
+}
+
+.jm-lanes__lane--total {
+    padding-block: 6px 12px;
+}
+
+.jm-lanes__lane--key {
+    margin-top: 4px;
+    padding-block: 9px;
+    border-radius: var(--jm-radius-sm);
+    background: var(--jm-flat-strong-bg);
+}
+
+.jm-lanes__lane--nested {
+    padding-block: 7px;
+}
+
+.jm-lanes__name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.jm-lanes__lane--nested > .jm-lanes__name {
+    padding-left: 28px;
+}
+
+.jm-lanes__lane--muted > .jm-lanes__name {
+    color: var(--jm-muted);
+    font-style: italic;
+}
+
+.jm-lanes__num {
+    color: var(--jm-text);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm-lanes__lane--head > .jm-lanes__num,
+.jm-lanes__lane--nested > .jm-lanes__num {
+    color: var(--jm-muted);
+}
+
+.jm-lanes__num .jm-sort__icon {
+    right: 100%;
+    left: auto;
+    margin-right: 4px;
+    margin-left: 0;
+}
+
+/* A cell is centred on its bucket: the first and the last overflow their strip by half. */
+.jm .jm-lanes__strip {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding-inline: 5px;
+}
+
+.jm-lanes__cells,
+.jm-lanes__bars {
+    display: block;
+    width: 100%;
+    height: 18px;
+    overflow: visible;
+}
+
+.jm-lanes__lane--nested .jm-lanes__cells {
+    height: 8px;
+}
+
+.jm-lanes__bars {
+    height: 56px;
+}
+
+.jm-lanes__bars rect {
+    fill: var(--jm-card-dot-bad);
+}
+
+.jm-lanes__track {
+    fill: none;
+    stroke: var(--jm-text);
+    stroke-opacity: .055;
+}
+
+.jm-lanes__cell {
+    fill: var(--jm-card-dot-bad);
+}
+
+.jm-lanes__cell--1 {
+    fill-opacity: .32;
+}
+
+.jm-lanes__cell--2 {
+    fill-opacity: .55;
+}
+
+.jm-lanes__cell--3 {
+    fill-opacity: .78;
+}
+
+.jm-lanes__strip .jm-curve__dot {
+    background: var(--jm-card-dot-bad);
+}
+
+.jm-lanes__lane:not(.jm-lanes__lane--total) .jm-curve__dot,
+.jm-lanes__lane:not(.jm-lanes__lane--total) .jm-curve__guide {
+    display: none;
+}
+
+.jm-lanes__lane--foot {
+    padding-top: 6px;
+}
+
+.jm-lanes__times {
+    display: flex;
+    grid-column: 2;
+    justify-content: space-between;
+    min-height: 14px;
+    padding-inline: 5px;
+    color: var(--jm-faint);
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+@container jm-modal (width < 1000px) {
+    .jm-lanes__grid {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: 12px;
+    }
+
+    .jm .jm-lanes__strip {
+        grid-row: 2;
+        grid-column: 1 / -1;
+        margin-top: 6px;
+    }
+
+    .jm .jm-lanes__lane--head > .jm-lanes__strip {
+        display: none;
+    }
+
+    .jm-lanes__lane--nested > .jm-lanes__name {
+        padding-left: 12px;
+    }
+
+    .jm-lanes__times {
+        grid-column: 1 / -1;
+    }
 }
 
 @media (min-width: 1440px) {
@@ -6630,19 +6851,42 @@ body.jm .jm-tv {
     .jm-slist__fill--2xx,
     .jm-split__part--2xx,
     .jm-histo__bar,
-    .jm-dbar .jm-dbar__part--sql {
+    .jm-dbar .jm-dbar__part--sql,
+    .jm-dbar .jm-dbar__part--second {
         fill: Highlight;
     }
 
     .jm-plot__bar--5xx,
     .jm-slist__fill--5xx,
     .jm-split__part--5xx,
-    .jm-dbar .jm-dbar__part--php {
+    .jm-dbar .jm-dbar__part--php,
+    .jm-dbar .jm-dbar__part--first {
         fill: CanvasText;
     }
 
-    .jm-dbar .jm-dbar__part--http {
+    .jm-dbar .jm-dbar__part--http,
+    .jm-dbar .jm-dbar__part--third {
         fill: GrayText;
+    }
+
+    .jm-dbar .jm-dbar__part--fourth {
+        fill: LinkText;
+    }
+
+    .jm-lanes__cells,
+    .jm-lanes__bars,
+    .jm-lanes__swatch {
+        forced-color-adjust: none;
+    }
+
+    .jm-lanes__track {
+        stroke: CanvasText;
+        stroke-opacity: .15;
+    }
+
+    .jm-lanes__cell,
+    .jm-lanes__bars rect {
+        fill: CanvasText;
     }
 
     .jm-histo__count,

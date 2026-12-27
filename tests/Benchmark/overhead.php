@@ -47,6 +47,7 @@ use Jmonitor\JmonitorBundle\Dashboard\RecentMemory;
 use Jmonitor\JmonitorBundle\Dashboard\StackGlanceInterface;
 use Jmonitor\JmonitorBundle\Dashboard\StorageScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\View\Gauge;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -74,6 +75,7 @@ use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalTables;
 use Jmonitor\JmonitorBundle\Storage\Dbal\KeysTable;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
@@ -568,7 +570,8 @@ function displayMillis(Connection $connection, int $now, StorageScreenInterface|
         $start = hrtime(true);
         $view = $screen instanceof SectionInterface ? $screen->build($reader, $period, $now, $sort, $sorts[$sort], new RaisedChecks([], [])) : $screen->build($reader, $period, $now, $sort, $sorts[$sort]);
         $timings[] = (hrtime(true) - $start) / 1_000_000;
-        $rows = array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables));
+        $rows = array_sum(array_map(static fn(Table $table): int => \count($table->rows), $view->tables))
+            + array_sum(array_map(static fn(object $part): int => $part instanceof Lanes ? \count($part->lanes) : 0, $view->detail));
     }
     sort($timings);
 
@@ -649,6 +652,33 @@ final class TimedReader implements ReaderInterface
         $this->millis['timeline'] = ($this->millis['timeline'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $timeline;
+    }
+
+    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    {
+        $start = hrtime(true);
+        $timelines = $this->reader->keyTimelines($period, $now, $metricTypes);
+        $this->millis['keyTimelines'] = ($this->millis['keyTimelines'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $timelines;
+    }
+
+    public function before(Period $period, int $now, array $metricTypes): ?Totals
+    {
+        $start = hrtime(true);
+        $before = $this->reader->before($period, $now, $metricTypes);
+        $this->millis['before'] = ($this->millis['before'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $before;
+    }
+
+    public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+    {
+        $start = hrtime(true);
+        $seen = $this->reader->seenBefore($period, $now, $metricType, $hashes);
+        $this->millis['seenBefore'] = ($this->millis['seenBefore'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $seen;
     }
 }
 

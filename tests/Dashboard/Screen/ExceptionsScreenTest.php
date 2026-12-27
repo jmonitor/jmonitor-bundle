@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard\Screen;
 
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
-use Jmonitor\JmonitorBundle\Aggregation\Family;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Aggregation\TaskKey;
@@ -23,17 +22,22 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ExceptionsScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
-use Jmonitor\JmonitorBundle\Dashboard\View\Row;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lane;
+use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\ShareBar;
+use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
-use Jmonitor\JmonitorBundle\Storage\Read\Report;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
-use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
-use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FixedReader;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ExceptionsScreenTest extends TestCase
@@ -64,61 +68,80 @@ final class ExceptionsScreenTest extends TestCase
         static::assertFalse((new ExceptionsScreen(false, self::checks()))->isAvailable());
     }
 
-    public function testTheScreenReadsBothFamiliesThenItsChecks(): void
+    public function testTheScreenReadsItsTimelinesOnceThenWhatCameBeforeAndItsChecks(): void
     {
         foreach (array_keys(self::screen()->sorts()) as $sort) {
             $reader = self::reader([self::exception('h1', \RuntimeException::class)]);
             self::screen()->build($reader, Period::SixHours, self::NOW, $sort, 'desc');
 
-            static::assertSame([Family::Exception, Family::ExceptionWhere], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries), $sort);
-            static::assertSame([Period::SixHours, Period::SixHours], array_map(static fn(ReportQuery $query): Period => $query->period, $reader->queries));
-            static::assertSame([self::NOW, self::NOW], array_map(static fn(ReportQuery $query): int => $query->now, $reader->queries));
-            static::assertSame([Metric::EXCEPTION_COUNT, null], array_map(static fn(ReportQuery $query): ?string => $query->seriesMetric, $reader->queries));
+            static::assertSame([[Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT, Metric::EXCEPTION_WHERE_COUNT]]], $reader->keyTimelineRequests, $sort);
+            static::assertSame([[Period::SixHours, self::NOW, Metric::EXCEPTION_COUNT, ['h1']]], $reader->seenRequests);
+            static::assertSame([[Period::SixHours, self::NOW, [Metric::EXCEPTION_COUNT]]], $reader->beforeRequests);
             static::assertSame([[Period::SixHours, self::NOW]], array_map(static fn(array $request): array => [$request[0], $request[1]], $reader->totalRequests));
+            static::assertSame([], $reader->queries);
             static::assertSame([], $reader->labelRequests);
         }
     }
 
-    public function testAnEmptyScreenReadsNoCheckAndShowsItsTilesAtZero(): void
+    public function testAnEmptyScreenComparesNothingAndShowsItsTilesAtZero(): void
     {
-        $reader = self::reader([], series: [0, 0, 0], totals: self::raising(...array_keys(self::RAISING)));
+        $reader = self::reader([], totals: self::raising(...array_keys(self::RAISING)));
         $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
 
         static::assertTrue($view->isEmpty());
-        static::assertSame([], $reader->totalRequests);
-        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertNull($view->raised);
-        static::assertSame('exceptions', $view->tables[0]->id);
-        static::assertSame([], $view->tables[0]->rows);
-        static::assertSame([['Exceptions', '0', null, []], ['Classes', '0', null, []], ['Last one', '—', null, []]], self::tiles($view));
-        static::assertTrue($view->tiles[0]->isMuted());
-        static::assertTrue($view->tiles[2]->isMuted());
-        self::assertOnlyTilesAndTable($view);
+        static::assertSame([], $reader->seenRequests);
+        static::assertSame([], $reader->beforeRequests);
+        static::assertTrue($view->raised?->has('requests.server_errors'));
+        static::assertSame([], $view->tables);
+        static::assertSame([], $view->detail);
+        static::assertNull($view->emptyState);
+        static::assertSame([['Exceptions', '0'], ['Classes', '0'], ['Last one', '—']], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value], $view->tiles));
+        static::assertSame([true, true, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
+        static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
     }
 
-    public function testTheTable(): void
+    public function testTheLanes(): void
     {
-        $table = self::build([self::exception('h1', \RuntimeException::class, 3, self::NOW - 42)])->tables[0];
-        $row = $table->rows[0];
+        $view = self::build([self::exception('h1', \RuntimeException::class, 3, self::NOW - 42, [57 => 1, 59 => 2])], period: Period::SixHours);
+        $lanes = self::lanes($view);
+        $lane = $lanes->lanes[0];
 
-        static::assertSame('exceptions', $table->id);
-        static::assertSame('Exceptions by class', $table->title);
-        static::assertTrue($table->titled);
+        static::assertFalse($view->isEmpty());
+        static::assertSame([], $view->tables);
+        static::assertSame([], $view->tiles);
+        static::assertSame('exceptions', $lanes->id);
+        static::assertSame('Exceptions by class', $lanes->title);
         static::assertSame(
             [['exception', 'Exception', false, 'class'], ['count', 'Count', true, 'count'], ['last', 'Last seen', true, 'last']],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $table->columns),
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort], $lanes->columns),
         );
-        static::assertSame(['class', 'classes'], [$table->nounFor(1), $table->nounFor(3)]);
+        static::assertSame(['class', 'classes'], [$lanes->nounFor(1), $lanes->nounFor(3)]);
+        static::assertSame(['Per 6 minutes', Period::SixHours->bucketFor(self::NOW), 360, 60], [$lanes->unit, $lanes->lastBucket, $lanes->bucketSeconds, $lanes->length]);
 
-        static::assertSame('h1', $row->key);
-        static::assertFalse($row->muted);
-        static::assertFalse($row->nested);
-        static::assertSame(['data-jm-exception' => \RuntimeException::class, 'data-jm-count' => '3'], $row->attributes);
-        static::assertSame(
-            ['exception' => \RuntimeException::class, 'count' => '3', 'last' => '42 s ago'],
-            array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
-        );
-        static::assertSame('code', $row->cells['exception']->kind);
+        static::assertSame('h1', $lane->key);
+        static::assertFalse($lane->muted);
+        static::assertFalse($lane->nested);
+        static::assertNull($lane->mark);
+        static::assertSame(['data-jm-exception' => \RuntimeException::class, 'data-jm-count' => '3'], $lane->attributes);
+        static::assertSame(['exception' => \RuntimeException::class, 'count' => '3', 'last' => '42 s ago'], self::texts($lane));
+        static::assertSame('code', $lane->cells['exception']->kind);
+        static::assertSame([57 => 1, 59 => 2], $lane->counts);
+    }
+
+    public function testTheTotalLaneAddsEveryClassBucketByBucket(): void
+    {
+        $classes = [];
+        for ($i = 1; $i <= 52; ++$i) {
+            $classes[] = self::exception('h' . $i, sprintf('App\E%03dException', $i), 1, self::NOW - 600, [10 => 1]);
+        }
+        $classes[] = self::exception('ho', Aggregator::OTHER, 5, self::NOW - 30, [10 => 2, 59 => 3]);
+
+        $total = self::lanes(self::build($classes))->total;
+
+        static::assertSame([10 => 54, 59 => 3], $total->counts, 'the classes that are not listed and the other ones count');
+        static::assertSame(['exception' => 'All exceptions', 'count' => '57', 'last' => '30 s ago'], self::texts($total));
+        static::assertSame(['data-jm-count' => '57'], $total->attributes);
+        static::assertFalse($total->nested);
     }
 
     public function testTheSortsOrderTheClassesAndThePlacesFollowTheirClass(): void
@@ -145,16 +168,15 @@ final class ExceptionsScreenTest extends TestCase
 
         foreach ($expected as $order => $classes) {
             [$sort, $direction] = explode(' ', $order);
-            $view = self::screen()->build(self::reader($rows, where: $where), Period::OneHour, self::NOW, $sort, $direction);
-            $tableRows = $view->tables[0]->rows;
+            $lanes = self::lanes(self::screen()->build(self::reader($rows, $where), Period::OneHour, self::NOW, $sort, $direction))->lanes;
 
-            static::assertSame($classes, array_map(static fn(Row $row): string => $row->attributes['data-jm-exception'], array_values(array_filter($tableRows, static fn(Row $row): bool => !$row->nested))), $order);
+            static::assertSame($classes, array_map(static fn(Lane $lane): string => $lane->attributes['data-jm-exception'], array_values(array_filter($lanes, static fn(Lane $lane): bool => !$lane->nested))), $order);
             static::assertSame(
                 array_merge(...array_map(static fn(string $class): array => [$class, $class], $classes)),
-                array_map(static fn(Row $row): string => $row->attributes['data-jm-exception'], $tableRows),
+                array_map(static fn(Lane $lane): string => $lane->attributes['data-jm-exception'], $lanes),
                 $order,
             );
-            static::assertSame([false, true, false, true, false, true], array_map(static fn(Row $row): bool => $row->nested, $tableRows), $order);
+            static::assertSame([false, true, false, true, false, true], array_map(static fn(Lane $lane): bool => $lane->nested, $lanes), $order);
         }
     }
 
@@ -164,64 +186,61 @@ final class ExceptionsScreenTest extends TestCase
         for ($i = 1; $i <= 102; ++$i) {
             $rows[] = self::exception('h' . $i, sprintf('App\E%03dException', $i), $i, self::NOW - 60);
         }
-        $other = self::exception('ho', Aggregator::OTHER, 7, self::NOW - 600);
+        $rows[] = self::exception('ho', Aggregator::OTHER, 7, self::NOW - 600, [3 => 7]);
 
-        $table = self::build($rows, other: $other)->tables[0];
+        $lanes = self::lanes(self::build($rows));
 
-        static::assertCount(51, $table->rows);
-        static::assertSame('App\E102Exception', $table->rows[0]->cells['exception']->text);
-        static::assertSame('App\E053Exception', $table->rows[49]->cells['exception']->text);
-        $last = $table->rows[50];
+        static::assertCount(51, $lanes->lanes);
+        static::assertSame('App\E102Exception', $lanes->lanes[0]->cells['exception']->text);
+        static::assertSame('App\E053Exception', $lanes->lanes[49]->cells['exception']->text);
+        $last = $lanes->lanes[50];
         static::assertTrue($last->muted);
         static::assertFalse($last->nested);
+        static::assertNull($last->mark);
         static::assertSame('ho', $last->key);
         static::assertSame(['data-jm-exception' => Aggregator::OTHER, 'data-jm-count' => '7'], $last->attributes);
-        static::assertSame(['exception' => 'Other exceptions', 'count' => '7', 'last' => '10 min ago'], array_map(static fn(Cell $cell): string => $cell->text, $last->cells));
+        static::assertSame(['exception' => 'Other exceptions', 'count' => '7', 'last' => '10 min ago'], self::texts($last));
         static::assertSame('text', $last->cells['exception']->kind);
-        static::assertSame(52, $table->remaining);
+        static::assertSame([3 => 7], $last->counts);
+        static::assertSame(52, $lanes->remaining);
     }
 
     public function testThePlacesOfAClassAreNestedUnderItTheMostCountedFirst(): void
     {
-        $view = self::build([self::exception('h1', \RuntimeException::class, 7, self::NOW - 5)], where: [
-            self::where('w1', 'GET app_boom', \RuntimeException::class, 1, self::NOW - 3600),
+        $lanes = self::lanes(self::build([self::exception('h1', \RuntimeException::class, 7, self::NOW - 5)], [
+            self::where('w1', 'GET app_boom', \RuntimeException::class, 1, self::NOW - 3600, counts: [0 => 1]),
             self::where('w2', 'POST app_save', \RuntimeException::class, 3, self::NOW - 5),
             self::where('w3', 'GET app_list', \RuntimeException::class, 3, self::NOW - 60),
-        ]);
+        ]))->lanes;
 
-        static::assertCount(1, $view->tables);
-        $rows = $view->tables[0]->rows;
-        static::assertSame(['h1', 'w3', 'w2', 'w1'], array_map(static fn(Row $row): string => $row->key, $rows));
+        static::assertSame(['h1', 'w3', 'w2', 'w1'], array_map(static fn(Lane $lane): string => $lane->key, $lanes));
 
-        $row = $rows[3];
-        static::assertTrue($row->nested);
-        static::assertFalse($row->muted);
-        static::assertSame(['data-jm-exception' => \RuntimeException::class, 'data-jm-place' => 'request GET app_boom', 'data-jm-count' => '1'], $row->attributes);
-        static::assertSame(
-            ['exception' => 'app_boom', 'count' => '1', 'last' => '1 h ago'],
-            array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
-        );
-        static::assertSame(['exception', 'count', 'last'], array_keys($row->cells));
-        static::assertSame('route', $row->cells['exception']->kind);
-        static::assertSame(['method' => 'GET'], $row->cells['exception']->data);
+        $lane = $lanes[3];
+        static::assertTrue($lane->nested);
+        static::assertFalse($lane->muted);
+        static::assertSame(['data-jm-exception' => \RuntimeException::class, 'data-jm-place' => 'request GET app_boom', 'data-jm-count' => '1'], $lane->attributes);
+        static::assertSame(['exception' => 'app_boom', 'count' => '1', 'last' => '1 h ago'], self::texts($lane));
+        static::assertSame('route', $lane->cells['exception']->kind);
+        static::assertSame(['method' => 'GET'], $lane->cells['exception']->data);
+        static::assertSame([0 => 1], $lane->counts);
     }
 
     public function testAPlaceMayBeARequestACommandAMessageOrATask(): void
     {
         $task = (new TaskKey('default', '28af6db0', 'app:cleanup', 'every 1 hour'))->toString();
-        $rows = self::build([self::exception('h1', \RuntimeException::class, 10)], where: [
+        $lanes = self::lanes(self::build([self::exception('h1', \RuntimeException::class, 10)], [
             self::where('w1', 'app:work', \RuntimeException::class, 4, unitType: Entry::TYPE_COMMAND),
             self::where('w2', 'App\Message\SendInvoice', \RuntimeException::class, 3, unitType: Entry::TYPE_MESSAGE),
             self::where('w3', $task, \RuntimeException::class, 2, unitType: Entry::TYPE_TASK),
             self::where('w4', 'GET app_boom', \RuntimeException::class, 1),
-        ])->tables[0]->rows;
-        $place = static fn(Row $row): array => [$row->cells['exception']->text, $row->cells['exception']->kind, $row->cells['exception']->data, $row->attributes['data-jm-place']];
+        ]))->lanes;
+        $place = static fn(Lane $lane): array => [$lane->cells['exception']->text, $lane->cells['exception']->kind, $lane->cells['exception']->data, $lane->attributes['data-jm-place']];
 
-        static::assertSame(['h1', 'w1', 'w2', 'w3', 'w4'], array_map(static fn(Row $row): string => $row->key, $rows));
-        static::assertSame(['app:work', 'route', ['method' => 'CLI'], 'command app:work'], $place($rows[1]));
-        static::assertSame(['App\Message\SendInvoice', 'route', ['method' => 'MSG'], 'message App\Message\SendInvoice'], $place($rows[2]));
-        static::assertSame(['app:cleanup', 'route', ['method' => 'TASK'], 'task app:cleanup'], $place($rows[3]));
-        static::assertSame(['app_boom', 'route', ['method' => 'GET'], 'request GET app_boom'], $place($rows[4]));
+        static::assertSame(['h1', 'w1', 'w2', 'w3', 'w4'], array_map(static fn(Lane $lane): string => $lane->key, $lanes));
+        static::assertSame(['app:work', 'route', ['method' => 'CLI'], 'command app:work'], $place($lanes[1]));
+        static::assertSame(['App\Message\SendInvoice', 'route', ['method' => 'MSG'], 'message App\Message\SendInvoice'], $place($lanes[2]));
+        static::assertSame(['app:cleanup', 'route', ['method' => 'TASK'], 'task app:cleanup'], $place($lanes[3]));
+        static::assertSame(['app_boom', 'route', ['method' => 'GET'], 'request GET app_boom'], $place($lanes[4]));
     }
 
     public function testOnlyThePlacesOfTheListedClassesAreShown(): void
@@ -230,96 +249,208 @@ final class ExceptionsScreenTest extends TestCase
         for ($i = 1; $i <= 101; ++$i) {
             $rows[] = self::exception('h' . $i, sprintf('App\E%03dException', $i), $i + 1);
         }
-        $other = self::exception('ho', Aggregator::OTHER, 1);
+        $rows[] = self::exception('ho', Aggregator::OTHER, 1);
         $where = [
             self::where('w1', 'GET app_listed', 'App\E101Exception', 2),
             self::where('w2', 'GET app_unlisted', 'App\E001Exception', 2),
             self::where('w3', 'GET app_unknown', 'App\NeverReadException', 2),
             self::where('w4', 'GET app_other', Aggregator::OTHER, 2),
-            new ReportRow('w5', 'malformed', 'malformed', [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(9, 0.0, self::NOW)]),
+            new KeyTimeline('w5', 'malformed', [59 => 9], (float) self::NOW),
+            new KeyTimeline('wo', Aggregator::OTHER, [59 => 4], (float) self::NOW),
         ];
-        $whereOther = new ReportRow('wo', Aggregator::OTHER, null, [Metric::EXCEPTION_WHERE_COUNT => new MetricValue(4, 0.0, self::NOW)]);
 
-        $table = self::build($rows, other: $other, where: $where, whereOther: $whereOther)->tables[0];
-        $nested = array_values(array_filter($table->rows, static fn(Row $row): bool => $row->nested));
+        $lanes = self::lanes(self::build($rows, $where));
+        $nested = array_values(array_filter($lanes->lanes, static fn(Lane $lane): bool => $lane->nested));
 
-        static::assertSame(['w1'], array_map(static fn(Row $row): string => $row->key, $nested));
-        static::assertSame('h101', $table->rows[0]->key);
-        static::assertSame('w1', $table->rows[1]->key);
-        static::assertSame('h100', $table->rows[2]->key);
-        static::assertSame('ho', $table->rows[\count($table->rows) - 1]->key);
-        static::assertCount(52, $table->rows);
-        static::assertSame(51, $table->remaining);
+        static::assertSame(['w1'], array_map(static fn(Lane $lane): string => $lane->key, $nested));
+        static::assertSame('h101', $lanes->lanes[0]->key);
+        static::assertSame('w1', $lanes->lanes[1]->key);
+        static::assertSame('h100', $lanes->lanes[2]->key);
+        static::assertSame('ho', $lanes->lanes[\count($lanes->lanes) - 1]->key);
+        static::assertCount(52, $lanes->lanes);
+        static::assertSame(51, $lanes->remaining);
+    }
+
+    public function testOnlyTheMostCountedPlacesAreShown(): void
+    {
+        $where = [];
+        for ($i = 1; $i <= 120; ++$i) {
+            $where[] = self::where('w' . $i, sprintf('GET app_%03d', $i), \RuntimeException::class, $i);
+        }
+
+        $lanes = self::lanes(self::build([self::exception('h1', \RuntimeException::class, 7260)], $where))->lanes;
+
+        static::assertCount(101, $lanes);
+        static::assertSame(['w120', 'w21'], [$lanes[1]->key, $lanes[100]->key]);
     }
 
     public function testAClassWithoutPlaceStandsAlone(): void
     {
-        $rows = self::build([
+        $lanes = self::lanes(self::build([
             self::exception('h1', \RuntimeException::class, 2),
             self::exception('h2', \LogicException::class, 1),
-        ], where: [self::where('w1', 'GET app_boom', \LogicException::class)])->tables[0]->rows;
+        ], [self::where('w1', 'GET app_boom', \LogicException::class)]))->lanes;
 
-        static::assertSame(['h1', 'h2', 'w1'], array_map(static fn(Row $row): string => $row->key, $rows));
-        static::assertSame([false, false, true], array_map(static fn(Row $row): bool => $row->nested, $rows));
+        static::assertSame(['h1', 'h2', 'w1'], array_map(static fn(Lane $lane): string => $lane->key, $lanes));
+        static::assertSame([false, false, true], array_map(static fn(Lane $lane): bool => $lane->nested, $lanes));
     }
 
-    public function testTheTiles(): void
+    public function testAClassNotSeenBeforeThePeriodIsMarkedNew(): void
     {
-        $other = self::exception('ho', Aggregator::OTHER, 4, self::NOW - 7200);
+        $classes = [self::exception('h1', \RuntimeException::class, 2), self::exception('h2', \LogicException::class, 1), self::exception('ho', Aggregator::OTHER, 1)];
+        $where = [self::where('w1', 'GET app_boom', \LogicException::class)];
+
+        $lanes = self::lanes(self::build($classes, $where, seen: ['h1']))->lanes;
+
+        static::assertSame(['h1', 'h2', 'w1', 'ho'], array_map(static fn(Lane $lane): string => $lane->key, $lanes));
+        static::assertSame([null, 'New', null, null], array_map(static fn(Lane $lane): ?string => $lane->mark?->label, $lanes));
+        static::assertSame('info', $lanes[1]->mark?->tone);
+        static::assertSame('Not seen in the days kept before.', $lanes[1]->hint);
+        static::assertNull($lanes[0]->hint);
+    }
+
+    public function testNoClassIsMarkedNewWhenWhatCameBeforeIsNotKnown(): void
+    {
+        $lanes = self::lanes(self::build([self::exception('h1', \RuntimeException::class, 2)]))->lanes;
+
+        static::assertNull($lanes[0]->mark);
+    }
+
+    public function testOnlyTheListedClassesAreAskedAbout(): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 60; ++$i) {
+            $rows[] = self::exception('h' . $i, sprintf('App\E%03dException', $i), $i);
+        }
+        $rows[] = self::exception('ho', Aggregator::OTHER, 1);
+        $reader = self::reader($rows);
+
+        self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
+
+        static::assertCount(50, $reader->seenRequests[0][3]);
+        static::assertSame(['h60', 'h11'], [$reader->seenRequests[0][3][0], $reader->seenRequests[0][3][49]]);
+    }
+
+    public function testTheFigures(): void
+    {
         $view = self::build([
             self::exception('h1', \RuntimeException::class, 3, self::NOW - 300),
             self::exception('h2', \LogicException::class, 2, self::NOW - 90),
-        ], other: $other, series: [1, 0, 8], where: [
-            self::where('w1', 'GET app_boom', \RuntimeException::class),
-            self::where('w2', 'GET app_save', \LogicException::class),
-        ], whereKeyCount: 130, period: Period::OneDay);
+            self::exception('ho', Aggregator::OTHER, 4, self::NOW - 7200),
+        ], period: Period::OneDay);
 
-        static::assertSame([['Exceptions', '9', null, [1, 0, 8]], ['Classes', '3+', null, []], ['Last one', '1 min ago', null, []]], self::tiles($view));
+        static::assertSame([['Exceptions', '9', null], ['Classes', '3+', null], ['Last one', '1 min ago', null]], self::figures($view));
         static::assertSame(
             ['Errors your code did not recover from. The trace is in your logs.', 'Distinct kinds of error.', 'When the most recent one was thrown.'],
-            array_map(static fn(Tile $tile): string => $tile->definition, $view->tiles),
+            array_map(static fn(Figure $figure): ?string => $figure->hint, self::totals($view)->figures),
         );
-        static::assertSame([[null, null], [null, null], [null, null]], array_map(static fn(Tile $tile): array => [$tile->sort, $tile->table], $view->tiles));
-        static::assertSame([false, false, false], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
-        self::assertOnlyTilesAndTable($view);
+        static::assertTrue(self::totals($view)->tiles);
     }
 
-    public function testTheExceptionsTileCountsTheOtherLineAndDrawsTheSeries(): void
+    public function testTheExceptionsFigureCountsTheOtherLine(): void
     {
-        $view = self::build([self::exception('h1', \RuntimeException::class, 2)], other: self::exception('ho', Aggregator::OTHER, 1200), series: [0, 2, 1200]);
-
-        static::assertSame('1,202', $view->tiles[0]->value);
-        static::assertSame([0, 2, 1200], $view->tiles[0]->series?->values);
-        static::assertSame('1,200', self::build([], other: self::exception('ho', Aggregator::OTHER, 1200))->tiles[0]->value);
+        static::assertSame('1,202', self::figures(self::build([self::exception('h1', \RuntimeException::class, 2), self::exception('ho', Aggregator::OTHER, 1200)]))[0][1]);
+        static::assertSame('1,200', self::figures(self::build([self::exception('ho', Aggregator::OTHER, 1200)]))[0][1]);
     }
 
     public function testTheLastOneMayBeAnOtherException(): void
     {
-        $view = self::build([self::exception('h1', \RuntimeException::class, 1, self::NOW - 600)], other: self::exception('ho', Aggregator::OTHER, 1, self::NOW - 120));
+        $view = self::build([self::exception('h1', \RuntimeException::class, 1, self::NOW - 600), self::exception('ho', Aggregator::OTHER, 1, self::NOW - 120)]);
 
-        static::assertSame('2 min ago', $view->tiles[2]->value);
+        static::assertSame('2 min ago', self::figures($view)[2][1]);
     }
 
-    public function testTheClassesTileCountsTheClassesBehindTheOtherLine(): void
+    public function testTheClassesFigureCountsTheClassesBehindTheOtherLine(): void
     {
-        static::assertSame('2', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')])->tiles[1]->value);
-        static::assertSame('3+', self::build([self::exception('h1', 'A'), self::exception('h2', 'B')], other: self::exception('ho', Aggregator::OTHER))->tiles[1]->value);
-        static::assertSame('1+', self::build([], other: self::exception('ho', Aggregator::OTHER, 2))->tiles[1]->value);
+        static::assertSame('2', self::figures(self::build([self::exception('h1', 'A'), self::exception('h2', 'B')]))[1][1]);
+        static::assertSame('3+', self::figures(self::build([self::exception('h1', 'A'), self::exception('h2', 'B'), self::exception('ho', Aggregator::OTHER)]))[1][1]);
+        static::assertSame('1+', self::figures(self::build([self::exception('ho', Aggregator::OTHER, 2)]))[1][1]);
     }
 
-    public function testNoCheckShowsAndNoCulpritIsReadEvenWhenEveryCheckIsRaised(): void
+    /**
+     * @param list<array{string, string, ?string}> $expected label, value, label of its mark
+     */
+    #[DataProvider('stretchesBefore')]
+    public function testTheStretchBeforeIsCountedBesideThePeriod(Period $period, int $count, int $before, array $expected, ?string $tone, string $hint): void
     {
-        $reader = self::reader([self::exception('h1', \RuntimeException::class, 4)], where: [
+        $view = self::build([self::exception('h1', \RuntimeException::class, $count)], period: $period, before: $before);
+
+        static::assertSame($expected, \array_slice(self::figures($view), 0, 2));
+        static::assertSame($tone, self::totals($view)->figures[0]->mark?->tone);
+        static::assertSame($hint, self::totals($view)->figures[0]->hint);
+    }
+
+    /** @return iterable<string, array{Period, int, int, list<array{string, string, ?string}>, ?string, string}> */
+    public static function stretchesBefore(): iterable
+    {
+        $definition = 'Errors your code did not recover from. The trace is in your logs.';
+
+        yield 'more' => [Period::OneHour, 92, 58, [['Exceptions', '92', '↑ 59 %'], ['Hour before', '58', null]], 'bad', '59 % more than the hour before.'];
+        yield 'fewer' => [Period::SixHours, 30, 1200, [['Exceptions', '30', '↓ 98 %'], ['6 hours before', '1,200', null]], 'ok', '98 % fewer than the 6 hours before.'];
+        yield 'many more' => [Period::OneHour, 2400, 2, [['Exceptions', '2,400', '↑ 119,900 %'], ['Hour before', '2', null]], 'bad', '119,900 % more than the hour before.'];
+        yield 'as many' => [Period::OneHour, 7, 7, [['Exceptions', '7', null], ['Hour before', '7', null]], null, $definition];
+        yield 'nearly as many' => [Period::OneHour, 1000, 1001, [['Exceptions', '1,000', null], ['Hour before', '1,001', null]], null, $definition];
+        yield 'none before' => [Period::OneHour, 7, 0, [['Exceptions', '7', null], ['Hour before', '0', null]], null, $definition];
+    }
+
+    public function testTheStretchBeforeIsLeftOutWhenItIsNotKnown(): void
+    {
+        static::assertSame(['Exceptions', 'Classes', 'Last one'], array_column(self::figures(self::build([self::exception('h1', 'A')])), 0));
+        static::assertSame('What the hour before counted.', self::totals(self::build([self::exception('h1', 'A')], before: 3))->figures[1]->hint);
+    }
+
+    public function testTheOriginsSplitTheExceptionsByTheKindOfTheirEntryPoint(): void
+    {
+        $task = (new TaskKey('default', '28af6db0', 'app:cleanup', 'every 1 hour'))->toString();
+        $bar = self::origins(self::build([self::exception('h1', 'A', 9), self::exception('h2', 'B', 2), self::exception('ho', Aggregator::OTHER, 1)], [
+            self::where('w1', 'GET app_boom', 'A', 4),
+            self::where('w2', 'POST app_save', 'B', 2),
+            self::where('w3', 'App\Message\Send', 'A', 3, unitType: Entry::TYPE_MESSAGE),
+            self::where('w4', $task, 'A', 2, unitType: Entry::TYPE_TASK),
+            self::where('w5', 'GET app_unlisted', 'App\NotListedException', 0),
+        ]));
+
+        static::assertSame('info', $bar->tone);
+        static::assertSame(
+            [['first', 'Requests', 6, '6'], ['second', 'Messages', 3, '3'], ['third', 'Commands', 0, '0'], ['fourth', 'Scheduled tasks', 2, '2'], ['free', 'Other', 1, '1']],
+            array_map(static fn(SharePart $part): array => [$part->kind, $part->label, $part->count, $part->value], $bar->parts),
+        );
+    }
+
+    public function testTheOriginsHaveNoRestWhenEveryEntryPointIsKnown(): void
+    {
+        $bar = self::origins(self::build([self::exception('h1', 'A', 4)], [self::where('w1', 'app:work', 'A', 4, unitType: Entry::TYPE_COMMAND)]));
+
+        static::assertSame(['Requests', 'Messages', 'Commands', 'Scheduled tasks'], array_map(static fn(SharePart $part): string => $part->label, $bar->parts));
+        static::assertSame([0, 0, 4, 0], array_map(static fn(SharePart $part): int => $part->count, $bar->parts));
+    }
+
+    public function testTheCardsStandOverTheLanes(): void
+    {
+        $view = self::build([self::exception('h1', 'A')]);
+
+        static::assertCount(2, $view->detail);
+        static::assertInstanceOf(DetailRow::class, $view->detail[0]);
+        static::assertSame(
+            [['exceptions-totals', 'Totals', 2, true, false], ['exceptions-origin', 'Thrown from', 2, true, false]],
+            array_map(static fn(DetailCard $card): array => [$card->key, $card->title, $card->weight, $card->untitled, $card->aside], self::cards($view)),
+        );
+        static::assertInstanceOf(Lanes::class, $view->detail[1]);
+    }
+
+    public function testNoCheckShowsEvenWhenEveryCheckIsRaised(): void
+    {
+        $reader = self::reader([self::exception('h1', \RuntimeException::class, 4)], [
             self::where('w1', 'app:work', \RuntimeException::class, 1, unitType: Entry::TYPE_COMMAND),
             self::where('w2', 'App\Message\Send', \RuntimeException::class, 1, unitType: Entry::TYPE_MESSAGE),
             self::where('w3', 'GET app_boom', \RuntimeException::class, 2),
         ], totals: self::raising(...array_keys(self::RAISING)));
         $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
 
-        static::assertSame([Family::Exception, Family::ExceptionWhere], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
+        static::assertSame([], $reader->queries);
         static::assertCount(1, $reader->totalRequests);
-        static::assertSame([null, null, null], array_map(static fn(Tile $tile): ?Tag => $tile->tag, $view->tiles));
-        self::assertOnlyTilesAndTable($view);
+        static::assertSame([], $view->tiles);
+        static::assertNull(self::totals($view)->figures[0]->mark);
     }
 
     public function testTheViewCarriesTheRaisedChecks(): void
@@ -330,75 +461,90 @@ final class ExceptionsScreenTest extends TestCase
         static::assertTrue($view->raised->has('tasks.failed'));
     }
 
-    public function testAScreenWithOnlyTheOtherLineIsNotEmptyAndReadsNoPlace(): void
+    public function testAScreenWithOnlyTheOtherLineIsNotEmpty(): void
     {
-        $reader = self::reader([], other: self::exception('ho', Aggregator::OTHER, 3), where: [self::where('w1', 'GET app_boom', Aggregator::OTHER, 3)]);
-        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'count', 'desc');
+        $view = self::build([self::exception('ho', Aggregator::OTHER, 3)], [self::where('w1', 'GET app_boom', Aggregator::OTHER, 3)]);
 
         static::assertFalse($view->isEmpty());
-        static::assertSame([Family::Exception], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries));
-        static::assertSame([['ho', false]], array_map(static fn(Row $row): array => [$row->key, $row->nested], $view->tables[0]->rows));
-        static::assertSame(['3', '1+'], [$view->tiles[0]->value, $view->tiles[1]->value]);
+        static::assertSame([['ho', false]], array_map(static fn(Lane $lane): array => [$lane->key, $lane->nested], self::lanes($view)->lanes));
+        static::assertSame(['3', '1+'], [self::figures($view)[0][1], self::figures($view)[1][1]]);
         static::assertTrue(self::build([])->isEmpty());
     }
 
-    /** @return list<array{string, string, ?string, list<int>}> label, value, tone of its tag, series */
-    private static function tiles(ScreenView $view): array
+    private static function lanes(ScreenView $view): Lanes
     {
-        return array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag?->tone, $tile->series?->values ?? []], $view->tiles);
+        $lanes = $view->detail[1] ?? null;
+        static::assertInstanceOf(Lanes::class, $lanes);
+
+        return $lanes;
     }
 
-    private static function assertOnlyTilesAndTable(ScreenView $view): void
+    /** @return list<DetailCard> */
+    private static function cards(ScreenView $view): array
     {
-        static::assertCount(1, $view->tables);
+        $row = $view->detail[0] ?? null;
+        static::assertInstanceOf(DetailRow::class, $row);
+        $cards = [];
+        foreach ($row->items as $card) {
+            static::assertInstanceOf(DetailCard::class, $card);
+            $cards[] = $card;
+        }
+
+        return $cards;
+    }
+
+    private static function totals(ScreenView $view): FigureList
+    {
+        $list = self::cards($view)[0]->zones[0]->parts[0];
+        static::assertInstanceOf(FigureList::class, $list);
+
+        return $list;
+    }
+
+    private static function origins(ScreenView $view): ShareBar
+    {
+        $bar = self::cards($view)[1]->zones[0]->parts[0];
+        static::assertInstanceOf(ShareBar::class, $bar);
+
+        return $bar;
+    }
+
+    /** @return list<array{string, string, ?string}> label, value, label of its mark */
+    private static function figures(ScreenView $view): array
+    {
+        return array_map(static fn(Figure $figure): array => [$figure->label, $figure->value, $figure->mark?->label], self::totals($view)->figures);
+    }
+
+    /** @return array<string, string> */
+    private static function texts(Lane $lane): array
+    {
+        return array_map(static fn(Cell $cell): string => $cell->text, $lane->cells);
     }
 
     /**
-     * @param list<ReportRow> $rows
-     * @param list<int>       $series
-     * @param list<ReportRow> $where
+     * @param list<KeyTimeline> $classes
+     * @param list<KeyTimeline> $where
+     * @param ?list<string>     $seen
      */
-    private static function build(
-        array $rows,
-        ?ReportRow $other = null,
-        array $series = [],
-        array $where = [],
-        ?ReportRow $whereOther = null,
-        ?int $whereKeyCount = null,
-        Period $period = Period::OneHour,
-    ): ScreenView {
-        return self::screen()->build(self::reader($rows, $other, $series, $where, $whereOther, $whereKeyCount), $period, self::NOW, 'count', 'desc');
+    private static function build(array $classes, array $where = [], Period $period = Period::OneHour, ?array $seen = null, ?int $before = null): ScreenView
+    {
+        return self::screen()->build(self::reader($classes, $where, seen: $seen, before: $before), $period, self::NOW, 'count', 'desc');
     }
 
     /**
-     * @param list<ReportRow>            $rows
-     * @param list<int>                  $series
-     * @param list<ReportRow>            $where
+     * @param list<KeyTimeline>          $classes
+     * @param list<KeyTimeline>          $where
      * @param array<string, MetricValue> $totals metric type => total, for the checks
+     * @param ?list<string>              $seen
      */
-    private static function reader(
-        array $rows,
-        ?ReportRow $other = null,
-        array $series = [],
-        array $where = [],
-        ?ReportRow $whereOther = null,
-        ?int $whereKeyCount = null,
-        array $totals = [],
-    ): FixedReader {
-        $all = [...$rows, ...($other === null ? [] : [$other])];
-        $total = new MetricValue(
-            array_sum(array_map(static fn(ReportRow $row): int => $row->count(Metric::EXCEPTION_COUNT), $all)),
-            0.0,
-            (float) max([0, ...array_map(static fn(ReportRow $row): float => $row->max(Metric::EXCEPTION_COUNT), $all)]),
-        );
-        $exceptions = new Report($rows, $other, \count($rows), $series === [] ? null : new Series($series, self::NOW, 60), $all === [] ? [] : [Metric::EXCEPTION_COUNT => $total]);
-        $places = new Report($where, $whereOther, $whereKeyCount ?? \count($where));
+    private static function reader(array $classes, array $where = [], array $totals = [], ?array $seen = null, ?int $before = null): FixedReader
+    {
+        $reader = new FixedReader(totals: $totals);
+        $reader->keyTimelines = array_filter([Metric::EXCEPTION_COUNT => $classes, Metric::EXCEPTION_WHERE_COUNT => $where]);
+        $reader->seen = $seen;
+        $reader->before = $before === null ? null : array_filter([Metric::EXCEPTION_COUNT => $before === 0 ? null : new MetricValue($before, 0.0, 0.0)]);
 
-        return new FixedReader(static fn(ReportQuery $query): Report => match ($query->family) {
-            Family::Exception => $exceptions,
-            Family::ExceptionWhere => $places,
-            default => new Report(),
-        }, totals: $totals);
+        return $reader;
     }
 
     /** @return array<string, MetricValue> */
@@ -433,15 +579,15 @@ final class ExceptionsScreenTest extends TestCase
         ]);
     }
 
-    private static function exception(string $hash, string $class, int $count = 1, int $last = self::NOW): ReportRow
+    /** @param ?array<int, int> $counts rank of the bucket => its count, the whole count in the last bucket by default */
+    private static function exception(string $hash, string $class, int $count = 1, int $last = self::NOW, ?array $counts = null): KeyTimeline
     {
-        return new ReportRow($hash, $class, $class, [Metric::EXCEPTION_COUNT => new MetricValue($count, 0.0, (float) $last)]);
+        return new KeyTimeline($hash, $class, $counts ?? array_filter([59 => $count]), (float) $last);
     }
 
-    private static function where(string $hash, string $entryPoint, string $class, int $count = 1, int $last = self::NOW, string $unitType = Entry::TYPE_REQUEST): ReportRow
+    /** @param ?array<int, int> $counts */
+    private static function where(string $hash, string $entryPoint, string $class, int $count = 1, int $last = self::NOW, string $unitType = Entry::TYPE_REQUEST, ?array $counts = null): KeyTimeline
     {
-        $key = $unitType . Entry::KEY_SEPARATOR . $entryPoint . Entry::KEY_SEPARATOR . $class;
-
-        return new ReportRow($hash, $key, $key, [Metric::EXCEPTION_WHERE_COUNT => new MetricValue($count, 0.0, (float) $last)]);
+        return new KeyTimeline($hash, $unitType . Entry::KEY_SEPARATOR . $entryPoint . Entry::KEY_SEPARATOR . $class, $counts ?? array_filter([59 => $count]), (float) $last);
     }
 }

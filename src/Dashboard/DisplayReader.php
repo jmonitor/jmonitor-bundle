@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard;
 
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
@@ -54,6 +55,21 @@ final class DisplayReader implements ReaderInterface
     public function timeline(Period $period, int $now, array $metricTypes): Timeline
     {
         return $this->timelines[serialize([$period, $now, $metricTypes])] ??= $this->guarded(fn(): Timeline => $this->reader->timeline($period, $now, $metricTypes));
+    }
+
+    public function keyTimelines(Period $period, int $now, array $metricTypes): KeyTimelines
+    {
+        return $this->guarded(fn(): KeyTimelines => $this->reader->keyTimelines($period, $now, $metricTypes));
+    }
+
+    public function before(Period $period, int $now, array $metricTypes): ?Totals
+    {
+        return $this->guarded(fn(): ?Totals => $this->reader->before($period, $now, $metricTypes));
+    }
+
+    public function seenBefore(Period $period, int $now, string $metricType, array $hashes): ?array
+    {
+        return $this->guarded(fn(): ?array => $this->reader->seenBefore($period, $now, $metricType, $hashes));
     }
 
     public function failed(): bool
