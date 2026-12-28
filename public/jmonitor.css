@@ -4596,11 +4596,13 @@ body.jm .jm-table-wrap {
     stroke-linejoin: round;
 }
 
-.jm-plot__line--average {
+.jm-plot__line--average,
+.jm-plot__line--handled {
     stroke: var(--jm-primary);
 }
 
 .jm-plot__line--p95,
+.jm-plot__line--sent,
 .jm-plot__line--delete {
     stroke: var(--jm-text);
 }
@@ -4745,6 +4747,8 @@ body.jm .jm-table-wrap {
 
 .jm-plot__mark--average,
 .jm-plot__mark--p95,
+.jm-plot__mark--handled,
+.jm-plot__mark--sent,
 .jm-plot__mark--limit,
 .jm-plot__mark--select,
 .jm-plot__mark--insert,
@@ -4759,6 +4763,7 @@ body.jm .jm-table-wrap {
 }
 
 .jm-plot__mark--p95,
+.jm-plot__mark--sent,
 .jm-plot__mark--delete {
     border-top-color: var(--jm-text);
 }
@@ -5690,18 +5695,15 @@ body.jm .jm-modal .jm-table-wrap {
     scroll-margin-top: 12px;
 }
 
-.jm-mchecks--warn,
-.jm-mtally--warn {
+.jm-mchecks--warn {
     border-color: var(--jm-warn-border);
 }
 
-.jm-mchecks--bad,
-.jm-mtally--bad {
+.jm-mchecks--bad {
     border-color: var(--jm-bad-border);
 }
 
-.jm .jm-mchecks__count,
-.jm .jm-mtally__tag {
+.jm .jm-mchecks__count {
     flex: none;
     margin-left: auto;
 }
@@ -5760,8 +5762,7 @@ body.jm .jm-modal .jm-table-wrap {
     overflow-wrap: anywhere;
 }
 
-.jm-mtotals > .jm-card__body,
-.jm-mtally > .jm-card__body {
+.jm-mtotals > .jm-card__body {
     gap: 4px;
 }
 
@@ -5795,19 +5796,6 @@ body.jm .jm-modal .jm-table-wrap {
 
 .jm .jm-mtotals__value--bad {
     color: var(--jm-bad);
-}
-
-.jm .jm-mtally__status {
-    color: var(--jm-muted);
-    font-size: 14px;
-    line-height: 28px;
-}
-
-.jm .jm-mtally__reason {
-    color: var(--jm-text);
-    font-size: 13px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
 }
 
 .jm-lanes__head {
@@ -6277,6 +6265,140 @@ body.jm .jm-modal .jm-table-wrap {
 }
 
 .jm-track-keys__swatch {
+    flex: none;
+}
+
+.jm-pulse {
+    display: block;
+    width: 100%;
+    height: 26px;
+}
+
+.jm-pulse__rail {
+    fill: none;
+    stroke: var(--jm-text);
+    stroke-opacity: .12;
+    stroke-width: 1;
+}
+
+.jm-pulse__bar {
+    fill: var(--jm-primary);
+    fill-opacity: .62;
+}
+
+.jm-pulse__bar--warn {
+    fill: var(--jm-card-dot-warn);
+    fill-opacity: 1;
+}
+
+.jm-pulse__bar--bad,
+.jm-pulse__flag {
+    fill: var(--jm-card-dot-bad);
+    fill-opacity: 1;
+}
+
+.jm-part .jm-table--tracks tr > :first-child {
+    width: 22%;
+    min-width: 200px;
+}
+
+.jm-part .jm-table--tracks .jm-col-track {
+    width: 25%;
+    min-width: 240px;
+}
+
+.jm .jm-code-detail {
+    display: block;
+    color: var(--jm-muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+}
+
+.jm .jm-part__badge {
+    flex: none;
+}
+
+.jm-modal__lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 20px;
+}
+
+.jm .jm-modal__lead > .jm-drow {
+    flex: 3 1 0;
+    min-width: min(100%, 520px);
+    margin: 0;
+}
+
+.jm-modal__lead > .jm-mchecks {
+    flex: 1 1 0;
+    min-width: min(100%, 244px);
+}
+
+.jm .jm-modal__lead > .jm-mchecks:only-child > .jm-mchecks__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+}
+
+.jm-mtally {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 0 var(--jm-card-gutter) 10px;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.jm .jm-mtally__label,
+.jm .jm-mtally__name,
+.jm .jm-mtally__status {
+    color: var(--jm-muted);
+    font-weight: 400;
+}
+
+.jm .jm-mtally__tag {
+    flex: none;
+    margin: 0;
+}
+
+.jm .jm-mtally__figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 22px;
+    min-width: 0;
+    margin: 0 0 0 8px;
+}
+
+.jm-mtally__figure {
+    display: flex;
+    gap: 7px;
+    min-width: 0;
+}
+
+.jm .jm-mtally__name {
+    overflow-wrap: anywhere;
+}
+
+.jm .jm-mtally__value {
+    margin: 0;
+    color: var(--jm-text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+.jm .jm-mtally__figure--zero > .jm-mtally__value {
+    color: var(--jm-faint);
+}
+
+.jm .jm-mtally__reason {
+    color: var(--jm-text);
+    overflow-wrap: anywhere;
+}
+
+.jm-plot__state {
     flex: none;
 }
 
@@ -7100,7 +7222,8 @@ body.jm .jm-tv {
         stroke: CanvasText;
     }
 
-    .jm-plot__line--average {
+    .jm-plot__line--average,
+    .jm-plot__line--handled {
         stroke: Highlight;
     }
 
@@ -7174,8 +7297,29 @@ body.jm .jm-tv {
     }
 
     .jm-track,
+    .jm-pulse,
+    .jm-plot__state,
     .jm-track-keys__swatch {
         forced-color-adjust: none;
+    }
+
+    .jm-pulse__rail {
+        stroke: CanvasText;
+        stroke-opacity: .2;
+    }
+
+    .jm-pulse__bar {
+        fill: GrayText;
+        fill-opacity: 1;
+    }
+
+    .jm-pulse__bar--warn {
+        fill: Highlight;
+    }
+
+    .jm-pulse__bar--bad,
+    .jm-pulse__flag {
+        fill: CanvasText;
     }
 
     .jm-track__rail {
@@ -7219,6 +7363,8 @@ body.jm .jm-tv {
 
     .jm-plot__mark--average,
     .jm-plot__mark--p95,
+    .jm-plot__mark--handled,
+    .jm-plot__mark--sent,
     .jm-plot__mark--limit {
         border-top-color: CanvasText;
         background: none;

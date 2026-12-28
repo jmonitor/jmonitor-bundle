@@ -13,13 +13,22 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\ApplicationChecks;
 use Jmonitor\JmonitorBundle\Dashboard\Check\RaisedChecks;
 use Jmonitor\JmonitorBundle\Dashboard\DigestContext;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\DetailFigures;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Plot;
+use Jmonitor\JmonitorBundle\Dashboard\View\PlotSeries;
+use Jmonitor\JmonitorBundle\Dashboard\View\Pulse;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -43,6 +52,9 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     private const CHECK = 'messages.failed';
 
     private const HANDLED = 'Times a worker handled a message, failed and retried attempts included.';
+    private const SENT = 'Messages put in a transport. Above Handled, the workers do not keep up.';
+    private const FAILED = 'Messages that failed for good, without a retry left.';
+    private const RETRIED = 'Attempts that failed and were tried again.';
 
     /**
      * @param bool                  $messenger whether Messenger is enabled
@@ -98,14 +110,23 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $report = $reader->read(new ReportQuery($period, $now, Family::Message));
 
         $messages = self::sorted($this->all($reader, $period, $now, $report), $sort, $direction);
-        $rows = array_map(static fn(array $message): Row => self::row($message, $now), \array_slice($messages, 0, self::LIMIT));
-        if ($report->other !== null) {
-            $rows[] = self::row($this->message($report->other), $now, true);
-        }
+        $shown = \array_slice($messages, 0, self::LIMIT);
+        $other = $report->other === null ? [] : [$this->message($report->other)];
+        $pulses = Pulses::read($reader, $period, $now, [Metric::MESSAGE_DURATION, Metric::MESSAGE_FAILED, Metric::MESSAGE_RETRIED], array_map(static fn(array $message): string => $message['row']->hash, [...$shown, ...$other]));
+        $pulse = fn(array $message): Pulse => $pulses->of([$message['row']->hash], Metric::MESSAGE_DURATION, false, ['handled', 'handled'], $this->problems(), 'Handled');
+        $rows = [
+            ...array_map(static fn(array $message): Row => self::row($message, $now, pulse: $pulse($message)), $shown),
+            ...array_map(static fn(array $message): Row => self::row($message, $now, true, $pulse($message)), $other),
+        ];
+        $flow = $this->flow($reader, $period, $now, $report);
 
         return new ScreenView(
             tables: [new Table('messages', 'Messages', [
                 new Column('message', 'Message', false, 'message'),
+                new Column('track', 'Activity', false, scale: $pulses->scale([
+                    'bar' => 'Handled per ' . $pulses->interval(),
+                    ...$this->problemKeys(),
+                ])),
                 new Column('sent', 'Sent', sort: 'sent', definition: 'Messages put in a transport.'),
                 new Column('handled', 'Handled', sort: 'handled', definition: self::HANDLED),
                 new Column('avg', 'Avg', sort: 'avg'),
@@ -115,7 +136,86 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
                 new Column('problems', 'Problems', false, 'problems'),
             ], $rows, max(0, \count($messages) - self::LIMIT), 'message', titled: false, wide: true)],
             tiles: $this->tiles($report),
+            detail: $flow === null ? [] : [$flow],
         );
+    }
+
+    /** @return array<string, array{'warn'|'bad', string}> metric type => the tone and the word of what goes wrong with a message, the worst first */
+    private function problems(): array
+    {
+        return [
+            ...($this->checks->isIgnored(self::CHECK) ? [] : [Metric::MESSAGE_FAILED => ['bad', 'failed']]),
+            Metric::MESSAGE_RETRIED => ['warn', 'retried'],
+        ];
+    }
+
+    /** @return array<'warn'|'bad', string> the word of each tone, the worst last */
+    private function problemKeys(): array
+    {
+        return array_reverse(array_map(static fn(array $problem): string => ucfirst($problem[1]), array_column($this->problems(), null, 0)));
+    }
+
+    /** What was sent beside what the workers handled, bucket by bucket: null when nothing was. */
+    private function flow(ReaderInterface $reader, Period $period, int $now, Report $report): ?DetailCard
+    {
+        $count = static fn(string $type): int => $report->totals[$type]->count ?? 0;
+
+        if ($count(Metric::MESSAGE_SENT) + $count(Metric::MESSAGE_DURATION) === 0) {
+            return null;
+        }
+
+        $timeline = $reader->timeline($period, $now, [Metric::MESSAGE_SENT, Metric::MESSAGE_DURATION, ...array_keys($this->problems())]);
+        $interval = DetailFigures::interval($timeline->bucketSeconds);
+        $sent = $timeline->counts(Metric::MESSAGE_SENT);
+        $last = \count($sent) - 1;
+        $peak = max([0, ...$sent]);
+        $fullest = (int) array_search($peak, array_reverse($sent, true), true);
+        $marks = [];
+
+        for ($rank = 0; $rank <= $last; ++$rank) {
+            $told = [];
+
+            foreach ($this->problems() as $type => [$tone, $word]) {
+                $failed = $timeline->at($type, $rank)->count ?? 0;
+
+                if ($failed > 0) {
+                    $told[] = Format::number($failed) . ' ' . $word;
+                    $marks[$rank] ??= ['tone' => $tone, 'text' => ''];
+                }
+            }
+
+            if (isset($marks[$rank])) {
+                $marks[$rank]['text'] = implode(' · ', $told);
+            }
+        }
+
+        $failed = $count(Metric::MESSAGE_FAILED);
+        $retried = $count(Metric::MESSAGE_RETRIED);
+
+        return new DetailCard('messages-flow', 'Messages sent and handled', [
+            new DetailZone([
+                new BigValue('Handled', Format::number($count(Metric::MESSAGE_DURATION)), labelled: true, hint: self::HANDLED),
+                new FigureList([
+                    new Figure('Sent', Format::number($count(Metric::MESSAGE_SENT)), self::SENT),
+                    new Figure('Peak', Format::number($peak) . ' sent', 'The most messages sent in one ' . $interval . '.', detail: $peak === 0 ? null : DetailFigures::bucketAge($timeline->lastBucket, $timeline->bucketSeconds, $last - $fullest, $now)),
+                    new Figure('Failed', Format::number($failed), self::FAILED, badge: $failed > 0 ? $this->checks->severity(self::CHECK)?->tone() : null),
+                    new Figure('Retried', Format::number($retried), self::RETRIED, badge: $retried > 0 ? 'warn' : null),
+                ]),
+            ]),
+            new DetailZone([new Plot(
+                'messages-flow',
+                'Messages sent and handled',
+                Plot::LINES,
+                [
+                    new PlotSeries('handled', 'Handled', $timeline->counts(Metric::MESSAGE_DURATION), filled: true),
+                    new PlotSeries('sent', 'Sent', $sent),
+                ],
+                $timeline->lastBucket,
+                $timeline->bucketSeconds,
+                problems: $marks,
+                problemKeys: $this->problemKeys(),
+            )], weight: 3),
+        ], hint: 'Messages put in a transport and messages a worker handled, per ' . $interval . '.');
     }
 
     public function hasDigest(): bool
@@ -197,12 +297,12 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
         $severity = $failed > 0 ? $this->checks->severity(self::CHECK) : null;
 
         return [
-            new Tile('Sent', Format::number($report->totals[Metric::MESSAGE_SENT]->count ?? 0), 'Messages put in a transport. Above Handled, the workers do not keep up.'),
+            new Tile('Sent', Format::number($report->totals[Metric::MESSAGE_SENT]->count ?? 0), self::SENT),
             new Tile('Handled', Format::number($report->totals[Metric::MESSAGE_DURATION]->count ?? 0), self::HANDLED),
             new Tile(
                 'Failed',
                 Format::number($failed),
-                'Messages that failed for good, without a retry left.',
+                self::FAILED,
                 $severity === null ? null : new Tag($severity->label(), $severity->tone()),
                 sort: $severity === null ? null : $this->id() . '.problems',
                 table: $severity === null ? null : 'messages',
@@ -229,13 +329,14 @@ final class MessagesSection implements SectionInterface, BlockSourceInterface, D
     }
 
     /** @param Message $message */
-    private static function row(array $message, int $now, bool $other = false): Row
+    private static function row(array $message, int $now, bool $other = false, ?Pulse $pulse = null): Row
     {
         $handled = $message['handled'] > 0;
         $duration = static fn(float $ms): Cell => $handled ? new Cell(Format::duration($ms)) : new Cell(self::NONE, 'zero');
 
         return new Row($message['row']->hash, [
             'message' => $other ? new Cell(self::OTHER_MESSAGES) : new Cell($message['row']->key, kind: 'code'),
+            ...($pulse === null ? [] : ['track' => Cell::pulse($pulse)]),
             'sent' => new Cell(Format::number($message['sent'])),
             'handled' => new Cell(Format::number($message['handled']), $handled ? null : 'zero'),
             'avg' => $duration($message['avg']),

@@ -127,6 +127,27 @@ final class PlotTest extends TestCase
         static::assertSame([], self::area([1])->times());
     }
 
+    public function testTheStripCentresACellOnEachBucketWhereSomethingWentWrongTheTallerTheWorse(): void
+    {
+        $plot = new Plot('flow', 'Messages', Plot::LINES, [new PlotSeries('handled', 'Handled', [4, 0, 2, 6, 1], filled: true), new PlotSeries('sent', 'Sent', [4, 1, 2, 5, 1])], self::LAST, 60, problems: [
+            0 => ['tone' => 'warn', 'text' => '1 retried'],
+            3 => ['tone' => 'bad', 'text' => '2 failed · 1 retried'],
+            9 => ['tone' => 'bad', 'text' => 'outside the period'],
+        ], problemKeys: ['warn' => 'Retried', 'bad' => 'Failed']);
+
+        static::assertSame([
+            ['x' => -4.0, 'y' => 1.5, 'height' => 7, 'tone' => 'warn'],
+            ['x' => 446.0, 'y' => 0, 'height' => 10, 'tone' => 'bad'],
+        ], $plot->cells());
+        static::assertSame(142.0, $plot->stripGap());
+        static::assertSame(['Handled 4 · Sent 4 · 1 retried', 'Handled 0 · Sent 1', 'Handled 6 · Sent 5 · 2 failed · 1 retried'], array_column([$plot->points()[0], $plot->points()[1], $plot->points()[3]], 1));
+    }
+
+    public function testAPlotWithoutProblemHasNoCell(): void
+    {
+        static::assertSame([], self::area([1, 2, 3])->cells());
+    }
+
     /** @param list<int> $values */
     private static function area(array $values): Plot
     {

@@ -10,7 +10,7 @@ final class Section
      * @param list<Block>                 $blocks
      * @param string                      $sort    the sort applied to its table
      * @param array<string, 'asc'|'desc'> $sorts   sort id => default direction
-     * @param list<Block>                 $tallies the tallies that end its row of tiles
+     * @param list<Block>                 $tallies the tallies it tells under its title
      */
     public function __construct(
         public readonly string $id,

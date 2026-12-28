@@ -21,6 +21,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 
 /**
  * The blocks of a screen laid out as its detail: what it found and its figures aside, its tables and its cards in the main column.
+ * A screen of sections has nothing aside: its checks stand in the first row of its main column, and a section tells no totals.
  *
  * @phpstan-type Check array{line: CheckLine, sort: ?string, anchor: ?string}
  * @phpstan-type Totals array{id: string, title: string, tiles: non-empty-list<Tile>}
@@ -29,8 +30,7 @@ final class Modal
 {
     /**
      * @param list<Check>  $checks  the raised checks, each with the sort and the anchor of the table that lists what raised it
-     * @param list<Totals> $totals  the figures, one group per section, but those a screen tells in its cards
-     * @param list<Block>  $tallies
+     * @param list<Totals> $totals  the figures, but those a screen tells in its cards
      * @param list<Block>  $main    the tables, the sections reduced to theirs, and whatever stands in their place
      * @param bool         $wide    whether one of its tables, its lanes or its sheets need the whole width
      * @param ?ComponentHead        $head      of a component of the stack, told by the head of the modal
@@ -39,11 +39,12 @@ final class Modal
      * @param list<DetailCard>      $cards     the cards of that component that stand aside
      * @param bool                  $checked   whether that component told its checks, were it that none is raised
      * @param bool                  $checking  whether those checks still wait for a value being read
+     * @param bool                  $led       whether its checks stand in the first row of its main column
+     * @param ?Block                $beside    the row of cards those checks stand beside
      */
     private function __construct(
         public readonly array $checks,
         public readonly array $totals,
-        public readonly array $tallies,
         public readonly array $main,
         public readonly bool $wide,
         public readonly ?ComponentHead $head = null,
@@ -52,14 +53,16 @@ final class Modal
         public readonly array $cards = [],
         public readonly bool $checked = false,
         public readonly bool $checking = false,
+        public readonly bool $led = false,
+        public readonly ?Block $beside = null,
     ) {}
 
     public static function of(Page $page): self
     {
         $checks = [];
         $totals = [];
-        $tallies = [];
         $main = [];
+        $composed = false;
         $wide = false;
         $first = null;
         $head = null;
@@ -133,6 +136,7 @@ final class Modal
                 continue;
             }
 
+            $composed = true;
             $kept = [];
             $tabled = false;
 
@@ -154,18 +158,21 @@ final class Modal
                         $checks[] = ['line' => $tile->check, 'sort' => $tile->sort, 'anchor' => $tabled ? 'jm-' . $section->id : null];
                     }
                 }
-
-                $totals[] = ['id' => $section->id, 'title' => $section->title, 'tiles' => $inner->content];
             }
 
-            array_push($tallies, ...$section->tallies);
-
-            if ($kept !== []) {
-                $main[] = Block::section(new Section($section->id, $section->title, $kept, $section->sort, $section->direction, $section->sorts));
+            if ($kept !== [] || $section->tallies !== []) {
+                $main[] = Block::section(new Section($section->id, $section->title, $kept, $section->sort, $section->direction, $section->sorts, $section->tallies));
             }
         }
 
-        return new self($checks, $totals, $tallies, $main, $wide || $head !== null, $head, $instances, $findings, $cards, $checked, $checking);
+        $led = $composed && $checks !== [];
+        $beside = null;
+
+        if ($led && ($main[0] ?? null)?->content instanceof DetailRow) {
+            $beside = array_shift($main);
+        }
+
+        return new self($checks, $totals, $main, $wide || $head !== null, $head, $instances, $findings, $cards, $checked, $checking, $led, $beside);
     }
 
     /** @return 'ok'|'warn'|'bad'|'unknown' the tone of the worst check it tells, or the one of its component */
@@ -176,7 +183,7 @@ final class Modal
 
     public function hasAside(): bool
     {
-        return $this->checks !== [] || $this->totals !== [] || $this->tallies !== [] || $this->checked || $this->cards !== [];
+        return ($this->checks !== [] && !$this->led) || $this->totals !== [] || $this->checked || $this->cards !== [];
     }
 
     /**

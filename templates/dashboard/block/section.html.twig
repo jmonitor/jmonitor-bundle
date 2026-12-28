@@ -2,10 +2,48 @@
 {% set section = block.content %}
 {% set title_id = 'jm-section-' ~ section.id ~ '-title' %}
 {% set heading = in_modal ? 'h3' : 'h2' %}
+{% set tabled = section.blocks|filter(inner => inner.type == 'table' and inner.state.value == 'ready')|first %}
+{% set badge = tabled ? tabled.content.badge : null %}
+{% set scale = tabled ? ((tabled.content.columns|filter(column => column.scale is not null)|first).scale ?? null) : null %}
 <section class="jm-part jm-card" id="jm-{{ section.id }}" aria-labelledby="{{ title_id }}">
     <div class="jm-card__head">
         <{{ heading }} class="jm-card__title jm-part__title" id="{{ title_id }}">{{ section.title }}</{{ heading }}>
+{% if badge is not null %}
+        <span class="jm-tag jm-part__badge{{ badge.tone is not null ? ' jm-tag--' ~ badge.tone }}"{% if badge.hint is not null %} title="{{ badge.hint }}"{% endif %}>{{ badge.text }}</span>{% if badge.hint is not null %}<span class="jm-visually-hidden"> {{ badge.hint }}</span>{% endif %}
+
+{% endif %}
+{% if scale is not null %}
+        {{ include('@Jmonitor/dashboard/_track_keys.html.twig', {scale: scale}, with_context = false) }}
+{% endif %}
     </div>
+{% for ending in section.tallies %}
+{% set tally = ending.content %}
+{% set tally_id = 'jm-' ~ section.id ~ '-tally-' ~ loop.index %}
+{% set told = tally.tone is not null and tally.definition is not same as('') %}
+    <div class="jm-mtally{{ tally.tone is not null ? ' jm-mtally--' ~ tally.tone }}" role="group" aria-labelledby="{{ tally_id }}"{% if tally.definition is not same as('') %} title="{{ tally.definition }}"{% endif %}{% if ending.reading %} data-jm-reading{% endif %}>
+        <span class="jm-mtally__label" id="{{ tally_id }}">{{ tally.label }}</span>
+{% if tally.tag is not null %}
+        <span class="jm-tag{{ tally.tone is not null ? ' jm-tag--' ~ tally.tone }} jm-mtally__tag">{{ tally.tag }}</span>
+{% endif %}
+{% if tally.figures is not empty %}
+        <dl class="jm-mtally__figures">
+{% for figure in tally.figures %}
+            <div class="jm-mtally__figure{{ figure.muted ? ' jm-mtally__figure--zero' }}" data-jm-figure="{{ figure.name }}" data-jm-value="{{ figure.missing ? '' : figure.value }}"{% if figure.hint is not null %} title="{{ figure.hint }}"{% endif %}>
+                <dt class="jm-mtally__name">{{ figure.name }}</dt>
+                <dd class="jm-mtally__value">{% if figure.missing and figure.hint is not null %}<span aria-hidden="true">{{ figure.value }}</span> <span class="jm-visually-hidden">{{ figure.hint }}</span>{% else %}{{ figure.value }}{% endif %}</dd>
+            </div>
+{% endfor %}
+        </dl>
+{% if told %}
+        <span class="jm-visually-hidden">{{ tally.definition }}</span>
+{% endif %}
+{% elseif tally.status is not null %}
+        <span class="jm-mtally__status">{{ tally.status }}</span>
+{% elseif told %}
+        <span class="jm-mtally__reason">{{ tally.definition }}</span>
+{% endif %}
+    </div>
+{% endfor %}
 {% if section.blocks is not empty %}
     <div class="jm-card__body jm-part__body">
 {% for inner in section.blocks %}

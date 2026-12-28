@@ -1,0 +1,20 @@
+{% autoescape 'html' %}
+{% set track_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHT') %}
+{% set track_band = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::BAND') %}
+{% set track_heights = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHTS') %}
+{% set pulse_floors = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Pulse::FLOORS') %}
+{% set pulse_flag = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Pulse::FLAG') %}
+{% set pulsed = scale.keys.bar is defined %}
+<ul class="jm-track-keys" aria-hidden="true">
+{% for kind, word in scale.keys %}
+{% if kind == 'bar' %}
+    <li class="jm-track-keys__key"><svg class="jm-track-keys__swatch" width="19" height="{{ track_height }}" viewBox="0 0 19 {{ track_height }}" focusable="false"><rect class="jm-pulse__bar" y="{{ track_height - 6 }}" width="5" height="6"/><rect class="jm-pulse__bar" x="7" y="{{ track_height - 13 }}" width="5" height="13"/><rect class="jm-pulse__bar" x="14" y="{{ track_height - 9 }}" width="5" height="9"/></svg>{{ word }}</li>
+{% elseif pulsed %}
+    <li class="jm-track-keys__key"><svg class="jm-track-keys__swatch" width="6" height="{{ track_height }}" viewBox="0 0 6 {{ track_height }}" focusable="false">{% if kind == 'bad' %}<rect class="jm-pulse__flag" width="6" height="{{ pulse_flag }}"/>{% endif %}<rect class="jm-pulse__bar jm-pulse__bar--{{ kind }}" y="{{ track_height - pulse_floors.warn }}" width="6" height="{{ pulse_floors.warn }}"/></svg>{{ word }}</li>
+{% else %}
+{% set key_height = kind == 'band' ? track_band : track_heights[kind] %}
+    <li class="jm-track-keys__key"><svg class="jm-track-keys__swatch" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ track_height }}" viewBox="0 0 {{ kind == 'band' ? 14 : 6 }} {{ track_height }}" focusable="false"><rect class="{{ kind == 'band' ? 'jm-track__band' : 'jm-track__mark jm-track__mark--' ~ kind }}" y="{{ (track_height - key_height) / 2 }}" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ key_height }}"/></svg>{{ word }}</li>
+{% endif %}
+{% endfor %}
+</ul>
+{% endautoescape %}

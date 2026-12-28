@@ -17,15 +17,22 @@ use Jmonitor\JmonitorBundle\Dashboard\Format;
 use Jmonitor\JmonitorBundle\Dashboard\Section\LastRuns;
 use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenRequest;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Block;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
+use Jmonitor\JmonitorBundle\Dashboard\View\Plot;
+use Jmonitor\JmonitorBundle\Dashboard\View\PlotSeries;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -136,6 +143,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame(
             [
                 ['message', 'Message', false, 'message', null, false],
+                ['track', 'Activity', false, null, null, false],
                 ['sent', 'Sent', true, 'sent', 'Messages put in a transport.', false],
                 ['handled', 'Handled', true, 'handled', 'Times a worker handled a message, failed and retried attempts included.', false],
                 ['avg', 'Avg', true, 'avg', null, false],
@@ -151,7 +159,7 @@ final class MessagesSectionTest extends TestCase
         static::assertSame(['data-jm-message' => 'App\Message\SendInvoice', 'data-jm-handled' => '20', 'data-jm-sent' => '25'], $row->attributes);
         static::assertSame(Format::duration(Percentile::estimate(self::HISTOGRAM, 0.95, 95.0)), $row->cells['p95']->text);
         static::assertSame(
-            ['message' => 'App\Message\SendInvoice', 'sent' => '25', 'handled' => '20', 'avg' => '50 ms', 'p95' => '88 ms', 'last' => '2 min ago', 'split' => 'SQL 10 ms', 'problems' => ''],
+            ['message' => 'App\Message\SendInvoice', 'track' => 'Handled in 0 of 60 intervals', 'sent' => '25', 'handled' => '20', 'avg' => '50 ms', 'p95' => '88 ms', 'last' => '2 min ago', 'split' => 'SQL 10 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('code', $row->cells['message']->kind);
@@ -189,13 +197,94 @@ final class MessagesSectionTest extends TestCase
         $row = $this->table($this->build([self::message('h1', 'App\Message\Notify', 0, sent: 4)]))->rows[0];
 
         static::assertSame(
-            ['message' => 'App\Message\Notify', 'sent' => '4', 'handled' => '0', 'avg' => '—', 'p95' => '—', 'last' => '—', 'split' => '', 'problems' => ''],
+            ['message' => 'App\Message\Notify', 'track' => 'Handled in 0 of 60 intervals', 'sent' => '4', 'handled' => '0', 'avg' => '—', 'p95' => '—', 'last' => '—', 'split' => '', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame(['zero', 'zero'], array_map(static fn(string $id): ?string => $row->cells[$id]->tone, ['avg', 'p95']));
         static::assertSame(['text', []], [$row->cells['split']->kind, $row->cells['split']->parts]);
         static::assertSame([], self::tags($row));
         static::assertSame(['data-jm-message' => 'App\Message\Notify', 'data-jm-handled' => '0', 'data-jm-sent' => '4'], $row->attributes);
+    }
+
+    public function testTheBarsOfAMessageCountWhatWasHandledAndMarkWhatFailedOrWasRetried(): void
+    {
+        $reader = $this->reader([self::message('h1', 'App\A', 16, failed: 1, retried: 2), self::message('h2', 'App\B', 3)], self::message('ho', Aggregator::OTHER, 5));
+        $reader->keyTimelines = [
+            Metric::MESSAGE_DURATION => [new KeyTimeline('h1', 'App\A', [10 => 4, 58 => 12], 0.0), new KeyTimeline('ho', Aggregator::OTHER, [3 => 5], 0.0)],
+            Metric::MESSAGE_FAILED => [new KeyTimeline('h1', 'App\A', [58 => 1], 0.0)],
+            Metric::MESSAGE_RETRIED => [new KeyTimeline('h1', 'App\A', [10 => 2], 0.0)],
+        ];
+
+        $table = $this->table(self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raised()));
+        $pulses = array_map(static fn(Row $row): array => [$row->cells['track']->kind, $row->cells['track']->pulse?->tones, array_filter($row->cells['track']->pulse->values ?? []), $row->cells['track']->text], $table->rows);
+
+        static::assertSame([[Period::OneHour, self::NOW, [Metric::MESSAGE_DURATION, Metric::MESSAGE_FAILED, Metric::MESSAGE_RETRIED], ['h1', 'h2', 'ho']]], $reader->keyTimelineRequests);
+        static::assertSame([
+            ['pulse', [10 => 'warn', 58 => 'bad'], [10 => 4, 58 => 12], 'Handled in 2 of 60 intervals'],
+            ['pulse', [], [], 'Handled in 0 of 60 intervals'],
+            ['pulse', [], [3 => 5], 'Handled in 1 of 60 intervals'],
+        ], $pulses);
+        static::assertSame('12 handled · 1 failed · 1 min ago', $table->rows[0]->cells['track']->pulse?->texts[58]);
+        static::assertSame(['bar' => 'Handled per minute', 'warn' => 'Retried', 'bad' => 'Failed'], $table->columns[1]->scale?->keys);
+    }
+
+    public function testTheFlowSetsWhatWasSentBesideWhatWasHandledAndMarksTheBucketsWhereSomethingWentWrong(): void
+    {
+        $reader = self::flowing();
+
+        $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
+
+        static::assertSame([[Period::OneHour, self::NOW, [Metric::MESSAGE_SENT, Metric::MESSAGE_DURATION, Metric::MESSAGE_FAILED, Metric::MESSAGE_RETRIED]]], $reader->timelineRequests);
+        static::assertCount(1, $view->detail);
+        $card = $view->detail[0];
+        static::assertInstanceOf(DetailCard::class, $card);
+        static::assertSame(['messages-flow', 'Messages sent and handled', [1, 3]], [$card->key, $card->title, array_column($card->zones, 'weight')]);
+
+        [$big, $figures] = $card->zones[0]->parts;
+        static::assertInstanceOf(BigValue::class, $big);
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame(['Handled', '20', true], [$big->label, $big->value, $big->labelled]);
+        static::assertSame(
+            [['Sent', '25', null, null], ['Peak', '16 sent', null, '1 min ago'], ['Failed', '2', 'bad', null], ['Retried', '3', 'warn', null]],
+            array_map(static fn(Figure $figure): array => [$figure->label, $figure->value, $figure->badge, $figure->detail], $figures->figures),
+        );
+
+        $plot = $card->zones[1]->parts[0];
+        static::assertInstanceOf(Plot::class, $plot);
+        static::assertSame([['handled', 'Handled', true], ['sent', 'Sent', false]], array_map(static fn(PlotSeries $series): array => [$series->kind, $series->label, $series->filled], $plot->series));
+        static::assertSame([[10 => 8, 59 => 12], [10 => 9, 58 => 16]], array_map(static fn(PlotSeries $series): array => array_filter($series->values), $plot->series));
+        static::assertSame([10 => ['tone' => 'warn', 'text' => '1 retried'], 58 => ['tone' => 'bad', 'text' => '2 failed · 2 retried']], $plot->problems);
+        static::assertSame(['warn' => 'Retried', 'bad' => 'Failed'], $plot->problemKeys);
+    }
+
+    public function testWithoutTheCheckTheFlowAndTheBarsOnlyMarkWhatWasRetried(): void
+    {
+        $reader = self::flowing();
+        $reader->keyTimelines = [Metric::MESSAGE_FAILED => [new KeyTimeline('h1', 'App\A', [58 => 2], 0.0)], Metric::MESSAGE_RETRIED => [new KeyTimeline('h1', 'App\A', [58 => 2], 0.0)]];
+
+        $view = (new MessagesSection(true, true, null, new ApplicationChecks([new FailedMessagesCheck()], ['messages.failed'])))->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
+
+        $card = $view->detail[0];
+        static::assertInstanceOf(DetailCard::class, $card);
+        $figures = $card->zones[0]->parts[1];
+        $plot = $card->zones[1]->parts[0];
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertInstanceOf(Plot::class, $plot);
+        static::assertSame(['Failed', '2', null], [$figures->figures[2]->label, $figures->figures[2]->value, $figures->figures[2]->badge]);
+        static::assertSame([10 => ['tone' => 'warn', 'text' => '1 retried'], 58 => ['tone' => 'warn', 'text' => '2 retried']], $plot->problems);
+        static::assertSame(['warn' => 'Retried'], $plot->problemKeys);
+        static::assertSame([Metric::MESSAGE_SENT, Metric::MESSAGE_DURATION, Metric::MESSAGE_RETRIED], $reader->timelineRequests[0][2]);
+        static::assertSame([58 => 'warn'], $this->table($view)->rows[0]->cells['track']->pulse?->tones);
+        static::assertSame(['bar' => 'Handled per minute', 'warn' => 'Retried'], $this->table($view)->columns[1]->scale?->keys);
+    }
+
+    public function testNothingSentNorHandledLeavesNoFlowAndReadsNoTimeline(): void
+    {
+        $reader = $this->reader([]);
+
+        $view = self::section()->build($reader, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
+
+        static::assertSame([[], [], []], [$view->detail, $reader->timelineRequests, $reader->keyTimelineRequests]);
     }
 
     public function testEachProblemHasItsOwnTagAndAFailureLeadsToTheExceptions(): void
@@ -389,6 +478,22 @@ final class MessagesSectionTest extends TestCase
         $alone = new FixedReader(static fn(): Report => $report);
         (new MessagesSection(true, true, null, self::checks(), new LastRuns(3600)))->build($alone, Period::OneHour, self::NOW, 'handled', 'desc', self::raised());
         static::assertCount(1, $alone->queries, 'the period shown is all that is kept');
+    }
+
+    private static function flowing(): FixedReader
+    {
+        $count = static fn(int $count): MetricValue => new MetricValue($count, 0.0, 0.0);
+        $rows = [self::message('h1', 'App\A', 20, sent: 25, failed: 2, retried: 3)];
+        $totals = [Metric::MESSAGE_SENT => $count(25), Metric::MESSAGE_DURATION => $count(20), Metric::MESSAGE_FAILED => $count(2), Metric::MESSAGE_RETRIED => $count(3)];
+        $reader = new FixedReader(static fn(ReportQuery $query): Report => new Report($rows, null, 1, null, $totals));
+        $reader->timeline = [
+            Metric::MESSAGE_SENT => [10 => $count(9), 58 => $count(16)],
+            Metric::MESSAGE_DURATION => [10 => $count(8), 59 => $count(12)],
+            Metric::MESSAGE_FAILED => [58 => $count(2)],
+            Metric::MESSAGE_RETRIED => [10 => $count(1), 58 => $count(2)],
+        ];
+
+        return $reader;
     }
 
     private static function section(): MessagesSection

@@ -60,12 +60,22 @@
 {% endif %}
             </svg>
     </div>
+{% if part.problemKeys is not empty %}
+{% set strip_cell = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::CELL') %}
+{% set strip_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::STRIP_HEIGHT') %}
+{% set strip_heights = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Sheets::HEIGHTS') %}
+    <svg class="jm-sheet__strip" viewBox="0 0 {{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') }} {{ strip_height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="jm-sheet__track" d="M{{ -strip_cell / 2 }},{{ strip_height / 2 }}H{{ constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Plot::WIDTH') + strip_cell / 2 }}" stroke-width="{{ strip_heights.ok }}" stroke-dasharray="{{ strip_cell }} {{ part.stripGap }}"/>
+{%- for drawn in part.cells -%}
+        <rect class="jm-sheet__cell jm-sheet__cell--{{ drawn.tone }}" x="{{ drawn.x }}" y="{{ drawn.y }}" width="{{ strip_cell }}" height="{{ drawn.height }}"/>
+{%- endfor -%}
+    </svg>
+{% endif %}
     <div class="jm-plot__times" aria-hidden="true">
 {% for time in part.times %}
         <time class="jm-plot__time" datetime="{{ time|date('c', 'UTC') }}" data-jm-at="{{ time }}" hidden></time>
 {% endfor %}
     </div>
-{% if keys is not empty %}
+{% if keys is not empty or part.problemKeys is not empty %}
     <ul class="jm-plot__keys">
 {% for key in keys %}
 {% set mark %}<span class="jm-plot__mark jm-plot__mark--{{ key.kind }}" aria-hidden="true"></span>{% endset %}
@@ -75,6 +85,9 @@
 {% else %}
         <li class="jm-plot__key{{ key.shown ? '' : ' jm-plot__key--off' }}"{% if key.hint is not null %} title="{{ key.hint }}"{% endif %}>{{ mark }}{{ key.label }}</li>
 {% endif %}
+{% endfor %}
+{% for tone, word in part.problemKeys %}
+        <li class="jm-plot__key"><svg class="jm-plot__state" width="{{ strip_cell }}" height="{{ strip_height }}" viewBox="0 0 {{ strip_cell }} {{ strip_height }}" aria-hidden="true" focusable="false"><rect class="jm-sheet__cell jm-sheet__cell--{{ tone }}" y="{{ (strip_height - strip_heights[tone]) / 2 }}" width="{{ strip_cell }}" height="{{ strip_heights[tone] }}"/></svg>{{ word }}</li>
 {% endfor %}
     </ul>
 {% endif %}

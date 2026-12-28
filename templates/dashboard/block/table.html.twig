@@ -10,7 +10,9 @@
 {% set track_width = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::WIDTH') %}
 {% set track_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHT') %}
 {% set track_band = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::BAND') %}
-{% set track_heights = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Track::HEIGHTS') %}
+{% set pulse_width = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Pulse::WIDTH') %}
+{% set pulse_height = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Pulse::HEIGHT') %}
+{% set pulse_flag = constant('Jmonitor\\JmonitorBundle\\Dashboard\\View\\Pulse::FLAG') %}
 <{{ panel }} class="{{ section ? 'jm-panel' : 'jm-card jm-panel' }}"{% if panel == 'section' %} id="jm-{{ table.id }}-wrap" aria-labelledby="{{ title_id }}"{% endif %}>
 {% if table.titled and not section %}
     <div class="jm-card__head jm-panel__header">
@@ -20,12 +22,7 @@
 
 {% endif %}
 {% if scale is not null %}
-        <ul class="jm-track-keys" aria-hidden="true">
-{% for kind, word in scale.keys %}
-{% set key_height = kind == 'band' ? track_band : track_heights[kind] %}
-            <li class="jm-track-keys__key"><svg class="jm-track-keys__swatch" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ track_height }}" viewBox="0 0 {{ kind == 'band' ? 14 : 6 }} {{ track_height }}" focusable="false"><rect class="{{ kind == 'band' ? 'jm-track__band' : 'jm-track__mark jm-track__mark--' ~ kind }}" y="{{ (track_height - key_height) / 2 }}" width="{{ kind == 'band' ? 14 : 6 }}" height="{{ key_height }}"/></svg>{{ word }}</li>
-{% endfor %}
-        </ul>
+        {{ include('@Jmonitor/dashboard/_track_keys.html.twig', {scale: scale}, with_context = false) }}
 {% endif %}
 {% if table.age is not null %}
         <span class="jm-tag jm-panel__age{{ table.age.tone is not null ? ' jm-tag--' ~ table.age.tone }}"{% if table.age.reason is not null %} title="{{ table.age.reason }}"{% endif %}>{{ table.age.text }}</span>{% if table.age.reason is not null %} <span class="jm-visually-hidden">{{ table.age.reason }}</span>{% endif %}
@@ -81,7 +78,7 @@
                             <{{ tag }}{% if loop.first %} scope="row"{% endif %} class="{{ column.numeric ? 'jm-num' : 'jm-col-' ~ column.id }}{{ cell and cell.tone ? ' jm-' ~ cell.tone }}">
                                 {%- if cell is null -%}
                                 {%- elseif cell.kind == 'code' -%}
-                                    <code class="jm-code">{% for name in cell.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>
+                                    <code class="jm-code">{% for name in cell.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>{% if cell.data.detail is defined %}<span class="jm-code-detail">{{ cell.data.detail }}</span>{% endif %}
                                 {%- elseif cell.kind == 'route' -%}
                                     {% set method = (cell.data.method ?? '')|lower %}
                                     <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ cell.data.method ?? '' }}</span>
@@ -107,6 +104,15 @@
                                     {%- endfor -%}
                                     {%- for mark in cell.track.marks -%}
                                         <rect class="jm-track__mark jm-track__mark--{{ mark.tone }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ mark.width }}" height="{{ mark.height }}"><title>{{ mark.text }}</title></rect>
+                                    {%- endfor -%}
+                                    </svg>
+                                {%- elseif cell.kind == 'pulse' -%}
+                                    <svg class="jm-pulse" viewBox="0 0 {{ pulse_width }} {{ pulse_height }}" preserveAspectRatio="none" role="img" aria-label="{{ cell.text }}" focusable="false"><path class="jm-pulse__rail" d="M0,{{ pulse_height - 0.5 }}H{{ pulse_width }}" vector-effect="non-scaling-stroke"/>
+                                    {%- for bar in cell.pulse.bars -%}
+                                        <rect class="jm-pulse__bar{{ bar.tone is not null ? ' jm-pulse__bar--' ~ bar.tone }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"><title>{{ bar.text }}</title></rect>
+                                        {%- if bar.tone == 'bad' -%}
+                                            <rect class="jm-pulse__flag" x="{{ bar.x }}" width="{{ bar.width }}" height="{{ pulse_flag }}"/>
+                                        {%- endif -%}
                                     {%- endfor -%}
                                     </svg>
                                 {%- elseif cell.kind == 'tags' -%}

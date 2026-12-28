@@ -116,7 +116,15 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--bad'));
         static::assertCount(0, $modal->filter('.jm-tile'));
-        static::assertSame(['Sent 1', 'Handled 2', 'Failed 1 Critical'], $modal->filter('section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertSame(['Handled' => '2', 'Sent' => '1', 'Peak' => '1 sent', 'Failed' => '1', 'Retried' => '1'], array_combine(
+            $modal->filter('#jm-detail-messages-flow [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')),
+            $modal->filter('#jm-detail-messages-flow [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')),
+        ));
+        static::assertSame(['jm-drow', 'jm-card jm-mchecks jm-mchecks--bad'], $modal->filter('.jm-modal__main > .jm-modal__lead')->children()->each(static fn(Crawler $block): string => explode(' jm-drow--', (string) $block->attr('class'))[0]));
+        static::assertCount(0, $modal->filter('.jm-modal__aside'));
+        static::assertSame(['Handled', 'Sent', 'Retried', 'Failed'], $modal->filter('#jm-plot-messages-flow .jm-plot__keys > li')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertContains('jm-sheet__cell jm-sheet__cell--bad', $modal->filter('#jm-plot-messages-flow svg.jm-sheet__strip > rect')->each(static fn(Crawler $cell): string => (string) $cell->attr('class')));
+        static::assertContains('jm-pulse__bar jm-pulse__bar--bad', $modal->filter('section#jm-messages svg.jm-pulse rect.jm-pulse__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')));
         $check = $modal->filter('[data-jm-check="messages.failed"]');
         static::assertSame(['bad', 'Critical 1 failed message messages.failed'], [$check->attr('data-jm-severity'), $check->text()]);
         static::assertSame('/jmonitor/background?period=1h&sort=messages.problems&dir=desc#jm-messages', $check->filter('a')->attr('href'));

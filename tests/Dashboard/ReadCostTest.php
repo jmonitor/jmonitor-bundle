@@ -67,14 +67,14 @@ final class ReadCostTest extends KernelTestCase
 
     /** @var array<string, int> section id => SQL statements read to display it once */
     private const SECTION_BUDGET = [
-        'messages' => 4,
-        'tasks' => 4,
-        'commands' => 4,
+        'messages' => 7,
+        'tasks' => 6,
+        'commands' => 6,
     ];
 
     /** @var array<string, list<string>> composed screen id => the types of its blocks, in order */
     private const COMPOSED_BLOCKS = [
-        'background' => [Block::SECTION, Block::SECTION, Block::SECTION],
+        'background' => [Block::DETAIL_ROW, Block::SECTION, Block::SECTION, Block::SECTION],
     ];
 
     private const QUERY_ID = 'a1b2c3d4e5f6a7b8';
@@ -296,9 +296,9 @@ final class ReadCostTest extends KernelTestCase
             $recorder->statements = [];
             $page = $builder->create($screen, Period::OneHour->label(), $sort, 'desc');
 
-            static::assertSame([Block::SECTION, Block::SECTION, Block::SECTION], array_map(static fn(Block $block): string => $block->type, $page->blocks), $sort);
+            static::assertSame([Block::DETAIL_ROW, Block::SECTION, Block::SECTION, Block::SECTION], array_map(static fn(Block $block): string => $block->type, $page->blocks), $sort);
             $raised = [];
-            foreach ($page->blocks as $block) {
+            foreach (\array_slice($page->blocks, 1) as $block) {
                 \assert($block->content instanceof Section);
                 foreach ($block->content->blocks[0]->content as $tile) {
                     \assert($tile instanceof Tile);
@@ -311,7 +311,7 @@ final class ReadCostTest extends KernelTestCase
             $reads[$sort] = \count($recorder->statements);
         }
 
-        static::assertSame(array_fill_keys(['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'], 13), $reads);
+        static::assertSame(array_fill_keys(['messages.handled', 'messages.problems', 'tasks.next', 'tasks.problems', 'commands.last', 'commands.problems'], 20), $reads);
 
         $raised = self::checks()->raised(new DbalReader($connection), Period::OneHour, self::NOW);
         $sections = [];
@@ -321,7 +321,7 @@ final class ReadCostTest extends KernelTestCase
             $sections[$section->id()] = \count($recorder->statements);
         }
 
-        static::assertSame(['messages' => 4, 'tasks' => 4, 'commands' => 4], $sections);
+        static::assertSame(['messages' => 7, 'tasks' => 6, 'commands' => 6], $sections);
     }
 
     public function testTheBudgetOfExceptionsIsMeasuredWithItsFourChecks(): void

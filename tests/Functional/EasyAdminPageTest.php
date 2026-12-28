@@ -94,8 +94,8 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertSame(['jm-modal-totals-messages', 'jm-modal-totals-tasks', 'jm-modal-totals-commands'], $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section')->each(static fn(Crawler $section): string => (string) $section->attr('aria-labelledby')));
-        static::assertSame(['jm-tasks'], $crawler->filter('.jm #jm-modal .jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
+        static::assertCount(0, $crawler->filter('.jm #jm-modal[open] .jm-modal__aside'));
+        static::assertSame(['jm-tasks'], $crawler->filter('.jm #jm-modal[open] .jm-modal__main')->children()->each(static fn(Crawler $section): string => (string) $section->attr('id')));
 
         foreach (['commands', 'messages', 'scheduler', 'http-client', 'cache-http'] as $address) {
             $client->request('GET', '/admin/jmonitor/' . $address);
@@ -478,7 +478,7 @@ final class EasyAdminPageTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertCount(1, $crawler->filter('body.ea'));
-        static::assertCount(1, $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section.jm-mtally[data-jm-reading]'));
+        static::assertCount(1, $crawler->filter('.jm #jm-modal[open] section#jm-messages > .jm-mtally[data-jm-reading]'));
         static::assertSame('Counting…', $crawler->filter('.jm .jm-mtally__status')->text());
         $rest = (string) $crawler->filter('.jm #jm-modal a[data-jm-rest]')->attr('href');
         static::assertStringStartsWith('/admin/jmonitor/background?', $rest);
@@ -488,7 +488,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $crawler = $client->request('GET', '/admin/jmonitor/background');
 
-        static::assertSame('Queues', $crawler->filter('.jm #jm-modal[open] .jm-modal__aside > section.jm-mtally h3')->text());
+        static::assertSame('Queues', $crawler->filter('.jm #jm-modal[open] section#jm-messages > .jm-mtally .jm-mtally__label')->text());
         static::assertSame([['async', '12']], $crawler->filter('.jm .jm-mtally [data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]));
         static::assertCount(0, $crawler->filter('.jm #jm-modal [data-jm-reading]'));
         foreach (self::urlsOf($crawler->filter('.jm')) as $url) {

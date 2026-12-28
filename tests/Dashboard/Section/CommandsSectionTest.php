@@ -20,6 +20,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -78,6 +79,7 @@ final class CommandsSectionTest extends TestCase
         static::assertSame(
             [
                 ['command', 'Command', false, 'command', null, false],
+                ['track', 'Activity', false, null, null, false],
                 ['runs', 'Runs', true, 'runs', null, false],
                 ['avg', 'Avg', true, 'avg', null, false],
                 ['max', 'Max', true, 'max', 'The longest run.', false],
@@ -91,7 +93,7 @@ final class CommandsSectionTest extends TestCase
         static::assertFalse($row->muted);
         static::assertSame(['data-jm-command' => 'app:work', 'data-jm-runs' => '4'], $row->attributes);
         static::assertSame(
-            ['command' => 'app:work', 'runs' => '4', 'avg' => '2.5 s', 'max' => '4.0 s', 'last' => '1 min ago', 'split' => 'HTTP 500 ms', 'problems' => ''],
+            ['command' => 'app:work', 'track' => 'Ran in 0 of 60 intervals', 'runs' => '4', 'avg' => '2.5 s', 'max' => '4.0 s', 'last' => '1 min ago', 'split' => 'HTTP 500 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame('code', $row->cells['command']->kind);
@@ -99,6 +101,39 @@ final class CommandsSectionTest extends TestCase
         static::assertSame('PHP 2.0 s, SQL 15 ms, HTTP out 500 ms', $row->cells['split']->data['spoken']);
         static::assertSame([['1 failed', 'bad']], self::tags($row));
         static::assertSame(['exceptions', null], [$row->cells['problems']->tags[0]->path, $row->cells['problems']->tags[0]->table]);
+    }
+
+    public function testTheBarsOfACommandAreItsRunsByDurationAndTheTableCountsThemBesideItsTitle(): void
+    {
+        $reader = $this->reader([self::command('h1', 'app:work', 3, 900.0, failed: 1), self::command('h2', 'app:idle', 1, 40.0)], self::command('ho', Aggregator::OTHER, 2, 20.0));
+        $reader->keyTimelines = [
+            Metric::COMMAND_DURATION => [new KeyTimeline('h1', 'app:work', [4 => 2, 50 => 1], 0.0, [4 => 400.0, 50 => 500.0]), new KeyTimeline('ho', Aggregator::OTHER, [12 => 2], 0.0, [12 => 20.0])],
+            Metric::COMMAND_FAILED => [new KeyTimeline('h1', 'app:work', [50 => 1], 0.0)],
+        ];
+
+        $table = $this->table(self::section()->build($reader, Period::OneHour, self::NOW, 'runs', 'desc', self::raised()));
+
+        static::assertSame([[Period::OneHour, self::NOW, [Metric::COMMAND_DURATION, Metric::COMMAND_FAILED], ['h1', 'h2', 'ho']]], $reader->keyTimelineRequests);
+        static::assertSame(
+            [[[4 => 200.0, 50 => 500.0], [50 => 'bad'], 'Ran in 2 of 60 intervals'], [[], [], 'Ran in 0 of 60 intervals'], [[12 => 10.0], [], 'Ran in 1 of 60 intervals']],
+            array_map(static fn(Row $row): array => [array_filter($row->cells['track']->pulse->values ?? []), $row->cells['track']->pulse?->tones, $row->cells['track']->text], $table->rows),
+        );
+        static::assertSame(['bar' => 'Run, by duration', 'bad' => 'Failed run'], $table->columns[1]->scale?->keys);
+        static::assertSame('6 runs · 1 failed', $table->badge?->text);
+        static::assertStringStartsWith('Runs of bin/console.', (string) $table->badge?->hint);
+    }
+
+    public function testWithoutTheCheckOfTheFailuresABarMarksNoneAndNoneIsRead(): void
+    {
+        $reader = $this->reader([self::command('h1', 'app:work', 1, failed: 1)]);
+        $reader->keyTimelines = [Metric::COMMAND_DURATION => [new KeyTimeline('h1', 'app:work', [50 => 1], 0.0, [50 => 100.0])], Metric::COMMAND_FAILED => [new KeyTimeline('h1', 'app:work', [50 => 1], 0.0)]];
+
+        $table = $this->table((new CommandsSection(true, new ApplicationChecks([new FailedCommandsCheck()], ['commands.failed'])))->build($reader, Period::OneHour, self::NOW, 'runs', 'desc', self::raised()));
+
+        static::assertSame([Metric::COMMAND_DURATION], $reader->keyTimelineRequests[0][2]);
+        static::assertSame([], $table->rows[0]->cells['track']->pulse?->tones);
+        static::assertSame(['bar' => 'Run, by duration'], $table->columns[1]->scale?->keys);
+        static::assertSame('1 run · 1 failed', $table->badge?->text, 'the count stays');
     }
 
     /**

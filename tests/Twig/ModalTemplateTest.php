@@ -22,6 +22,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\DetailZone;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNav;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavItem;
 use Jmonitor\JmonitorBundle\Dashboard\View\InstanceNavRow;
+use Jmonitor\JmonitorBundle\Dashboard\View\Pulse;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
@@ -29,6 +30,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tally;
 use Jmonitor\JmonitorBundle\Dashboard\View\TallyFigure;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Dashboard\View\TrackScale;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\FakeHostUrls;
 use Jmonitor\JmonitorBundle\Tests\Dashboard\StubBlockScreen;
@@ -132,34 +135,60 @@ final class ModalTemplateTest extends TestCase
         static::assertCount(0, $this->modal([Block::tiles([new Tile('Reads', '0')])])->filter('.jm-mtotals svg'));
     }
 
-    public function testASectionGivesItsTotalsItsTallyAndItsTableUnderItsOwnTitle(): void
+    public function testAScreenOfSectionsHasNothingAsideItsChecksLeadItsMainColumnAndASectionTellsItsTalliesUnderItsTitle(): void
     {
         $failed = self::raising('messages.failed', 'bad', 'Critical', '4 failed messages', 'messages.failed');
         $counted = Block::tally(new Tally('Queues', [new TallyFigure('async', '12'), new TallyFigure('failed', hint: 'Not counted.')], tag: 'now', tone: 'warn', definition: 'Messages waiting.'));
         $reading = Block::tally(new Tally('Queues', status: 'Counting…'))->withReading();
         $told = Block::tally(new Tally('Queues', tag: 'Not counted', tone: 'unknown', definition: 'The command timed out.'));
-        $section = static fn(Block ...$tallies): Block => Block::section(new Section('messages', 'Messages', [Block::tiles([new Tile('Sent', '20'), $failed]), Block::table(self::table('messages'))], 'handled', 'desc', ['handled' => 'desc'], array_values($tallies)));
-        $modal = $this->modal([$section($counted, $reading, $told), Block::section(new Section('commands', 'Commands', [Block::tiles([new Tile('Runs', '0')])]))], sort: '', path: 'background');
+        $section = static fn(Block ...$tallies): Block => Block::section(new Section('messages', 'Messages', [Block::checks([new Tile('Sent', '20'), $failed]), Block::table(self::table('messages'))], 'handled', 'desc', ['handled' => 'desc'], array_values($tallies)));
+        $cards = Block::detailRow(new DetailRow([new DetailCard('flow', 'Flow')]));
+        $modal = $this->modal([$cards, $section($counted, $reading, $told), Block::section(new Section('commands', 'Commands', [Block::checks([new Tile('Runs', '0')])]))], sort: '', path: 'background');
 
-        static::assertSame(['Checks', 'Messages', 'Commands', 'Queues', 'Queues', 'Queues'], $modal->filter('.jm-modal__aside > section > .jm-card__head > h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(0, $modal->filter('.jm-modal__aside, .jm-modal__body--split, .jm-mtotals'));
+        static::assertSame(['Flow', 'Checks'], $modal->filter('.jm-modal__main > .jm-modal__lead h3')->each(static fn(Crawler $title): string => $title->text()));
         static::assertSame(['/host/page/background?menu=3&period=6h&sort=messages.failed&dir=desc#jm-messages', '/host/fragment/background?menu=3&period=6h&sort=messages.failed&dir=desc'], [$modal->filter('a.jm-mchecks__headline')->attr('href'), $modal->filter('a.jm-mchecks__headline')->attr('data-jm-modal')]);
-        static::assertSame(['jm-modal-totals-messages', 'jm-modal-totals-commands'], $modal->filter('section.jm-mtotals')->each(static fn(Crawler $card): string => (string) $card->attr('aria-labelledby')));
 
-        $tallies = $modal->filter('section.jm-mtally');
-        static::assertSame(['jm-card jm-mtally jm-mtally--warn', 'jm-card jm-mtally', 'jm-card jm-mtally jm-mtally--unknown'], $tallies->each(static fn(Crawler $card): string => (string) $card->attr('class')));
-        static::assertSame([null, '', null], $tallies->each(static fn(Crawler $card): ?string => $card->attr('data-jm-reading')));
-        static::assertSame(['now', 'jm-tag jm-tag--warn jm-mtally__tag'], [$tallies->eq(0)->filter('.jm-mtally__tag')->text(), $tallies->eq(0)->filter('.jm-mtally__tag')->attr('class')]);
+        $tallies = $modal->filter('#jm-messages > .jm-mtally');
+        static::assertSame(['jm-mtally jm-mtally--warn', 'jm-mtally', 'jm-mtally jm-mtally--unknown'], $tallies->each(static fn(Crawler $tally): string => (string) $tally->attr('class')));
+        static::assertSame([null, '', null], $tallies->each(static fn(Crawler $tally): ?string => $tally->attr('data-jm-reading')));
+        static::assertSame(['Queues', 'now', 'jm-tag jm-tag--warn jm-mtally__tag'], [$tallies->eq(0)->filter('.jm-mtally__label')->text(), $tallies->eq(0)->filter('.jm-mtally__tag')->text(), $tallies->eq(0)->filter('.jm-mtally__tag')->attr('class')]);
         static::assertSame([['async', '12', null], ['failed', '', 'Not counted.']], $tallies->eq(0)->filter('dl > div')->each(static fn(Crawler $figure): array => [(string) $figure->attr('data-jm-figure'), (string) $figure->attr('data-jm-value'), $figure->attr('title')]));
         static::assertSame('— Not counted.', $tallies->eq(0)->filter('dd')->eq(1)->text());
-        static::assertSame('Messages waiting.', $tallies->eq(0)->filter('.jm-card__body > .jm-visually-hidden')->text());
-        static::assertSame('Counting…', $tallies->eq(1)->filter('p.jm-mtally__status')->text());
-        static::assertSame('The command timed out.', $tallies->eq(2)->filter('p.jm-mtally__reason')->text());
+        static::assertSame('Messages waiting.', $tallies->eq(0)->children('.jm-visually-hidden')->text());
+        static::assertSame('Counting…', $tallies->eq(1)->filter('.jm-mtally__status')->text());
+        static::assertSame('The command timed out.', $tallies->eq(2)->filter('.jm-mtally__reason')->text());
 
         $main = $modal->filter('.jm-modal__main');
         static::assertCount(1, $main->filter('#jm-messages'));
-        static::assertSame(['Messages'], $main->filter('h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['Flow', 'Checks', 'Messages'], $main->filter('h3')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $main->filter('.jm-tile, #jm-commands'));
-        static::assertCount(1, $modal->filter('.jm-modal__body.jm-modal__body--split[data-jm-modal-body]'));
+    }
+
+    public function testTheChecksOfAScreenOfSectionsStandAloneInTheLeadWithoutACardBesideThem(): void
+    {
+        $failed = self::raising('commands.failed', 'bad', 'Critical', '1 failed command run', 'commands.failed');
+        $modal = $this->modal([Block::section(new Section('commands', 'Commands', [Block::checks([$failed]), Block::table(self::table('commands'))]))], sort: '', path: 'background');
+
+        static::assertCount(1, $modal->filter('.jm-modal__lead > *'));
+        static::assertCount(1, $modal->filter('.jm-modal__lead > section.jm-mchecks'));
+        static::assertCount(0, $modal->filter('.jm-modal__lead')->children('.jm-drow'));
+    }
+
+    public function testASectionTellsTheCountAndTheKeysOfItsTableBesideItsTitle(): void
+    {
+        $scale = new TrackScale([1800000000, 1800001800, 1800003600], ['bar' => 'Run, by duration', 'bad' => 'Failed run']);
+        $pulse = new Pulse([0, 3, 1], [2 => 'bad'], [1 => '3 runs', 2 => '1 run · 1 failed'], 'Ran in 2 of 3 intervals');
+        $table = new Table('tasks', 'Tasks', [new Column('task', 'Task', false, 'task'), new Column('track', 'Activity', false, scale: $scale)], [new Row('k1', ['task' => Cell::named('app:sync', 'every 5 minutes'), 'track' => Cell::pulse($pulse)])], titled: false, badge: new ValueBadge('4 runs', hint: 'Runs started by the schedule.'));
+        $modal = $this->modal([Block::section(new Section('tasks', 'Scheduled tasks', [Block::table($table)], 'next', 'asc', ['next' => 'asc']))], sort: '', path: 'background');
+
+        $head = $modal->filter('#jm-tasks > .jm-card__head');
+        static::assertSame(['4 runs', 'Runs started by the schedule.'], [$head->filter('.jm-part__badge')->text(), $head->filter('.jm-part__badge')->attr('title')]);
+        static::assertSame(['Run, by duration', 'Failed run'], $head->filter('.jm-track-keys__key')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertSame('every 5 minutes', $modal->filter('#jm-tasks tbody .jm-code-detail')->text());
+        static::assertSame(['3 runs', '1 run · 1 failed'], $modal->filter('#jm-tasks svg.jm-pulse rect > title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $modal->filter('#jm-tasks svg.jm-pulse .jm-pulse__bar--bad'));
+        static::assertSame('Ran in 2 of 3 intervals', $modal->filter('#jm-tasks svg.jm-pulse')->attr('aria-label'));
     }
 
     public function testNoTitleOfTheFirstNorOfTheSecondLevelButItsOwn(): void
