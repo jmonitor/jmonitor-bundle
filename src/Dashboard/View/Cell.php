@@ -18,7 +18,7 @@ final class Cell
 
     /**
      * @param 'warn'|'bad'|'zero'|null                         $tone
-     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when' $kind
+     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when'|'track' $kind
      * @param array<string, string>                            $data
      * @param array<string, float>                             $parts the parts of a split: the time of each in ms, or the count of each status
      * @param list<Tag>                                        $tags
@@ -30,6 +30,7 @@ final class Cell
         public readonly array $data = [],
         public readonly array $parts = [],
         public readonly array $tags = [],
+        public readonly ?Track $track = null,
     ) {}
 
     /**
@@ -147,6 +148,11 @@ final class Cell
         $tag = new Tag(Format::late($due, $now), $tone, hint: $next === null ? null : 'Next one due ' . Format::in($next, $now));
 
         return new self($tag->text, kind: 'when', data: ['at' => (string) $due], tags: [$tag]);
+    }
+
+    public static function track(Track $track): self
+    {
+        return new self($track->spoken, kind: 'track', track: $track);
     }
 
     /** @param list<Tag> $tags */

@@ -409,6 +409,33 @@ final class DbalReader implements ReaderInterface
         return new KeyTimelines($keys, $current, $size, self::SERIES_BUCKETS);
     }
 
+    public function keyCounts(Period $period, int $now, string $metricType): Series
+    {
+        [$size, $since] = self::window($period, $now);
+        $current = $period->bucketFor($now);
+        $counts = array_fill(0, self::SERIES_BUCKETS, 0);
+
+        try {
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT bucket, COUNT(*) AS key_count FROM ' . AggregatesTable::NAME
+                . ' WHERE resolution = ? AND metric_type = ? AND bucket > ? AND key_hash <> ? GROUP BY bucket',
+                [$size, $metricType, $since, AggregatesTable::keyHash(Aggregator::OTHER)],
+            );
+        } catch (TableNotFoundException) {
+            $rows = [];
+        }
+
+        foreach ($rows as $row) {
+            $rank = self::SERIES_BUCKETS - 1 - intdiv($current - (int) $row['bucket'], $size);
+
+            if (isset($counts[$rank])) {
+                $counts[$rank] = (int) $row['key_count'];
+            }
+        }
+
+        return new Series($counts, $current, $size);
+    }
+
     public function before(Period $period, int $now, array $metricTypes): ?Totals
     {
         $next = $period->next();

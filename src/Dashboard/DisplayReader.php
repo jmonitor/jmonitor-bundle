@@ -62,6 +62,11 @@ final class DisplayReader implements ReaderInterface
         return $this->guarded(fn(): KeyTimelines => $this->reader->keyTimelines($period, $now, $metricTypes, $hashes));
     }
 
+    public function keyCounts(Period $period, int $now, string $metricType): Series
+    {
+        return $this->guarded(fn(): Series => $this->reader->keyCounts($period, $now, $metricType));
+    }
+
     public function before(Period $period, int $now, array $metricTypes): ?Totals
     {
         return $this->guarded(fn(): ?Totals => $this->reader->before($period, $now, $metricTypes));

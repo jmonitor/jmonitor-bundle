@@ -17,8 +17,13 @@ use Jmonitor\JmonitorBundle\Dashboard\Check\SlowQueriesCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Check\Severity;
 use Jmonitor\JmonitorBundle\Dashboard\Check\SlowRequestsCheck;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\UsersScreen;
+use Jmonitor\JmonitorBundle\Dashboard\View\BigValue;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\FigureList;
+use Jmonitor\JmonitorBundle\Dashboard\View\Plot;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
@@ -26,6 +31,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Recording\Entry;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalReader;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -119,10 +125,15 @@ final class UsersScreenTest extends TestCase
         static::assertSame('Users', $table->title);
         static::assertTrue($table->titled);
         static::assertSame(['user', 'users'], [$table->nounFor(1), $table->nounFor(2)]);
+        static::assertTrue($table->wide);
         static::assertSame(
-            [['user', 'User', false, null, null], ['requests', 'Requests', true, 'requests', null], ['avg', 'Avg', true, 'avg', 'The mean response time of their requests.'], ['problems', 'Problems', false, 'problems', null]],
+            [['user', 'User', false, null, null], ['track', 'Activity', false, null, null], ['requests', 'Requests', true, 'requests', null], ['avg', 'Avg', true, 'avg', 'The mean response time of their requests.'], ['problems', 'Problems', false, 'problems', null]],
             array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
         );
+        $bucket = Period::OneHour->bucketFor(self::NOW);
+        static::assertSame([$bucket - 59 * 60, $bucket - 29 * 60, $bucket], $table->columns[1]->scale?->times);
+        static::assertSame(['band' => 'Active', 'warn' => 'Slow request', 'bad' => 'Server error'], $table->columns[1]->scale?->keys);
+        static::assertSame([null, null, null, null], array_map(static fn(int $rank): mixed => $table->columns[$rank]->scale, [0, 2, 3, 4]));
     }
 
     public function testTheCellsOfAUser(): void
@@ -134,14 +145,132 @@ final class UsersScreenTest extends TestCase
         static::assertFalse($row->muted);
         static::assertSame(['data-jm-user' => 'alice@example.com', 'data-jm-requests' => '12'], $row->attributes);
         static::assertSame(
-            ['user' => 'alice@example.com', 'requests' => '12', 'avg' => '250 ms', 'problems' => ''],
+            ['user' => 'alice@example.com', 'track' => 'Active in 0 of 60 intervals', 'requests' => '12', 'avg' => '250 ms', 'problems' => ''],
             array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
         );
         static::assertSame(['user', 'A', hash('sha256', 'alice@example.com')], [$row->cells['user']->kind, $row->cells['user']->data['initial'], $row->cells['user']->data['gravatar']]);
         static::assertArrayNotHasKey('gravatar', $table->rows[1]->cells['user']->data, 'a name that is not an email address has no Gravatar');
-        static::assertSame('bar', $row->cells['requests']->kind);
-        static::assertSame('100', $row->cells['requests']->data['share']);
-        static::assertSame(['3', '25'], [$table->rows[1]->cells['requests']->text, $table->rows[1]->cells['requests']->data['share']]);
+        static::assertSame(['text', 'track'], [$row->cells['requests']->kind, $row->cells['track']->kind]);
+        static::assertSame('3', $table->rows[1]->cells['requests']->text);
+    }
+
+    public function testTheTrackOfAUserTellsWhenTheyWereThereAndWhatWentWrong(): void
+    {
+        $reader = self::reader([self::user('h1', 'alice', 9, 90.0, 3, 1), self::user('h2', 'bob')], other: self::user('ho', Aggregator::OTHER, 2));
+        $reader->keyTimelines = [
+            Metric::USER_DURATION => [new KeyTimeline('h1', 'alice', [0 => 2, 1 => 1, 2 => 1, 10 => 4, 59 => 1], 0.0), new KeyTimeline('ho', Aggregator::OTHER, [30 => 2], 0.0)],
+            Metric::USER_SLOW => [new KeyTimeline('h1', 'alice', [1 => 1, 10 => 2], 0.0)],
+            Metric::USER_ERROR => [new KeyTimeline('h1', 'alice', [10 => 1], 0.0)],
+        ];
+
+        $rows = self::screen()->build($reader, Period::OneHour, self::NOW, 'requests', 'desc')->tables[0]->rows;
+        $track = $rows[0]->cells['track']->track;
+
+        static::assertSame([[Period::OneHour, self::NOW, [Metric::USER_DURATION, Metric::USER_SLOW, Metric::USER_ERROR], ['h1', 'h2', 'ho']]], $reader->keyTimelineRequests);
+        static::assertNotNull($track);
+        static::assertSame('Active in 5 of 60 intervals', $track->spoken);
+        static::assertSame([0, 1, 2, 10, 59], array_keys(array_filter($track->active)));
+        static::assertSame(
+            [1 => ['tone' => 'warn', 'text' => '1 slow request · 58 min ago'], 10 => ['tone' => 'bad', 'text' => '1 server error · 2 slow requests · 49 min ago']],
+            $track->problems,
+        );
+        static::assertSame(['Active in 0 of 60 intervals', []], [$rows[1]->cells['track']->text, $rows[1]->cells['track']->track?->problems]);
+        static::assertSame([30], array_keys(array_filter($rows[2]->cells['track']->track?->active ?? [])), 'the other users have a track too');
+    }
+
+    public function testAnIgnoredCheckLeavesNeitherItsMarksNorItsKey(): void
+    {
+        $build = static function (string ...$ignored): ScreenView {
+            $reader = self::reader([self::user('h1', 'alice', 9, 90.0, 3, 1)]);
+            $reader->keyTimelines = [
+                Metric::USER_DURATION => [new KeyTimeline('h1', 'alice', [1 => 1, 10 => 4], 0.0)],
+                Metric::USER_SLOW => [new KeyTimeline('h1', 'alice', [1 => 1, 10 => 2], 0.0)],
+                Metric::USER_ERROR => [new KeyTimeline('h1', 'alice', [10 => 1], 0.0)],
+            ];
+
+            return (new UsersScreen(true, new ApplicationChecks([new ServerErrorsCheck(), new SlowRequestsCheck()], array_values($ignored)), 1000))->build($reader, Period::OneHour, self::NOW, 'requests', 'desc');
+        };
+        $told = static fn(ScreenView $view): array => [
+            array_map(static fn(array $mark): string => $mark['tone'], $view->tables[0]->rows[0]->cells['track']->track?->problems ?? []),
+            array_keys($view->tables[0]->columns[1]->scale?->keys ?? []),
+        ];
+
+        static::assertSame([[1 => 'warn', 10 => 'warn'], ['band', 'warn']], $told($build('requests.server_errors')));
+        static::assertSame([[10 => 'bad'], ['band', 'bad']], $told($build('requests.slow')));
+        static::assertSame([[], ['band']], $told($build('requests.server_errors', 'requests.slow')));
+        static::assertCount(2, $build('requests.server_errors', 'requests.slow')->tables[0]->rows[0]->cells['track']->track?->bands() ?? [], 'the bands stay');
+    }
+
+    public function testTheCardOfPresenceTellsTheUsersOfEachBucket(): void
+    {
+        $counts = array_fill(0, 60, 2);
+        [$counts[20], $counts[40], $counts[58], $counts[59]] = [7, 7, 3, 1];
+        $card = static function (Period $period) use ($counts): DetailCard {
+            $reader = self::reader([self::user('h1', 'alice'), self::user('h2', 'bob')], other: self::user('ho', Aggregator::OTHER), keyCount: 12);
+            $reader->keyCounts = [Metric::USER_DURATION => $counts];
+            $view = self::screen()->build($reader, $period, self::NOW, 'requests', 'desc');
+
+            static::assertSame([[$period, self::NOW, Metric::USER_DURATION]], $reader->keyCountRequests);
+            static::assertCount(1, $view->detail);
+            static::assertFalse($view->hasCards(), 'the tiles keep their totals beside it');
+
+            return self::presence($view);
+        };
+
+        $hour = $card(Period::OneHour);
+        [$big, $figures] = $hour->zones[0]->parts;
+        $plot = $hour->zones[1]->parts[0];
+
+        static::assertSame(['users-presence', 'Signed-in users', 'Users who made at least one request, per minute.'], [$hour->key, $hour->title, $hour->hint]);
+        static::assertInstanceOf(BigValue::class, $big);
+        static::assertSame(['Users', '13+', true, 'Signed-in users who made at least one request.'], [$big->label, $big->value, $big->labelled, $big->hint]);
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame(
+            [['Last minute', '3', 'Users who made a request in the last full minute.', null], ['Peak', '7', 'The most users in one minute.', '19 min ago']],
+            array_map(static fn(Figure $figure): array => [$figure->label, $figure->value, $figure->hint, $figure->detail], $figures->figures),
+        );
+        static::assertInstanceOf(Plot::class, $plot);
+        static::assertSame([Plot::AREA, $counts, Period::OneHour->bucketFor(self::NOW), 60, 'count'], [$plot->kind, $plot->series[0]->values, $plot->lastBucket, $plot->bucketSeconds, $plot->unit]);
+        static::assertTrue($plot->series[0]->filled);
+
+        $figures = $card(Period::SixHours)->zones[0]->parts[1];
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame(['Last 6 minutes', 'Users who made a request in the last full 6 minutes.'], [$figures->figures[0]->label, $figures->figures[0]->hint]);
+    }
+
+    public function testTheBucketStillFillingOnlyTellsSinceWhen(): void
+    {
+        $now = Period::SixHours->bucketFor(self::NOW) + 200;
+        $reader = self::reader([self::user('h1', 'alice', 9, 90.0, 2, 1)]);
+        $reader->keyCounts = [Metric::USER_DURATION => [...array_fill(0, 59, 0), 1]];
+        $reader->keyTimelines = [
+            Metric::USER_DURATION => [new KeyTimeline('h1', 'alice', [58 => 1, 59 => 1], 0.0)],
+            Metric::USER_SLOW => [new KeyTimeline('h1', 'alice', [58 => 1, 59 => 1], 0.0)],
+        ];
+
+        $view = self::screen()->build($reader, Period::SixHours, $now, 'requests', 'desc');
+        $figures = self::presence($view)->zones[0]->parts[1];
+
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame('since 3 min ago', $figures->figures[1]->detail);
+        static::assertSame(
+            [58 => '1 slow request · 9 min ago', 59 => '1 slow request · since 3 min ago'],
+            array_map(static fn(array $mark): string => $mark['text'], $view->tables[0]->rows[0]->cells['track']->track?->problems ?? []),
+        );
+
+        $reader->keyCounts = [Metric::USER_DURATION => [...array_fill(0, 59, 0), 1]];
+        $figures = self::presence(self::screen()->build($reader, Period::SixHours, $now - 170, 'requests', 'desc'))->zones[0]->parts[1];
+
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame('30 s ago', $figures->figures[1]->detail, 'under a minute, the start of the bucket is close enough');
+    }
+
+    public function testAPeriodWithoutAUserInAnyBucketHasAPeakOfZeroWithoutItsInstant(): void
+    {
+        $figures = self::presence(self::build([self::user('h1', 'alice')]))->zones[0]->parts[1];
+
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame([['Last minute', '0', null], ['Peak', '0', null]], array_map(static fn(Figure $figure): array => [$figure->label, $figure->value, $figure->detail], $figures->figures));
     }
 
     public function testTheTagsComeInOrder(): void
@@ -161,12 +290,11 @@ final class UsersScreenTest extends TestCase
         static::assertSame([], $tags($rows[3]));
     }
 
-    public function testTheBarIsTheShareOfTheLargestCountShownOtherUsersIncluded(): void
+    public function testOtherUsersCarryTheirRequestsAndTheirProblems(): void
     {
         $other = self::user('ho', Aggregator::OTHER, 40, 500.0, 1, 2);
         $rows = self::build([self::user('h1', 'alice', 20), self::user('h2', 'bob', 10)], other: $other, keyCount: 5)->tables[0]->rows;
 
-        static::assertSame(['50', '25', '100'], array_map(static fn(Row $row): string => $row->cells['requests']->data['share'], $rows));
         static::assertSame(['20', '10', '40'], array_map(static fn(Row $row): string => $row->cells['requests']->text, $rows));
         static::assertSame([['2 × 5xx', 'bad'], ['1 slow', 'warn']], array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $rows[2]->cells['problems']->tags));
     }
@@ -306,7 +434,7 @@ final class UsersScreenTest extends TestCase
         static::assertSame('Requests of signed-in users.', $view->tiles[1]->definition);
     }
 
-    public function testOnlyTheUsersAndTheTotalsAreReadEvenWhenAUserMetAProblem(): void
+    public function testTheReadsAreTheSameWhetherOrNotAUserMetAProblem(): void
     {
         $raised = [self::SERVER_ERRORS => new MetricValue(3, 0.0, 0.0), Metric::REQUEST_SLOW => new MetricValue(2, 0.0, 0.0)];
 
@@ -320,6 +448,8 @@ final class UsersScreenTest extends TestCase
 
             static::assertSame([Family::User], array_map(static fn(ReportQuery $query): Family => $query->family, $reader->queries), $case);
             static::assertCount(1, $reader->totalRequests, $case);
+            static::assertCount(1, $reader->keyTimelineRequests, $case);
+            static::assertCount(1, $reader->keyCountRequests, $case);
             static::assertContains(Metric::REQUEST_DURATION, $reader->totalRequests[0][2], $case);
             static::assertSame('Requests of signed-in users. 15 % of all the requests.', $view->tiles[1]->definition, $case);
             self::assertOnlyTilesAndTable($view);
@@ -334,9 +464,12 @@ final class UsersScreenTest extends TestCase
         static::assertTrue($view->isEmpty());
         static::assertCount(1, $reader->queries);
         static::assertSame([], $reader->totalRequests);
+        static::assertSame([[], []], [$reader->keyTimelineRequests, $reader->keyCountRequests]);
         static::assertNull($view->raised);
+        static::assertSame([], $view->detail);
         static::assertSame([], $view->tables[0]->rows);
-        static::assertSame('users', $view->tables[0]->id);
+        static::assertSame(['users', false], [$view->tables[0]->id, $view->tables[0]->wide]);
+        static::assertSame(['user', 'requests', 'avg', 'problems'], array_map(static fn(Column $column): string => $column->id, $view->tables[0]->columns));
         static::assertSame(
             [['Users', '0', null, null], ['Requests', '0', null, null], ['Server errors', '0', null, null], ['Slow requests', '0', null, null]],
             array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag, $tile->sort], $view->tiles),
@@ -353,6 +486,14 @@ final class UsersScreenTest extends TestCase
 
         static::assertNotNull($view->raised);
         static::assertTrue($view->raised->has('requests.server_errors'));
+    }
+
+    private static function presence(ScreenView $view): DetailCard
+    {
+        $card = $view->detail[0] ?? null;
+        static::assertInstanceOf(DetailCard::class, $card);
+
+        return $card;
     }
 
     private static function assertOnlyTilesAndTable(ScreenView $view): void

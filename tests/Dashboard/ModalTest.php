@@ -12,6 +12,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lane;
 use Jmonitor\JmonitorBundle\Dashboard\View\Lanes;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
@@ -74,6 +76,20 @@ final class ModalTest extends TestCase
         static::assertSame([['line' => $line, 'sort' => 'problems', 'anchor' => 'jm-hosts-wrap']], $modal->checks);
         static::assertSame([['id' => 'totals', 'title' => 'Totals', 'tiles' => $tiles]], $modal->totals);
         static::assertSame([$sheets], $modal->main);
+    }
+
+    public function testACardBesideTheTilesKeepsTheTotalsAside(): void
+    {
+        $tiles = [new Tile('Users', '12')];
+        $card = Block::detailRow(new DetailRow([new DetailCard('users-presence', 'Signed-in users')]));
+        $users = Block::table(self::table('users', true));
+
+        $modal = Modal::of(self::page([Block::tiles($tiles), $card, $users]));
+
+        static::assertSame([['id' => 'totals', 'title' => 'Totals', 'tiles' => $tiles]], $modal->totals);
+        static::assertSame([$card, $users], $modal->main);
+        static::assertSame([], $modal->cards);
+        static::assertTrue($modal->wide);
     }
 
     public function testACheckOnlyLeadsToATableThePageShows(): void

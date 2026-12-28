@@ -53,7 +53,7 @@ final class ReadCostTest extends KernelTestCase
         'cache' => 2,
         'http' => 6,
         'exceptions' => 7,
-        'users' => 5,
+        'users' => 8,
     ];
 
     /** SQL statements the Queries screen spares while its table already lists the slow queries first */

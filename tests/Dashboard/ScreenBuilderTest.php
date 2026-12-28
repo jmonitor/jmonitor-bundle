@@ -37,6 +37,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\CardSetting;
 use Jmonitor\JmonitorBundle\Dashboard\View\BlockState;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailCard;
+use Jmonitor\JmonitorBundle\Dashboard\View\DetailRow;
 use Jmonitor\JmonitorBundle\Dashboard\View\Notice;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
@@ -290,6 +292,22 @@ final class ScreenBuilderTest extends TestCase
         static::assertSame('mixed', $page->state());
         static::assertSame(Period::SixHours, $page->period);
         static::assertSame(['count', 'desc'], [$page->sort, $page->direction]);
+    }
+
+    public function testACardSetAloneStandsOverTheTablesAndLeavesTheTilesAsTheyAre(): void
+    {
+        $tiles = [new Tile('Users', '12')];
+        $card = new DetailCard('users-presence', 'Signed-in users');
+        $table = $this->table(rows: 1);
+        $view = new ScreenView([$table], tiles: $tiles, detail: [$card]);
+
+        $page = $this->builder()->create(new StubScreen(view: static fn(ReaderInterface $reader): ScreenView => $view), null, null, null);
+
+        static::assertFalse($view->hasCards());
+        static::assertSame([Block::TILES, Block::DETAIL_ROW, Block::TABLE], self::types($page->blocks));
+        static::assertInstanceOf(DetailRow::class, $page->blocks[1]->content);
+        static::assertSame([$card], $page->blocks[1]->content->items);
+        static::assertTrue((new ScreenView([$table], tiles: $tiles, detail: [new DetailRow([$card])]))->hasCards());
     }
 
     public function testTilesComeBeforeTheTables(): void
@@ -746,6 +764,11 @@ final class ScreenBuilderTest extends TestCase
                 return new KeyTimelines([], 0, 60, 60);
             }
 
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
+            }
+
             public function before(Period $period, int $now, array $metricTypes): ?Totals
             {
                 return null;
@@ -821,6 +844,11 @@ final class ScreenBuilderTest extends TestCase
                 return new KeyTimelines([], 0, 60, 60);
             }
 
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
+            }
+
             public function before(Period $period, int $now, array $metricTypes): ?Totals
             {
                 return null;
@@ -893,6 +921,11 @@ final class ScreenBuilderTest extends TestCase
             public function keyTimelines(Period $period, int $now, array $metricTypes, array $hashes = []): KeyTimelines
             {
                 return new KeyTimelines([], 0, 60, 60);
+            }
+
+            public function keyCounts(Period $period, int $now, string $metricType): Series
+            {
+                return new Series([], 0, 60);
             }
 
             public function before(Period $period, int $now, array $metricTypes): ?Totals

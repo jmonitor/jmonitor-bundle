@@ -51,6 +51,12 @@ final class FixedReader implements ReaderInterface
     /** @var array<string, list<KeyTimeline>> metric type => its keys */
     public array $keyTimelines = [];
 
+    /** @var list<array{Period, int, string}> */
+    public array $keyCountRequests = [];
+
+    /** @var array<string, list<int>> metric type => how many keys each bucket holds */
+    public array $keyCounts = [];
+
     /** @var list<array{Period, int, list<string>}> */
     public array $beforeRequests = [];
 
@@ -122,6 +128,13 @@ final class FixedReader implements ReaderInterface
         }
 
         return new KeyTimelines($keys, $period->bucketFor($now), $period->bucketSeconds(), 60);
+    }
+
+    public function keyCounts(Period $period, int $now, string $metricType): Series
+    {
+        $this->keyCountRequests[] = [$period, $now, $metricType];
+
+        return new Series($this->keyCounts[$metricType] ?? array_fill(0, 60, 0), $period->bucketFor($now), $period->bucketSeconds());
     }
 
     public function before(Period $period, int $now, array $metricTypes): ?Totals

@@ -15,7 +15,7 @@ final class ScreenView
      * @param list<Digest>                            $digests
      * @param ?string                                 $sort       the sort its first table shows in place of the default one, in descending order
      * @param bool                                    $idle       whether its tables only list what recorded nothing
-     * @param list<Heading|DetailRow|Table|Lanes|Sheets> $detail  what stands over its tables: the cards, which tell its figures in place of its tiles, and the tables, the lanes or the sheets among them; with a card, the tiles only give their checks
+     * @param list<Heading|DetailRow|DetailCard|Table|Lanes|Sheets> $detail what stands over its tables: the rows of cards, which tell its figures in place of its tiles, and the tables, the lanes or the sheets among them; with a row, the tiles only give their checks; a card set alone leaves the tiles as they are
      * @param array<string, string>                   $query      what a link to the screen carries to show it the same, beside its period and its sort
      */
     public function __construct(

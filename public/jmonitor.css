@@ -6209,6 +6209,77 @@ body.jm .jm-modal .jm-table-wrap {
     fill: var(--jm-card-dot-bad);
 }
 
+.jm-table .jm-col-track {
+    width: 44%;
+    min-width: 220px;
+}
+
+.jm-table--tracks .jm-col-user {
+    min-width: 200px;
+}
+
+.jm-table--tracks .jm-col-problems {
+    white-space: nowrap;
+}
+
+.jm-track {
+    display: block;
+    width: 100%;
+    height: 18px;
+}
+
+.jm-track__rail {
+    fill: none;
+    stroke: var(--jm-text);
+    stroke-opacity: .09;
+    stroke-width: 2;
+}
+
+.jm-track__band {
+    fill: var(--jm-primary);
+    fill-opacity: .5;
+}
+
+.jm-track__mark--warn {
+    fill: var(--jm-card-dot-warn);
+}
+
+.jm-track__mark--bad {
+    fill: var(--jm-card-dot-bad);
+}
+
+.jm-track-times {
+    display: flex;
+    justify-content: space-between;
+    color: var(--jm-faint);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jm .jm-track-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+    color: var(--jm-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.jm .jm-track-keys__key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.jm-track-keys__swatch {
+    flex: none;
+}
+
 @media (min-width: 1440px) {
     .jm-split__text {
         max-width: 200px;
@@ -7100,6 +7171,29 @@ body.jm .jm-tv {
 
     .jm-sheet__cell--warn {
         fill: Highlight;
+    }
+
+    .jm-track,
+    .jm-track-keys__swatch {
+        forced-color-adjust: none;
+    }
+
+    .jm-track__rail {
+        stroke: CanvasText;
+        stroke-opacity: .2;
+    }
+
+    .jm-track__band {
+        fill: GrayText;
+        fill-opacity: 1;
+    }
+
+    .jm-track__mark--warn {
+        fill: Highlight;
+    }
+
+    .jm-track__mark--bad {
+        fill: CanvasText;
     }
 
     .jm-histo__count,

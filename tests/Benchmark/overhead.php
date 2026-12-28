@@ -79,6 +79,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 use Jmonitor\JmonitorBundle\Storage\Read\KeyTimelines;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
+use Jmonitor\JmonitorBundle\Storage\Read\Series;
 use Jmonitor\JmonitorBundle\Storage\Read\Timeline;
 use Jmonitor\JmonitorBundle\Storage\Read\Totals;
 use Jmonitor\JmonitorBundle\Storage\TableUsage;
@@ -666,6 +667,15 @@ final class TimedReader implements ReaderInterface
         $this->millis['keyTimelines'] = ($this->millis['keyTimelines'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
 
         return $timelines;
+    }
+
+    public function keyCounts(Period $period, int $now, string $metricType): Series
+    {
+        $start = hrtime(true);
+        $counts = $this->reader->keyCounts($period, $now, $metricType);
+        $this->millis['keyCounts'] = ($this->millis['keyCounts'] ?? 0.0) + (hrtime(true) - $start) / 1_000_000;
+
+        return $counts;
     }
 
     public function before(Period $period, int $now, array $metricTypes): ?Totals

@@ -76,6 +76,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Dashboard\View\Track;
+use Jmonitor\JmonitorBundle\Dashboard\View\TrackScale;
 use Jmonitor\JmonitorBundle\Dashboard\View\Version;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
 use Jmonitor\JmonitorBundle\Stack\Component;
@@ -618,6 +620,39 @@ final class TemplatesTest extends TestCase
 
         static::assertStringContainsString($avatar, $html);
         static::assertSame('alice@example.com', (new Crawler($html))->filter('tbody th .jm-digest__name')->text());
+    }
+
+    public function testATrackDrawsItsBandsAndItsMarksUnderTheInstantsAndTheKeysOfItsColumn(): void
+    {
+        $active = array_fill(0, 60, false);
+        [$active[0], $active[1], $active[10]] = [true, true, true];
+        $track = new Track($active, [1 => ['tone' => 'warn', 'text' => '1 slow <b>request</b>'], 10 => ['tone' => 'bad', 'text' => '2 server errors']], 'Active in 3 of 60 "intervals"');
+        $scale = new TrackScale([1800000000 - 3540, 1800000000 - 1740, 1800000000], ['band' => 'Active', 'warn' => 'Slow request', 'bad' => 'Server error']);
+        $table = new Table('users', 'Users', [new Column('user', 'User', false), new Column('track', 'Activity', false, scale: $scale)], [new Row('h1', ['user' => new Cell('alice'), 'track' => Cell::track($track)])]);
+        $html = $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$table])), 'block' => Block::table($table)]);
+        $crawler = new Crawler($html);
+        $drawn = $crawler->filter('tbody td.jm-col-track svg.jm-track');
+
+        static::assertSame(['img', 'Active in 3 of 60 "intervals"'], [$drawn->attr('role'), $drawn->attr('aria-label')]);
+        static::assertStringContainsString('viewBox="0 0 600 18" preserveAspectRatio="none"', $html);
+        static::assertSame([['0', '20', '5', '8'], ['100', '10', '5', '8']], $drawn->filter('rect.jm-track__band')->each(static fn(Crawler $band): array => [$band->attr('x'), $band->attr('width'), $band->attr('y'), $band->attr('height')]));
+        static::assertSame(
+            [['jm-track__mark jm-track__mark--warn', '11', '3', '12', '1 slow <b>request</b>'], ['jm-track__mark jm-track__mark--bad', '101', '0', '18', '2 server errors']],
+            $drawn->filter('rect.jm-track__mark')->each(static fn(Crawler $mark): array => [$mark->attr('class'), $mark->attr('x'), $mark->attr('y'), $mark->attr('height'), $mark->filter('title')->text()]),
+        );
+        static::assertStringNotContainsString('<b>', $html);
+
+        $header = $crawler->filter('thead th.jm-col-track');
+        static::assertSame('Activity', $header->filter('.jm-visually-hidden')->text());
+        static::assertSame(['1799996460', '1799998260', '1800000000'], $header->filter('.jm-track-times[aria-hidden="true"] time[hidden]')->each(static fn(Crawler $time): ?string => $time->attr('data-jm-at')));
+        static::assertSame(['Active', 'Slow request', 'Server error'], $crawler->filter('.jm-panel__header .jm-track-keys[aria-hidden="true"] .jm-track-keys__key')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertSame(
+            ['jm-track__band', 'jm-track__mark jm-track__mark--warn', 'jm-track__mark jm-track__mark--bad'],
+            $crawler->filter('.jm-track-keys__swatch rect')->each(static fn(Crawler $swatch): ?string => $swatch->attr('class')),
+        );
+
+        $plain = $this->table([new Row('k1', ['name' => new Cell('a')])]);
+        static::assertStringNotContainsString('jm-track', $this->render('block/table.html.twig', ['page' => $this->page(new ScreenView([$plain])), 'block' => Block::table($plain)]));
     }
 
     /**

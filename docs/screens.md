@@ -12,7 +12,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses, and for the first hosts their average time and what went wrong [bucket by bucket](#the-http-screen) |
 | Exceptions | `/jmonitor/exceptions` | the exceptions of the period beside the stretch before it, and what threw them: requests, messages, commands or scheduled tasks; then per exception class, [bucket by bucket](#the-exceptions-screen): its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
-| Users | `/jmonitor/users` | per signed-in user: requests, average response time, 5xx errors, slow requests |
+| Users | `/jmonitor/users` | the signed-in users at work [bucket by bucket](#the-users-screen); then per user: when they made requests, their requests, average response time, 5xx errors and slow requests |
 | Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
 | A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
 | JMonitor | `/jmonitor/jmonitor` | what JMonitor itself takes and runs on: its tables, its buffer and the versions of its packages |
@@ -73,6 +73,14 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - The curve of a card is the average time of the calls of each bucket, on a scale of its own: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. It breaks where no call was made.
 - The strip under the curve has one cell per bucket where a call was made. The cell is taller when a call was answered with a 4xx or 5xx status, and the tallest when one got no answer; pointing at the curve tells the average of the bucket and what went wrong in it.
 - A check listed in `ignore_checks` no longer marks its cells: with `http.errors` ignored, a bucket with a 4xx response is drawn as answered.
+
+## The Users screen
+
+- The curve counts the users who made at least one request in each bucket: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. `Last minute` is the last bucket that is over, the one still filling up left aside; `Peak` is the bucket with the most users, the latest one when several tie.
+- Only the users tracked one by one are counted there. Those added up as `Other users` are not: where they exist, a bucket had more users than the curve tells.
+- The line of a user is filled over the buckets where they made a request. A mark stands where one of their requests was slow, a taller one where one was answered with a 5xx status; pointing at a mark tells how many, and how long ago.
+- A check listed in `ignore_checks` no longer draws its marks: with `requests.slow` ignored, a bucket with a slow request is drawn as any other.
+- An anonymous request is on no line: see [Users](recording.md#users) for what is attributed to a user.
 
 ## Tables
 
