@@ -36,10 +36,11 @@ use Symfony\Component\DependencyInjection\Reference;
 
 /**
  * Wraps cache.app and the pools the application declares, each service keeping its id, tags and visibility.
+ * A pool decorated by an adapter is wrapped around its decorator, under the name of the pool.
  *
  * A tag-aware view of a wrapped pool gets its own wrapper and reads the pool behind the first one, so a read
- * through the view counts once and the tag versions it reads do not count. The Cache screen gets the
- * names of the wrapped pools, each with the storage its adapter stands for.
+ * through the view counts once and the tag versions it reads do not count; so does a view behind a decorator.
+ * The Cache screen gets the names of the wrapped pools, each with the storage its adapter stands for.
  */
 final class CachePoolPass implements CompilerPassInterface
 {
@@ -74,12 +75,13 @@ final class CachePoolPass implements CompilerPassInterface
 
         $declared = $container->hasParameter(self::DECLARED_POOLS) ? (array) $container->getParameter(self::DECLARED_POOLS) : [];
         $declared = array_flip([self::APPLICATION_POOL, ...array_filter($declared, '\is_string')]);
+        $decorated = self::decorated($container, array_keys($declared));
 
         /** @var array<string, string> $inners wrapped service id => id of the service it wraps */
         $inners = [];
         $names = [];
         foreach ($container->findTaggedServiceIds('cache.pool') as $id => $tags) {
-            $name = $tags[0]['name'] ?? $id;
+            $name = $tags[0]['name'] ?? $decorated[$id] ?? $id;
             if (!\is_string($name) || !isset($declared[$name]) || $container->getDefinition($id)->isAbstract()) {
                 continue;
             }
@@ -90,11 +92,7 @@ final class CachePoolPass implements CompilerPassInterface
             }
 
             $pool = self::untraced($container, $id);
-            if ($name !== self::APPLICATION_POOL && $pool->getFactory() === self::SYSTEM_FACTORY) {
-                continue;
-            }
-            // Wrapped, a pool that computes early would compute its values online.
-            if ($pool->hasMethodCall('setCallbackWrapper')) {
+            if (self::isLeftAlone($container, $pool, $name)) {
                 continue;
             }
 
@@ -108,8 +106,13 @@ final class CachePoolPass implements CompilerPassInterface
                 continue;
             }
 
-            $view = $container->getDefinition($id);
-            $view->setArguments(self::bypass($view->getArguments(), $inners));
+            for ($view = $container->getDefinition($id); $view !== null; $view = self::received($container, $view)) {
+                $arguments = self::bypass($view->getArguments(), $inners);
+                if ($arguments !== $view->getArguments()) {
+                    $view->setArguments($arguments);
+                    break;
+                }
+            }
             self::wrap($container, $id, $name);
         }
 
@@ -164,6 +167,71 @@ final class CachePoolPass implements CompilerPassInterface
     }
 
     /**
+     * The service each name leads to when it is an alias, which is what decorating a pool leaves of its name.
+     *
+     * @param list<string> $names
+     *
+     * @return array<string, string> service id => name
+     */
+    private static function decorated(ContainerBuilder $container, array $names): array
+    {
+        $decorated = [];
+        foreach ($names as $name) {
+            $id = $name;
+            $seen = [];
+            while ($container->hasAlias($id) && !isset($seen[$id])) {
+                $seen[$id] = true;
+                $id = (string) $container->getAlias($id);
+            }
+
+            if ($id !== $name) {
+                $decorated[$id] = $name;
+            }
+        }
+
+        return $decorated;
+    }
+
+    /**
+     * A pool built on the system adapter, cache.app apart, or one that computes early, which a wrapper would make
+     * compute its values online: the pool itself or one it receives.
+     */
+    private static function isLeftAlone(ContainerBuilder $container, Definition $pool, string $name): bool
+    {
+        for ($behind = $pool; $behind !== null; $behind = self::received($container, $behind)) {
+            if ($name !== self::APPLICATION_POOL && $behind->getFactory() === self::SYSTEM_FACTORY) {
+                return true;
+            }
+            if ($behind->hasMethodCall('setCallbackWrapper')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The first pool among the arguments of an adapter that stands for no storage of its own. */
+    private static function received(ContainerBuilder $container, Definition $pool): ?Definition
+    {
+        $own = $container->getParameterBag()->resolveValue($pool->getClass());
+        foreach (array_keys(self::STORAGES) as $adapter) {
+            if (\is_string($own) && is_a($own, $adapter, true)) {
+                return null;
+            }
+        }
+
+        foreach ($pool->getArguments() as $argument) {
+            $behind = self::definition($container, $argument);
+            $class = $behind === null ? null : $container->getParameterBag()->resolveValue($behind->getClass());
+            if ($behind !== null && \is_string($class) && is_a($class, CacheItemPoolInterface::class, true)) {
+                return $behind;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Where a pool keeps its items, by the class of its adapter: each one of a chain and, for an adapter Symfony does
      * not ship, the pool it receives, else the name of its class.
      */
@@ -189,12 +257,8 @@ final class CachePoolPass implements CompilerPassInterface
             }
         }
 
-        foreach ($arguments as $argument) {
-            $behind = self::definition($container, $argument);
-            $inner = $behind === null ? null : $container->getParameterBag()->resolveValue($behind->getClass());
-            if ($behind !== null && \is_string($inner) && is_a($inner, CacheItemPoolInterface::class, true)) {
-                return self::storage($container, $behind);
-            }
+        if (($behind = self::received($container, $pool)) !== null) {
+            return self::storage($container, $behind);
         }
 
         if (!class_exists($class) || (new \ReflectionClass($class))->isAbstract()) {

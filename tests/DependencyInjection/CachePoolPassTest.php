@@ -30,6 +30,7 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
+use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Cache\DataCollector\CacheDataCollector;
 use Symfony\Component\Cache\Messenger\EarlyExpirationDispatcher;
 use Symfony\Component\Cache\PruneableInterface;
@@ -261,6 +262,98 @@ final class CachePoolPassTest extends KernelTestCase
         static::assertInstanceOf(RecordingAdapter::class, $container->get('app.plain'));
     }
 
+    public function testAPoolDecoratedByAnAdapterIsWrappedOnceUnderItsName(): void
+    {
+        $container = new ContainerBuilder();
+        $container->setParameter('jmonitor.recording.cache', true);
+        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.decorated', 'app.tagged']);
+        $container->register(Recorder::class, Recorder::class)->setSynthetic(true)->setPublic(true);
+        $container->register(CacheScreen::class, CacheScreen::class)->setArguments([true, null, []])->setPublic(true);
+        $container->register('cache.app', ArrayAdapter::class)->addTag('cache.pool')->setPublic(true);
+        $container->register('app.first', DecoratingAdapter::class)->setDecoratedService('cache.app')->setArguments([new Reference('.inner')]);
+        $container->register('app.second', DecoratingAdapter::class)->setDecoratedService('cache.app')->setArguments([new Reference('.inner')]);
+        $container->register('app.decorated', FilesystemAdapter::class)->setArguments(['decorated', 0, $this->bufferDir])->addTag('cache.pool')->setPublic(true);
+        $container->register('app.logging', DecoratingAdapter::class)->setDecoratedService('app.decorated')->setArguments([new Reference('.inner')]);
+        $container->register('.app.tagged.inner', ArrayAdapter::class)->addTag('cache.pool', ['name' => 'app.tagged']);
+        $container->register('app.tagged', TagAwareAdapter::class)
+            ->setArguments([new Reference('.app.tagged.inner')])
+            ->addTag('cache.taggable', ['pool' => 'app.tagged'])
+            ->setPublic(true);
+        $container->register('app.tagging', DecoratingTagAwareAdapter::class)->setDecoratedService('app.tagged')->setArguments([new Reference('.inner')]);
+        $container->addCompilerPass(new CachePoolPass(), PassConfig::TYPE_BEFORE_REMOVING, -1);
+        $container->compile();
+        $buffer = new class implements BufferInterface {
+            /** @var list<Entry> */
+            public array $entries = [];
+
+            public function append(Entry $entry): void
+            {
+                $this->entries[] = $entry;
+            }
+
+            public function drain(callable $consumer, bool $includeCurrent = false): int
+            {
+                return 0;
+            }
+
+            public function isUnderPressure(): ?bool
+            {
+                return false;
+            }
+        };
+        $recorder = new Recorder($buffer);
+        $container->set(Recorder::class, $recorder);
+
+        $names = $container->getDefinition(CacheScreen::class)->getArgument(2);
+        static::assertIsArray($names);
+        ksort($names);
+        static::assertSame(['app.decorated' => 'Filesystem', 'app.tagged' => 'Array', 'cache.app' => 'Array'], $names);
+
+        $unit = $recorder->begin(Entry::TYPE_REQUEST, microtime(true));
+        foreach (['cache.app', 'app.decorated', 'app.tagged'] as $name) {
+            $pool = $container->get($name);
+            static::assertInstanceOf(RecordingAdapter::class, $pool, $name);
+            static::assertInstanceOf(DecoratingAdapter::class, $pool->getPool(), $name);
+            $pool->get('item', static fn(): string => 'value');
+            $pool->get('item', static fn(): string => 'value');
+        }
+        $recorder->end($unit, 'GET app_test', 1.0);
+
+        $counts = [];
+        foreach ($buffer->entries[0]->children ?? [] as $child) {
+            $counts[$child->key] = array_diff_key($child->attributes, ['n' => true]);
+        }
+        ksort($counts);
+        static::assertSame([
+            'app.decorated' => ['mi' => 1, 'w' => 1, 'h' => 1],
+            'app.tagged' => ['mi' => 1, 'w' => 1, 'h' => 1],
+            'cache.app' => ['mi' => 1, 'w' => 1, 'h' => 1],
+        ], $counts);
+    }
+
+    public function testAPoolLeftAloneStaysSoBehindADecorator(): void
+    {
+        $container = new ContainerBuilder();
+        $container->setParameter('jmonitor.recording.cache', true);
+        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.early', 'app.system', 'app.plain']);
+        $container->register(Recorder::class, Recorder::class);
+        $decorate = static function (string $name, Definition $pool) use ($container): void {
+            $container->setDefinition($name . '.logging.inner', $pool);
+            $container->register($name . '.logging', DecoratingAdapter::class)->setArguments([new Reference($name . '.logging.inner')])->addTag('cache.pool');
+            $container->setAlias($name, $name . '.logging');
+        };
+        $decorate('app.early', (new Definition(ArrayAdapter::class))->addMethodCall('setCallbackWrapper', [null]));
+        $decorate('app.system', (new Definition(AdapterInterface::class))->setFactory([AbstractAdapter::class, 'createSystemCache']));
+        $decorate('app.plain', new Definition(ArrayAdapter::class));
+
+        (new CachePoolPass())->process($container);
+
+        static::assertSame(DecoratingAdapter::class, $container->getDefinition('app.early.logging')->getClass());
+        static::assertSame(DecoratingAdapter::class, $container->getDefinition('app.system.logging')->getClass());
+        static::assertSame(RecordingAdapter::class, $container->getDefinition('app.plain.logging')->getClass());
+        static::assertSame('app.plain', $container->getDefinition('app.plain.logging')->getArgument(2));
+    }
+
     public function testTurningTheCaptureOffWrapsNothing(): void
     {
         self::bootKernel(['jmonitor' => ['recording' => ['cache' => false] + $this->recording()['recording']]]);
@@ -388,6 +481,74 @@ final class OwnStoreAdapter extends AbstractAdapter
     protected function doSave(array $values, int $lifetime): array|bool
     {
         return true;
+    }
+}
+
+class DecoratingAdapter implements AdapterInterface, CacheInterface
+{
+    public function __construct(protected readonly AdapterInterface&CacheInterface $pool) {}
+
+    public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
+    {
+        return $this->pool->get($key, $callback, $beta, $metadata);
+    }
+
+    public function delete(string $key): bool
+    {
+        return $this->pool->delete($key);
+    }
+
+    public function getItem(mixed $key): CacheItem
+    {
+        return $this->pool->getItem($key);
+    }
+
+    public function getItems(array $keys = []): iterable
+    {
+        return $this->pool->getItems($keys);
+    }
+
+    public function hasItem(string $key): bool
+    {
+        return $this->pool->hasItem($key);
+    }
+
+    public function clear(string $prefix = ''): bool
+    {
+        return $this->pool->clear($prefix);
+    }
+
+    public function deleteItem(string $key): bool
+    {
+        return $this->pool->deleteItem($key);
+    }
+
+    public function deleteItems(array $keys): bool
+    {
+        return $this->pool->deleteItems($keys);
+    }
+
+    public function save(CacheItemInterface $item): bool
+    {
+        return $this->pool->save($item);
+    }
+
+    public function saveDeferred(CacheItemInterface $item): bool
+    {
+        return $this->pool->saveDeferred($item);
+    }
+
+    public function commit(): bool
+    {
+        return $this->pool->commit();
+    }
+}
+
+final class DecoratingTagAwareAdapter extends DecoratingAdapter implements TagAwareAdapterInterface, TagAwareCacheInterface
+{
+    public function invalidateTags(array $tags): bool
+    {
+        return $this->pool instanceof TagAwareAdapterInterface && $this->pool->invalidateTags($tags);
     }
 }
 

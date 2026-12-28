@@ -50,7 +50,7 @@ Only the calls made through the `http_client` service and the scoped clients dec
 
 `cache.app`, whatever its adapter, and the pools declared under `framework.cache.pools` in YAML or PHP. Only counters are kept, hits, misses, writes and deletes per pool, never a key nor a value.
 
-Not counted: the declared pools built on the system adapter (`cache.adapter.system`), those with `early_expiration_message_bus`, and the pools Symfony or other bundles create for their own use.
+Not counted: the declared pools built on the system adapter (`cache.adapter.system`), those with `early_expiration_message_bus`, a pool decorated by a class that is not an adapter of Symfony (`AdapterInterface`), and the pools Symfony or other bundles create for their own use. A pool decorated by an adapter is counted under its own name.
 
 ### Commands
 
