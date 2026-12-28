@@ -78,7 +78,7 @@
                             <{{ tag }}{% if loop.first %} scope="row"{% endif %} class="{{ column.numeric ? 'jm-num' : 'jm-col-' ~ column.id }}{{ cell and cell.tone ? ' jm-' ~ cell.tone }}">
                                 {%- if cell is null -%}
                                 {%- elseif cell.kind == 'code' -%}
-                                    <code class="jm-code">{% for name in cell.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>{% if cell.data.detail is defined %}<span class="jm-code-detail">{{ cell.data.detail }}</span>{% endif %}
+                                    <code class="jm-code">{% for name in cell.text|split('\\') %}{{ name }}{% if not loop.last %}\<wbr>{% endif %}{% endfor %}</code>{% if cell.data.note is defined %}<span class="jm-note">{{ cell.data.note }}</span>{% endif %}{% if cell.data.detail is defined %}<span class="jm-code-detail">{{ cell.data.detail }}</span>{% endif %}
                                 {%- elseif cell.kind == 'route' -%}
                                     {% set method = (cell.data.method ?? '')|lower %}
                                     <span class="jm-method jm-method--{{ method in ['get', 'post', 'put', 'patch', 'delete'] ? method : 'other' }}">{{ cell.data.method ?? '' }}</span>

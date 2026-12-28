@@ -51,7 +51,7 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
     private const SHEET_SORTS = ['reads' => 'Reads', 'rate' => 'Hit rate', 'writes' => 'Writes', 'problems' => 'Problems'];
     private const GAUGES = 3;
 
-    /** @param list<string> $declared the pools the application counts, read or not */
+    /** @param array<string, string> $declared the pools the application counts, read or not => where each keeps its items */
     public function __construct(
         private readonly bool $available,
         private readonly ApplicationChecks $checks,
@@ -133,7 +133,7 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
 
         $length = max(1, $timelines->length);
         $alone = \count($drawn) === 1 && $listed === [];
-        $idle = $report->other === null ? array_values(array_diff($this->declared, array_map(static fn(ReportRow $row): string => $row->key, $report->rows))) : [];
+        $idle = $report->other === null ? array_values(array_diff($this->names(), array_map(static fn(ReportRow $row): string => $row->key, $report->rows))) : [];
         sort($idle);
 
         return new ScreenView(
@@ -154,6 +154,7 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
                 'Reads',
                 $idle,
                 'Not read',
+                array_filter($this->declared, static fn(string $storage): bool => $storage !== ''),
             )],
             totalled: !$alone,
         );
@@ -238,9 +239,15 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
         }
 
         $read = array_map(static fn(ReportRow $row): string => $row->key, $report->rows);
-        $idle = array_values(array_diff($this->declared, $read));
+        $idle = array_values(array_diff($this->names(), $read));
 
         return [...$report->rows, ...array_map(static fn(string $pool): ReportRow => new ReportRow(hash('xxh128', $pool), $pool, null, []), $idle)];
+    }
+
+    /** @return list<string> */
+    private function names(): array
+    {
+        return array_map('strval', array_keys($this->declared));
     }
 
     private static function isIdle(Report $report): bool
@@ -354,7 +361,7 @@ final class CacheScreen implements StorageScreenInterface, FaceSourceInterface
         $low = !$other && $this->isRaised($row);
 
         return new Row($row->hash, [
-            'pool' => $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code'),
+            'pool' => $other ? new Cell(self::OTHER_POOLS) : new Cell($row->key, kind: 'code', data: ($this->declared[$row->key] ?? '') === '' ? [] : ['note' => $this->declared[$row->key]]),
             'reads' => new Cell(Format::number($reads)),
             'rate' => $reads === 0 ? new Cell(self::NO_RATE, 'zero') : Cell::bar(Format::percent($hits / $reads), $hits / $reads, $low ? 'warn' : null, $low ? ucfirst(self::lowTag()->text) : null),
             'writes' => new Cell(Format::number($row->count(Metric::CACHE_WRITE))),

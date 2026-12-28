@@ -10,6 +10,23 @@ use Jmonitor\JmonitorBundle\Recording\Cache\RecordingTagAwareAdapter;
 use Jmonitor\JmonitorBundle\Recording\Recorder;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
+use Symfony\Component\Cache\Adapter\ApcuAdapter;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\ChainAdapter;
+use Symfony\Component\Cache\Adapter\CouchbaseCollectionAdapter;
+use Symfony\Component\Cache\Adapter\DoctrineDbalAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemTagAwareAdapter;
+use Symfony\Component\Cache\Adapter\MemcachedAdapter;
+use Symfony\Component\Cache\Adapter\NullAdapter;
+use Symfony\Component\Cache\Adapter\PdoAdapter;
+use Symfony\Component\Cache\Adapter\PhpArrayAdapter;
+use Symfony\Component\Cache\Adapter\PhpFilesAdapter;
+use Symfony\Component\Cache\Adapter\ProxyAdapter;
+use Symfony\Component\Cache\Adapter\Psr16Adapter;
+use Symfony\Component\Cache\Adapter\RedisAdapter;
+use Symfony\Component\Cache\Adapter\RedisTagAwareAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -22,7 +39,7 @@ use Symfony\Component\DependencyInjection\Reference;
  *
  * A tag-aware view of a wrapped pool gets its own wrapper and reads the pool behind the first one, so a read
  * through the view counts once and the tag versions it reads do not count. The Cache screen gets the
- * names of the wrapped pools.
+ * names of the wrapped pools, each with the storage its adapter stands for.
  */
 final class CachePoolPass implements CompilerPassInterface
 {
@@ -30,6 +47,24 @@ final class CachePoolPass implements CompilerPassInterface
 
     private const APPLICATION_POOL = 'cache.app';
     private const SYSTEM_FACTORY = [AbstractAdapter::class, 'createSystemCache'];
+    private const SYSTEM_STORAGE = 'PHP files';
+    private const STORAGES = [
+        ApcuAdapter::class => 'APCu',
+        ArrayAdapter::class => 'Array',
+        CouchbaseCollectionAdapter::class => 'Couchbase',
+        DoctrineDbalAdapter::class => 'Doctrine DBAL',
+        FilesystemAdapter::class => 'Filesystem',
+        FilesystemTagAwareAdapter::class => 'Filesystem',
+        MemcachedAdapter::class => 'Memcached',
+        NullAdapter::class => 'Null',
+        PdoAdapter::class => 'PDO',
+        PhpArrayAdapter::class => 'PHP array',
+        PhpFilesAdapter::class => self::SYSTEM_STORAGE,
+        ProxyAdapter::class => 'PSR-6',
+        Psr16Adapter::class => 'PSR-16',
+        RedisAdapter::class => 'Redis',
+        RedisTagAwareAdapter::class => 'Redis',
+    ];
 
     public function process(ContainerBuilder $container): void
     {
@@ -63,8 +98,8 @@ final class CachePoolPass implements CompilerPassInterface
                 continue;
             }
 
+            $names[$name] = self::storage($container, $pool);
             $inners[$id] = self::wrap($container, $id, $name);
-            $names[$name] = true;
         }
 
         foreach ($container->findTaggedServiceIds('cache.taggable') as $id => $tags) {
@@ -79,7 +114,7 @@ final class CachePoolPass implements CompilerPassInterface
         }
 
         if ($container->hasDefinition(CacheScreen::class)) {
-            $container->getDefinition(CacheScreen::class)->replaceArgument(2, array_map('strval', array_keys($names)));
+            $container->getDefinition(CacheScreen::class)->replaceArgument(2, $names);
         }
 
         if ($container->hasDefinition('data_collector.cache')) {
@@ -118,7 +153,7 @@ final class CachePoolPass implements CompilerPassInterface
     /** The definition of the pool itself, under any TraceableAdapter around it. */
     private static function untraced(ContainerBuilder $container, string $id): Definition
     {
-        $definition = $container->getDefinition($id);
+        $definition = $container->findDefinition($id);
         while (is_a((string) $definition->getClass(), TraceableAdapter::class, true)
             && ($inner = $definition->getArguments()[0] ?? null) instanceof Reference
         ) {
@@ -126,6 +161,52 @@ final class CachePoolPass implements CompilerPassInterface
         }
 
         return $definition;
+    }
+
+    /**
+     * Where a pool keeps its items, by the class of its adapter: each one of a chain, the one behind a tag-aware view,
+     * and the name of its class for an adapter Symfony does not ship.
+     */
+    private static function storage(ContainerBuilder $container, Definition $pool): string
+    {
+        if ($pool->getFactory() === self::SYSTEM_FACTORY) {
+            return self::SYSTEM_STORAGE;
+        }
+
+        $class = $container->getParameterBag()->resolveValue($pool->getClass());
+        $class = \is_string($class) ? $class : '';
+        $behind = $pool->getArguments()[0] ?? null;
+
+        if (is_a($class, ChainAdapter::class, true) && \is_array($behind)) {
+            $chained = array_filter(array_map(static fn(mixed $adapter): ?Definition => self::definition($container, $adapter), $behind));
+
+            return implode(' + ', array_unique(array_map(static fn(Definition $adapter): string => self::storage($container, $adapter), $chained)));
+        }
+
+        if (is_a($class, TagAwareAdapter::class, true) && ($items = self::definition($container, $behind)) !== null) {
+            return self::storage($container, $items);
+        }
+
+        foreach (self::STORAGES as $adapter => $storage) {
+            if (is_a($class, $adapter, true)) {
+                return $storage;
+            }
+        }
+
+        $name = substr((string) strrchr('\\' . $class, '\\'), 1);
+
+        return preg_replace('/(?<=.)Adapter$/', '', $name) ?? $name;
+    }
+
+    private static function definition(ContainerBuilder $container, mixed $argument): ?Definition
+    {
+        if ($argument instanceof Reference) {
+            $id = (string) $argument;
+
+            return $container->hasDefinition($id) || $container->hasAlias($id) ? self::untraced($container, $id) : null;
+        }
+
+        return $argument instanceof Definition ? $argument : null;
     }
 
     /**

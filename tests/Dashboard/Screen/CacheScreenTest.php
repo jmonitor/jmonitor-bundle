@@ -409,6 +409,21 @@ final class CacheScreenTest extends TestCase
         static::assertSame(['0', '—', '0'], [$view->tables[0]->rows[0]->cells['reads']->text, $view->tables[0]->rows[0]->cells['rate']->text, $view->tables[0]->rows[0]->cells['writes']->text]);
     }
 
+    public function testADeclaredPoolIsFollowedByItsStorage(): void
+    {
+        $screen = self::screen(['cache.app' => 'Redis', 'app.idle' => 'Array', 'app.unnamed' => '']);
+
+        $view = $screen->build($this->reader([self::pool('h1', 'cache.app', 30, 10), self::pool('h2', 'app.removed', 1, 0)]), Period::OneHour, self::NOW, 'reads', 'desc');
+        $idle = $screen->build($this->reader([]), Period::OneHour, self::NOW, 'pool', 'asc');
+
+        static::assertSame(['cache.app' => 'Redis', 'app.idle' => 'Array'], self::sheets($view)->notes);
+        static::assertSame(['app.idle', 'app.unnamed'], self::sheets($view)->idle);
+        static::assertSame(
+            ['app.idle' => ['note' => 'Array'], 'app.unnamed' => [], 'cache.app' => ['note' => 'Redis']],
+            array_column(array_map(static fn(Row $row): array => [$row->cells['pool']->text, $row->cells['pool']->data], $idle->tables[0]->rows), 1, 0),
+        );
+    }
+
     public function testNoPoolIsSaidIdleBesideTheOtherPools(): void
     {
         $view = self::screen(['cache.app', 'app.idle'])->build($this->reader([self::pool('h1', 'cache.app', 30, 10)], self::pool('ho', Aggregator::OTHER, 3, 0)), Period::OneHour, self::NOW, 'reads', 'desc');
@@ -426,10 +441,10 @@ final class CacheScreenTest extends TestCase
         return $sheets;
     }
 
-    /** @param list<string> $declared */
+    /** @param list<string>|array<string, string> $declared the pools, or each with its storage */
     private static function screen(array $declared = []): CacheScreen
     {
-        return new CacheScreen(true, new ApplicationChecks([new CacheHitRateCheck()]), $declared);
+        return new CacheScreen(true, new ApplicationChecks([new CacheHitRateCheck()]), array_is_list($declared) ? array_fill_keys($declared, '') : $declared);
     }
 
     /**

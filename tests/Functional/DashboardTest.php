@@ -1179,7 +1179,7 @@ final class DashboardTest extends WebTestCase
         static::assertCount(1, $sheet->filter('.jm-sheet__cell--ok'));
         static::assertCount(0, $http->filter('table'));
         static::assertSame(['cache.app'], $cache->filter('[data-jm-pool]')->each(static fn(Crawler $pool): string => (string) $pool->attr('data-jm-pool')));
-        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $cache->filter('.jm-sheets__idle-name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $cache->filter('.jm-sheets__idle-name .jm-code')->each(static fn(Crawler $name): string => $name->text()));
         static::assertSame(['api.example.com:8443'], $http->filter('[data-jm-host]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-host')));
 
         $sorted = static fn(Crawler $page): array => [

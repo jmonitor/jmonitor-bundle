@@ -46,6 +46,9 @@
                 <span class="jm-visually-hidden">{{ words[sheet.tone] }}</span>
                 {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: sheet.tone, class: 'jm-sheet__dot'}, with_context = false) }}
                 <{{ naming }} class="jm-sheet__name" id="{{ name_id }}" title="{{ sheet.name }}">{{ sheet.name }}</{{ naming }}>
+{% if sheets.notes[sheet.name] is defined %}
+                <span class="jm-note">{{ sheets.notes[sheet.name] }}</span>
+{% endif %}
 {% if sheet.tags is not empty %}
                 <span class="jm-sheet__tags">
 {%- for tag in sheet.tags -%}
@@ -106,7 +109,7 @@
         <span class="jm-sheets__idle-label" id="jm-{{ sheets.id }}-idle">{{ sheets.idleLabel }}{% if page.period %} in the {{ page.period|jmonitor_period|lower }}{% endif %}</span>
         <ul class="jm-sheets__idle-names" aria-labelledby="jm-{{ sheets.id }}-idle">
 {% for name in sheets.idle %}
-            <li class="jm-sheets__idle-name"><code class="jm-code">{{ name }}</code></li>
+            <li class="jm-sheets__idle-name"><code class="jm-code">{{ name }}</code>{% if sheets.notes[name] is defined %}<span class="jm-note">{{ sheets.notes[name] }}</span>{% endif %}</li>
 {% endfor %}
         </ul>
     </div>
