@@ -109,7 +109,7 @@
         <span class="jm-sheets__idle-label" id="jm-{{ sheets.id }}-idle">{{ sheets.idleLabel }}{% if page.period %} in the {{ page.period|jmonitor_period|lower }}{% endif %}</span>
         <ul class="jm-sheets__idle-names" aria-labelledby="jm-{{ sheets.id }}-idle">
 {% for name in sheets.idle %}
-            <li class="jm-sheets__idle-name"><code class="jm-code">{{ name }}</code>{% if sheets.notes[name] is defined %}<span class="jm-note">{{ sheets.notes[name] }}</span>{% endif %}</li>
+            <li class="jm-sheets__idle-name"><code class="jm-code">{{ name }}</code>{% if sheets.notes[name] is defined %} <span class="jm-note">{{ sheets.notes[name] }}</span>{% endif %}</li>
 {% endfor %}
         </ul>
     </div>

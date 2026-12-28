@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingAdapter;
 use Jmonitor\JmonitorBundle\Recording\Cache\RecordingTagAwareAdapter;
 use Jmonitor\JmonitorBundle\Recording\Recorder;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Cache\Adapter\ApcuAdapter;
@@ -26,7 +27,6 @@ use Symfony\Component\Cache\Adapter\ProxyAdapter;
 use Symfony\Component\Cache\Adapter\Psr16Adapter;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Cache\Adapter\RedisTagAwareAdapter;
-use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -164,8 +164,8 @@ final class CachePoolPass implements CompilerPassInterface
     }
 
     /**
-     * Where a pool keeps its items, by the class of its adapter: each one of a chain, the one behind a tag-aware view,
-     * and the name of its class for an adapter Symfony does not ship.
+     * Where a pool keeps its items, by the class of its adapter: each one of a chain and, for an adapter Symfony does
+     * not ship, the pool it receives, else the name of its class.
      */
     private static function storage(ContainerBuilder $container, Definition $pool): string
     {
@@ -175,22 +175,30 @@ final class CachePoolPass implements CompilerPassInterface
 
         $class = $container->getParameterBag()->resolveValue($pool->getClass());
         $class = \is_string($class) ? $class : '';
-        $behind = $pool->getArguments()[0] ?? null;
+        $arguments = $pool->getArguments();
 
-        if (is_a($class, ChainAdapter::class, true) && \is_array($behind)) {
-            $chained = array_filter(array_map(static fn(mixed $adapter): ?Definition => self::definition($container, $adapter), $behind));
+        if (is_a($class, ChainAdapter::class, true) && \is_array($arguments[0] ?? null)) {
+            $chained = array_filter(array_map(static fn(mixed $adapter): ?Definition => self::definition($container, $adapter), $arguments[0]));
 
             return implode(' + ', array_unique(array_map(static fn(Definition $adapter): string => self::storage($container, $adapter), $chained)));
-        }
-
-        if (is_a($class, TagAwareAdapter::class, true) && ($items = self::definition($container, $behind)) !== null) {
-            return self::storage($container, $items);
         }
 
         foreach (self::STORAGES as $adapter => $storage) {
             if (is_a($class, $adapter, true)) {
                 return $storage;
             }
+        }
+
+        foreach ($arguments as $argument) {
+            $behind = self::definition($container, $argument);
+            $inner = $behind === null ? null : $container->getParameterBag()->resolveValue($behind->getClass());
+            if ($behind !== null && \is_string($inner) && is_a($inner, CacheItemPoolInterface::class, true)) {
+                return self::storage($container, $behind);
+            }
+        }
+
+        if (!class_exists($class) || (new \ReflectionClass($class))->isAbstract()) {
+            return '';
         }
 
         $name = substr((string) strrchr('\\' . $class, '\\'), 1);

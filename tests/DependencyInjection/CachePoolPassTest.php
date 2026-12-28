@@ -134,7 +134,7 @@ final class CachePoolPassTest extends KernelTestCase
         $container = new ContainerBuilder();
         $container->setParameter('jmonitor.recording.cache', true);
         $container->setParameter('app.redis_class', RedisAdapter::class);
-        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.redis', 'app.chain', 'app.same_chain', 'app.view', 'app.own', 'app.plain']);
+        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.redis', 'app.chain', 'app.same_chain', 'app.view', 'app.own', 'app.logged', 'app.built', 'app.plain']);
         $container->register(Recorder::class, Recorder::class);
         $container->register(CacheScreen::class, CacheScreen::class)->setArguments([true, null, []]);
         $container->register('cache.app', AdapterInterface::class)->setFactory([AbstractAdapter::class, 'createSystemCache'])->addTag('cache.pool');
@@ -148,6 +148,10 @@ final class CachePoolPassTest extends KernelTestCase
         $container->setAlias('app.items', 'app.redis');
         $container->register('app.view', TagAwareAdapter::class)->setArguments([new Reference('app.items')])->addTag('cache.pool');
         $container->register('app.own', OwnStoreAdapter::class)->addTag('cache.pool');
+        $container->register('app.logged.inner', RedisAdapter::class);
+        $container->register('app.logged', OwnStoreAdapter::class)->setArguments([new Reference('logger'), new Reference('app.logged.inner')])->addTag('cache.pool');
+        $container->register('logger', \stdClass::class);
+        $container->register('app.built', AdapterInterface::class)->setFactory([new Reference('app.factory'), 'create'])->addTag('cache.pool');
         $container->register('.app.plain.inner', ArrayAdapter::class)->addTag('cache.pool', ['name' => 'app.plain']);
 
         (new CachePoolPass())->process($container);
@@ -159,6 +163,8 @@ final class CachePoolPassTest extends KernelTestCase
             'app.same_chain' => 'Filesystem',
             'app.view' => 'Redis',
             'app.own' => 'OwnStore',
+            'app.logged' => 'Redis',
+            'app.built' => '',
             'app.plain' => 'Array',
         ], $container->getDefinition(CacheScreen::class)->getArgument(2));
     }
