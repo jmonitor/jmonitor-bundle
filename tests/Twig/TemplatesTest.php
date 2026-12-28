@@ -2859,7 +2859,7 @@ final class TemplatesTest extends TestCase
         $folded = new Table($slim->id, $slim->title, $slim->columns, $slim->rows, 0, $slim->noun, titled: false, fold: new Fold('all', 'slow,routes', false, 'Show all 7'));
         $link = $render($folded, true, ['hide' => 'select', 'all' => 'slow'])->filter('p.jm-panel__footer--fold > a');
 
-        static::assertSame(['jm-fold', 'jm-routes-fold', 'Show all 7'], [$link->attr('class'), $link->attr('id'), $link->text()]);
+        static::assertSame(['jm-fold-link', 'jm-routes-fold', 'Show all 7'], [$link->attr('class'), $link->attr('id'), $link->text()]);
         static::assertSame('true', $link->filter('svg')->attr('aria-hidden'));
         static::assertSame(
             ['/host/page/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Croutes#jm-routes-wrap', '/host/fragment/stub?menu=3&period=1h&sort=name&dir=asc&hide=select&all=slow%2Croutes'],
@@ -2870,8 +2870,8 @@ final class TemplatesTest extends TestCase
         $footer = $render($whole, false, ['all' => 'routes'])->filter('p.jm-panel__footer--fold');
 
         static::assertSame(['3 more routes not shown', 'Show fewer'], $footer->children()->each(static fn(Crawler $part): string => $part->text()));
-        static::assertSame(['jm-fold jm-fold--open', '/host/page/stub?menu=3&period=1h&sort=name&dir=asc#jm-routes-wrap', null], [$footer->filter('a')->attr('class'), $footer->filter('a')->attr('href'), $footer->filter('a')->attr('data-jm-modal')]);
-        static::assertCount(0, $render($slim, true)->filter('.jm-fold, .jm-panel__footer--fold'));
+        static::assertSame(['jm-fold-link jm-fold-link--open', '/host/page/stub?menu=3&period=1h&sort=name&dir=asc#jm-routes-wrap', null], [$footer->filter('a')->attr('class'), $footer->filter('a')->attr('href'), $footer->filter('a')->attr('data-jm-modal')]);
+        static::assertCount(0, $render($slim, true)->filter('.jm-fold-link, .jm-panel__footer--fold'));
     }
 
     public function testAHistogramDrawsABarPerBoundWithItsCountItsMarksAndItsLimit(): void
