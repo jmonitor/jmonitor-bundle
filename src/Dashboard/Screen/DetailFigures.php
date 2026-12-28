@@ -23,6 +23,14 @@ final class DetailFigures
         };
     }
 
+    /** When a bucket was, by its start: the last one is still filling, and only tells since when. */
+    public static function bucketAge(int $lastBucket, int $bucketSeconds, int $back, int $now): string
+    {
+        $start = $lastBucket - $back * $bucketSeconds;
+
+        return $back > 0 || $now - $start < 60 ? Format::ago($start, $now) : 'since ' . Format::ago($start, $now);
+    }
+
     public static function perMinute(float $rate): string
     {
         return Format::number($rate, $rate < 10 && round($rate, 1) !== round($rate) ? 1 : 0) . ' / min';

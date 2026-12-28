@@ -21,8 +21,8 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
 use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 
 /**
- * A section of a screen of tiled sections, whatever is stored: a tally after the tiles above a table, a tally of many
- * figures after tiles at zero, and a tally alone under the title of a section whose view brings nothing.
+ * A section of a screen of tiled sections, whatever is stored: a tally between its title and its table, a tally of many
+ * figures under the title of a section without a row, and a tally alone under the title of a section whose view brings nothing.
  */
 final class GalleryTalliedSection implements SectionInterface, BlockSourceInterface
 {

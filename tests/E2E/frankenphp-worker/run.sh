@@ -153,10 +153,6 @@ total_value() {
     printf '%s\n' "$1" | sed -n 's|.*data-jm-value="\([^"]*\)".*|\1|p'
 }
 
-word_of() {
-    printf '%s\n' "$1" | sed -n 's|.*<span class="jm-visually-hidden"> *\([^<]*\)</span>.*|\1|p'
-}
-
 dcard_of() {
     modal_of "$1" | sed 's|<section class="jm-card jm-dcard|\n&|g' | grep "^<section [^>]*id=\"jm-detail-$2\"" | sed 's|</section>.*||' || true
 }
@@ -187,7 +183,7 @@ check_line() {
 }
 
 queues_of() {
-    modal_of "$1" | sed 's|<section class="jm-card jm-mtally|\n&|g' | grep '^<section class="jm-card jm-mtally' | sed 's|</section>.*||' || true
+    modal_of "$1" | sed 's|<div class="jm-mtally[ "]|\n&|g' | grep '^<div class="jm-mtally[ "]' | sed 's|</dl>.*||' || true
 }
 
 titled() {
@@ -798,22 +794,21 @@ $COMPOSE exec -T app php tests/Fixtures/App/bin/console app:work || fail "app:wo
 expect_page /jmonitor/background 'data-jm-command="app:work" data-jm-runs="1"' 'the Background screen did not list 1 run of app:work'
 hit '/dispatch?count=1' 200
 expect_page /jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen did not list 1 sent Ping message'
-for expected in messages:Sent:1 messages:Handled:0 messages:Failed:0 commands:Runs:1 commands:Failed:0; do
-    part="${expected%%:*}"
-    label="${expected#*:}"
-    label="${label%%:*}"
-    shown="$(total "$page" "$part" "$label")"
-    [ "$(total_value "$shown")" = "${expected##*:}" ] || fail "the $label total of the $part part of the Background screen does not show ${expected##*:}: $shown"
-    [ -z "$(word_of "$shown")" ] || fail "the $label total of the $part part of the Background screen is told as a check without a failed message or command run: $shown"
+for expected in Sent:1 Handled:0 Failed:0 Retried:0; do
+    [ "$(dcard_value "$page" messages-flow "${expected%%:*}")" = "${expected##*:}" ] || fail "the ${expected%%:*} figure of the messages of the Background screen does not show ${expected##*:}: $(dcard_of "$page" messages-flow)"
 done
+modal_of "$page" | grep -q '<span class="jm-tag jm-part__badge"[^>]*>1 run</span>' || fail "the Commands part of the Background screen does not count 1 run beside its title"
+if modal_of "$page" | grep -q 'class="jm-pulse__bar jm-pulse__bar--'; then
+    fail "a bar of the Background screen is marked without a failed message or command run"
+fi
 titled "$page" Background || fail "the Background screen does not open as a modal titled by its name"
 if modal_of "$page" | grep -Eq 'data-jm-check=|Nothing to flag|jm-lead__title'; then
     fail "the Background screen shows a sentence or a line of check"
 fi
 hit /admin/jmonitor/background 200 "$ADMIN"
 expect_page /admin/jmonitor/background 'data-jm-message="[^"]*\\Ping"[^>]*data-jm-sent="1"' 'the Background screen inside EasyAdmin did not list 1 sent Ping message' "$ADMIN"
-[ "$(total_value "$(total "$page" messages Sent)")" = 1 ] || fail "the totals of the Messages part inside EasyAdmin do not count 1 sent message"
-[ "$(total_value "$(total "$page" commands Runs)")" = 1 ] || fail "the totals of the Commands part inside EasyAdmin do not count 1 run"
+[ "$(dcard_value "$page" messages-flow Sent)" = 1 ] || fail "the messages of the Background screen inside EasyAdmin do not count 1 sent message: $(dcard_of "$page" messages-flow)"
+modal_of "$page" | grep -q 'data-jm-command="app:work" data-jm-runs="1"' || fail "the Commands part inside EasyAdmin does not list 1 run of app:work"
 for path in /jmonitor/messages /jmonitor/cache-http /admin/jmonitor/messages; do
     hit "$path" 404 "$ADMIN"
 done

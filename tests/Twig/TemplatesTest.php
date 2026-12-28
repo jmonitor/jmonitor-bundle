@@ -2743,6 +2743,26 @@ final class TemplatesTest extends TestCase
         );
     }
 
+    public function testAPlotThatNamesProblemsDrawsThemOnAStripUnderItsLinesAndNamesTheirTonesInItsLegend(): void
+    {
+        $series = [new PlotSeries('handled', 'Handled', [4, 0, 2, 6, 1], filled: true), new PlotSeries('sent', 'Sent', [4, 1, 2, 5, 1])];
+        $plot = new Plot('flow', 'Messages', Plot::LINES, $series, 1800000000, 60, problems: [0 => ['tone' => 'warn', 'text' => '1 retried'], 3 => ['tone' => 'bad', 'text' => '2 failed']], problemKeys: ['warn' => 'Retried', 'bad' => 'Failed']);
+        $drawn = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('flow', 'Messages', [new DetailZone([$plot])])])))))->filter('#jm-plot-flow');
+
+        static::assertSame(
+            [['jm-sheet__cell jm-sheet__cell--warn', '-4', '7'], ['jm-sheet__cell jm-sheet__cell--bad', '446', '10']],
+            $drawn->filter('svg.jm-sheet__strip > rect')->each(static fn(Crawler $cell): array => [(string) $cell->attr('class'), (string) $cell->attr('x'), (string) $cell->attr('height')]),
+        );
+        static::assertSame('true', $drawn->filter('svg.jm-sheet__strip')->attr('aria-hidden'));
+        static::assertSame(['Handled', 'Sent', 'Retried', 'Failed'], $drawn->filter('.jm-plot__keys > li')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertSame(['jm-sheet__cell jm-sheet__cell--warn', 'jm-sheet__cell jm-sheet__cell--bad'], $drawn->filter('.jm-plot__keys svg.jm-plot__state > rect')->each(static fn(Crawler $cell): string => (string) $cell->attr('class')));
+        static::assertSame('Handled 6 · Sent 5 · 2 failed', json_decode((string) $drawn->filter('.jm-plot__area')->attr('data-jm-curve-points'), true)[3][1]);
+
+        $plain = (new Crawler($this->screen(Block::detailRow(new DetailRow([new DetailCard('flow', 'Messages', [new DetailZone([new Plot('flow', 'Messages', Plot::LINES, $series, 1800000000, 60)])])])))))->filter('#jm-plot-flow');
+
+        static::assertCount(0, $plain->filter('.jm-sheet__strip, .jm-plot__state'));
+    }
+
     public function testAPlotOfOneSeriesHasNoLegend(): void
     {
         $plot = new Plot('traffic', 'Requests', Plot::AREA, [new PlotSeries('requests', 'Requests', [1, 4, 2], filled: true)], 1800000000, 60);

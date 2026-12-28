@@ -7,7 +7,7 @@ namespace Jmonitor\JmonitorBundle\Dashboard\View;
 use Jmonitor\JmonitorBundle\Dashboard\Format;
 
 /**
- * Values per bucket of a period drawn from 0 on one scale: an area, lines, or bars stacked on each other.
+ * Values per bucket of a period drawn from 0 on one scale: an area, lines, or bars stacked on each other, over a strip of the buckets where something went wrong.
  */
 final class Plot
 {
@@ -32,6 +32,8 @@ final class Plot
      * @param ?float                    $limit      a value marked by a dashed line while the scale reaches it
      * @param ?string                   $parameter  the query parameter that lists the kinds of the hidden series: the legend then hides and shows them
      * @param bool                      $tall       it stands beside a card taller than a plot
+     * @param array<int, array{tone: 'warn'|'bad', text: string}> $problems rank of the bucket => what went wrong in it
+     * @param array<'warn'|'bad', string> $problemKeys what a cell of each tone means, named in the legend
      */
     public function __construct(
         public readonly string $id,
@@ -45,6 +47,8 @@ final class Plot
         public readonly string $limitLabel = '',
         public readonly ?string $parameter = null,
         public readonly bool $tall = false,
+        public readonly array $problems = [],
+        public readonly array $problemKeys = [],
     ) {}
 
     /** The value at the top of the plot: a round one, above every value drawn. */
@@ -159,10 +163,32 @@ final class Plot
                 \count($this->series) === 1 => $this->written(reset($told)),
                 default => implode(' · ', array_map(fn(string $label, int|float $value): string => $label . ' ' . $this->written($value), array_keys($told), $told)),
             };
-            $points[] = [self::height($stacked ? array_sum($values) : max($values), $top), $text];
+            $points[] = [self::height($stacked ? array_sum($values) : max($values), $top), isset($this->problems[$rank]) ? $text . ' · ' . $this->problems[$rank]['text'] : $text];
         }
 
         return $points;
+    }
+
+    /** @return list<array{x: float, y: int|float, height: int, tone: 'warn'|'bad'}> the cells of its strip, each centred on its bucket, the taller the worse */
+    public function cells(): array
+    {
+        $slot = self::WIDTH / max(1, $this->length() - 1);
+        $cells = [];
+
+        foreach ($this->problems as $rank => $problem) {
+            if ($rank >= 0 && $rank < $this->length()) {
+                $height = Sheets::HEIGHTS[$problem['tone']];
+                $cells[] = ['x' => round($rank * $slot - Sheets::CELL / 2, 2), 'y' => (Sheets::STRIP_HEIGHT - $height) / 2, 'height' => $height, 'tone' => $problem['tone']];
+            }
+        }
+
+        return $cells;
+    }
+
+    /** What separates the cells of its strip. */
+    public function stripGap(): float
+    {
+        return round(self::WIDTH / max(1, $this->length() - 1) - Sheets::CELL, 4);
     }
 
     /** @return list<int> the instants written under the plot, evenly spread from its first bucket to its last */

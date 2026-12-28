@@ -47,7 +47,7 @@ final class ModalTest extends TestCase
         ], $modal->checks);
         static::assertSame([['id' => 'totals', 'title' => 'Totals', 'tiles' => $tiles]], $modal->totals);
         static::assertSame([$routes, $others], $modal->main);
-        static::assertSame([], $modal->tallies);
+        static::assertFalse($modal->led);
         static::assertSame('bad', $modal->tone());
         static::assertSame(['bad' => 1, 'warn' => 1], $modal->counts());
         static::assertFalse($modal->wide);
@@ -119,7 +119,7 @@ final class ModalTest extends TestCase
         static::assertFalse(Modal::of(self::page([Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages'))]))]))->wide);
     }
 
-    public function testASectionGivesItsFiguresItsChecksAndItsTalliesAndKeepsItsOtherBlocks(): void
+    public function testASectionGivesItsChecksWithoutTotalsAndKeepsItsTalliesAndItsOtherBlocks(): void
     {
         $failed = new CheckLine('messages.failed', 'bad', 'Critical', '4 failed messages');
         $tiles = [new Tile('Sent', '20'), new Tile('Failed', '4', sort: 'messages.failed', check: $failed)];
@@ -129,21 +129,47 @@ final class ModalTest extends TestCase
         $quiet = [new Tile('Runs', '0'), new Tile('Failed', '0')];
 
         $modal = Modal::of(self::page([
-            Block::section(new Section('messages', 'Messages', [$notice, Block::tiles($tiles), $table], 'handled', 'desc', ['handled' => 'desc'], [$tally])),
-            Block::section(new Section('commands', 'Commands', [Block::tiles($quiet)])),
+            Block::section(new Section('messages', 'Messages', [$notice, Block::checks($tiles), $table], 'handled', 'desc', ['handled' => 'desc'], [$tally])),
+            Block::section(new Section('commands', 'Commands', [Block::checks($quiet)])),
         ], sort: ''));
 
         static::assertSame([['line' => $failed, 'sort' => 'messages.failed', 'anchor' => 'jm-messages']], $modal->checks);
-        static::assertSame([
-            ['id' => 'messages', 'title' => 'Messages', 'tiles' => $tiles],
-            ['id' => 'commands', 'title' => 'Commands', 'tiles' => $quiet],
-        ], $modal->totals);
-        static::assertSame([$tally], $modal->tallies);
+        static::assertSame([], $modal->totals);
         static::assertCount(1, $modal->main, 'a section left without a block of its own is not in the main column');
 
         $kept = $modal->main[0]->content;
         static::assertInstanceOf(Section::class, $kept);
-        static::assertSame(['messages', 'Messages', [$notice, $table], 'handled', 'desc', ['handled' => 'desc'], []], [$kept->id, $kept->title, $kept->blocks, $kept->sort, $kept->direction, $kept->sorts, $kept->tallies]);
+        static::assertSame(['messages', 'Messages', [$notice, $table], 'handled', 'desc', ['handled' => 'desc'], [$tally]], [$kept->id, $kept->title, $kept->blocks, $kept->sort, $kept->direction, $kept->sorts, $kept->tallies]);
+    }
+
+    public function testTheChecksOfAScreenOfSectionsLeadItsMainColumnBesideTheCardsSetOverThem(): void
+    {
+        $failed = new CheckLine('messages.failed', 'bad', 'Critical', '4 failed messages');
+        $cards = Block::detailRow(new DetailRow([new DetailCard('flow', 'Flow')]));
+        $messages = Block::section(new Section('messages', 'Messages', [Block::checks([new Tile('Failed', '4', check: $failed)]), Block::table(self::table('messages'))]));
+
+        $led = Modal::of(self::page([$cards, $messages], sort: ''));
+
+        static::assertTrue($led->led);
+        static::assertSame($cards, $led->beside);
+        static::assertFalse($led->hasAside());
+        static::assertCount(1, $led->main);
+
+        $quiet = Modal::of(self::page([$cards, Block::section(new Section('messages', 'Messages', [Block::table(self::table('messages'))]))], sort: ''));
+
+        static::assertFalse($quiet->led);
+        static::assertNull($quiet->beside);
+        static::assertSame($cards, $quiet->main[0]);
+    }
+
+    public function testASectionThatOnlyHasATallyStaysInTheMainColumn(): void
+    {
+        $tally = Block::tally(new Tally('Queues', status: 'Counting…'));
+
+        $modal = Modal::of(self::page([Block::section(new Section('messages', 'Messages', tallies: [$tally]))], sort: ''));
+
+        static::assertCount(1, $modal->main);
+        static::assertFalse($modal->hasAside());
     }
 
     public function testACheckOfASectionWithoutATableIsNoLink(): void
@@ -162,7 +188,7 @@ final class ModalTest extends TestCase
 
         $modal = Modal::of(self::page([$cause]));
 
-        static::assertSame([[], [], [], [$cause]], [$modal->checks, $modal->totals, $modal->tallies, $modal->main]);
+        static::assertSame([[], [], [$cause]], [$modal->checks, $modal->totals, $modal->main]);
         static::assertSame('ok', $modal->tone());
         static::assertSame([], $modal->counts());
     }

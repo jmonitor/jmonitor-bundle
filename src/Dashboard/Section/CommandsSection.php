@@ -16,11 +16,13 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\Pulse;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -37,6 +39,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     private const NONE = '—';
     private const OTHER_COMMANDS = 'Other commands';
     private const CHECK = 'commands.failed';
+    private const RUNS = 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.';
 
     public function __construct(
         private readonly bool $available,
@@ -76,21 +79,28 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $report = $reader->read(new ReportQuery($period, $now, Family::Command));
 
         $commands = self::sorted($this->commands($reader, $period, $now, $report), $sort, $direction);
-        $rows = array_map(static fn(array $command): Row => self::row($command, $now), \array_slice($commands, 0, self::LIMIT));
-        if ($report->other !== null) {
-            $rows[] = self::row($this->command($report->other), $now, true);
-        }
+        $shown = \array_slice($commands, 0, self::LIMIT);
+        $other = $report->other === null ? [] : [$this->command($report->other)];
+        $failed = $this->checks->isIgnored(self::CHECK) ? [] : [Metric::COMMAND_FAILED => ['bad', 'failed']];
+        $pulses = Pulses::read($reader, $period, $now, [Metric::COMMAND_DURATION, ...array_keys($failed)], array_map(static fn(array $command): string => $command['row']->hash, [...$shown, ...$other]));
+        $pulse = static fn(array $command): Pulse => $pulses->of([$command['row']->hash], Metric::COMMAND_DURATION, true, ['run', 'runs'], $failed, 'Ran');
+        $rows = [
+            ...array_map(static fn(array $command): Row => self::row($command, $now, pulse: $pulse($command)), $shown),
+            ...array_map(static fn(array $command): Row => self::row($command, $now, true, $pulse($command)), $other),
+        ];
+        $runs = $report->totals[Metric::COMMAND_DURATION]->count ?? 0;
 
         return new ScreenView(
             tables: [new Table('commands', 'Commands', [
                 new Column('command', 'Command', false, 'command'),
+                new Column('track', 'Activity', false, scale: $pulses->scale(['bar' => 'Run, by duration', ...($failed === [] ? [] : ['bad' => 'Failed run'])])),
                 new Column('runs', 'Runs', sort: 'runs'),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('max', 'Max', sort: 'max', definition: 'The longest run.'),
                 new Column('last', 'Last run', sort: 'last'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, wide: true)],
+            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, badge: $runs === 0 ? null : new ValueBadge(Format::count($runs, 'run'), hint: self::RUNS), wide: true)],
             tiles: $this->tiles($report),
         );
     }
@@ -170,7 +180,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
         $severity = $failed > 0 ? $this->checks->severity(self::CHECK) : null;
 
         return [
-            new Tile('Runs', Format::number($report->totals[Metric::COMMAND_DURATION]->count ?? 0), 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.'),
+            new Tile('Runs', Format::number($report->totals[Metric::COMMAND_DURATION]->count ?? 0), self::RUNS),
             new Tile(
                 'Failed',
                 Format::number($failed),
@@ -199,7 +209,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
     }
 
     /** @param Command $command */
-    private static function row(array $command, int $now, bool $other = false): Row
+    private static function row(array $command, int $now, bool $other = false, ?Pulse $pulse = null): Row
     {
         $row = $command['row'];
         $runs = $command['runs'];
@@ -207,6 +217,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
 
         return new Row($row->hash, [
             'command' => $other ? new Cell(self::OTHER_COMMANDS) : new Cell($row->key, kind: 'code'),
+            ...($pulse === null ? [] : ['track' => Cell::pulse($pulse)]),
             'runs' => new Cell(Format::number($runs), $runs === 0 ? 'zero' : null),
             'avg' => $runs === 0 ? $none : new Cell(Format::duration($command['avg'])),
             'max' => $runs === 0 ? $none : new Cell(Format::duration($command['max'])),

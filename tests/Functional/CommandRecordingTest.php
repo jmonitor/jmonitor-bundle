@@ -86,7 +86,10 @@ final class CommandRecordingTest extends KernelTestCase
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(1, $modal->filter('.jm-modal__head .jm-card__dot--bad'));
         static::assertCount(0, $modal->filter('.jm-tile'));
-        static::assertSame(['Runs 1', 'Failed 1 Critical'], $modal->filter('section[aria-labelledby="jm-modal-totals-commands"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertSame(['jm-card jm-mchecks jm-mchecks--bad'], $modal->filter('.jm-modal__main > .jm-modal__lead')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertCount(0, $modal->filter('.jm-modal__aside'));
+        static::assertSame('1 run', $modal->filter('section#jm-commands > .jm-card__head > .jm-part__badge')->text());
+        static::assertSame(['jm-pulse__bar jm-pulse__bar--bad'], $modal->filter('section#jm-commands svg.jm-pulse rect.jm-pulse__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')));
         $check = $modal->filter('[data-jm-check="commands.failed"]');
         static::assertSame(['bad', 'Critical 1 failed command run commands.failed'], [$check->attr('data-jm-severity'), $check->text()]);
         static::assertSame('/jmonitor/background?period=1h&sort=commands.problems&dir=desc#jm-commands', $check->filter('a')->attr('href'));

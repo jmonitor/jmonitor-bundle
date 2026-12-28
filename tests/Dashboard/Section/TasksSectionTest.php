@@ -22,6 +22,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -89,9 +90,9 @@ final class TasksSectionTest extends TestCase
         static::assertSame(
             [
                 ['task', 'Task', false, 'task', null],
-                ['schedule', 'Schedule', false, null, null],
-                ['next', 'Next run', true, 'next', null],
+                ['track', 'Activity', false, null, null],
                 ['last', 'Last run', true, 'last', null],
+                ['next', 'Next run', true, 'next', null],
                 ['runs', 'Runs', true, 'runs', 'Runs in the period. A daily task can show 0 over one hour.'],
                 ['avg', 'Avg', true, 'avg', null],
                 ['problems', 'Problems', false, 'problems', null],
@@ -103,7 +104,7 @@ final class TasksSectionTest extends TestCase
         static::assertFalse($row->muted);
         static::assertSame(['data-jm-task' => 'app:work', 'data-jm-runs' => '0'], $row->attributes);
         static::assertSame(
-            ['task' => 'app:work', 'schedule' => 'every 1 hour', 'next' => 'in 50 min', 'last' => '—', 'runs' => '0', 'avg' => '—', 'problems' => ''],
+            ['task' => 'app:work', 'track' => 'Ran in 0 of 60 intervals', 'schedule' => 'every 1 hour', 'next' => 'in 50 min', 'last' => '—', 'runs' => '0', 'avg' => '—', 'problems' => ''],
             self::texts($row),
         );
         static::assertSame('code', $row->cells['task']->kind);
@@ -121,7 +122,7 @@ final class TasksSectionTest extends TestCase
 
         static::assertSame(['data-jm-task' => 'app:old', 'data-jm-runs' => '4'], $row->attributes);
         static::assertSame(
-            ['task' => 'app:old', 'schedule' => 'every 1 day', 'next' => '—', 'last' => '10 min ago', 'runs' => '4', 'avg' => '50 ms', 'problems' => ''],
+            ['task' => 'app:old', 'track' => 'Ran in 0 of 60 intervals', 'schedule' => 'every 1 day', 'next' => '—', 'last' => '10 min ago', 'runs' => '4', 'avg' => '50 ms', 'problems' => ''],
             self::texts($row),
         );
         static::assertSame('zero', $row->cells['next']->tone);
@@ -146,9 +147,57 @@ final class TasksSectionTest extends TestCase
         static::assertCount(1, $rows);
         static::assertSame(['data-jm-task' => 'app:work', 'data-jm-runs' => '2'], $rows[0]->attributes);
         static::assertSame(
-            ['task' => 'app:work', 'schedule' => 'every 1 hour', 'next' => 'in 50 min', 'last' => '2 min ago', 'runs' => '2', 'avg' => '15 ms', 'problems' => ''],
+            ['task' => 'app:work', 'track' => 'Ran in 0 of 60 intervals', 'schedule' => 'every 1 hour', 'next' => 'in 50 min', 'last' => '2 min ago', 'runs' => '2', 'avg' => '15 ms', 'problems' => ''],
             self::texts($rows[0]),
         );
+    }
+
+    public function testTheBarsOfATaskAreItsRunsByDurationUnderEveryKeyItWasStoredWithAndItsScheduleStandsUnderItsName(): void
+    {
+        $work = RecurringMessage::every('1 hour', new RunCommandMessage('app:work'), '@' . (self::NOW - 600));
+        $idle = RecurringMessage::every('1 day', new RunCommandMessage('app:idle'), '@' . (self::NOW - 600));
+        $reader = $this->reader([
+            self::task('h1', new TaskKey('default', $work->getId(), 'app:work --before-rename', 'every 1 hour'), runs: 2, totalMs: 300.0, last: self::NOW - 3000),
+            self::task('h2', new TaskKey('default', $work->getId(), 'app:work', 'every 1 hour'), runs: 1, totalMs: 500.0, last: self::NOW - 120, failed: 1, lastFailed: self::NOW - 120),
+        ], self::task('ho', null, runs: 4));
+        $reader->keyTimelines = [
+            Metric::TASK_DURATION => [new KeyTimeline('h1', 'a', [9 => 2], 0.0, [9 => 300.0]), new KeyTimeline('h2', 'b', [57 => 1], 0.0, [57 => 500.0]), new KeyTimeline('ho', Aggregator::OTHER, [30 => 4], 0.0, [30 => 80.0])],
+            Metric::TASK_FAILED => [new KeyTimeline('h2', 'b', [57 => 1], 0.0)],
+        ];
+        $declared = new DeclaredTasks(FixedSchedules::locator(['default' => static fn(): Schedule => (new Schedule())->add($work, $idle)]));
+
+        $table = $this->table(self::section($declared)->build($reader, Period::OneHour, self::NOW, 'task', 'desc', self::raised()));
+
+        static::assertSame(['app:work', 'app:idle', 'Other tasks'], array_map(static fn(Row $row): string => $row->cells['task']->text, $table->rows));
+        static::assertSame([['code', ['detail' => 'every 1 hour']], ['code', ['detail' => 'every 1 day']], ['text', []]], array_map(static fn(Row $row): array => [$row->cells['task']->kind, $row->cells['task']->data], $table->rows));
+        static::assertSame([Metric::TASK_DURATION, Metric::TASK_FAILED], $reader->keyTimelineRequests[0][2]);
+        static::assertEqualsCanonicalizing(['h1', 'h2', 'ho'], $reader->keyTimelineRequests[0][3]);
+        static::assertSame(
+            [[[9 => 150.0, 57 => 500.0], [57 => 'bad'], 'Ran in 2 of 60 intervals'], [[], [], 'Ran in 0 of 60 intervals'], [[30 => 20.0], [], 'Ran in 1 of 60 intervals']],
+            array_map(static fn(Row $row): array => [array_filter($row->cells['track']->pulse->values ?? []), $row->cells['track']->pulse?->tones, $row->cells['track']->text], $table->rows),
+        );
+        static::assertSame('1 run · 500 ms · 1 failed · 2 min ago', $table->rows[0]->cells['track']->pulse?->texts[57]);
+        static::assertSame(['bar' => 'Run, by duration', 'bad' => 'Failed run'], $table->columns[1]->scale?->keys);
+        static::assertSame(['7 runs', 'Runs started by the schedule.'], [$table->badge?->text, $table->badge?->hint]);
+    }
+
+    public function testWithoutTheCheckOfTheFailuresABarMarksNoneAndNoneIsRead(): void
+    {
+        $reader = $this->reader([self::task('h1', new TaskKey('default', 'a', 'app:a', 'every 1 day'), failed: 1, last: self::NOW - 60, lastFailed: self::NOW - 60)]);
+        $reader->keyTimelines = [Metric::TASK_DURATION => [new KeyTimeline('h1', 'a', [58 => 1], 0.0, [58 => 10.0])], Metric::TASK_FAILED => [new KeyTimeline('h1', 'a', [58 => 1], 0.0)]];
+
+        $table = $this->table((new TasksSection(true, new DeclaredTasks(), new ApplicationChecks([new FailedTasksCheck(), new LateTasksCheck()], ['tasks.failed'])))->build($reader, Period::OneHour, self::NOW, 'next', 'asc', self::raised()));
+
+        static::assertSame([Metric::TASK_DURATION], $reader->keyTimelineRequests[0][2]);
+        static::assertSame([], $table->rows[0]->cells['track']->pulse?->tones);
+        static::assertSame(['bar' => 'Run, by duration'], $table->columns[1]->scale?->keys);
+    }
+
+    public function testATableWithoutARunInThePeriodHasNoCountBesideItsTitle(): void
+    {
+        $work = RecurringMessage::every('1 hour', new RunCommandMessage('app:work'), '@' . (self::NOW - 600));
+
+        static::assertNull($this->table($this->build([], ['default' => [$work]]))->badge);
     }
 
     public function testTheSameIdInAnotherScheduleIsAnotherTask(): void
@@ -252,7 +301,7 @@ final class TasksSectionTest extends TestCase
             static::assertSame('ho', $last->key);
             static::assertSame(['data-jm-task' => Aggregator::OTHER, 'data-jm-runs' => '9'], $last->attributes);
             static::assertSame(
-                ['task' => 'Other tasks', 'schedule' => '—', 'next' => '—', 'last' => '30 s ago · failed', 'runs' => '9', 'avg' => '10 ms', 'problems' => ''],
+                ['task' => 'Other tasks', 'track' => 'Ran in 0 of 60 intervals', 'schedule' => '—', 'next' => '—', 'last' => '30 s ago · failed', 'runs' => '9', 'avg' => '10 ms', 'problems' => ''],
                 self::texts($last),
             );
             static::assertSame('text', $last->cells['task']->kind);
@@ -418,7 +467,7 @@ final class TasksSectionTest extends TestCase
 
         static::assertSame(['app:nightly'], $this->labels($view), 'a task that is not declared any more only shows in the periods it ran in');
         static::assertSame(
-            ['task' => 'app:nightly', 'schedule' => 'every 1 day', 'next' => 'in 14 h', 'last' => '10 h ago · failed', 'runs' => '0', 'avg' => '—', 'problems' => ''],
+            ['task' => 'app:nightly', 'track' => 'Ran in 0 of 60 intervals', 'schedule' => 'every 1 day', 'next' => 'in 14 h', 'last' => '10 h ago · failed', 'runs' => '0', 'avg' => '—', 'problems' => ''],
             self::texts($this->table($view)->rows[0]),
         );
         static::assertSame(['when', (string) (self::NOW + 50400)], [$this->table($view)->rows[0]->cells['next']->kind, $this->table($view)->rows[0]->cells['next']->data['at']]);

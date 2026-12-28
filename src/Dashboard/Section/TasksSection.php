@@ -21,11 +21,13 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Column;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestFace;
 use Jmonitor\JmonitorBundle\Dashboard\View\DigestTable;
 use Jmonitor\JmonitorBundle\Dashboard\View\FaceItem;
+use Jmonitor\JmonitorBundle\Dashboard\View\Pulse;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Dashboard\View\ValueBadge;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportRow;
@@ -34,7 +36,7 @@ use Jmonitor\JmonitorBundle\Storage\ReaderInterface;
 /**
  * The average duration is -1 for a task that did not run in the period, which sorts it below every task that did.
  *
- * @phpstan-type Task array{key: string, label: string, trigger: ?string, next: ?int, late: ?int, runs: int, total: float, avg: float, failed: int, last: int, lastFailed: int, longest: int}
+ * @phpstan-type Task array{key: string, label: string, trigger: ?string, next: ?int, late: ?int, runs: int, total: float, avg: float, failed: int, last: int, lastFailed: int, longest: int, hashes: list<string>}
  */
 final class TasksSection implements SectionInterface, DigestPartInterface
 {
@@ -44,6 +46,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private const FAILED = 'tasks.failed';
     private const LATE = 'tasks.late';
     private const FACED = 4;
+    private const RUNS = 'Runs started by the schedule.';
 
     /**
      * @param bool $recording     whether the runs are recorded: without it, every task would end up late
@@ -91,21 +94,27 @@ final class TasksSection implements SectionInterface, DigestPartInterface
         $report = $reader->read(new ReportQuery($period, $now, Family::Task));
 
         $tasks = self::sorted($this->tasks($reader, $period, $now, $report), $sort, $direction);
-        $rows = array_map(fn(array $task): Row => $this->row($task, $now), \array_slice($tasks, 0, self::LIMIT));
-        if ($report->other !== null) {
-            $rows[] = $this->row($this->ranTask($report->other->hash, $report->other, null), $now, true);
-        }
+        $shown = \array_slice($tasks, 0, self::LIMIT);
+        $other = $report->other === null ? [] : [$this->ranTask($report->other->hash, $report->other, null)];
+        $failed = $this->checks->isIgnored(self::FAILED) ? [] : [Metric::TASK_FAILED => ['bad', 'failed']];
+        $pulses = Pulses::read($reader, $period, $now, [Metric::TASK_DURATION, ...array_keys($failed)], array_merge(...array_column([...$shown, ...$other], 'hashes')));
+        $pulse = static fn(array $task): Pulse => $pulses->of($task['hashes'], Metric::TASK_DURATION, true, ['run', 'runs'], $failed, 'Ran');
+        $rows = [
+            ...array_map(fn(array $task): Row => $this->row($task, $now, pulse: $pulse($task)), $shown),
+            ...array_map(fn(array $task): Row => $this->row($task, $now, true, $pulse($task)), $other),
+        ];
+        $runs = $report->totals[Metric::TASK_DURATION]->count ?? 0;
 
         return new ScreenView(
             tables: [new Table('tasks', 'Tasks', [
                 new Column('task', 'Task', false, 'task'),
-                new Column('schedule', 'Schedule', false),
-                new Column('next', 'Next run', sort: 'next'),
+                new Column('track', 'Activity', false, scale: $pulses->scale(['bar' => 'Run, by duration', ...($failed === [] ? [] : ['bad' => 'Failed run'])])),
                 new Column('last', 'Last run', sort: 'last'),
+                new Column('next', 'Next run', sort: 'next'),
                 new Column('runs', 'Runs', sort: 'runs', definition: 'Runs in the period. A daily task can show 0 over one hour.'),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, wide: true)],
+            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, badge: $runs === 0 ? null : new ValueBadge(Format::count($runs, 'run'), hint: self::RUNS), wide: true)],
             tiles: $this->tiles($report, self::late($tasks)),
         );
     }
@@ -218,7 +227,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
     private function tiles(Report $report, int $late): array
     {
         return [
-            new Tile('Runs', Format::number($report->totals[Metric::TASK_DURATION]->count ?? 0), 'Runs started by the schedule.'),
+            new Tile('Runs', Format::number($report->totals[Metric::TASK_DURATION]->count ?? 0), self::RUNS),
             $this->problem('Failed', $report->totals[Metric::TASK_FAILED]->count ?? 0, 'Runs whose task threw.', self::FAILED, 'problems'),
             ...($this->checks->isIgnored(self::LATE) ? [] : [$this->problem('Late', $late, 'Tasks that should have run by now, whatever the period.', self::LATE, 'late')]),
         ];
@@ -255,6 +264,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'last' => 0,
             'lastFailed' => 0,
             'longest' => 0,
+            'hashes' => [],
         ];
     }
 
@@ -295,6 +305,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'last' => (int) $row->max(Metric::TASK_LAST_RUN),
             'lastFailed' => (int) $row->max(Metric::TASK_FAILED),
             'longest' => (int) ceil($row->max(Metric::TASK_DURATION) / 1000),
+            'hashes' => [$row->hash],
         ];
     }
 
@@ -317,18 +328,20 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             'last' => max($task['last'], $ran['last']),
             'lastFailed' => max($task['lastFailed'], $ran['lastFailed']),
             'longest' => max($task['longest'], $ran['longest']),
+            'hashes' => [...$task['hashes'], ...$ran['hashes']],
         ] + $task;
     }
 
     /** @param Task $task */
-    private function row(array $task, int $now, bool $other = false): Row
+    private function row(array $task, int $now, bool $other = false, ?Pulse $pulse = null): Row
     {
         $ran = $task['runs'] > 0;
         $none = new Cell(self::NONE, 'zero');
         $lastFailed = $task['lastFailed'] > 0 && $task['lastFailed'] >= $task['last'];
 
         return new Row($task['key'], [
-            'task' => $other ? new Cell(self::OTHER_TASKS) : new Cell($task['label'], kind: 'code'),
+            'task' => $other ? new Cell(self::OTHER_TASKS) : Cell::named($task['label'], $task['trigger']),
+            ...($pulse === null ? [] : ['track' => Cell::pulse($pulse)]),
             'schedule' => $task['trigger'] === null ? $none : new Cell($task['trigger']),
             'next' => match (true) {
                 $task['late'] !== null => Cell::late($task['late'], $now, $task['next'], $this->checks->severity(self::LATE)?->tone() ?? 'bad'),

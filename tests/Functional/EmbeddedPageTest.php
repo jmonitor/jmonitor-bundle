@@ -438,17 +438,14 @@ final class EmbeddedPageTest extends WebTestCase
         $modal = $crawler->filter('#jm-modal[open]');
         static::assertSame('Gallery tiled', $modal->filter('h2#jm-modal-title')->text());
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-uploads.jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')), 'a part without data only has its totals');
-        static::assertSame(['Checks', 'Uploads', 'Webhooks'], $modal->filter('.jm-modal__aside > section h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['section#jm-uploads.jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')), 'a part without data is left out');
+        static::assertSame(['Checks'], $modal->filter('.jm-modal__main > .jm-modal__lead > section h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(0, $modal->filter('.jm-modal__aside, .jm-mtotals'));
         static::assertSame(['div', 'div'], $modal->filter('#jm-uploads')->children()->each(static fn(Crawler $child): string => $child->nodeName()));
         $check = $modal->filter('[data-jm-check="uploads.too_large"] a');
         static::assertSame(['3 files too large', 'jm-modal-check-uploads.too_large'], [$check->text(), $check->attr('id')]);
         static::assertSame('/back-office/monitoring/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc#jm-uploads', $check->attr('href'));
         static::assertSame('/back-office/monitoring-fragment/gallery-tiled?menu=3&period=1h&sort=uploads.problems&dir=desc', $check->attr('data-jm-modal'));
-        $uploads = $modal->filter('section[aria-labelledby="jm-modal-totals-uploads"] [data-jm-figure]');
-        static::assertSame(['jm-dlist__figure', 'jm-dlist__figure jm-dlist__figure--zero', 'jm-dlist__figure'], $uploads->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
-        static::assertSame(['3 Warning', 'jm-dlist__value jm-mtotals__value--warn'], [$uploads->eq(2)->filter('dd')->text(), $uploads->eq(2)->filter('dd')->attr('class')]);
-        static::assertSame(['0', '0', '0'], $modal->filter('section[aria-labelledby="jm-modal-totals-webhooks"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
         static::assertCount(0, $modal->filter('#jm-webhooks, .jm-tile'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
 
@@ -494,7 +491,7 @@ final class EmbeddedPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('h1'));
     }
 
-    public function testTheGalleryShowsEachTallyAsACardAfterTheTotals(): void
+    public function testTheGalleryShowsEachTallyUnderTheTitleOfItsSection(): void
     {
         $client = static::createClient(['gallery' => true, 'jmonitor' => $this->recording()]);
 
@@ -504,12 +501,14 @@ final class EmbeddedPageTest extends WebTestCase
         $modal = $crawler->filter('#jm-modal[open]');
         static::assertSame('Gallery tallied', $modal->filter('h2#jm-modal-title')->text());
         static::assertCount(1, $crawler->filter('h1'));
-        static::assertSame(['section#jm-transfers.jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $section): string => 'section#' . $section->attr('id') . '.' . $section->attr('class')));
+        $parts = static fn(string $id): array => $modal->filter('#jm-' . $id)->children()->each(static fn(Crawler $child): string => (string) $child->attr('class'));
+        static::assertSame(['jm-transfers', 'jm-backlog', 'jm-exports'], $modal->filter('.jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertSame(['jm-panel'], $modal->filter('#jm-transfers > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame(
-            ['jm-card jm-mtotals', 'jm-card jm-mtotals', 'jm-card jm-mtally', 'jm-card jm-mtally', 'jm-card jm-mtally jm-mtally--warn'],
-            $modal->filter('.jm-modal__aside > section')->each(static fn(Crawler $card): string => (string) $card->attr('class')),
+            [['jm-card__head', 'jm-mtally', 'jm-card__body jm-part__body'], ['jm-card__head', 'jm-mtally'], ['jm-card__head', 'jm-mtally jm-mtally--warn']],
+            [$parts('transfers'), $parts('backlog'), $parts('exports')],
         );
+        static::assertCount(0, $modal->filter('.jm-modal__aside, .jm-mtotals'));
         static::assertCount(GalleryTalliedSection::MANY, $modal->filter('.jm-mtally')->eq(1)->filter('[data-jm-figure]'));
         static::assertStringNotContainsString('does not show', (string) $client->getResponse()->getContent());
         static::assertCount(0, $modal->filter('.jm-state, .jm-tile, [data-jm-reading]'));

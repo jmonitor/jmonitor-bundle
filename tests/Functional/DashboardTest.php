@@ -12,6 +12,9 @@ use Doctrine\DBAL\Connection;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
+use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
+use Jmonitor\JmonitorBundle\Dashboard\ScreenRegistry;
+use Jmonitor\JmonitorBundle\Dashboard\Section\SectionInterface;
 use Jmonitor\JmonitorBundle\Storage\Dbal\DbalStorage;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\Message\Ping;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\PurgeTask;
@@ -1016,8 +1019,7 @@ final class DashboardTest extends WebTestCase
         $sections = $modal->filter('.jm-modal__main > section.jm-part');
         static::assertSame(['jm-messages', 'jm-tasks', 'jm-commands'], $sections->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $sections->each(static fn(Crawler $section): string => $section->filter('h3.jm-part__title')->text()));
-        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $modal->filter('.jm-modal__aside > section.jm-mtotals h3')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(0, $modal->filter('.jm-tile'));
+        static::assertCount(0, $modal->filter('.jm-tile, .jm-modal__aside, .jm-mtotals'));
         static::assertSame([Ping::class], $crawler->filter('section#jm-messages tr[data-jm-message]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-message')));
         static::assertSame(
             ['app:work --times=2', '@' . PurgeTask::class . '::purge', Ping::class, 'app:work'],
@@ -1033,48 +1035,55 @@ final class DashboardTest extends WebTestCase
         static::assertSame('Background', $crawler->filter('#jm-modal-title')->text());
     }
 
-    public function testBackgroundShowsThreeTablesBesideTheTotalsOfEachPart(): void
+    public function testBackgroundShowsTheFlowOfItsMessagesOverThreeTablesThatCountTheirRunsBesideTheirTitle(): void
     {
         [$client, $crawler] = $this->backgroundWithAMessageATaskAndACommand();
 
         $modal = $crawler->filter('#jm-modal[open]');
         static::assertSame(['jm-part jm-card', 'jm-part jm-card', 'jm-part jm-card'], $modal->filter('.jm-modal__main > section')->each(static fn(Crawler $block): string => (string) $block->attr('class')));
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['Messages', 'Scheduled tasks', 'Commands', 'Messages', 'Scheduled tasks', 'Commands'], $modal->filter('h3')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertCount(0, $modal->filter('h1, .jm-mchecks, [data-jm-check], .jm-panel__header, .jm-panel__meta, .jm-panel__footnote, .jm-tag, .jm-tile, .jm-state'));
+        static::assertSame(['Messages sent and handled', 'Messages', 'Scheduled tasks', 'Commands'], $modal->filter('h3')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['jm-drow', 'jm-part jm-card', 'jm-part jm-card', 'jm-part jm-card'], $modal->filter('.jm-modal__main')->children()->each(static fn(Crawler $block): string => explode(' jm-drow--', (string) $block->attr('class'))[0]));
+        static::assertCount(0, $modal->filter('h1, .jm-modal__aside, .jm-modal__lead, .jm-mtotals, .jm-mchecks, [data-jm-check], .jm-panel__header, .jm-panel__meta, .jm-panel__footnote, .jm-tile, .jm-state'));
         foreach (['messages', 'tasks', 'commands'] as $part) {
             static::assertSame(['div', 'div'], $modal->filter('#jm-' . $part)->children()->each(static fn(Crawler $child): string => $child->nodeName()), $part);
             static::assertSame(['jm-panel'], $modal->filter('#jm-' . $part . ' > .jm-part__body')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')), $part);
         }
-        $totals = static fn(string $part): array => $modal->filter('section[aria-labelledby="jm-modal-totals-' . $part . '"] [data-jm-figure]')->each(static fn(Crawler $figure): array => [(string) $figure->attr('data-jm-figure'), (string) $figure->attr('data-jm-value'), (string) $figure->attr('title')]);
         static::assertSame([
-            ['Sent', '3', 'Messages put in a transport. Above Handled, the workers do not keep up.'],
             ['Handled', '3', 'Times a worker handled a message, failed and retried attempts included.'],
+            ['Sent', '3', 'Messages put in a transport. Above Handled, the workers do not keep up.'],
+            ['Peak', '3 sent', 'The most messages sent in one minute.'],
             ['Failed', '0', 'Messages that failed for good, without a retry left.'],
-        ], $totals('messages'));
-        static::assertSame([['Runs', '1', 'Runs started by the schedule.'], ['Failed', '0', 'Runs whose task threw.'], ['Late', '0', 'Tasks that should have run by now, whatever the period.']], $totals('tasks'));
-        static::assertSame([
-            ['Runs', '1', 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.'],
-            ['Failed', '0', 'Runs that ended with an exit code other than 0.'],
-        ], $totals('commands'));
-        static::assertSame(['jm-dlist__figure', 'jm-dlist__figure', 'jm-dlist__figure jm-dlist__figure--zero'], $modal->filter('section[aria-labelledby="jm-modal-totals-messages"] [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('class')));
+            ['Retried', '0', 'Attempts that failed and were tried again.'],
+        ], $modal->filter('#jm-detail-messages-flow [data-jm-figure]')->each(static fn(Crawler $figure): array => [(string) $figure->attr('data-jm-figure'), (string) $figure->attr('data-jm-value'), (string) $figure->attr('title')]));
+        static::assertSame(['Handled', 'Sent', 'Retried', 'Failed'], $modal->filter('#jm-plot-messages-flow .jm-plot__keys > li')->each(static fn(Crawler $key): string => $key->text()));
+        static::assertCount(0, $modal->filter('#jm-plot-messages-flow svg.jm-sheet__strip > rect'));
+        $badge = static fn(string $part): array => $modal->filter('#jm-' . $part . ' > .jm-card__head > .jm-part__badge')->each(static fn(Crawler $tag): array => [$tag->text(), (string) $tag->attr('title')]);
+        static::assertSame([], $badge('messages'));
+        static::assertSame([['1 run', 'Runs started by the schedule.']], $badge('tasks'));
+        static::assertSame([['1 run', 'Runs of bin/console. Those of a scheduled task count under Scheduled tasks, and internal ones such as cache:clear are not recorded.']], $badge('commands'));
+        static::assertSame(
+            [['Handled per minute', 'Retried', 'Failed'], ['Run, by duration', 'Failed run'], ['Run, by duration', 'Failed run']],
+            array_map(static fn(string $part): array => $modal->filter('#jm-' . $part . ' > .jm-card__head .jm-track-keys__key')->each(static fn(Crawler $key): string => $key->text()), ['messages', 'tasks', 'commands']),
+        );
+        static::assertSame([1, 1, 1], array_map(static fn(string $row): int => $modal->filter($row . ' svg.jm-pulse rect.jm-pulse__bar')->count(), ['#jm-messages tr[data-jm-message]', '#jm-tasks tr[data-jm-task="app:work"]', '#jm-commands tr[data-jm-command="app:work"]']));
 
         $headers = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text()));
         $titles = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): ?string => $th->attr('title'));
-        static::assertSame(['Message', 'Sent', 'Handled', 'Avg', 'p95', 'Last run', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('messages'));
-        static::assertSame([null, 'Messages put in a transport.', 'Times a worker handled a message, failed and retried attempts included.', null, '95 % of the messages are faster.', 'When a worker last handled one.', null, null], $titles('messages'));
-        static::assertSame(['Task', 'Schedule', 'Next run', 'Last run', 'Runs', 'Avg', 'Problems'], $headers('tasks'));
+        static::assertSame(['Message', 'Activity', 'Sent', 'Handled', 'Avg', 'p95', 'Last run', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('messages'));
+        static::assertSame([null, null, 'Messages put in a transport.', 'Times a worker handled a message, failed and retried attempts included.', null, '95 % of the messages are faster.', 'When a worker last handled one.', null, null], $titles('messages'));
+        static::assertSame(['Task', 'Activity', 'Last run', 'Next run', 'Runs', 'Avg', 'Problems'], $headers('tasks'));
         static::assertSame([null, null, null, null, 'Runs in the period. A daily task can show 0 over one hour.', null, null], $titles('tasks'));
-        static::assertSame(['Command', 'Runs', 'Avg', 'Max', 'Last run', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('commands'));
-        static::assertSame([null, null, null, 'The longest run.', null, null, null], $titles('commands'));
+        static::assertSame(['Command', 'Activity', 'Runs', 'Avg', 'Max', 'Last run', 'Where the average goes PHP SQL HTTP', 'Problems'], $headers('commands'));
+        static::assertSame([null, null, null, null, 'The longest run.', null, null, null], $titles('commands'));
         static::assertSame(['Where the average goes', 'Where the average goes'], $crawler->filter('.jm-part thead .jm-legend-heading > .jm-visually-hidden')->each(static fn(Crawler $label): string => $label->text()));
-        static::assertSame(['jm-table jm-table--legend', 'jm-table', 'jm-table jm-table--legend'], $crawler->filter('.jm-part table')->each(static fn(Crawler $table): string => (string) $table->attr('class')));
+        static::assertSame(['jm-table jm-table--legend jm-table--tracks', 'jm-table jm-table--tracks', 'jm-table jm-table--legend jm-table--tracks'], $crawler->filter('.jm-part table')->each(static fn(Crawler $table): string => (string) $table->attr('class')));
         static::assertSame([Ping::class], $crawler->filter('section#jm-messages tr[data-jm-message]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-message')));
         static::assertCount(1, $crawler->filter('section#jm-messages tr[data-jm-message] .jm-split'));
         static::assertCount(1, $crawler->filter('section#jm-commands tr[data-jm-command="app:work"] .jm-split'));
         static::assertStringNotContainsString('PHP only', $modal->text());
         static::assertStringNotContainsString('queries', $crawler->filter('section#jm-commands')->text());
-        static::assertSame('every 1 second', $crawler->filter('section#jm-tasks tr[data-jm-task="app:work"] td')->eq(0)->text());
+        static::assertSame('every 1 second', $crawler->filter('section#jm-tasks tr[data-jm-task="app:work"] .jm-code-detail')->text());
         static::assertSame(
             ['jm-messages-sort-message', '/jmonitor/background?period=1h&sort=messages.message&dir=asc#jm-messages', '/jmonitor/_fragment/background?period=1h&sort=messages.message&dir=asc'],
             [$modal->filter('#jm-messages thead a.jm-sort')->eq(0)->attr('id'), $modal->filter('#jm-messages thead a.jm-sort')->eq(0)->attr('href'), $modal->filter('#jm-messages thead a.jm-sort')->eq(0)->attr('data-jm-modal')],
@@ -1099,7 +1108,7 @@ final class DashboardTest extends WebTestCase
         );
     }
 
-    public function testBackgroundWithoutAnythingRecordedShowsItsTotalsAtZeroAndItsDeclaredTasks(): void
+    public function testBackgroundWithoutAnythingRecordedOnlyShowsItsDeclaredTasks(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording(), 'scheduler' => true]);
 
@@ -1108,10 +1117,9 @@ final class DashboardTest extends WebTestCase
         static::assertResponseIsSuccessful();
         $modal = $crawler->filter('#jm-modal[open]');
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['Messages', 'Scheduled tasks', 'Commands'], $modal->filter('.jm-modal__aside > section.jm-mtotals h3')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['jm-tasks'], $modal->filter('.jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')), 'a part without a table only has its totals');
-        static::assertSame(['0', '0', '0', '0', '0', '0', '0', '0'], $modal->filter('.jm-mtotals [data-jm-figure]')->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-value')));
-        static::assertCount(8, $modal->filter('.jm-dlist__figure--zero'));
+        static::assertSame(['jm-tasks'], $modal->filter('.jm-modal__main')->children()->each(static fn(Crawler $section): string => (string) $section->attr('id')), 'a part without a table is left out');
+        static::assertCount(0, $modal->filter('.jm-modal__aside, .jm-mtotals, [data-jm-figure], svg.jm-pulse rect.jm-pulse__bar'));
+        static::assertCount(4, $modal->filter('section#jm-tasks svg.jm-pulse'));
         static::assertCount(4, $modal->filter('section#jm-tasks tr[data-jm-task]'));
         static::assertCount(1, $modal->filter('table'));
         static::assertCount(0, $modal->filter('.jm-mchecks, .jm-state, .jm-tag, .jm-tile'));
@@ -1215,7 +1223,7 @@ final class DashboardTest extends WebTestCase
         }
     }
 
-    public function testAPartWithoutActivityShowsItsTotalsAtZeroWithoutTableNorText(): void
+    public function testABackgroundWithoutActivitySaysThatNothingIsRecordedYet(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
@@ -1223,14 +1231,12 @@ final class DashboardTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $modal = $crawler->filter('#jm-modal[open]');
-        $commands = $modal->filter('section[aria-labelledby="jm-modal-totals-commands"]');
-        static::assertSame('Commands', $commands->filter('h3')->text());
-        static::assertSame(['Runs 0', 'Failed 0'], $commands->filter('[data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
-        static::assertStringNotContainsString('No command ran', $modal->text());
-        static::assertCount(0, $modal->filter('.jm-state, #jm-commands, .jm-tag, .jm-mchecks, .jm-tile'));
+        static::assertSame(['jm-state jm-state--info'], $modal->filter('.jm-modal__body > .jm-modal__main')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
+        static::assertSame(['Nothing recorded yet', 'Everything your application does without a visitor waiting for the answer shows up here within a few seconds.'], [$modal->filter('.jm-state__title')->text(), $modal->filter('.jm-state__text')->text()]);
+        static::assertCount(0, $modal->filter('.jm-modal__aside, #jm-commands, .jm-tag, .jm-mchecks, .jm-tile'));
 
         $week = $client->request('GET', '/jmonitor/_fragment/background', ['period' => '7d']);
-        static::assertSame(['Runs 0', 'Failed 0'], $week->filter('section[aria-labelledby="jm-modal-totals-commands"] [data-jm-figure]')->each(static fn(Crawler $figure): string => $figure->text()));
+        static::assertSame(['Nothing recorded yet'], $week->filter('.jm-state__title')->each(static fn(Crawler $title): string => $title->text()));
         static::assertCount(0, $week->filter('#jm-commands'));
     }
 
@@ -1320,26 +1326,26 @@ final class DashboardTest extends WebTestCase
     {
         $client = static::createClient(['jmonitor' => ['recording' => ['commands' => ['enabled' => false]] + $this->recording()['recording']], 'messenger' => true]);
 
-        $crawler = $client->request('GET', '/jmonitor/background');
+        $client->request('GET', '/jmonitor/background');
 
         static::assertResponseIsSuccessful();
-        static::assertSame(['jm-modal-totals-messages'], $crawler->filter('#jm-modal[open] section.jm-mtotals')->each(static fn(Crawler $section): string => (string) $section->attr('aria-labelledby')));
+        static::assertSame(['messages'], self::backgroundSections());
     }
 
     public function testTheMessagesSectionFollowsMessenger(): void
     {
         $client = static::createClient(['jmonitor' => $this->recording()]);
 
-        $crawler = $client->request('GET', '/jmonitor/background');
+        $client->request('GET', '/jmonitor/background');
         static::assertResponseIsSuccessful();
-        static::assertSame(['jm-modal-totals-commands'], $crawler->filter('#jm-modal[open] section.jm-mtotals')->each(static fn(Crawler $section): string => (string) $section->attr('aria-labelledby')));
+        static::assertSame(['commands'], self::backgroundSections());
 
         self::ensureKernelShutdown();
         $client = static::createClient(['jmonitor' => $this->recording(), 'messenger' => true]);
 
-        $crawler = $client->request('GET', '/jmonitor/background');
+        $client->request('GET', '/jmonitor/background');
         static::assertResponseIsSuccessful();
-        static::assertSame(['jm-modal-totals-messages', 'jm-modal-totals-commands'], $crawler->filter('#jm-modal[open] section.jm-mtotals')->each(static fn(Crawler $section): string => (string) $section->attr('aria-labelledby')));
+        static::assertSame(['messages', 'commands'], self::backgroundSections());
     }
 
     public function testTheQueuesAreOnlyCountedOnceTheModalOfBackgroundIsOpen(): void
@@ -1356,8 +1362,8 @@ final class DashboardTest extends WebTestCase
 
         $background = $client->request('GET', '/jmonitor/background');
         static::assertResponseIsSuccessful();
-        static::assertSame(['Queues'], $background->filter('#jm-modal[open] .jm-modal__aside > section.jm-mtally h3')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['jm-mtotals', 'jm-mtotals', 'jm-mtally'], $background->filter('#jm-modal .jm-modal__aside > section')->each(static fn(Crawler $card): string => explode(' ', (string) $card->attr('class'))[1]), 'the queues close the column of the totals');
+        static::assertSame(['Queues'], $background->filter('#jm-modal[open] section#jm-messages > .jm-mtally .jm-mtally__label')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertSame(['jm-messages'], $background->filter('#jm-modal .jm-modal__main')->children()->each(static fn(Crawler $card): string => (string) $card->attr('id')), 'the queues stand under the title of the messages');
     }
 
     public function testTheMessagesSectionIsAbsentWithoutMessageRecording(): void
@@ -1381,7 +1387,7 @@ final class DashboardTest extends WebTestCase
             ['app:work --times=2', '@' . PurgeTask::class . '::purge', Ping::class, 'app:work'],
             $crawler->filter('section#jm-tasks tr[data-jm-task]')->each(static fn(Crawler $row): string => (string) $row->attr('data-jm-task')),
         );
-        $nextRuns = $crawler->filter('section#jm-tasks tr[data-jm-task]')->each(static fn(Crawler $row): string => $row->filter('td')->eq(1)->text());
+        $nextRuns = $crawler->filter('section#jm-tasks tr[data-jm-task]')->each(static fn(Crawler $row): string => $row->filter('td')->eq(2)->text());
         static::assertMatchesRegularExpression('/^in \d+ d$/', $nextRuns[0]);
         static::assertMatchesRegularExpression('/^in \d+ d$/', $nextRuns[1]);
         static::assertSame(['—', '—'], \array_slice($nextRuns, 2));
@@ -1416,7 +1422,7 @@ final class DashboardTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         $schedules = array_column($crawler->filter('section#jm-tasks tr[data-jm-task]')->each(
-            static fn(Crawler $row): array => [(string) $row->attr('data-jm-task'), $row->filter('td')->eq(0)->text()],
+            static fn(Crawler $row): array => [(string) $row->attr('data-jm-task'), $row->filter('.jm-code-detail')->text()],
         ), 1, 0);
         static::assertSame('every 1 day', $schedules['@' . PurgeTask::class . '::purge'] ?? null);
         static::assertArrayNotHasKey(ServiceCallMessage::class, $schedules);
@@ -1456,7 +1462,7 @@ final class DashboardTest extends WebTestCase
         static::assertSame(['jm-tasks'], $modal->filter('.jm-modal__main > section.jm-part')->each(static fn(Crawler $section): string => (string) $section->attr('id')));
         static::assertSame(['jm-state jm-state--info', 'jm-part jm-card'], $modal->filter('.jm-modal__main')->children()->each(static fn(Crawler $child): string => (string) $child->attr('class')));
         static::assertSame(['Background'], $modal->filter('h2')->each(static fn(Crawler $title): string => $title->text()));
-        static::assertSame(['jm-modal-totals-tasks'], $modal->filter('.jm-modal__aside > section')->each(static fn(Crawler $card): string => (string) $card->attr('aria-labelledby')));
+        static::assertCount(0, $modal->filter('.jm-modal__aside'));
         static::assertCount(4, $crawler->filter('section#jm-tasks tr[data-jm-task]'));
         static::assertStringNotContainsString('No command ran', $html);
         static::assertStringNotContainsString('No message was sent', $html);
@@ -1481,6 +1487,15 @@ final class DashboardTest extends WebTestCase
         self::$varDirs[] = $kernel->getVarDir();
 
         return $kernel;
+    }
+
+    /** @return list<string> the sections of the Background screen that are available */
+    private static function backgroundSections(): array
+    {
+        $screen = static::getContainer()->get(ScreenRegistry::class)->get('background');
+        static::assertInstanceOf(ComposedScreen::class, $screen);
+
+        return array_map(static fn(SectionInterface $section): string => $section->id(), $screen->sections());
     }
 
     /**

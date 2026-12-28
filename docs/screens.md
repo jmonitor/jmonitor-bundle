@@ -13,7 +13,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses, and for the first hosts their average time and what went wrong [bucket by bucket](#the-http-screen) |
 | Exceptions | `/jmonitor/exceptions` | the exceptions of the period beside the stretch before it, and what threw them: requests, messages, commands or scheduled tasks; then per exception class, [bucket by bucket](#the-exceptions-screen): its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | the signed-in users at work [bucket by bucket](#the-users-screen); then per user: when they made requests, their requests, average response time, 5xx errors and slow requests |
-| Background | `/jmonitor/background` | `Messages`: per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
+| Background | `/jmonitor/background` | `Messages`: what was sent beside what the workers handled, [bucket by bucket](#the-background-screen); then per class, sent, handled, average and p95 time, last run, failures, retries, and the [queues](#the-queues-of-messenger). `Scheduled tasks`: schedule, next run or how late it is, last run, runs, failures. `Commands`: runs, average and maximum duration, last run, failures. What ran before the period stays listed, with its last run |
 | A component of the stack | `/jmonitor/stack/php`, `/jmonitor/stack/mysql`… | the server, PHP, Symfony, the web server, a database or Redis, read live: see [The live stack](stack.md) |
 | JMonitor | `/jmonitor/jmonitor` | what JMonitor itself takes and runs on: its tables, its buffer and the versions of its packages |
 
@@ -81,6 +81,14 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - The line of a user is filled over the buckets where they made a request. A mark stands where one of their requests was slow, a taller one where one was answered with a 5xx status; pointing at a mark tells how many, and how long ago.
 - A check listed in `ignore_checks` no longer draws its marks: with `requests.slow` ignored, a bucket with a slow request is drawn as any other.
 - An anonymous request is on no line: see [Users](recording.md#users) for what is attributed to a user.
+
+## The Background screen
+
+- The curve sets the messages sent beside those the workers handled in each bucket: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. `Peak` is the bucket where the most messages were sent, the latest one when several tie.
+- The strip under the curve has a cell on each bucket where an attempt was retried, a taller one where a message failed for good; pointing at the curve tells how many.
+- Each row of the three tables has a bar on each bucket where it ran. The bar of a message is as high as the times it was handled in the bucket; the bar of a scheduled task or of a command, as high as the average duration of its runs in the bucket. Both are drawn against the highest bar of their own row: the heights of two rows do not compare. Pointing at a bar tells what it counts and how long ago.
+- A bar is marked where an attempt was retried, and taller where a message or a run failed. A check listed in `ignore_checks` no longer marks its bars nor its cells: with `messages.failed` ignored, a bucket with a failed message is drawn as any other.
+- A part with nothing to list is left out: `Scheduled tasks` lists the declared tasks before their first run, `Messages` and `Commands` come with the first message or run recorded.
 
 ## Tables
 

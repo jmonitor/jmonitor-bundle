@@ -285,6 +285,9 @@ final class ScreenBuilder
         }
 
         $blocks = [];
+        $cards = [];
+        $shown = false;
+        $counted = false;
 
         foreach ($parts as $i => [$section, $own, $sectionSort, $sectionDirection]) {
             $view = $views[$i] ?? null;
@@ -295,17 +298,33 @@ final class ScreenBuilder
             if ($view !== null && !$view->isEmpty()) {
                 $tiles = $view->tiles;
                 $tables = $view->tables;
+
+                foreach ($view->detail as $part) {
+                    if ($part instanceof DetailCard) {
+                        $cards[] = $part;
+                    }
+                }
             } elseif ($view !== null && $cause === null) {
                 $tiles = $view->tiles;
+                $counted = $counted || $tiles !== [];
             }
 
             $content = [...array_values(array_filter($own, static fn(Block $block): bool => !\in_array($block, $tallies, true))), ...self::sectionFigures($tiles, $tables)];
+            $shown = $shown || $tables !== [] || \count($own) > 0;
 
             if ($content === [] && $tallies === []) {
                 continue;
             }
 
             $blocks[] = Block::section(new Section($section->id(), $section->title(), $content, $sectionSort, $sectionDirection, $section->sorts(), $tallies));
+        }
+
+        if ($cards !== []) {
+            $blocks = [Block::detailRow(new DetailRow($cards)), ...$blocks];
+        }
+
+        if ($counted && !$shown) {
+            $blocks = [Block::unavailable(Block::TABLE, BlockState::Empty, 'Nothing recorded yet', $screen->heading() . ' shows up here within a few seconds.'), ...$blocks];
         }
 
         if ($cause !== null) {
@@ -381,7 +400,7 @@ final class ScreenBuilder
      */
     private static function sectionFigures(array $tiles, array $tables): array
     {
-        return [...($tiles === [] ? [] : [Block::tiles($tiles)]), ...array_map(Block::table(...), $tables)];
+        return [...($tiles === [] ? [] : [Block::checks($tiles)]), ...array_map(Block::table(...), $tables)];
     }
 
     /** @return list<Block> */

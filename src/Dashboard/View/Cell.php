@@ -18,7 +18,7 @@ final class Cell
 
     /**
      * @param 'warn'|'bad'|'zero'|null                         $tone
-     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when'|'track' $kind
+     * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when'|'track'|'pulse' $kind
      * @param array<string, string>                            $data
      * @param array<string, float>                             $parts the parts of a split: the time of each in ms, or the count of each status
      * @param list<Tag>                                        $tags
@@ -31,6 +31,7 @@ final class Cell
         public readonly array $parts = [],
         public readonly array $tags = [],
         public readonly ?Track $track = null,
+        public readonly ?Pulse $pulse = null,
     ) {}
 
     /**
@@ -153,6 +154,17 @@ final class Cell
     public static function track(Track $track): self
     {
         return new self($track->spoken, kind: 'track', track: $track);
+    }
+
+    public static function pulse(Pulse $pulse): self
+    {
+        return new self($pulse->spoken, kind: 'pulse', pulse: $pulse);
+    }
+
+    /** A name in code over a line that says more about it, such as when a task runs. */
+    public static function named(string $name, ?string $detail): self
+    {
+        return new self($name, kind: 'code', data: $detail === null ? [] : ['detail' => $detail]);
     }
 
     /** @param list<Tag> $tags */
