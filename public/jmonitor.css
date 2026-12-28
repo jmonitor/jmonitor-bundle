@@ -1571,7 +1571,7 @@ body.jm .jm-header {
     padding-top: 10px;
 }
 
-.jm .jm-fold {
+.jm .jm-fold-link {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1584,17 +1584,17 @@ body.jm .jm-header {
     text-decoration: none;
 }
 
-.jm .jm-fold:hover {
+.jm .jm-fold-link:hover {
     background: var(--jm-flat-strong-bg);
     color: var(--jm-text-strong);
 }
 
-.jm .jm-fold:focus-visible {
+.jm .jm-fold-link:focus-visible {
     outline: 2px solid var(--jm-primary-light);
     outline-offset: 2px;
 }
 
-.jm-fold--open > .jm-fold__chevron {
+.jm-fold-link--open > .jm-fold-link__chevron {
     transform: rotate(180deg);
 }
 
