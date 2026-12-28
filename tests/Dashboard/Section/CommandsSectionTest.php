@@ -119,7 +119,7 @@ final class CommandsSectionTest extends TestCase
             array_map(static fn(Row $row): array => [array_filter($row->cells['track']->pulse->values ?? []), $row->cells['track']->pulse?->tones, $row->cells['track']->text], $table->rows),
         );
         static::assertSame(['bar' => 'Run, by duration', 'bad' => 'Failed run'], $table->columns[1]->scale?->keys);
-        static::assertSame('6 runs', $table->badge?->text);
+        static::assertSame('6 runs · 1 failed', $table->badge?->text);
         static::assertStringStartsWith('Runs of bin/console.', (string) $table->badge?->hint);
     }
 
@@ -133,6 +133,7 @@ final class CommandsSectionTest extends TestCase
         static::assertSame([Metric::COMMAND_DURATION], $reader->keyTimelineRequests[0][2]);
         static::assertSame([], $table->rows[0]->cells['track']->pulse?->tones);
         static::assertSame(['bar' => 'Run, by duration'], $table->columns[1]->scale?->keys);
+        static::assertSame('1 run · 1 failed', $table->badge?->text, 'the count stays');
     }
 
     /**

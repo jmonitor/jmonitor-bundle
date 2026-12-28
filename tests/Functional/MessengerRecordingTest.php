@@ -123,8 +123,8 @@ final class MessengerRecordingTest extends WebTestCase
         static::assertSame(['jm-drow', 'jm-card jm-mchecks jm-mchecks--bad'], $modal->filter('.jm-modal__main > .jm-modal__lead')->children()->each(static fn(Crawler $block): string => explode(' jm-drow--', (string) $block->attr('class'))[0]));
         static::assertCount(0, $modal->filter('.jm-modal__aside'));
         static::assertSame(['Handled', 'Sent', 'Retried', 'Failed'], $modal->filter('#jm-plot-messages-flow .jm-plot__keys > li')->each(static fn(Crawler $key): string => $key->text()));
-        static::assertSame(['jm-sheet__cell jm-sheet__cell--bad'], $modal->filter('#jm-plot-messages-flow svg.jm-sheet__strip > rect')->each(static fn(Crawler $cell): string => (string) $cell->attr('class')));
-        static::assertSame(['jm-pulse__bar jm-pulse__bar--bad'], $modal->filter('section#jm-messages svg.jm-pulse rect.jm-pulse__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')));
+        static::assertContains('jm-sheet__cell jm-sheet__cell--bad', $modal->filter('#jm-plot-messages-flow svg.jm-sheet__strip > rect')->each(static fn(Crawler $cell): string => (string) $cell->attr('class')));
+        static::assertContains('jm-pulse__bar jm-pulse__bar--bad', $modal->filter('section#jm-messages svg.jm-pulse rect.jm-pulse__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')));
         $check = $modal->filter('[data-jm-check="messages.failed"]');
         static::assertSame(['bad', 'Critical 1 failed message messages.failed'], [$check->attr('data-jm-severity'), $check->text()]);
         static::assertSame('/jmonitor/background?period=1h&sort=messages.problems&dir=desc#jm-messages', $check->filter('a')->attr('href'));

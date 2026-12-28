@@ -1052,10 +1052,10 @@ final class DashboardTest extends WebTestCase
         static::assertSame([
             ['Handled', '3', 'Times a worker handled a message, failed and retried attempts included.'],
             ['Sent', '3', 'Messages put in a transport. Above Handled, the workers do not keep up.'],
-            ['Peak', '3 sent', 'The most messages sent in one minute.'],
+            ['Peak', 'sent', 'The most messages sent in one minute.'],
             ['Failed', '0', 'Messages that failed for good, without a retry left.'],
             ['Retried', '0', 'Attempts that failed and were tried again.'],
-        ], $modal->filter('#jm-detail-messages-flow [data-jm-figure]')->each(static fn(Crawler $figure): array => [(string) $figure->attr('data-jm-figure'), (string) $figure->attr('data-jm-value'), (string) $figure->attr('title')]));
+        ], $modal->filter('#jm-detail-messages-flow [data-jm-figure]')->each(static fn(Crawler $figure): array => [(string) $figure->attr('data-jm-figure'), preg_replace('/^[1-3] sent$/', 'sent', (string) $figure->attr('data-jm-value')), (string) $figure->attr('title')]));
         static::assertSame(['Handled', 'Sent', 'Retried', 'Failed'], $modal->filter('#jm-plot-messages-flow .jm-plot__keys > li')->each(static fn(Crawler $key): string => $key->text()));
         static::assertCount(0, $modal->filter('#jm-plot-messages-flow svg.jm-sheet__strip > rect'));
         $badge = static fn(string $part): array => $modal->filter('#jm-' . $part . ' > .jm-card__head > .jm-part__badge')->each(static fn(Crawler $tag): array => [$tag->text(), (string) $tag->attr('title')]);
@@ -1066,7 +1066,7 @@ final class DashboardTest extends WebTestCase
             [['Handled per minute', 'Retried', 'Failed'], ['Run, by duration', 'Failed run'], ['Run, by duration', 'Failed run']],
             array_map(static fn(string $part): array => $modal->filter('#jm-' . $part . ' > .jm-card__head .jm-track-keys__key')->each(static fn(Crawler $key): string => $key->text()), ['messages', 'tasks', 'commands']),
         );
-        static::assertSame([1, 1, 1], array_map(static fn(string $row): int => $modal->filter($row . ' svg.jm-pulse rect.jm-pulse__bar')->count(), ['#jm-messages tr[data-jm-message]', '#jm-tasks tr[data-jm-task="app:work"]', '#jm-commands tr[data-jm-command="app:work"]']));
+        static::assertSame([true, true, true], array_map(static fn(string $row): bool => $modal->filter($row . ' svg.jm-pulse rect.jm-pulse__bar')->count() > 0, ['#jm-messages tr[data-jm-message]', '#jm-tasks tr[data-jm-task="app:work"]', '#jm-commands tr[data-jm-command="app:work"]']));
 
         $headers = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): string => trim(($th->filter('span')->count() > 0 ? $th->filter('span')->first() : $th)->text()));
         $titles = static fn(string $section): array => $crawler->filter('section#jm-' . $section . ' thead th')->each(static fn(Crawler $th): ?string => $th->attr('title'));

@@ -87,7 +87,7 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - The curve sets the messages sent beside those the workers handled in each bucket: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. `Peak` is the bucket where the most messages were sent, the latest one when several tie.
 - The strip under the curve has a cell on each bucket where an attempt was retried, a taller one where a message failed for good; pointing at the curve tells how many.
 - Each row of the three tables has a bar on each bucket where it ran. The bar of a message is as high as the times it was handled in the bucket; the bar of a scheduled task or of a command, as high as the average duration of its runs in the bucket. Both are drawn against the highest bar of their own row: the heights of two rows do not compare. Pointing at a bar tells what it counts and how long ago.
-- A bar is marked where an attempt was retried, and taller where a message or a run failed. A check listed in `ignore_checks` no longer marks its bars nor its cells: with `messages.failed` ignored, a bucket with a failed message is drawn as any other.
+- A bar is marked where an attempt was retried, and taller where a message or a run failed. A check listed in `ignore_checks` no longer marks its bars nor its cells: with `messages.failed` ignored, a bucket with a failed message is drawn as any other. The failed messages and runs are still counted, on the card and beside the title of `Scheduled tasks` and `Commands`.
 - A part with nothing to list is left out: `Scheduled tasks` lists the declared tasks before their first run, `Messages` and `Commands` come with the first message or run recorded.
 
 ## Tables

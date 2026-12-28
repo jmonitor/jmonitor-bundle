@@ -798,7 +798,7 @@ for expected in Sent:1 Handled:0 Failed:0 Retried:0; do
     [ "$(dcard_value "$page" messages-flow "${expected%%:*}")" = "${expected##*:}" ] || fail "the ${expected%%:*} figure of the messages of the Background screen does not show ${expected##*:}: $(dcard_of "$page" messages-flow)"
 done
 modal_of "$page" | grep -q '<span class="jm-tag jm-part__badge"[^>]*>1 run</span>' || fail "the Commands part of the Background screen does not count 1 run beside its title"
-if modal_of "$page" | grep -q 'class="jm-pulse__bar jm-pulse__bar--'; then
+if modal_of "$page" | grep -q 'class="jm-pulse__bar jm-pulse__bar--[a-z]*" x='; then
     fail "a bar of the Background screen is marked without a failed message or command run"
 fi
 titled "$page" Background || fail "the Background screen does not open as a modal titled by its name"

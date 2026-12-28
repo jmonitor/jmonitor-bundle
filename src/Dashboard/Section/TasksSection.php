@@ -104,6 +104,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
             ...array_map(fn(array $task): Row => $this->row($task, $now, true, $pulse($task)), $other),
         ];
         $runs = $report->totals[Metric::TASK_DURATION]->count ?? 0;
+        $failures = $report->totals[Metric::TASK_FAILED]->count ?? 0;
 
         return new ScreenView(
             tables: [new Table('tasks', 'Tasks', [
@@ -114,7 +115,7 @@ final class TasksSection implements SectionInterface, DigestPartInterface
                 new Column('runs', 'Runs', sort: 'runs', definition: 'Runs in the period. A daily task can show 0 over one hour.'),
                 new Column('avg', 'Avg', sort: 'avg'),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, badge: $runs === 0 ? null : new ValueBadge(Format::count($runs, 'run'), hint: self::RUNS), wide: true)],
+            ], $rows, max(0, \count($tasks) - self::LIMIT), 'task', titled: false, badge: $runs + $failures === 0 ? null : new ValueBadge(Format::count($runs, 'run') . ($failures > 0 ? ' · ' . Format::number($failures) . ' failed' : ''), hint: self::RUNS), wide: true)],
             tiles: $this->tiles($report, self::late($tasks)),
         );
     }

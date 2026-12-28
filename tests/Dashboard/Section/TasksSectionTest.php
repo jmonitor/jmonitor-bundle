@@ -178,7 +178,7 @@ final class TasksSectionTest extends TestCase
         );
         static::assertSame('1 run · 500 ms · 1 failed · 2 min ago', $table->rows[0]->cells['track']->pulse?->texts[57]);
         static::assertSame(['bar' => 'Run, by duration', 'bad' => 'Failed run'], $table->columns[1]->scale?->keys);
-        static::assertSame(['7 runs', 'Runs started by the schedule.'], [$table->badge?->text, $table->badge?->hint]);
+        static::assertSame(['7 runs · 1 failed', 'Runs started by the schedule.'], [$table->badge?->text, $table->badge?->hint]);
     }
 
     public function testWithoutTheCheckOfTheFailuresABarMarksNoneAndNoneIsRead(): void
@@ -191,6 +191,7 @@ final class TasksSectionTest extends TestCase
         static::assertSame([Metric::TASK_DURATION], $reader->keyTimelineRequests[0][2]);
         static::assertSame([], $table->rows[0]->cells['track']->pulse?->tones);
         static::assertSame(['bar' => 'Run, by duration'], $table->columns[1]->scale?->keys);
+        static::assertStringEndsWith(' · 1 failed', (string) $table->badge?->text, 'the count stays');
     }
 
     public function testATableWithoutARunInThePeriodHasNoCountBesideItsTitle(): void

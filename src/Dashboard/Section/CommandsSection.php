@@ -89,6 +89,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
             ...array_map(static fn(array $command): Row => self::row($command, $now, true, $pulse($command)), $other),
         ];
         $runs = $report->totals[Metric::COMMAND_DURATION]->count ?? 0;
+        $failures = $report->totals[Metric::COMMAND_FAILED]->count ?? 0;
 
         return new ScreenView(
             tables: [new Table('commands', 'Commands', [
@@ -100,7 +101,7 @@ final class CommandsSection implements SectionInterface, DigestPartInterface
                 new Column('last', 'Last run', sort: 'last'),
                 new Column('split', 'Where the average goes', false, legend: true),
                 new Column('problems', 'Problems', false, 'problems'),
-            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, badge: $runs === 0 ? null : new ValueBadge(Format::count($runs, 'run'), hint: self::RUNS), wide: true)],
+            ], $rows, max(0, \count($commands) - self::LIMIT), 'command', titled: false, badge: $runs + $failures === 0 ? null : new ValueBadge(Format::count($runs, 'run') . ($failures > 0 ? ' · ' . Format::number($failures) . ' failed' : ''), hint: self::RUNS), wide: true)],
             tiles: $this->tiles($report),
         );
     }

@@ -88,7 +88,7 @@ final class CommandRecordingTest extends KernelTestCase
         static::assertCount(0, $modal->filter('.jm-tile'));
         static::assertSame(['jm-card jm-mchecks jm-mchecks--bad'], $modal->filter('.jm-modal__main > .jm-modal__lead')->children()->each(static fn(Crawler $block): string => (string) $block->attr('class')));
         static::assertCount(0, $modal->filter('.jm-modal__aside'));
-        static::assertSame('1 run', $modal->filter('section#jm-commands > .jm-card__head > .jm-part__badge')->text());
+        static::assertSame('1 run · 1 failed', $modal->filter('section#jm-commands > .jm-card__head > .jm-part__badge')->text());
         static::assertSame(['jm-pulse__bar jm-pulse__bar--bad'], $modal->filter('section#jm-commands svg.jm-pulse rect.jm-pulse__bar')->each(static fn(Crawler $bar): string => (string) $bar->attr('class')));
         $check = $modal->filter('[data-jm-check="commands.failed"]');
         static::assertSame(['bad', 'Critical 1 failed command run commands.failed'], [$check->attr('data-jm-severity'), $check->text()]);
