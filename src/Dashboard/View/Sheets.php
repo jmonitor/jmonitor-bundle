@@ -27,6 +27,7 @@ final class Sheets
      * @param string                                $stacked    what the bars of a sheet count together: "Reads"
      * @param list<string>                          $idle       the keys without a sheet, for want of anything in the period
      * @param string                                $idleLabel  what they did not do, written before the period: "Not read"
+     * @param array<string, string>                 $notes      name of a key => what is written after it, on its sheet or among the idle ones
      */
     public function __construct(
         public readonly string $id,
@@ -43,6 +44,7 @@ final class Sheets
         public readonly string $stacked = '',
         public readonly array $idle = [],
         public readonly string $idleLabel = '',
+        public readonly array $notes = [],
     ) {}
 
     public function plot(Sheet $sheet): Plot

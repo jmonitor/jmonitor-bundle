@@ -74,6 +74,7 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - A read is an item asked by `get()`, `getItem()` or `getItems()`; a `get()` that computes its value is a miss and a write. `Deletes` counts the items removed by their key. `hasItem()`, the clearing of a pool and the invalidation of a tag are not counted: a pool that was cleared shows by its misses, which rise at once.
 - `Hour before` is the hit rate of the hour that ended as the period started, `6 hours before` over `6h`, read as [on the Exceptions screen](#the-exceptions-screen). It is not told over `24h` and `7d`, while nothing was stored that far back, nor when that stretch had no read.
 - When a single pool was used over the period, it tells its figures on its card, without totals.
+- The word after the name of a pool is where it keeps its items, named after its adapter when the container is compiled: `Redis`, `Filesystem`, `APCu`, `Array`… A chain names each of its adapters (`Array + Redis`), `cache.app` on `cache.adapter.system` reads `PHP files`, and an adapter of your own is named by the pool it decorates, else by its class. Nothing is stored for it, and a pool that is no longer declared has none.
 - A declared pool that was neither read nor written over the period is named under the cards. While the pools are too many to be tracked one by one, none is named: `Other pools` may count it.
 
 ## The HTTP screen

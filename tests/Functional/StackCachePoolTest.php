@@ -68,7 +68,7 @@ final class StackCachePoolTest extends WebTestCase
 
         static::assertResponseIsSuccessful();
         static::assertSame(['cache.app'], $crawler->filter('#jm-modal [data-jm-pool]')->each(static fn(Crawler $pool): ?string => $pool->attr('data-jm-pool')));
-        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $crawler->filter('#jm-modal .jm-sheets__idle-name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $crawler->filter('#jm-modal .jm-sheets__idle-name .jm-code')->each(static fn(Crawler $name): string => $name->text()));
     }
 
     public function testItFollowsTheAdapterOfTheApplicationPool(): void

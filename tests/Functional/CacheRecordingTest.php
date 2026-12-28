@@ -58,7 +58,8 @@ final class CacheRecordingTest extends WebTestCase
             $sheets->filter('[data-jm-figure]')->each(static fn(Crawler $figure): array => [$figure->attr('data-jm-figure'), $figure->attr('data-jm-value')]),
         );
         static::assertSame('Not read in the last hour', $crawler->filter('#jm-modal .jm-sheets__idle-label')->text());
-        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $crawler->filter('#jm-modal .jm-sheets__idle-name')->each(static fn(Crawler $name): string => $name->text()));
+        static::assertSame('Filesystem', $sheets->filter('.jm-sheet__head .jm-note')->text());
+        static::assertSame(['app.derived Filesystem', 'app.plain Array', 'app.tagged Filesystem'], $crawler->filter('#jm-modal .jm-sheets__idle-name')->each(static fn(Crawler $name): string => $name->text()));
         static::assertCount(0, $crawler->filter('#jm-modal table, #jm-modal .jm-modal__aside, #jm-modal .jm-sheets__sorts'));
     }
 

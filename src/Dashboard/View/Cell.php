@@ -19,7 +19,7 @@ final class Cell
     /**
      * @param 'warn'|'bad'|'zero'|null                         $tone
      * @param 'text'|'code'|'route'|'sql'|'bar'|'split'|'tags'|'user'|'when'|'track'|'pulse' $kind
-     * @param array<string, string>                            $data
+     * @param array<string, string>                            $data  for a code, `detail` is a line under it and `note` a word after it
      * @param array<string, float>                             $parts the parts of a split: the time of each in ms, or the count of each status
      * @param list<Tag>                                        $tags
      */

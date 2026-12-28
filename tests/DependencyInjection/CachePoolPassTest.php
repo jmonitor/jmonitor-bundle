@@ -20,8 +20,14 @@ use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\ChainAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemTagAwareAdapter;
+use Symfony\Component\Cache\Adapter\RedisAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
 use Symfony\Component\Cache\DataCollector\CacheDataCollector;
@@ -111,16 +117,56 @@ final class CachePoolPassTest extends KernelTestCase
         }
     }
 
-    public function testTheCacheScreenGetsTheNamesOfTheWrappedPools(): void
+    public function testTheCacheScreenGetsTheWrappedPoolsWithTheirStorage(): void
     {
-        self::bootKernel(['jmonitor' => $this->recording()]);
+        self::bootKernel(['jmonitor' => $this->recording(), 'profiler' => true]);
 
         $screen = static::getContainer()->get(CacheScreen::class);
         $pools = (new \ReflectionProperty(CacheScreen::class, 'declared'))->getValue($screen);
 
         static::assertIsArray($pools);
-        sort($pools);
-        static::assertSame(['app.derived', 'app.plain', 'app.tagged', 'cache.app'], $pools);
+        ksort($pools);
+        static::assertSame(['app.derived' => 'Filesystem', 'app.plain' => 'Array', 'app.tagged' => 'Filesystem', 'cache.app' => 'Filesystem'], $pools);
+    }
+
+    public function testAStorageIsNamedByTheAdapterOfItsPool(): void
+    {
+        $container = new ContainerBuilder();
+        $container->setParameter('jmonitor.recording.cache', true);
+        $container->setParameter('app.redis_class', RedisAdapter::class);
+        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.redis', 'app.chain', 'app.same_chain', 'app.view', 'app.own', 'app.logged', 'app.built', 'app.plain']);
+        $container->register(Recorder::class, Recorder::class);
+        $container->register(CacheScreen::class, CacheScreen::class)->setArguments([true, null, []]);
+        $container->register('cache.app', AdapterInterface::class)->setFactory([AbstractAdapter::class, 'createSystemCache'])->addTag('cache.pool');
+        $container->register('app.redis', '%app.redis_class%')->addTag('cache.pool');
+        $container->register('app.chain', ChainAdapter::class)
+            ->setArguments([[new Definition(ArrayAdapter::class), new Reference('app.redis'), new Reference('app.gone')], 0])
+            ->addTag('cache.pool');
+        $container->register('app.same_chain', ChainAdapter::class)
+            ->setArguments([[new Definition(FilesystemAdapter::class), new Definition(FilesystemTagAwareAdapter::class)], 0])
+            ->addTag('cache.pool');
+        $container->setAlias('app.items', 'app.redis');
+        $container->register('app.view', TagAwareAdapter::class)->setArguments([new Reference('app.items')])->addTag('cache.pool');
+        $container->register('app.own', OwnStoreAdapter::class)->addTag('cache.pool');
+        $container->register('app.logged.inner', RedisAdapter::class);
+        $container->register('app.logged', OwnStoreAdapter::class)->setArguments([new Reference('logger'), new Reference('app.logged.inner')])->addTag('cache.pool');
+        $container->register('logger', \stdClass::class);
+        $container->register('app.built', AdapterInterface::class)->setFactory([new Reference('app.factory'), 'create'])->addTag('cache.pool');
+        $container->register('.app.plain.inner', ArrayAdapter::class)->addTag('cache.pool', ['name' => 'app.plain']);
+
+        (new CachePoolPass())->process($container);
+
+        static::assertSame([
+            'cache.app' => 'PHP files',
+            'app.redis' => 'Redis',
+            'app.chain' => 'Array + Redis',
+            'app.same_chain' => 'Filesystem',
+            'app.view' => 'Redis',
+            'app.own' => 'OwnStore',
+            'app.logged' => 'Redis',
+            'app.built' => '',
+            'app.plain' => 'Array',
+        ], $container->getDefinition(CacheScreen::class)->getArgument(2));
     }
 
     public function testAPoolBuiltOnTheApplicationPoolIsWrappedOnce(): void
@@ -314,6 +360,34 @@ final class CachePoolPassTest extends KernelTestCase
     private function recording(): array
     {
         return ['recording' => ['enabled' => true, 'buffer_dir' => $this->bufferDir]];
+    }
+}
+
+final class OwnStoreAdapter extends AbstractAdapter
+{
+    protected function doFetch(array $ids): iterable
+    {
+        return [];
+    }
+
+    protected function doHave(string $id): bool
+    {
+        return false;
+    }
+
+    protected function doClear(string $namespace): bool
+    {
+        return true;
+    }
+
+    protected function doDelete(array $ids): bool
+    {
+        return true;
+    }
+
+    protected function doSave(array $values, int $lifetime): array|bool
+    {
+        return true;
     }
 }
 
