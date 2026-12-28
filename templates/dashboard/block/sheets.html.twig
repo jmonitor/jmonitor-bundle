@@ -41,7 +41,7 @@
 {% set name_id = 'jm-' ~ sheets.id ~ '-' ~ sheet.key ~ '-name' %}
 {% set plot = sheets.plot(sheet) %}
 {% set ticks = plot.ticks %}
-        <article class="jm-card jm-sheet" aria-labelledby="{{ name_id }}"{% for name, value in sheet.attributes %} {{ name|e('html_attr') }}="{{ value }}"{% endfor %}>
+        <article class="jm-card jm-sheet{{ sheet.parts is not empty ? ' jm-sheet--stacked' }}" aria-labelledby="{{ name_id }}"{% for name, value in sheet.attributes %} {{ name|e('html_attr') }}="{{ value }}"{% endfor %}>
             <div class="jm-sheet__head">
                 <span class="jm-visually-hidden">{{ words[sheet.tone] }}</span>
                 {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: sheet.tone, class: 'jm-sheet__dot'}, with_context = false) }}

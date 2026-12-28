@@ -6191,11 +6191,11 @@ body.jm .jm-modal .jm-table-wrap {
     height: 64px;
 }
 
-.jm-sheets__grid > .jm-sheet:only-child {
+.jm-sheets__grid > .jm-sheet--stacked:only-child {
     grid-column: 1 / -1;
 }
 
-.jm .jm-sheet:only-child > .jm-plot--bars > .jm-plot__area {
+.jm .jm-sheet--stacked:only-child > .jm-sheet__plot > .jm-plot__area {
     height: 120px;
 }
 

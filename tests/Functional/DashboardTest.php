@@ -1160,7 +1160,8 @@ final class DashboardTest extends WebTestCase
         static::assertStringContainsString('stroke-dasharray="66.7 100"', $cache->filter('.jm-sheet__main')->html());
         static::assertCount(0, $cache->filter('.jm-sheets__sorts, .jm-sheet__strip, table'));
         static::assertSame(['Hits', 'Misses'], $cache->filter('.jm-sheets__state')->each(static fn(Crawler $key): string => $key->text()));
-        static::assertCount(1, $cache->filter('.jm-sheet .jm-plot--bars .jm-curve[data-jm-curve-points]'));
+        static::assertCount(1, $cache->filter('.jm-sheet.jm-sheet--stacked .jm-plot--bars .jm-curve[data-jm-curve-points]'));
+        static::assertSame(['jm-card jm-sheet'], $http->filter('.jm-sheet')->each(static fn(Crawler $sheet): string => (string) $sheet->attr('class')), 'a host alone keeps the width of a card');
         $figures = $http->filter('.jm-mtotals [data-jm-figure]');
         static::assertSame(['Calls', 'Time in calls', 'Error responses', 'No answer'], $figures->each(static fn(Crawler $figure): string => (string) $figure->attr('data-jm-figure')));
         static::assertSame(['2', '0', '0'], [$figures->eq(0)->attr('data-jm-value'), $figures->eq(2)->attr('data-jm-value'), $figures->eq(3)->attr('data-jm-value')]);
