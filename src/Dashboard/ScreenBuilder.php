@@ -417,7 +417,7 @@ final class ScreenBuilder
         }
 
         if ($view->detail !== []) {
-            $blocks[] = $view->hasCards() ? Block::checks($view->tiles) : Block::tiles($view->tiles);
+            $blocks[] = $view->hasCards() || !$view->totalled ? Block::checks($view->tiles) : Block::tiles($view->tiles);
 
             foreach ($view->detail as $part) {
                 $blocks[] = match (true) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jmonitor\JmonitorBundle\Tests\Dashboard;
 
+use Jmonitor\JmonitorBundle\Aggregation\Aggregate;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\Metric;
 use Jmonitor\JmonitorBundle\Aggregation\Period;
@@ -50,7 +51,7 @@ final class ReadCostTest extends KernelTestCase
     private const BUDGET = [
         'requests' => 9,
         'queries' => 22,
-        'cache' => 2,
+        'cache' => 6,
         'http' => 6,
         'exceptions' => 7,
         'users' => 8,
@@ -246,7 +247,8 @@ final class ReadCostTest extends KernelTestCase
         $units = [...self::units(), new Entry(Entry::TYPE_REQUEST, 'GET app_cold', $startedAt, 10.0, ['status' => 200], [
             new Entry(Entry::TYPE_CACHE, 'app.cold', $startedAt, 0.0, ['n' => 25, 'h' => 2, 'mi' => 23]),
         ])];
-        (new DbalStorage($connection, 604800))->store((new Aggregator(1000))->aggregate($units), self::NOW, self::LABELS);
+        $earlier = new Aggregate(Period::SixHours, Period::SixHours->bucketFor(self::NOW - 3 * 3600), Metric::CACHE_HIT, 'app.cold', 1, 0.0, 0.0);
+        (new DbalStorage($connection, 604800))->store([...(new Aggregator(1000))->aggregate($units), $earlier], self::NOW, self::LABELS);
         $builder = new ScreenBuilder(new DbalReader($connection), true, new MockClock('@' . self::NOW), checks: self::checks());
         $registry = static::getContainer()->get(ScreenRegistry::class);
         \assert($registry instanceof ScreenRegistry);
@@ -259,7 +261,7 @@ final class ReadCostTest extends KernelTestCase
                 $page = $builder->create($registry->get($id), Period::OneHour->label(), $sort, 'desc');
                 $reads[$id . ' ' . $sort] = \count($recorder->statements);
 
-                static::assertSame([Block::TILES, $id === 'http' ? Block::SHEETS : Block::TABLE], array_map(static fn(Block $block): string => $block->type, $page->blocks), $id);
+                static::assertSame([Block::TILES, Block::SHEETS], array_map(static fn(Block $block): string => $block->type, $page->blocks), $id);
                 $tags = [];
                 foreach ($page->blocks[0]->content as $tile) {
                     \assert($tile instanceof Tile);

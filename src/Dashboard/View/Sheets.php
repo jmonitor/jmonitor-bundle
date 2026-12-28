@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Jmonitor\JmonitorBundle\Dashboard\View;
 
 /**
- * Keys shown one card each: a figure drawn bucket by bucket over the period, above a strip that tells the state of each bucket.
+ * Keys shown one card each: a figure drawn bucket by bucket over the period, above a strip that tells the state of each bucket,
+ * or bars that stack what each bucket counts.
  */
 final class Sheets
 {
@@ -20,9 +21,12 @@ final class Sheets
      * @param string                                $figure     what the main figure of a sheet and its curve are: "Average time"
      * @param string                                $unit       that figure in a word, written after it: "avg"
      * @param 'count'|'duration'                    $measure    durations are in ms
-     * @param array{ok: string, warn: string, bad: string} $states what a cell of each tone means
+     * @param array{}|array{ok: string, warn: string, bad: string} $states what a cell of each tone means, none without a strip
      * @param int                                   $lastBucket Unix timestamp of the start of the last bucket
      * @param int<1, max>                           $length     how many buckets the period holds
+     * @param string                                $stacked    what the bars of a sheet count together: "Reads"
+     * @param list<string>                          $idle       the keys without a sheet, for want of anything in the period
+     * @param string                                $idleLabel  what they did not do, written before the period: "Not read"
      */
     public function __construct(
         public readonly string $id,
@@ -36,10 +40,24 @@ final class Sheets
         public readonly int $lastBucket,
         public readonly int $bucketSeconds,
         public readonly int $length,
+        public readonly string $stacked = '',
+        public readonly array $idle = [],
+        public readonly string $idleLabel = '',
     ) {}
 
     public function plot(Sheet $sheet): Plot
     {
+        if ($sheet->parts !== []) {
+            return new Plot(
+                $this->id . '-' . $sheet->key,
+                $this->stacked . ' of ' . $sheet->name,
+                Plot::BARS,
+                array_map(fn(PlotSeries $part): PlotSeries => new PlotSeries($part->kind, $part->label, array_pad(\array_slice($part->values, 0, $this->length), $this->length, 0), hint: $part->hint), $sheet->parts),
+                $this->lastBucket,
+                $this->bucketSeconds,
+            );
+        }
+
         return new Plot(
             $this->id . '-' . $sheet->key,
             $this->figure . ' of ' . $sheet->name,
@@ -78,6 +96,18 @@ final class Sheets
         }
 
         return $cells;
+    }
+
+    /** @return list<PlotKey> what the bars of its sheets stack, named once for all of them */
+    public function keys(): array
+    {
+        foreach ($this->sheets as $sheet) {
+            if ($sheet->parts !== []) {
+                return $this->plot($sheet)->keys();
+            }
+        }
+
+        return [];
     }
 
     /** What separates the cells of a strip, each centred on its bucket. */

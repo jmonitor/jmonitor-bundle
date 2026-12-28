@@ -31,6 +31,7 @@ use Jmonitor\JmonitorBundle\Dashboard\Section\MessagesSection;
 use Jmonitor\JmonitorBundle\Dashboard\Section\TasksSection;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheet;
 use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
@@ -122,9 +123,11 @@ final class IgnoredChecksTest extends TestCase
 
         $tile = self::tile($view, 'Pools under 50 %');
         static::assertSame(['1', 'With 20 reads or more. 1 more ignored.', '1 pool under 50 %'], [$tile->value, $tile->definition, $tile->check?->headline]);
+        $sheets = $view->detail[0] ?? null;
+        static::assertInstanceOf(Sheets::class, $sheets);
         static::assertSame(
-            [['app.low', '2.4 %', 'warn', 1], ['search', '2.4 %', null, 0]],
-            array_map(static fn(Row $row): array => [$row->cells['pool']->text, $row->cells['rate']->text, $row->cells['rate']->tone, \count($row->cells['problems']->tags)], $view->tables[0]->rows),
+            [['app.low', '2.4 %', 'warn', 1], ['search', '2.4 %', 'ok', 0]],
+            array_map(static fn(Sheet $sheet): array => [$sheet->name, $sheet->value, $sheet->tone, \count($sheet->tags)], $sheets->sheets),
         );
     }
 

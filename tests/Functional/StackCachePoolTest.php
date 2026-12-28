@@ -64,12 +64,11 @@ final class StackCachePoolTest extends WebTestCase
             $client->request('GET', '/stack-cached');
             static::assertResponseIsSuccessful();
         }
-        $crawler = self::requestUntil($client, '/jmonitor/cache', 'tr[data-jm-pool="cache.app"][data-jm-reads="3"]');
+        $crawler = self::requestUntil($client, '/jmonitor/cache', '.jm-sheet[data-jm-pool="cache.app"][data-jm-reads="3"]');
 
         static::assertResponseIsSuccessful();
-        $rows = $crawler->filter('tbody tr');
-        static::assertSame(['cache.app', 'app.derived', 'app.plain', 'app.tagged'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-pool')));
-        static::assertSame(['3', '0', '0', '0'], $rows->each(static fn(Crawler $row): ?string => $row->attr('data-jm-reads')));
+        static::assertSame(['cache.app'], $crawler->filter('#jm-modal [data-jm-pool]')->each(static fn(Crawler $pool): ?string => $pool->attr('data-jm-pool')));
+        static::assertSame(['app.derived', 'app.plain', 'app.tagged'], $crawler->filter('#jm-modal .jm-sheets__idle-name')->each(static fn(Crawler $name): string => $name->text()));
     }
 
     public function testItFollowsTheAdapterOfTheApplicationPool(): void
