@@ -238,6 +238,33 @@ final class UsersScreenTest extends TestCase
         static::assertSame(['Last 6 minutes', 'Users who made a request in the last full 6 minutes.'], [$figures->figures[0]->label, $figures->figures[0]->hint]);
     }
 
+    public function testTheBucketStillFillingOnlyTellsSinceWhen(): void
+    {
+        $now = Period::SixHours->bucketFor(self::NOW) + 200;
+        $reader = self::reader([self::user('h1', 'alice', 9, 90.0, 2, 1)]);
+        $reader->keyCounts = [Metric::USER_DURATION => [...array_fill(0, 59, 0), 1]];
+        $reader->keyTimelines = [
+            Metric::USER_DURATION => [new KeyTimeline('h1', 'alice', [58 => 1, 59 => 1], 0.0)],
+            Metric::USER_SLOW => [new KeyTimeline('h1', 'alice', [58 => 1, 59 => 1], 0.0)],
+        ];
+
+        $view = self::screen()->build($reader, Period::SixHours, $now, 'requests', 'desc');
+        $figures = self::presence($view)->zones[0]->parts[1];
+
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame('since 3 min ago', $figures->figures[1]->detail);
+        static::assertSame(
+            [58 => '1 slow request · 9 min ago', 59 => '1 slow request · since 3 min ago'],
+            array_map(static fn(array $mark): string => $mark['text'], $view->tables[0]->rows[0]->cells['track']->track?->problems ?? []),
+        );
+
+        $reader->keyCounts = [Metric::USER_DURATION => [...array_fill(0, 59, 0), 1]];
+        $figures = self::presence(self::screen()->build($reader, Period::SixHours, $now - 170, 'requests', 'desc'))->zones[0]->parts[1];
+
+        static::assertInstanceOf(FigureList::class, $figures);
+        static::assertSame('30 s ago', $figures->figures[1]->detail, 'under a minute, the start of the bucket is close enough');
+    }
+
     public function testAPeriodWithoutAUserInAnyBucketHasAPeakOfZeroWithoutItsInstant(): void
     {
         $figures = self::presence(self::build([self::user('h1', 'alice')]))->zones[0]->parts[1];

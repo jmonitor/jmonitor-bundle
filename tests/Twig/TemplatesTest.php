@@ -633,8 +633,8 @@ final class TemplatesTest extends TestCase
         $crawler = new Crawler($html);
         $drawn = $crawler->filter('tbody td.jm-col-track svg.jm-track');
 
-        static::assertSame(['img', 'Active in 3 of 60 "intervals"', 'none'], [$drawn->attr('role'), $drawn->attr('aria-label'), $drawn->attr('preserveAspectRatio')]);
-        static::assertStringContainsString('viewBox="0 0 600 18"', $html);
+        static::assertSame(['img', 'Active in 3 of 60 "intervals"'], [$drawn->attr('role'), $drawn->attr('aria-label')]);
+        static::assertStringContainsString('viewBox="0 0 600 18" preserveAspectRatio="none"', $html);
         static::assertSame([['0', '20', '5', '8'], ['100', '10', '5', '8']], $drawn->filter('rect.jm-track__band')->each(static fn(Crawler $band): array => [$band->attr('x'), $band->attr('width'), $band->attr('y'), $band->attr('height')]));
         static::assertSame(
             [['jm-track__mark jm-track__mark--warn', '11', '3', '12', '1 slow <b>request</b>'], ['jm-track__mark jm-track__mark--bad', '101', '0', '18', '2 server errors']],

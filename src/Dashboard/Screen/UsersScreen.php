@@ -158,7 +158,7 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
                         'Peak',
                         Format::number($peak),
                         'The most users in one ' . $interval . '.',
-                        detail: $peak === 0 ? null : Format::ago($present->lastBucket - ($last - $fullest) * $present->bucketSeconds, $now),
+                        detail: $peak === 0 ? null : self::when($present->lastBucket, $present->bucketSeconds, $last - $fullest, $now),
                     ),
                 ]),
             ]),
@@ -201,11 +201,19 @@ final class UsersScreen implements StorageScreenInterface, FaceSourceInterface
             }
 
             if ($tone !== null) {
-                $marks[$rank] = ['tone' => $tone, 'text' => implode(' · ', $texts) . ' · ' . Format::ago($timelines->lastBucket - ($length - 1 - $rank) * $timelines->bucketSeconds, $now)];
+                $marks[$rank] = ['tone' => $tone, 'text' => implode(' · ', $texts) . ' · ' . self::when($timelines->lastBucket, $timelines->bucketSeconds, $length - 1 - $rank, $now)];
             }
         }
 
         return new Track($active, $marks, sprintf('Active in %d of %d intervals', \count(array_filter($active)), $length));
+    }
+
+    /** When a bucket was, by its start: the last one is still filling, and only tells since when. */
+    private static function when(int $lastBucket, int $bucketSeconds, int $back, int $now): string
+    {
+        $start = $lastBucket - $back * $bucketSeconds;
+
+        return $back > 0 || $now - $start < 60 ? Format::ago($start, $now) : 'since ' . Format::ago($start, $now);
     }
 
     private function scale(KeyTimelines $timelines): TrackScale
