@@ -80,8 +80,10 @@ final class CachePoolPass implements CompilerPassInterface
         /** @var array<string, string> $inners wrapped service id => id of the service it wraps */
         $inners = [];
         $names = [];
+        /** @var array<string, string> $wrapped name of a pool => id of its wrapped service */
+        $wrapped = [];
         foreach ($container->findTaggedServiceIds('cache.pool') as $id => $tags) {
-            $name = $tags[0]['name'] ?? $decorated[$id] ?? $id;
+            $name = $tags[0]['name'] ?? (isset($declared[$id]) ? $id : $decorated[$id] ?? $id);
             if (!\is_string($name) || !isset($declared[$name]) || $container->getDefinition($id)->isAbstract()) {
                 continue;
             }
@@ -97,6 +99,7 @@ final class CachePoolPass implements CompilerPassInterface
             }
 
             $names[$name] = self::storage($container, $pool);
+            $wrapped[$name] = $id;
             $inners[$id] = self::wrap($container, $id, $name);
         }
 
@@ -106,13 +109,14 @@ final class CachePoolPass implements CompilerPassInterface
                 continue;
             }
 
-            for ($view = $container->getDefinition($id); $view !== null; $view = self::received($container, $view)) {
-                $arguments = self::bypass($view->getArguments(), $inners);
-                if ($arguments !== $view->getArguments()) {
-                    $view->setArguments($arguments);
+            $view = $container->getDefinition($id);
+            for ($behind = $view; $behind !== null; $behind = self::received($container, $behind)) {
+                if (\in_array($wrapped[$name], array_map('strval', array_filter($behind->getArguments(), static fn(mixed $argument): bool => $argument instanceof Reference)), true)) {
+                    $view = $behind;
                     break;
                 }
             }
+            $view->setArguments(self::bypass($view->getArguments(), $inners));
             self::wrap($container, $id, $name);
         }
 

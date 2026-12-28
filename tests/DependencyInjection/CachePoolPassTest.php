@@ -279,7 +279,7 @@ final class CachePoolPassTest extends KernelTestCase
             ->setArguments([new Reference('.app.tagged.inner')])
             ->addTag('cache.taggable', ['pool' => 'app.tagged'])
             ->setPublic(true);
-        $container->register('app.tagging', DecoratingTagAwareAdapter::class)->setDecoratedService('app.tagged')->setArguments([new Reference('.inner')]);
+        $container->register('app.tagging', DecoratingTagAwareAdapter::class)->setDecoratedService('app.tagged')->setArguments([new Reference('.inner'), new Reference('app.decorated')]);
         $container->addCompilerPass(new CachePoolPass(), PassConfig::TYPE_BEFORE_REMOVING, -1);
         $container->compile();
         $buffer = new class implements BufferInterface {
@@ -318,6 +318,9 @@ final class CachePoolPassTest extends KernelTestCase
             $pool->get('item', static fn(): string => 'value');
         }
         $recorder->end($unit, 'GET app_test', 1.0);
+        $tagging = $container->get('app.tagged')->getPool();
+        static::assertInstanceOf(DecoratingAdapter::class, $tagging);
+        static::assertInstanceOf(RecordingAdapter::class, $tagging->other, 'what a decorator reads in another pool is still counted');
 
         $counts = [];
         foreach ($buffer->entries[0]->children ?? [] as $child) {
@@ -352,6 +355,22 @@ final class CachePoolPassTest extends KernelTestCase
         static::assertSame(DecoratingAdapter::class, $container->getDefinition('app.system.logging')->getClass());
         static::assertSame(RecordingAdapter::class, $container->getDefinition('app.plain.logging')->getClass());
         static::assertSame('app.plain', $container->getDefinition('app.plain.logging')->getArgument(2));
+    }
+
+    public function testADeclaredPoolAnotherNameIsAnAliasOfKeepsItsName(): void
+    {
+        $container = new ContainerBuilder();
+        $container->setParameter('jmonitor.recording.cache', true);
+        $container->setParameter(CachePoolPass::DECLARED_POOLS, ['app.redis']);
+        $container->register(Recorder::class, Recorder::class);
+        $container->register(CacheScreen::class, CacheScreen::class)->setArguments([true, null, []]);
+        $container->register('app.redis', RedisAdapter::class)->addTag('cache.pool');
+        $container->setAlias('cache.app', 'app.redis');
+
+        (new CachePoolPass())->process($container);
+
+        static::assertSame(['app.redis' => 'Redis'], $container->getDefinition(CacheScreen::class)->getArgument(2));
+        static::assertSame('app.redis', $container->getDefinition('app.redis')->getArgument(2));
     }
 
     public function testTurningTheCaptureOffWrapsNothing(): void
@@ -486,7 +505,7 @@ final class OwnStoreAdapter extends AbstractAdapter
 
 class DecoratingAdapter implements AdapterInterface, CacheInterface
 {
-    public function __construct(protected readonly AdapterInterface&CacheInterface $pool) {}
+    public function __construct(protected readonly AdapterInterface&CacheInterface $pool, public readonly ?AdapterInterface $other = null) {}
 
     public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
     {
