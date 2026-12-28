@@ -50,7 +50,8 @@ final class Format
         return $number . ' ' . ($number === '1' ? $singular : $plural ?? $singular . 's');
     }
 
-    public static function percent(int|float $ratio): string
+    /** @param bool $precise with a decimal whatever the rate, for two rates that are compared */
+    public static function percent(int|float $ratio, bool $precise = false): string
     {
         $percent = $ratio * 100;
 
@@ -62,7 +63,7 @@ final class Format
             return '<0.1 %';
         }
 
-        return self::trimZero(number_format($percent, $percent < 10 ? 1 : 0)) . ' %';
+        return self::trimZero(number_format($percent, $percent < 10 || $precise ? 1 : 0)) . ' %';
     }
 
     public static function ago(int $timestamp, int $now): string

@@ -47,6 +47,7 @@ final class FormatTest extends TestCase
     {
         static::assertSame('0.4 %', Format::percent(0.004));
         static::assertSame('0 %', Format::percent(0));
+        static::assertSame(['92.5 %', '96 %', '100 %', '0.4 %', '0 %'], array_map(static fn(float $ratio): string => Format::percent($ratio, true), [0.925, 0.9598, 1.0, 0.004, 0.0]));
     }
 
     public function testAgo(): void

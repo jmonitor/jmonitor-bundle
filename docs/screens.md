@@ -9,7 +9,7 @@ The page opens on the **Overview**, which leads to every other screen; its heade
 | Overview | `/jmonitor` | the server and the components of the stack, read live, one card per screen of the application, with what needs a look; the version of the bundle in the header, and its settings in a panel |
 | Requests | `/jmonitor/requests` | the traffic, the responses by the family of their status (2xx, 3xx, 4xx, 5xx) and the response times, over the period and [bucket by bucket](#the-requests-screen); then per route: requests, statuses, total, average and p95 response times, where the average request goes between your PHP code, SQL and outgoing HTTP calls, 5xx errors, slow requests, N+1 |
 | Queries | `/jmonitor/queries` | the queries by statement (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), over the period and [bucket by bucket](#the-queries-screen), and where the SQL time goes; the slow queries, then the queries repeated within one request, command, message or task (N+1) with where they run; then per SQL query: runs, total, average and maximum time, slow runs |
-| Cache | `/jmonitor/cache` | per cache pool: reads, hit rate, writes; a pool without any is listed at `0` |
+| Cache | `/jmonitor/cache` | per cache pool: hit rate, reads, misses, writes and deletes, and its hits and misses [bucket by bucket](#the-cache-screen); the hit rate of all the pools beside the one of the stretch before; the pools that were not read are named under them |
 | HTTP | `/jmonitor/http` | per called host: calls, total, average and maximum time, calls without an answer, 4xx and 5xx responses, and for the first hosts their average time and what went wrong [bucket by bucket](#the-http-screen) |
 | Exceptions | `/jmonitor/exceptions` | the exceptions of the period beside the stretch before it, and what threw them: requests, messages, commands or scheduled tasks; then per exception class, [bucket by bucket](#the-exceptions-screen): its count, its last occurrence, and the routes, commands, messages and tasks where it was thrown |
 | Users | `/jmonitor/users` | the signed-in users at work [bucket by bucket](#the-users-screen); then per user: when they made requests, their requests, average response time, 5xx errors and slow requests |
@@ -66,6 +66,15 @@ The screen icon of the header, on the Overview, shows the page in full screen on
 - `New` marks a class that was not thrown before the period started, as far back as `storage.retention` goes. No class is marked over `7d`, nor while nothing older than the period is stored, nor when classes were counted together under `Other exceptions` before it: nothing tells which ones.
 - The bar counts the exceptions by what threw them. Its `Other` part is what was thrown where the place is not tracked one by one.
 - At most the 100 places that threw the most are listed under their classes.
+
+## The Cache screen
+
+- The first six pools of the sort have a card each, the others a row in the table under them. At most 50 pools are shown; the pools that are not tracked one by one count together as `Other pools`.
+- The bars of a card stack the hits and the misses of each bucket, on a scale of its own: 60 buckets, one per minute over `1h`, per 6 minutes over `6h`, per 24 minutes over `24h` and per 2 h 48 min over `7d`. Pointing at a bar tells both counts.
+- A read is an item asked by `get()`, `getItem()` or `getItems()`; a `get()` that computes its value is a miss and a write. `Deletes` counts the items removed by their key. `hasItem()`, the clearing of a pool and the invalidation of a tag are not counted: a pool that was cleared shows by its misses, which rise at once.
+- `Hour before` is the hit rate of the hour that ended as the period started, `6 hours before` over `6h`, read as [on the Exceptions screen](#the-exceptions-screen). It is not told over `24h` and `7d`, while nothing was stored that far back, nor when that stretch had no read.
+- When a single pool was used over the period, it tells its figures on its card, without totals.
+- A declared pool that was neither read nor written over the period is named under the cards. While the pools are too many to be tracked one by one, none is named: `Other pools` may count it.
 
 ## The HTTP screen
 

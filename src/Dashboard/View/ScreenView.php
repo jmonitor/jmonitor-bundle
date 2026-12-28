@@ -17,6 +17,7 @@ final class ScreenView
      * @param bool                                    $idle       whether its tables only list what recorded nothing
      * @param list<Heading|DetailRow|DetailCard|Table|Lanes|Sheets> $detail what stands over its tables: the rows of cards, which tell its figures in place of its tiles, and the tables, the lanes or the sheets among them; with a row, the tiles only give their checks; a card set alone leaves the tiles as they are
      * @param array<string, string>                   $query      what a link to the screen carries to show it the same, beside its period and its sort
+     * @param bool                                    $totalled   whether its tiles are told as totals beside a detail without a row of cards; they only give their checks otherwise
      */
     public function __construct(
         public readonly array $tables = [],
@@ -31,6 +32,7 @@ final class ScreenView
         public readonly bool $idle = false,
         public readonly array $detail = [],
         public readonly array $query = [],
+        public readonly bool $totalled = true,
     ) {}
 
     public function hasCards(): bool

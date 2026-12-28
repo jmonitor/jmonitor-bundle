@@ -16,10 +16,15 @@ use Jmonitor\JmonitorBundle\Dashboard\Screen\CacheScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Cell;
 use Jmonitor\JmonitorBundle\Dashboard\View\CheckLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\Column;
+use Jmonitor\JmonitorBundle\Dashboard\View\Figure;
+use Jmonitor\JmonitorBundle\Dashboard\View\PlotSeries;
 use Jmonitor\JmonitorBundle\Dashboard\View\Row;
 use Jmonitor\JmonitorBundle\Dashboard\View\ScreenView;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheet;
+use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tile;
+use Jmonitor\JmonitorBundle\Storage\Read\KeyTimeline;
 use Jmonitor\JmonitorBundle\Storage\Read\MetricValue;
 use Jmonitor\JmonitorBundle\Storage\Read\Report;
 use Jmonitor\JmonitorBundle\Storage\Read\ReportQuery;
@@ -48,100 +53,169 @@ final class CacheScreenTest extends TestCase
         static::assertFalse((new CacheScreen(false, new ApplicationChecks([])))->isAvailable());
     }
 
-    public function testTheScreenReadsTheWholeFamilyOnceAndNothingMore(): void
+    public function testTheScreenReadsThePoolsThenTheBucketsOfThoseItDrawsAndTheStretchBefore(): void
     {
         foreach (['reads', 'pool', 'rate', 'writes', 'problems', 'misses'] as $sort) {
             foreach (['asc', 'desc'] as $direction) {
                 $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'app.colder', 1, 30)];
                 $reader = $this->reader($rows);
-                self::screen()->build($reader, Period::SixHours, self::NOW, $sort, $direction);
+                $view = self::screen()->build($reader, Period::SixHours, self::NOW, $sort, $direction);
 
                 static::assertCount(1, $reader->queries, $sort);
                 $query = $reader->queries[0];
                 static::assertSame([Family::Cache, Period::SixHours, self::NOW, null], [$query->family, $query->period, $query->now, $query->seriesMetric]);
+                static::assertSame([[Period::SixHours, self::NOW, [Metric::CACHE_HIT, Metric::CACHE_MISS], array_map(static fn(Sheet $sheet): string => $sheet->key, self::sheets($view)->sheets)]], $reader->keyTimelineRequests, $sort);
+                static::assertSame([[Period::SixHours, self::NOW, [Metric::CACHE_HIT, Metric::CACHE_MISS]]], $reader->beforeRequests, $sort);
                 static::assertSame([], $reader->labelRequests);
                 static::assertSame([], $reader->totalRequests);
             }
         }
     }
 
-    public function testTheViewIsTilesAndOneTable(): void
+    public function testAPeriodWithoutAReadReadsNothingMore(): void
+    {
+        $reader = $this->reader([]);
+        self::screen(['cache.app'])->build($reader, Period::OneHour, self::NOW, 'reads', 'desc');
+
+        static::assertCount(1, $reader->queries);
+        static::assertSame([[], []], [$reader->keyTimelineRequests, $reader->beforeRequests]);
+    }
+
+    public function testTheViewIsTotalsAndOneSheetPerPool(): void
     {
         $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'cache.app', 30, 2)];
         $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc');
+        $sheets = self::sheets($view);
 
-        static::assertCount(1, $view->tables);
-        static::assertCount(3, $view->tiles);
+        static::assertSame([], $view->tables);
+        static::assertCount(1, $view->detail);
+        static::assertTrue($view->totalled);
+        static::assertFalse($view->isEmpty());
         static::assertNull($view->stack);
+        static::assertSame(
+            ['pools', 'Pools', ['reads' => 'Reads', 'rate' => 'Hit rate', 'writes' => 'Writes', 'problems' => 'Problems'], 'Hit rate', 'hit rate', 'count', [], Period::OneHour->bucketFor(self::NOW), 60, 60, 'Reads', [], 'Not read'],
+            [$sheets->id, $sheets->title, $sheets->sorts, $sheets->figure, $sheets->unit, $sheets->measure, $sheets->states, $sheets->lastBucket, $sheets->bucketSeconds, $sheets->length, $sheets->stacked, $sheets->idle, $sheets->idleLabel],
+        );
+        static::assertSame(['app.cold', 'cache.app'], array_map(static fn(Sheet $sheet): string => $sheet->name, $sheets->sheets));
     }
 
-    public function testTheTableOfThePools(): void
+    public function testTheSheetOfAPool(): void
     {
-        $table = $this->build([self::pool('h1', 'cache.app', 30, 10, 4, 2)])->tables[0];
-        $row = $table->rows[0];
+        $reader = $this->reader([self::pool('h1', 'cache.app', 30, 10, 4, 2), self::pool('h2', 'app.other', 1, 0)]);
+        $reader->keyTimelines = [
+            Metric::CACHE_HIT => [new KeyTimeline('h1', 'cache.app', [0 => 12, 59 => 18], 0.0), new KeyTimeline('h2', 'app.other', [3 => 1], 0.0)],
+            Metric::CACHE_MISS => [new KeyTimeline('h1', 'cache.app', [0 => 3, 7 => 7], 0.0)],
+        ];
+        $sheets = self::sheets(self::screen()->build($reader, Period::OneHour, self::NOW, 'reads', 'desc'));
+        $sheet = $sheets->sheets[0];
 
-        static::assertSame(['pools', 'Pools', 'pool', true], [$table->id, $table->title, $table->noun, $table->titled]);
-        static::assertSame(
+        static::assertSame(['h1', 'cache.app', 'ok', [], '75 %', 0.75, [], []], [$sheet->key, $sheet->name, $sheet->tone, $sheet->tags, $sheet->value, $sheet->share, $sheet->values, $sheet->problems]);
+        static::assertSame(['data-jm-pool' => 'cache.app', 'data-jm-reads' => '40'], $sheet->attributes);
+        static::assertEquals(
             [
-                ['pool', 'Pool', false, 'pool', null],
-                ['reads', 'Reads', true, 'reads', null],
-                ['rate', 'Hit rate', true, 'rate', 'Reads found in the cache.'],
-                ['writes', 'Writes', true, 'writes', 'Items saved.'],
-                ['problems', 'Problems', false, 'problems', null],
+                new Figure('Reads', '40', 'Times your code asked the cache.'),
+                new Figure('Misses', '10', 'Reads the cache could not answer.'),
+                new Figure('Writes', '4', 'Items saved.'),
+                new Figure('Deletes', '2', 'Items your code removed. Clearing a pool is not counted.'),
             ],
-            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
+            $sheet->facts,
         );
-        static::assertSame(['h1', false], [$row->key, $row->muted]);
-        static::assertSame(['data-jm-pool' => 'cache.app', 'data-jm-reads' => '40'], $row->attributes);
-        static::assertSame(
-            ['pool' => 'cache.app', 'reads' => '40', 'rate' => '75 %', 'writes' => '4', 'problems' => ''],
-            array_map(static fn(Cell $cell): string => $cell->text, $row->cells),
-        );
-        static::assertSame('code', $row->cells['pool']->kind);
-        static::assertSame(['bar', ['share' => '75'], null], [$row->cells['rate']->kind, $row->cells['rate']->data, $row->cells['rate']->tone]);
-        static::assertSame(['tags', []], [$row->cells['problems']->kind, $row->cells['problems']->tags]);
+        static::assertSame([['hits', 'Hits', 'Reads found in the cache.'], ['misses', 'Misses', 'Reads the cache could not answer.']], array_map(static fn(PlotSeries $part): array => [$part->kind, $part->label, $part->hint], $sheet->parts));
+        static::assertSame([0 => 12, 59 => 18], array_filter($sheet->parts[0]->values));
+        static::assertSame([0 => 3, 7 => 7], array_filter($sheet->parts[1]->values));
+        static::assertCount(60, $sheet->parts[0]->values);
+        static::assertSame([3 => 1], array_filter($sheets->sheets[1]->parts[0]->values));
+        static::assertSame([], array_filter($sheets->sheets[1]->parts[1]->values));
     }
 
-    public function testAPoolWithoutReadsHasNoRateNorBar(): void
+    public function testAPoolWithoutReadsHasNoRateNorRing(): void
     {
-        $row = $this->build([self::pool('h1', 'app.written', 0, 0, 5, 1)])->tables[0]->rows[0];
+        $sheet = self::sheets($this->build([self::pool('h1', 'app.written', 0, 0, 5, 1)]))->sheets[0];
 
-        static::assertSame(['—', 'zero', 'text'], [$row->cells['rate']->text, $row->cells['rate']->tone, $row->cells['rate']->kind]);
-        static::assertSame(['0', '5'], [$row->cells['reads']->text, $row->cells['writes']->text]);
-        static::assertSame([], $row->cells['problems']->tags);
+        static::assertSame(['—', null, 'ok', []], [$sheet->value, $sheet->share, $sheet->tone, $sheet->tags]);
+        static::assertSame(['0', '0', '5', '1'], array_map(static fn(Figure $fact): string => $fact->value, $sheet->facts));
     }
 
-    public function testTheTilesAtZero(): void
+    public function testASinglePoolTellsItsFiguresOnItsSheetAlone(): void
     {
-        $view = $this->build([self::pool('h1', 'app.written', 0, 0, 5, 1)]);
+        $reader = $this->reader([self::pool('h1', 'cache.app', 30, 10, 4, 2)]);
+        $reader->before = [Metric::CACHE_HIT => new MetricValue(5, 0.0, 0.0)];
+        $view = self::screen(['cache.app', 'app.idle'])->build($reader, Period::OneHour, self::NOW, 'reads', 'desc');
 
+        static::assertFalse($view->totalled);
+        static::assertSame([], self::sheets($view)->sorts);
+        static::assertSame(['app.idle'], self::sheets($view)->idle);
+        static::assertSame([], $reader->beforeRequests);
         static::assertEquals([
-            new Tile('Reads', '0', 'Times your code asked the cache.'),
-            new Tile('Hit rate', '—', 'Reads found in the cache.'),
+            new Tile('Reads', '40', 'Times your code asked the cache.'),
+            new Tile('Hit rate', '75 %', 'Reads found in the cache.', share: 0.75),
             new Tile('Pools under 50 %', '0', 'With 20 reads or more.'),
         ], $view->tiles);
-        static::assertSame([true, true, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
     }
 
-    public function testTheTilesOfAQuietPeriod(): void
+    public function testASinglePoolStillRaisesItsCheck(): void
     {
-        $view = $this->build([self::pool('h1', 'cache.app', 1168, 36, 40), self::pool('h2', 'app.off', 279, 31, 31)], self::pool('ho', Aggregator::OTHER, 154, 0));
+        $view = $this->build([self::pool('h1', 'app.cold', 2, 30)]);
+
+        static::assertFalse($view->totalled);
+        static::assertEquals(new CheckLine('cache.low_hit_rate', 'warn', 'Warning', '1 pool under 50 %'), $view->tiles[2]->check);
+    }
+
+    public function testTheTotalsOfAQuietPeriod(): void
+    {
+        $view = $this->build([self::pool('h1', 'cache.app', 1168, 36, 40, 3), self::pool('h2', 'app.off', 279, 31, 31)], self::pool('ho', Aggregator::OTHER, 154, 0, 0, 2));
 
         static::assertEquals([
             new Tile('Reads', '1,668', 'Times your code asked the cache.'),
             new Tile('Hit rate', '96 %', 'Reads found in the cache.', share: 1601 / 1668),
+            new Tile('Writes', '71', 'Items saved.'),
+            new Tile('Deletes', '5', 'Items your code removed. Clearing a pool is not counted.'),
             new Tile('Pools under 50 %', '0', 'With 20 reads or more.'),
         ], $view->tiles);
     }
 
-    public function testThePoolsUnderHalfLeadToTheTableSortedByProblemsAndTheHitRateNeverCarriesATag(): void
+    /**
+     * @return iterable<string, array{Period, string}>
+     */
+    public static function provideStretch(): iterable
+    {
+        yield '1 h' => [Period::OneHour, 'Hour before', 'The hit rate of the hour before.'];
+        yield '6 h' => [Period::SixHours, '6 hours before', 'The hit rate of the 6 hours before.'];
+        yield '24 h' => [Period::OneDay, '24 hours before', 'The hit rate of the 24 hours before.'];
+        yield '7 d' => [Period::SevenDays, '7 days before', 'The hit rate of the 7 days before.'];
+    }
+
+    #[DataProvider('provideStretch')]
+    public function testTheHitRateOfTheStretchBeforeIsToldAfterTheOneOfThePeriod(Period $period, string $label, string $definition): void
+    {
+        $reader = $this->reader([self::pool('h1', 'cache.app', 925, 75), self::pool('h2', 'app.fine', 1, 0)]);
+        $reader->before = [Metric::CACHE_HIT => new MetricValue(459, 0.0, 0.0), Metric::CACHE_MISS => new MetricValue(41, 0.0, 0.0)];
+        $view = self::screen()->build($reader, $period, self::NOW, 'reads', 'desc');
+
+        static::assertSame(['Reads', 'Hit rate', $label, 'Writes', 'Deletes', 'Pools under 50 %'], array_map(static fn(Tile $tile): string => $tile->label, $view->tiles));
+        static::assertSame('92.5 %', $view->tiles[1]->value);
+        static::assertEquals(new Tile($label, '91.8 %', $definition), $view->tiles[2]);
+    }
+
+    public function testAStretchBeforeWithoutAReadOrNotStoredIsNotTold(): void
+    {
+        foreach ([null, [], [Metric::CACHE_WRITE => new MetricValue(4, 0.0, 0.0)]] as $before) {
+            $reader = $this->reader([self::pool('h1', 'cache.app', 925, 75), self::pool('h2', 'app.fine', 1, 0)]);
+            $reader->before = $before;
+            $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'reads', 'desc');
+
+            static::assertSame(['Reads', 'Hit rate', 'Writes', 'Deletes', 'Pools under 50 %'], array_map(static fn(Tile $tile): string => $tile->label, $view->tiles));
+        }
+    }
+
+    public function testThePoolsUnderHalfLeadToTheSheetsSortedByProblemsAndTheHitRateNeverCarriesATag(): void
     {
         $rows = [self::pool('h1', 'app.hot', 90, 0), self::pool('h2', 'app.cold', 2, 18), self::pool('h3', 'app.colder', 1, 30)];
         $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'reads', 'desc');
 
         static::assertEquals(new Tile('Hit rate', '66 %', 'Reads found in the cache.', share: 93 / 141), $view->tiles[1]);
-        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'problems', table: 'pools', check: new CheckLine('cache.low_hit_rate', 'warn', 'Warning', '2 pools under 50 %')), $view->tiles[2]);
-        static::assertSame('pools', $view->tables[0]->id);
+        static::assertEquals(new Tile('Pools under 50 %', '2', 'With 20 reads or more.', new Tag('Warning', 'warn'), sort: 'problems', table: 'pools', check: new CheckLine('cache.low_hit_rate', 'warn', 'Warning', '2 pools under 50 %')), $view->tiles[4]);
+        static::assertSame('pools', self::sheets($view)->id);
     }
 
     public function testTheTileOfTheLowPoolsCarriesTheSeverityOfTheCheck(): void
@@ -155,7 +229,7 @@ final class CacheScreenTest extends TestCase
         static::assertSame(['problems', 'pools'], [$tile->sort, $tile->table]);
     }
 
-    public function testOtherPoolsCountInTheTotalsButNeverAsALowPool(): void
+    public function testOtherPoolsCountInTheTotalsButNeverAsALowPoolAndAreListedUnderTheSheets(): void
     {
         $other = self::pool('ho', Aggregator::OTHER, 1, 39, 7, 3);
         $rows = [self::pool('h1', 'cache.app', 30, 10), self::pool('h2', 'app.fine', 20, 0)];
@@ -164,9 +238,11 @@ final class CacheScreenTest extends TestCase
 
         static::assertSame(['Reads', '100'], [$view->tiles[0]->label, $view->tiles[0]->value]);
         static::assertSame('51 %', $view->tiles[1]->value);
-        static::assertEquals(new Tile('Pools under 50 %', '0', 'With 20 reads or more.'), $view->tiles[2]);
-        static::assertCount(3, $table->rows);
-        $last = $table->rows[2];
+        static::assertEquals(new Tile('Pools under 50 %', '0', 'With 20 reads or more.'), $view->tiles[4]);
+        static::assertCount(2, self::sheets($view)->sheets);
+        static::assertSame(['more-pools', 'More pools', 'pool', true, 0], [$table->id, $table->title, $table->noun, $table->titled, $table->remaining]);
+        static::assertCount(1, $table->rows);
+        $last = $table->rows[0];
         static::assertTrue($last->muted);
         static::assertSame(
             ['pool' => 'Other pools', 'reads' => '40', 'rate' => '2.5 %', 'writes' => '7', 'problems' => ''],
@@ -190,21 +266,44 @@ final class CacheScreenTest extends TestCase
     }
 
     #[DataProvider('provideThreshold')]
-    public function testALowPoolIsTaggedWrittenInTheAlertToneAndCountedByTheSameRule(int $hits, int $misses, bool $low): void
+    public function testALowPoolIsTaggedDrawnInTheAlertToneAndCountedByTheSameRule(int $hits, int $misses, bool $low): void
     {
         $rows = [self::pool('h1', 'app.pool', $hits, $misses, 1), self::pool('h2', 'app.fine', 90, 10)];
         $raised = self::raisedFor($rows);
         $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, 'pool', 'asc');
-        $row = $view->tables[0]->rows[1];
+        [$fine, $sheet] = self::sheets($view)->sheets;
 
-        static::assertSame('app.pool', $row->cells['pool']->text);
+        static::assertSame('app.pool', $sheet->name);
         static::assertSame($low, $raised->has('cache.low_hit_rate'));
-        static::assertSame($low ? [['low hit rate', 'warn']] : [], array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $row->cells['problems']->tags));
-        static::assertSame($low ? 'warn' : ($hits + $misses === 0 ? 'zero' : null), $row->cells['rate']->tone);
-        static::assertSame($low ? '1' : '0', $view->tiles[2]->value);
-        static::assertSame($low ? 'Warning' : null, $view->tiles[2]->tag?->text);
+        static::assertSame($low ? [['low hit rate', 'warn']] : [], array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $sheet->tags));
+        static::assertSame($low ? 'warn' : 'ok', $sheet->tone);
+        static::assertSame($low ? '1' : '0', $view->tiles[4]->value);
+        static::assertSame($low ? 'Warning' : null, $view->tiles[4]->tag?->text);
         static::assertNull($view->tiles[1]->tag);
-        static::assertNull($view->tables[0]->rows[0]->cells['rate']->tone);
+        static::assertSame(['ok', []], [$fine->tone, $fine->tags]);
+    }
+
+    public function testALowPoolBeyondTheSheetsIsTaggedInItsRow(): void
+    {
+        $rows = [...array_map(static fn(int $i): ReportRow => self::pool('h' . $i, 'app.pool' . $i, 100 - $i, 0), range(1, 6)), self::pool('h7', 'app.cold', 2, 30, 4), self::pool('h8', 'app.written', 0, 0, 5)];
+        $table = $this->build($rows)->tables[0];
+
+        static::assertSame(
+            [
+                ['pool', 'Pool', false, 'pool', null],
+                ['reads', 'Reads', true, 'reads', null],
+                ['rate', 'Hit rate', true, 'rate', 'Reads found in the cache.'],
+                ['writes', 'Writes', true, 'writes', 'Items saved.'],
+                ['problems', 'Problems', false, 'problems', null],
+            ],
+            array_map(static fn(Column $column): array => [$column->id, $column->label, $column->numeric, $column->sort, $column->definition], $table->columns),
+        );
+        [$cold, $written] = $table->rows;
+        static::assertSame(['h7', false, ['data-jm-pool' => 'app.cold', 'data-jm-reads' => '32']], [$cold->key, $cold->muted, $cold->attributes]);
+        static::assertSame(['pool' => 'app.cold', 'reads' => '32', 'rate' => '6.3 %', 'writes' => '4', 'problems' => ''], array_map(static fn(Cell $cell): string => $cell->text, $cold->cells));
+        static::assertSame(['code', 'bar', ['share' => '6', 'title' => 'Low hit rate'], 'warn'], [$cold->cells['pool']->kind, $cold->cells['rate']->kind, $cold->cells['rate']->data, $cold->cells['rate']->tone]);
+        static::assertSame([['low hit rate', 'warn']], array_map(static fn(Tag $tag): array => [$tag->text, $tag->tone], $cold->cells['problems']->tags));
+        static::assertSame(['—', 'zero', 'text', '0', '5'], [$written->cells['rate']->text, $written->cells['rate']->tone, $written->cells['rate']->kind, $written->cells['reads']->text, $written->cells['writes']->text]);
     }
 
     public function testTheSorts(): void
@@ -235,18 +334,19 @@ final class CacheScreenTest extends TestCase
             [$sort, $direction] = explode(' ', $order);
             $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, $direction);
 
-            static::assertSame($pools, array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), $order);
+            static::assertSame($pools, array_map(static fn(Sheet $sheet): string => $sheet->name, self::sheets($view)->sheets), $order);
         }
     }
 
     public function testTheOtherPoolsStayLastWhateverTheSort(): void
     {
-        $rows = [self::pool('h1', 'app.cold', 2, 30), self::pool('h2', 'cache.app', 30, 2)];
+        $rows = array_map(static fn(int $i): ReportRow => self::pool('h' . $i, 'app.pool' . $i, $i, 30), range(1, 8));
 
         foreach (['problems desc', 'problems asc', 'reads asc'] as $order) {
             [$sort, $direction] = explode(' ', $order);
             $view = self::screen()->build($this->reader($rows, self::pool('ho', Aggregator::OTHER, 0, 90)), Period::OneHour, self::NOW, $sort, $direction);
 
+            static::assertCount(3, $view->tables[0]->rows, $order);
             static::assertSame('Other pools', $view->tables[0]->rows[2]->cells['pool']->text, $order);
         }
     }
@@ -258,18 +358,22 @@ final class CacheScreenTest extends TestCase
         foreach (['misses', 'deletes', 'hits', 'unknown'] as $sort) {
             $view = self::screen()->build($this->reader($rows), Period::OneHour, self::NOW, $sort, 'desc');
 
-            static::assertSame(['app.big', 'app.small'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), $sort);
+            static::assertSame(['app.big', 'app.small'], array_map(static fn(Sheet $sheet): string => $sheet->name, self::sheets($view)->sheets), $sort);
         }
     }
 
-    public function testThePoolsBeyondTheLimitAreCountedAsNotShown(): void
+    public function testThePoolsBeyondTheSheetsAreListedAndThoseBeyondTheLimitCountedAsNotShown(): void
     {
-        $rows = array_map(static fn(int $i): ReportRow => self::pool('h' . $i, sprintf('app.pool%03d', $i), 1, 0), range(1, 51));
+        $rows = array_map(static fn(int $i): ReportRow => self::pool('h' . $i, sprintf('app.pool%03d', $i), 100 - $i, 0), range(1, 51));
+        $reader = $this->reader($rows);
 
-        $table = $this->build($rows)->tables[0];
+        $view = self::screen()->build($reader, Period::OneHour, self::NOW, 'reads', 'desc');
 
-        static::assertCount(50, $table->rows);
-        static::assertSame(1, $table->remaining);
+        static::assertSame(['app.pool001', 'app.pool002', 'app.pool003', 'app.pool004', 'app.pool005', 'app.pool006'], array_map(static fn(Sheet $sheet): string => $sheet->name, self::sheets($view)->sheets));
+        static::assertSame(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], $reader->keyTimelineRequests[0][3]);
+        static::assertCount(44, $view->tables[0]->rows);
+        static::assertSame(['app.pool007', 'app.pool050'], [$view->tables[0]->rows[0]->cells['pool']->text, $view->tables[0]->rows[43]->cells['pool']->text]);
+        static::assertSame(1, $view->tables[0]->remaining);
     }
 
     public function testAnEmptyPeriodShowsItsTilesAndATableWithoutRow(): void
@@ -277,22 +381,22 @@ final class CacheScreenTest extends TestCase
         $view = $this->build([]);
 
         static::assertTrue($view->isEmpty());
-        static::assertSame([], $view->tables[0]->rows);
+        static::assertSame([], $view->detail);
+        static::assertSame(['pools', 'Pools', []], [$view->tables[0]->id, $view->tables[0]->title, $view->tables[0]->rows]);
         static::assertSame([['Reads', '0', null], ['Hit rate', '—', null], ['Pools under 50 %', '0', null]], array_map(static fn(Tile $tile): array => [$tile->label, $tile->value, $tile->tag], $view->tiles));
+        static::assertSame([true, true, true], array_map(static fn(Tile $tile): bool => $tile->isMuted(), $view->tiles));
     }
 
-    public function testThePoolsThePeriodDoesNotHoldAreListedAtZero(): void
+    public function testThePoolsThePeriodDoesNotHoldAreNamedUnderTheSheets(): void
     {
-        $screen = self::screen(['cache.app', 'app.idle']);
+        $screen = self::screen(['cache.app', 'app.unread', 'app.idle']);
 
         $view = $screen->build($this->reader([self::pool('h1', 'cache.app', 30, 10), self::pool('h2', 'app.removed', 1, 0)]), Period::OneHour, self::NOW, 'reads', 'desc');
 
         static::assertFalse($view->isEmpty());
-        static::assertSame(
-            [['cache.app', '40', '75 %', '0'], ['app.removed', '1', '100 %', '0'], ['app.idle', '0', '—', '0']],
-            array_map(static fn(Row $row): array => [$row->cells['pool']->text, $row->cells['reads']->text, $row->cells['rate']->text, $row->cells['writes']->text], $view->tables[0]->rows),
-        );
-        static::assertSame(['data-jm-pool' => 'app.idle', 'data-jm-reads' => '0'], $view->tables[0]->rows[2]->attributes);
+        static::assertSame(['cache.app', 'app.removed'], array_map(static fn(Sheet $sheet): string => $sheet->name, self::sheets($view)->sheets));
+        static::assertSame(['app.idle', 'app.unread'], self::sheets($view)->idle);
+        static::assertSame([], $view->tables);
     }
 
     public function testAPeriodWithoutAReadListsThePoolsAndStaysEmpty(): void
@@ -301,13 +405,25 @@ final class CacheScreenTest extends TestCase
 
         static::assertTrue($view->isEmpty());
         static::assertSame(['app.idle', 'cache.app'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows));
+        static::assertSame(['data-jm-pool' => 'app.idle', 'data-jm-reads' => '0'], $view->tables[0]->rows[0]->attributes);
+        static::assertSame(['0', '—', '0'], [$view->tables[0]->rows[0]->cells['reads']->text, $view->tables[0]->rows[0]->cells['rate']->text, $view->tables[0]->rows[0]->cells['writes']->text]);
     }
 
     public function testNoPoolIsSaidIdleBesideTheOtherPools(): void
     {
         $view = self::screen(['cache.app', 'app.idle'])->build($this->reader([self::pool('h1', 'cache.app', 30, 10)], self::pool('ho', Aggregator::OTHER, 3, 0)), Period::OneHour, self::NOW, 'reads', 'desc');
 
-        static::assertSame(['cache.app', 'Other pools'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows), 'the other pools may count it');
+        static::assertSame([], self::sheets($view)->idle, 'the other pools may count it');
+        static::assertSame(['Other pools'], array_map(static fn(Row $row): string => $row->cells['pool']->text, $view->tables[0]->rows));
+        static::assertTrue($view->totalled, 'a pool beside the other pools is not alone');
+    }
+
+    private static function sheets(ScreenView $view): Sheets
+    {
+        $sheets = $view->detail[0] ?? null;
+        static::assertInstanceOf(Sheets::class, $sheets);
+
+        return $sheets;
     }
 
     /** @param list<string> $declared */
