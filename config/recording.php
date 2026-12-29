@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Doctrine\DBAL\Driver\Middleware as MiddlewareInterface;
 use Jmonitor\JmonitorBundle\Aggregation\Aggregator;
 use Jmonitor\JmonitorBundle\Aggregation\HotKeys;
 use Jmonitor\JmonitorBundle\Buffer\BufferDirectory;
@@ -151,9 +152,11 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         $services->set(LabelSync::class)
             ->args([service(LabelStore::class), service(HotKeys::class)]);
 
-        $services->set(Middleware::class)
-            ->args([service(Recorder::class)])
-            ->tag('doctrine.middleware');
+        if (interface_exists(MiddlewareInterface::class)) {
+            $services->set(Middleware::class)
+                ->args([service(Recorder::class)])
+                ->tag('doctrine.middleware');
+        }
 
         $recorder->args([
             service(BufferInterface::class),

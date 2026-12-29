@@ -181,6 +181,31 @@ jobs:
             - name: phpunit
               run: ./vendor/bin/phpunit tests --exclude-group easyadmin
 
+    without-doctrine:
+        name: PHP 8.4 without Doctrine
+        runs-on: ubuntu-latest
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Setup PHP 8.4
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.4'
+                  coverage: none
+                  tools: composer:v2
+
+            # EasyAdmin requires the Doctrine packages.
+            - name: Remove doctrine/dbal and doctrine/doctrine-bundle
+              run: composer remove --dev --no-update doctrine/dbal doctrine/doctrine-bundle easycorp/easyadmin-bundle
+
+            - name: Install dependencies
+              run: composer update --prefer-dist --no-progress
+
+            # The rest of the suite loads the classes of Doctrine.
+            - name: phpunit
+              run: ./vendor/bin/phpunit tests/Functional/WithoutDoctrineTest.php
+
     e2e-fpm:
         name: End-to-end under PHP-FPM
         runs-on: ubuntu-latest
