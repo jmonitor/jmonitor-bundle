@@ -8,8 +8,6 @@ What each server needs before it can be read, a status page or a privilege, is i
 
 The server, with its processor, its memory and its disk, then one name per component, in the state of the worst of its servers or connections: it tells its worst critical or warning check on hover, or its `Info` checks, by a blue dot, when it is healthy, and opens the detail of its component over the page: `/jmonitor/stack/system`, `/jmonitor/stack/php`, `/jmonitor/stack/symfony`, `/jmonitor/stack/frankenphp`, `/jmonitor/stack/apache`, `/jmonitor/stack/nginx`, `/jmonitor/stack/mysql`, `/jmonitor/stack/postgresql` and `/jmonitor/stack/redis`. A detail lists every check of the component, with why it matters and what to change, then its figures and its settings. When none is raised, it says that no problem is detected: this only covers the checks listed [below](#checks), on what the bundle could read. A component with several servers or connections opens on the worst one, and its detail leads to the others. `/jmonitor/stack` is the page itself.
 
-![The detail of a Redis server](images/stack-redis.png)
-
 - A component that was looked for and not found keeps a greyed-out pill, with the reason on hover or on a tap.
 - A component that cannot be read stays on the page, and its detail says why.
 - The Server card is read on Linux only. In a container, the load is the one of the host node, so a high load is only an `Info` there.

@@ -1,7 +1,5 @@
 # The screens
 
-![The Requests screen](images/requests.png)
-
 The page opens on the **Overview**, which leads to every other screen; its header holds the counters of the raised checks, the period and the `Live` button. A screen of the application opens over the Overview, from the button of its card or by its address, and closes back to it. So does a component of the stack, from its name on the page.
 
 | Screen | Address | What it shows |
