@@ -167,4 +167,5 @@ The public documentation is `README.md`, the pages of `docs/` and `UPGRADE-3.0.m
 - `docs/screens.md` holds the screens, the checks of the application and the queues; `docs/recording.md` what is recorded, the buffer, the tables and the logs; `docs/stack.md` what the stack reads, its options and the identifiers of its checks; `docs/stack-servers.md` what each server needs before it is read; `docs/limits.md` what is known not to work, one line each.
 - The documentation says what a screen cannot say itself: what to install or grant, what is read and stored, what it costs, the thresholds, the identifiers, the limits. It does not describe the layout of a screen, and only quotes a label to say what the screen does not say about it.
 - An option is written in the block of `README.md`, or of `docs/stack.md` under `stack`, with its default.
+- The documentation shows one image, the Overview in `README.md`, faded out at the bottom. No other screen is captured: a capture turns wrong at the first change of its screen.
 - `docs/images/` is left out of the Composer archive (`.gitattributes`).
