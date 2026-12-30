@@ -7,7 +7,7 @@ Version 3.0 is a new product under the same name. The 2.x bundle collected the m
 
 ## From 2.x
 
-Do steps 2 to 4 before step 5: Composer clears the cache when it is done, and the 3.0 bundle refuses to boot on the options of 2.x.
+Do steps 2 to 4 before step 5, so that the application never runs 3.0 with the setup of 2.x.
 
 ### 1. Stop the worker
 
@@ -15,7 +15,7 @@ Remove `jmonitor:collect` from Supervisor, systemd or whatever runs it. The comm
 
 ### 2. Clean the configuration
 
-In `config/packages/jmonitor.yaml`, remove `project_api_key`, `http_client` and `collectors`, in every `when@` block. `logger` stays. A file left with nothing but `jmonitor:` can be deleted: every option of 3.0 has a default.
+In `config/packages/jmonitor.yaml`, remove `project_api_key`, `http_client` and `collectors`, in every `when@` block. `logger` stays. A file left with nothing but `jmonitor:` can be deleted: every option of 3.0 has a default. Left in place, the three options have no effect and trigger a deprecation.
 
 Remove `JMONITOR_API_KEY` from your `.env` files and from the environment of your servers.
 
