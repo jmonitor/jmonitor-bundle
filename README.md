@@ -25,11 +25,13 @@ Optional: the SecurityBundle to protect the page and count the requests of each 
 
 ## Installation
 
+Symfony Flex only knows the recipe of 2.x for now, which does not fit 3.0: answer `n` when it asks whether to execute it. If it was applied already, undo it with steps 2 to 4 of the [upgrade guide](UPGRADE-3.0.md#2-clean-the-configuration).
+
 ```bash
 composer require jmonitor/jmonitor-bundle
 ```
 
-Symfony Flex registers the bundle and imports its routes. Without Flex, do both by hand, then run `assets:install`:
+Register the bundle and import its routes by hand, then run `assets:install`:
 
 ```php
 // config/bundles.php

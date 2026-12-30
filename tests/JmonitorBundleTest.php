@@ -628,12 +628,46 @@ class JmonitorBundleTest extends TestCase
      * @param array<string, mixed> $config
      */
     #[DataProvider('removedOptions')]
-    public function testARemovedOptionIsRefused(array $config): void
+    public function testARemovedOptionIsIgnoredWithADeprecation(array $config): void
     {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage(\sprintf('"%s"', array_key_first($config)));
+        $deprecations = [];
+        set_error_handler(static function (int $type, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
 
-        $this->loadBundle($config);
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $container = $this->loadBundle($config);
+        } finally {
+            restore_error_handler();
+        }
+
+        static::assertCount(1, $deprecations);
+        static::assertStringContainsString(\sprintf('The "jmonitor.%s" option has no effect', array_key_first($config)), $deprecations[0]);
+        static::assertEquals($this->loadBundle([])->getParameterBag()->all(), $container->getParameterBag()->all());
+    }
+
+    public function testTheApiKeyLeavesNoUnusedEnvironmentVariable(): void
+    {
+        $container = new ContainerBuilder();
+        $container->setParameter('kernel.environment', 'test');
+        $container->setParameter('kernel.debug', false);
+        $container->setParameter('kernel.project_dir', '/srv/app');
+        $container->setParameter('kernel.bundles', ['FrameworkBundle' => FrameworkBundle::class]);
+        $container->setParameter('kernel.build_dir', sys_get_temp_dir());
+        $container->registerExtension((new JmonitorBundle())->getContainerExtension() ?? throw new \LogicException());
+        $container->loadFromExtension('jmonitor', ['project_api_key' => '%env(JMONITOR_API_KEY)%']);
+
+        set_error_handler(static fn(): bool => true, \E_USER_DEPRECATED);
+
+        try {
+            (new MergeExtensionConfigurationPass())->process($container);
+        } finally {
+            restore_error_handler();
+        }
+
+        static::assertArrayNotHasKey('JMONITOR_API_KEY', $container->getEnvCounters());
     }
 
     public function testTurningTheStackOffRegistersNothing(): void

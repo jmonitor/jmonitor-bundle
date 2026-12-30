@@ -23,6 +23,12 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 final class JmonitorBundle extends AbstractBundle
 {
+    private const OPTION_OF_2X = [
+        'jmonitor/jmonitor-bundle',
+        '3.0',
+        'The "%path%.%node%" option has no effect since 3.0, remove it: see https://github.com/jmonitor/jmonitor-bundle/blob/3.x/UPGRADE-3.0.md',
+    ];
+
     public function build(ContainerBuilder $container): void
     {
         $container->addCompilerPass(new StorageConnectionPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
@@ -161,8 +167,15 @@ final class JmonitorBundle extends AbstractBundle
     public function configure(DefinitionConfigurator $definition): void
     {
         $definition->rootNode()
+            // Symfony refuses an environment variable left in the configuration that no service uses.
+            ->validate()
+                ->always(static fn(array $config): array => array_diff_key($config, ['project_api_key' => true, 'http_client' => true, 'collectors' => true]))
+            ->end()
             ->children() // jmonitor
                 ->scalarNode('logger')->defaultNull()->info('Name of a Psr\Log\LoggerInterface service.')->end()
+                ->variableNode('project_api_key')->setDeprecated(...self::OPTION_OF_2X)->end()
+                ->variableNode('http_client')->setDeprecated(...self::OPTION_OF_2X)->end()
+                ->variableNode('collectors')->setDeprecated(...self::OPTION_OF_2X)->end()
                 ->arrayNode('ignore_checks')
                     ->info("Identifiers of the checks to silence, e.g. ['symfony.flex_recipes'], or 'cache.low_hit_rate:<pool>' for one cache pool.")
                     ->scalarPrototype()->end()
