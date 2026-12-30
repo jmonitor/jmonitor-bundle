@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-3.0 starts afresh: see the [README](README.md) for what it does and, coming from 2.x or from `jmonitor/easyadmin-bundle`, [UPGRADE-3.0.md](UPGRADE-3.0.md).
+3.0 starts afresh: see the [README](README.md) for what it does and, coming from 2.x, [UPGRADE-3.0.md](UPGRADE-3.0.md).
 
 ## [2.3.0] - 2026-10-31
 

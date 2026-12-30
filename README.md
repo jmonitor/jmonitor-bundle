@@ -45,7 +45,7 @@ jmonitor:
 
 Open `/jmonitor`. Nothing else to set up: recording starts by itself, and the two tables it needs are created in your default Doctrine connection.
 
-Coming from 2.x or from `jmonitor/easyadmin-bundle`? Read the [upgrade guide](UPGRADE-3.0.md).
+Coming from 2.x? Read the [upgrade guide](UPGRADE-3.0.md).
 
 ## Access
 

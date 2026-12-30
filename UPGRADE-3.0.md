@@ -3,7 +3,6 @@
 Version 3.0 is a new product under the same name. The 2.x bundle collected the metrics of your stack in a worker and sent them to jmonitor.io. The 3.0 bundle records what your application does in its own database, reads its stack live, and shows both on a page of your application. It sends nothing to jmonitor.io.
 
 - [From 2.x](#from-2x)
-- [From jmonitor/easyadmin-bundle 1.x](#from-jmonitoreasyadmin-bundle-1x)
 - [What turns on by itself](#what-turns-on-by-itself)
 
 ## From 2.x
@@ -73,54 +72,6 @@ The stack is no longer configured: it is detected from your application, and rea
 | `slow_queries` and its options | the 10 slowest queries on average, no option; `auto_create_extension` has no equivalent: [create the extension](docs/stack-servers.md#postgresql) yourself |
 | `redis.dsn` | found in the cache, the sessions or `REDIS_URL`, or named under `stack.redis.connections`; `adapter` has no equivalent |
 | `cloudflare` | no equivalent |
-
-## From jmonitor/easyadmin-bundle 1.x
-
-The pages of `jmonitor/easyadmin-bundle` are now part of this bundle, behind the `jmonitor.easyadmin` option. That option refuses to work while `jmonitor/easyadmin-bundle` is installed: both declare the same routes.
-
-1. Delete the `jmonitor_easyadmin` configuration: Symfony refuses to boot with a configuration no bundle reads.
-2. Swap the packages. The bundle conflicts with `doctrine/dbal` older than 3.8: update it first if needed.
-
-   ```bash
-   composer remove jmonitor/easyadmin-bundle
-   composer require jmonitor/jmonitor-bundle
-   ```
-
-   Without Symfony Flex, remove the line of the former bundle from `config/bundles.php` and add the one of this bundle: see [Installation](README.md#installation).
-
-3. Update EasyAdmin to 5.11.2 or later if needed.
-4. Turn the option on, with `easyadmin: true` or with the permission you had:
-
-   ```yaml
-   # config/packages/jmonitor.yaml
-   jmonitor:
-       easyadmin:
-           permission: ROLE_ADMIN
-   ```
-
-The menu link and its route name, `admin_jmonitor_index` for a dashboard whose route is `admin`, do not change. See [Inside EasyAdmin](docs/easyadmin.md).
-
-### The options
-
-| `jmonitor_easyadmin` | `jmonitor` |
-|---|---|
-| `permission` | `easyadmin.permission` |
-| `exclude_connections` | `stack.exclude_connections` |
-| `components.system`, `components.php` | `stack.system`, `stack.php` |
-| `components.symfony.enabled`, `.flex`, `.messenger` | `stack.symfony.enabled`, `.flex`, `.messenger` |
-| `components.symfony.scheduler` | `recording.scheduler`: the tasks show on the Background screen |
-| `components.frankenphp`, `components.apache`, `components.nginx` (`enabled` and `endpoint`) | `stack.frankenphp`, `stack.apache`, `stack.nginx` (`enabled` and `endpoint`) |
-| `components.mysql.enabled`, `.connections` | `stack.mysql.enabled`, `.connections` |
-| `components.postgresql.enabled`, `.connections`, `.schema` | `stack.postgresql.enabled`, `.connections`, `.schema` |
-| `components.redis.enabled`, `.connections` given as DSN | `stack.redis.enabled`, `.connections` |
-| `cache_pool`, `polling_interval`, `static_ttl`, the `schema` of a single PostgreSQL connection, a Redis connection given as `{ service: … }`, `components.cloudflare` | no equivalent |
-
-### The pages
-
-- The former tabs now open from the top of the page, each from the name of its component. Their addresses, such as `/admin/jmonitor/mysql`, answer 404: the detail of MySQL is at `/admin/jmonitor/stack/mysql`, and so on for each component.
-- The Messenger transports are counted on the Background screen: see [The queues of Messenger](docs/screens.md#the-queues-of-messenger).
-- The Cloudflare tab has no equivalent.
-- The pages also show what your application does: Requests, Queries, Cache, HTTP, Exceptions, Users and Background.
 
 ## What turns on by itself
 
