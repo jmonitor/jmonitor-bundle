@@ -128,7 +128,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - Its screens live in `src/Stack/Screen/`: `ComponentScreen` and `OverviewGlance` get the reader and the checks through a service locator, read by `StackScreenParts`, so that they are only built when the Overview screen or the modal of a component is displayed. `StackScreen` shows nothing: it only leads to the `ComponentScreen` of each component.
 - The Overview screen reads the stack through `StackGlanceInterface` (`OverviewGlance`): with `ReadMode::Page` when the page or its cards (`cards=1`) are displayed, which starts no slow collector, and with `ReadMode::Fragment` when it is asked again, by its fragment or with `rest=1`. Behind the modal of a detail it is read with `ReadMode::Page`.
 - The modal of an application screen reads nothing of the stack and builds no reader: at its address, only the Overview behind it reads the stack.
-- Every check of `StackChecks` has a stable identifier, which users put in `ignore_checks` and `docs/stack.md` lists, and a case at its threshold and just below in `StackChecksTest`.
+- Every check of `StackChecks` has a stable identifier, which the page shows and users put in `ignore_checks`, and a case at its threshold and just below in `StackChecksTest`.
 - The percentages and byte sizes a check judges and a screen shows are formatted by `Figures`, so that both show the same value.
 - `Ratios::percent()` and `Ratios::complement()` give no rate when the part exceeds its total, between two samples as since the start: a MariaDB from 11.4 on that just started counts more `Innodb_buffer_pool_reads` than `Innodb_buffer_pool_read_requests`.
 - A rate since the server started is never judged on the uptime alone: its counters hold a volume of their own first, 100 requests per page of the buffer pool for its hit rate (a pool loaded again at startup counts up to a quarter of its pages as disk reads, without a request), 100 tables for the temporary tables on disk.
@@ -161,11 +161,10 @@ Never write a version number or a date in `CHANGELOG.md`, even when the task nam
 
 ## Documentation
 
-The public documentation is `README.md`, the pages of `docs/` and `UPGRADE-3.0.md`. Read them for context on how the bundle works or is configured, and keep them up to date whenever a change affects the end user (new option, changed behaviour, new check).
+The public documentation is `README.md`, `docs/stack.md`, `docs/embedding.md` and `UPGRADE-3.0.md`. It is short on purpose: it says how to install the bundle, open its page and let it read the servers, and nothing more.
 
-- `README.md` stays short: what the bundle is, its requirements, the installation, the access, what is recorded, the options but those of `stack`, the backward compatibility. A detail goes to its page of `docs/`.
-- `docs/screens.md` holds the screens, the checks of the application and the queues; `docs/recording.md` what is recorded, the buffer, the tables and the logs; `docs/stack.md` what the stack reads, its options and the identifiers of its checks; `docs/stack-servers.md` what each server needs before it is read; `docs/limits.md` what is known not to work, one line each.
-- The documentation says what a screen cannot say itself: what to install or grant, what is read and stored, what it costs, the thresholds, the identifiers, the limits. It does not describe the layout of a screen, and only quotes a label to say what the screen does not say about it.
-- An option is written in the block of `README.md`, or of `docs/stack.md` under `stack`, with its default.
+- Nothing exhaustive: no list of the screens, the checks, the thresholds, what is recorded or the known limits, and no page for them. What the page shows is read on the page, and `config:dump-reference jmonitor` lists the options, each with its `info()`.
+- A new option goes to `README.md` only when most users would change it. A new server setting, what to install or grant before JMonitor can read it, goes to `docs/stack.md`.
+- The refusal of the Symfony Flex recipe stays in a callout above the command, and in the prompt for AI agents, as long as the recipe is the one of 2.x.
 - The documentation shows one image, the Overview in `README.md`, faded out at the bottom. No other screen is captured: a capture turns wrong at the first change of its screen.
 - `docs/images/` is left out of the Composer archive (`.gitattributes`).

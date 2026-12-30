@@ -55,7 +55,7 @@ See [below](#what-turns-on-by-itself): recording starts, and two tables are crea
 
 ### What replaces the collectors
 
-The stack is no longer configured: it is detected from your application, and read when the page is displayed. See [The live stack](docs/stack.md).
+The stack is no longer configured: it is detected from your application, and read when the page is displayed. See [Reading your servers](docs/stack.md).
 
 | `collectors` of 2.x | In 3.0 |
 |---|---|
@@ -69,7 +69,7 @@ The stack is no longer configured: it is detected from your application, and rea
 | `mysql.connection`, `postgresql.connection`, a service identifier | every MySQL, MariaDB and PostgreSQL connection of Doctrine is read; `stack.mysql.connections` and `stack.postgresql.connections` take connection names, such as `default` |
 | `mysql.db_name` | the database of the connection |
 | `postgresql.schema` | `stack.postgresql.schema` |
-| `slow_queries` and its options | the 10 slowest queries on average, no option; `auto_create_extension` has no equivalent: [create the extension](docs/stack-servers.md#postgresql) yourself |
+| `slow_queries` and its options | the 10 slowest queries on average, no option; `auto_create_extension` has no equivalent: [create the extension](docs/stack.md#postgresql) yourself |
 | `redis.dsn` | found in the cache, the sessions or `REDIS_URL`, or named under `stack.redis.connections`; `adapter` has no equivalent |
 | `cloudflare` | no equivalent |
 
@@ -82,4 +82,4 @@ Once 3.0 is installed, without any configuration:
 - **The identifier of each signed-in user is stored** in clear in `jmonitor_keys`, with the text of the SQL queries. `recording.users: false` goes without the users.
 - **The `/jmonitor` page is open in debug mode**, and answers 404 otherwise until you set `dashboard.permission`.
 
-What is recorded, and what never is, is in [Recording](docs/recording.md).
+See also [Your data](README.md#your-data).
