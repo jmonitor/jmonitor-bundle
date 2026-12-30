@@ -57,7 +57,7 @@ Install its assets:
 php bin/console assets:install
 ```
 
-Open `/jmonitor`: recording starts by itself, in two tables created in your default Doctrine connection.
+Open `/jmonitor`: recording starts by itself, in two tables created in your default Doctrine connection. If your database user may not create tables, run `php bin/console jmonitor:setup` with one that may.
 
 ## Access
 

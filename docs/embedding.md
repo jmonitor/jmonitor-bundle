@@ -8,9 +8,10 @@ Your application provides:
 - an implementation of `HostUrlsInterface` that generates their URLs, with `$query` in the query string;
 - a layout with the HTML inside an element of class `jm`, and the stylesheets and scripts of the page.
 
-Three things to know:
+To know:
 
 - **Access is entirely yours**: `dashboard.enabled` and `dashboard.permission` only apply to the `/jmonitor` page. The `_jmonitor` route default and `doNotRecord()` keep these pages out of what is recorded, even when access is refused.
+- **The actions** need the page and action routes to be both stateless or neither, and your `trusted_proxies` to be set behind a reverse proxy.
 - **The theme** is dark by default: `data-jm-theme="light"` on the `jm` element gives the light one, `"auto"` follows `data-bs-theme`.
 - **With Turbo Drive**, put `data-turbo="false"` on the `jm` element.
 

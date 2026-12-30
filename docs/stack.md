@@ -98,5 +98,5 @@ jmonitor:
 JMonitor makes three outgoing calls of its own, never with your recorded data:
 
 - `endoflife.date`, for the support dates: `stack.end_of_life: false` turns it off;
-- `packagist.org`, for the security advisories, when `composer audit` gives none: it receives the names of your production packages. `stack.symfony.advisories: false` turns it off;
+- `packagist.org`, for the security advisories, when `composer audit` gives none: it receives the names of your production packages, private ones included. `stack.symfony.advisories: false` turns it off;
 - GitHub, for the latest releases of the packages the page shows.
