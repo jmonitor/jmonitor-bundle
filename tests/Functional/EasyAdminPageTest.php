@@ -7,6 +7,7 @@ namespace Jmonitor\JmonitorBundle\Tests\Functional;
 use Jmonitor\JmonitorBundle\Tests\Fixtures\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -544,6 +545,28 @@ final class EasyAdminPageTest extends WebTestCase
         $client->request('POST', '/admin/jmonitor/_action/dashboards/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
         static::assertResponseStatusCodeSame(303);
         static::assertResponseRedirects('/admin/jmonitor/dashboards/php');
+    }
+
+    public function testTheRowOfTabsHeadsTheContentUnderEasyAdmin(): void
+    {
+        $client = $this->client(['jmonitor' => ['stack' => self::STACK]]);
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'php'));
+
+        $crawler = $client->request('GET', '/admin/jmonitor?period=6h');
+        $row = $crawler->filter('#main .jm > nav.jm-tabs[data-jm-slot="tabs"]:first-child');
+
+        static::assertResponseIsSuccessful();
+        static::assertCount(1, $row);
+        static::assertCount(1, $crawler->filter('#main .jm > nav.jm-tabs + [data-jm-live]'));
+        static::assertCount(0, $crawler->filter('.content-header .jm-tabs'));
+        static::assertSame(['/admin/jmonitor?period=6h', '/admin/jmonitor/dashboards/php?period=6h'], [$row->filter('#jm-tab-overview')->attr('href'), $row->filter('#jm-tab-php')->attr('href')]);
+        static::assertSame(['php'], $row->filter('[data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable')));
+
+        $crawler = $client->request('GET', '/admin/jmonitor/dashboards/php');
+
+        static::assertSame(['jm-tab-php'], $crawler->filter('#main .jm-tabs a[aria-current="page"]')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame('php', $crawler->filter('#main button#jm-tab-action-pin')->attr('data-jm-pin'));
+        static::assertCount(1, $client->request('GET', '/admin/jmonitor/_fragment/dashboards/php')->filter('template[data-jm-slot-content="tabs"]'));
     }
 
     public function testAWebServerShowsUnderEasyAdmin(): void

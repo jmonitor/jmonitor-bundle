@@ -1158,6 +1158,16 @@ final class StylesheetTest extends TestCase
         static::assertSame([['outline', '1px solid CanvasText']], self::declarationsOf('.jm .jm-dcard__tab[aria-selected="true"]:not(:focus-visible)', '@media (forced-colors: active)'));
     }
 
+    public function testForcedColoursTellTheTabDisplayedAndTheSwitchThatIsOn(): void
+    {
+        static::assertSame([['display', 'none']], self::declarationsOf('.jm-tabs:empty', null));
+        static::assertNotContains('border-bottom', array_column(self::declarationsOf('.jm .jm-tabs__item', null), 0), 'forced colours draw a transparent border under every tab');
+        static::assertContains(['border-bottom', '2px solid var(--jm-primary)'], self::declarationsOf('.jm .jm-tabs__item[aria-current="page"]', null));
+        static::assertSame([['background', 'ButtonText']], self::declarationsOf('.jm-switch__thumb', '@media (forced-colors: active)'));
+        static::assertSame([['border-color', 'Highlight'], ['background', 'Highlight']], self::declarationsOf('.jm-tabmenu__row[aria-checked="true"] > .jm-switch', '@media (forced-colors: active)'));
+        static::assertSame([['background', 'HighlightText']], self::declarationsOf('.jm-tabmenu__row[aria-checked="true"] > .jm-switch > .jm-switch__thumb', '@media (forced-colors: active)'));
+    }
+
     public function testForcedColorsDrawEveryDotInTheColourOfTheTextAlsoUnderEasyAdmin(): void
     {
         $forced = '@media (forced-colors: active)';

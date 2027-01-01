@@ -19,6 +19,9 @@
     </div>
 </{{ header }}>
 {% endif %}
+{% if tabs_zone %}
+<nav class="jm-tabs" aria-label="Tabs" data-jm-slot="tabs">{% if tabs %}{{ include('@Jmonitor/dashboard/_tabs.html.twig', {tabs: tabs, period: page.period, urls: urls}, with_context = false) }}{% endif %}</nav>
+{% endif %}
 <{{ main }} id="jm-main" class="jm-main" data-jm-live data-jm-fragment-url="{{ as_page ? urls.fragment(detail_path, detail.query) : urls.fragment(path, page.query) }}"{% if as_page %} data-jm-tv-plain{% endif %}>
 {% if tv %}
     <div class="jm-tv__head" data-jm-tv-head>

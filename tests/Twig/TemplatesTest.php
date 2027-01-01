@@ -71,7 +71,9 @@ use Jmonitor\JmonitorBundle\Dashboard\View\ShareLine;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareList;
 use Jmonitor\JmonitorBundle\Dashboard\View\SharePart;
 use Jmonitor\JmonitorBundle\Dashboard\View\ShareTick;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tab;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tabs;
 use Jmonitor\JmonitorBundle\Dashboard\View\Tag;
 use Jmonitor\JmonitorBundle\Dashboard\View\ServerCard;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
@@ -353,6 +355,21 @@ final class TemplatesTest extends TestCase
         $html = $this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases()]);
 
         static::assertStringContainsString('Stub heading, last 7 days.', $html);
+    }
+
+    public function testTheZoneOfTheTabsIsEmptyWhileTheStackShowsNoneSoThatARefreshCanFillIt(): void
+    {
+        $page = new Page(new StubScreen(), [], Period::SevenDays, 'name', 'asc', (new StubScreen())->sorts());
+        $tabs = new Tabs([new Tab('php', 'PHP', 'ok', 'dashboards/php', pinned: true)]);
+
+        $empty = (new Crawler($this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases(), 'tabs_zone' => true])))->filter('nav.jm-tabs[data-jm-slot="tabs"]');
+        $filled = (new Crawler($this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases(), 'tabs_zone' => true, 'tabs' => $tabs])))->filter('nav.jm-tabs[data-jm-slot="tabs"]');
+
+        static::assertCount(1, $empty);
+        static::assertSame('', $empty->html());
+        static::assertSame(['jm-tab-overview', 'jm-tab-php'], $filled->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertCount(0, $filled->filter('[data-jm-tab], [role="tab"]'), 'the script keeps both for the tabs of a detail card');
+        static::assertCount(0, (new Crawler($this->render('page.html.twig', ['page' => $page, 'periods' => Period::cases()])))->filter('.jm-tabs'));
     }
 
     public function testABlockThatIsNotReadyShowsItsPanelNextToTheOthers(): void
@@ -770,6 +787,7 @@ final class TemplatesTest extends TestCase
             'background-commands' => $line,
             'clock' => $line,
             'late' => $line,
+            'overview' => $line,
             'recurrence' => $line,
             'preferences' => $line,
             'configuration' => $line,
@@ -3381,7 +3399,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false, 'period_off' => false, 'as_page' => false]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false, 'period_off' => false, 'as_page' => false, 'tabs_zone' => false, 'tabs' => null, 'pin' => null]);
     }
 
     private function page(ScreenView $view): Page

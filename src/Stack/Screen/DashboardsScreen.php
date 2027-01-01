@@ -6,6 +6,7 @@ namespace Jmonitor\JmonitorBundle\Stack\Screen;
 
 use Jmonitor\JmonitorBundle\Dashboard\ParentScreenInterface;
 use Jmonitor\JmonitorBundle\Dashboard\ScreenInterface;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tabs;
 use Jmonitor\JmonitorBundle\Stack\Component;
 use Jmonitor\JmonitorBundle\Stack\Detection\ComponentRegistry;
 use Psr\Container\ContainerInterface;
@@ -15,7 +16,7 @@ use Psr\Container\ContainerInterface;
  */
 final class DashboardsScreen implements ParentScreenInterface
 {
-    private const ID = 'dashboards';
+    private const ID = Tabs::ROOT;
 
     /**
      * @param ContainerInterface $services gives ComponentRegistry under its class name
@@ -48,9 +49,14 @@ final class DashboardsScreen implements ParentScreenInterface
     public function child(string $id): ?ScreenInterface
     {
         $component = Component::tryFrom($id);
+
+        if ($component === null) {
+            return null;
+        }
+
         $registry = $this->services->get(ComponentRegistry::class);
 
-        if ($component === null || !$registry instanceof ComponentRegistry || !$registry->isAvailable($component)) {
+        if (!$registry instanceof ComponentRegistry || !$registry->isAvailable($component)) {
             return null;
         }
 

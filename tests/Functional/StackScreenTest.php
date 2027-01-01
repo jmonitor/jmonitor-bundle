@@ -21,6 +21,7 @@ use Jmonitor\JmonitorBundle\Tests\Stack\Fixtures\Collector\FakeStatusPages;
 use Jmonitor\JmonitorBundle\Tests\Storage\Dbal\ConnectionProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -308,9 +309,10 @@ final class StackScreenTest extends WebTestCase
     {
         $client = $this->client(['jmonitor' => ['stack' => false]]);
 
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'php'));
         $crawler = $client->request('GET', '/jmonitor/');
         static::assertResponseIsSuccessful();
-        static::assertCount(0, $crawler->filter('.jm-stack, a[href^="/jmonitor/stack"]'));
+        static::assertCount(0, $crawler->filter('.jm-stack, a[href^="/jmonitor/stack"], .jm-tabs, [data-jm-slot="tabs"], [data-jm-pin]'));
         static::assertCount(1, $crawler->filter('.jm-toolbar #jm-drawer-configuration'));
 
         foreach (['/jmonitor/stack', '/jmonitor/stack/php', '/jmonitor/_fragment/stack/php', '/jmonitor/dashboards', '/jmonitor/dashboards/php', '/jmonitor/_fragment/dashboards/php'] as $url) {
@@ -508,6 +510,110 @@ final class StackScreenTest extends WebTestCase
         static::assertSame(['reports'], $crawler->filter('.jm-instances__item[aria-current] .jm-instances__name')->each(static fn(Crawler $item): string => $item->text()));
         static::assertSame('/jmonitor/_action/dashboards/mysql', $crawler->filter('form.jm-modal__action')->attr('action'));
         static::assertSame('reports', $crawler->filter('form.jm-modal__action input[name="connection"]')->attr('value'));
+    }
+
+    public function testTheRowOfTabsShowsTheOverviewThenTheComponentsTheBrowserPinned(): void
+    {
+        $client = $this->client();
+
+        $crawler = $client->request('GET', '/jmonitor/?period=6h');
+        $row = $crawler->filter('nav.jm-tabs[data-jm-slot="tabs"]');
+
+        static::assertResponseIsSuccessful();
+        static::assertCount(1, $crawler->filter('header.jm-header + nav.jm-tabs + main#jm-main'));
+        static::assertSame(['jm-tab-overview', 'jm-tab-system', 'jm-tab-php', 'jm-tab-symfony'], $row->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame([], self::shownTabs($crawler), 'nothing is pinned yet');
+        static::assertSame(['Overview'], $row->filter('a[aria-current="page"]')->each(static fn(Crawler $tab): string => $tab->text()));
+        static::assertSame('/jmonitor/?period=6h', $row->filter('#jm-tab-overview')->attr('href'));
+        static::assertSame('/jmonitor/dashboards/php?period=6h', $row->filter('#jm-tab-php')->attr('href'));
+        static::assertSame('jm-tabs-menu', $row->filter('button#jm-tabs-add')->attr('popovertarget'));
+        static::assertSame(
+            ['jm-tabs-pin-system' => 'false', 'jm-tabs-pin-php' => 'false', 'jm-tabs-pin-symfony' => 'false'],
+            array_column($row->filter('#jm-tabs-menu[popover] button[role="switch"]')->each(static fn(Crawler $switch): array => [$switch->attr('id'), $switch->attr('aria-checked')]), 1, 0),
+        );
+        static::assertSame(['Server', 'PHP', 'Symfony'], $row->filter('#jm-tabs-menu .jm-tabmenu__name')->each(static fn(Crawler $name): string => $name->text()));
+
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'symfony.memcached.apache.php.PHP.php'));
+        $crawler = $client->request('GET', '/jmonitor/');
+        $row = $crawler->filter('nav.jm-tabs');
+
+        static::assertSame(['php', 'symfony'], self::shownTabs($crawler), 'in the order of the stack, without a name that is unknown nor a component that is not detected');
+        static::assertSame(
+            ['jm-tabs-pin-system' => 'false', 'jm-tabs-pin-php' => 'true', 'jm-tabs-pin-symfony' => 'true'],
+            array_column($row->filter('#jm-tabs-menu button[role="switch"]')->each(static fn(Crawler $switch): array => [$switch->attr('id'), $switch->attr('aria-checked')]), 1, 0),
+        );
+
+        $tab = $row->filter('#jm-tab-php');
+        $tone = (string) $crawler->filter('.jm-pill[data-jm-component="php"]')->attr('data-jm-verdict');
+        static::assertSame(['ok' => 'Healthy', 'warn' => 'Warning', 'bad' => 'Critical', 'unknown' => 'Unknown'][$tone], $tab->filter('.jm-visually-hidden')->text());
+        static::assertCount(1, $tab->filter('.jm-tabs__dot.jm-card__dot--' . $tone . '[aria-hidden="true"]'));
+        static::assertSame('PHP ' . $tab->filter('.jm-visually-hidden')->text(), $tab->text());
+    }
+
+    public function testTheTabDisplayedIsTheCurrentOneEvenWhenItIsNotPinned(): void
+    {
+        $client = $this->client();
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'symfony'));
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/symfony');
+
+        static::assertSame(['symfony'], self::shownTabs($crawler));
+        static::assertSame(['jm-tab-symfony'], $crawler->filter('.jm-tabs a[aria-current="page"]')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame(['symfony', null, ''], self::pinButton($crawler->filter('button#jm-tab-action-pin')));
+        static::assertCount(0, $crawler->filter('[data-jm-modal-close]'));
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/php');
+
+        static::assertSame(['php', 'symfony'], self::shownTabs($crawler));
+        static::assertSame(['jm-tab-php'], $crawler->filter('.jm-tabs a[aria-current="page"]')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame(['php', '', null], self::pinButton($crawler->filter('button#jm-tab-action-pin')));
+
+        $fragment = $client->request('GET', '/jmonitor/_fragment/dashboards/php');
+
+        static::assertSame(['jm-tab-php'], $fragment->filter('template[data-jm-slot-content="tabs"] a[aria-current="page"]')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame(['php', '', null], self::pinButton($fragment->filter('button#jm-tab-action-pin')));
+    }
+
+    public function testTheModalOfADetectedComponentPinsItAsATab(): void
+    {
+        $client = $this->client(['fakeWebServer' => 'nginx']);
+        $client->disableReboot();
+        self::answerCommands($client);
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'nginx'));
+
+        $crawler = $client->request('GET', '/jmonitor/stack/nginx', server: self::NGINX);
+
+        static::assertResponseIsSuccessful();
+        static::assertSame(['Overview'], $crawler->filter('.jm-tabs a[aria-current="page"]')->each(static fn(Crawler $tab): string => $tab->text()));
+        static::assertSame(['nginx', null, ''], self::pinButton($crawler->filter('#jm-modal button#jm-modal-action-pin')));
+        static::assertCount(1, $crawler->filter('#jm-modal form.jm-modal__action + #jm-modal-action-pin + #jm-modal-close'));
+
+        $fragment = $client->request('GET', '/jmonitor/_fragment/stack/php', server: self::NGINX);
+
+        static::assertSame(['php', '', null], self::pinButton($fragment->filter('button#jm-modal-action-pin')));
+        static::assertCount(0, $fragment->filter('template[data-jm-slot-content], .jm-tabs'));
+
+        foreach (['/jmonitor/_fragment/stack/apache', '/jmonitor/_fragment/jmonitor', '/jmonitor/_fragment/requests'] as $url) {
+            $client->request('GET', $url, server: self::NGINX);
+            static::assertResponseIsSuccessful();
+            static::assertCount(0, $client->getCrawler()->filter('[data-jm-pin]'), $url);
+        }
+    }
+
+    public function testTheFragmentOfTheOverviewBringsTheRowOfTabs(): void
+    {
+        $client = $this->client();
+        $client->getCookieJar()->set(new Cookie('jmonitor_tabs', 'php'));
+
+        $page = $client->request('GET', '/jmonitor/')->filter('nav[data-jm-slot="tabs"]');
+        $fragment = $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('template[data-jm-slot-content="tabs"]');
+
+        static::assertSame(['jm-tab-overview', 'jm-tab-system', 'jm-tab-php', 'jm-tab-symfony'], $fragment->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame(['php'], $fragment->filter('[data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable')));
+        static::assertSame(
+            $page->filter('a, button')->each(static fn(Crawler $control): string => (string) $control->attr('id')),
+            $fragment->filter('a, button')->each(static fn(Crawler $control): string => (string) $control->attr('id')),
+        );
     }
 
     public function testUnknownDetailsAreNotFound(): void
@@ -1053,6 +1159,20 @@ final class StackScreenTest extends WebTestCase
             $admin->rawCommand('ACL', 'DELUSER', $user);
             $admin->close();
         }
+    }
+
+    /** @return list<string> the tabs of the components the row shows */
+    private static function shownTabs(Crawler $crawler): array
+    {
+        return $crawler->filter('nav.jm-tabs [data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable'));
+    }
+
+    /** @return array{?string, ?string, ?string} what the button pins, then the `hidden` of its two words: `Unpin`, `Pin as tab` */
+    private static function pinButton(Crawler $button): array
+    {
+        static::assertSame(['Unpin', 'Pin as tab'], $button->filter('span')->each(static fn(Crawler $word): string => $word->text()));
+
+        return [$button->attr('data-jm-pin'), $button->filter('[data-jm-pinned]')->attr('hidden'), $button->filter('[data-jm-unpinned]')->attr('hidden')];
     }
 
     /**

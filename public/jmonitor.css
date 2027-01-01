@@ -566,6 +566,192 @@ body.jm .jm-header {
     color: var(--jm-text-strong);
 }
 
+.jm-tabs {
+    max-width: var(--jm-max-width);
+    margin: 0 auto;
+    padding: 0 var(--jm-gutter);
+}
+
+.jm-tabs:empty {
+    display: none;
+}
+
+.jm-tabs__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--jm-border);
+}
+
+.jm .jm-tabs__list {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: none;
+}
+
+.jm-tabs__list::-webkit-scrollbar {
+    display: none;
+}
+
+.jm .jm-tabs__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 46px;
+    padding: 0 12px 2px;
+    color: var(--jm-muted);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.jm .jm-tabs__item:hover {
+    color: var(--jm-text-strong);
+}
+
+.jm .jm-tabs__item[aria-current="page"] {
+    padding-bottom: 0;
+    border-bottom: 2px solid var(--jm-primary);
+    color: var(--jm-text-strong);
+    font-weight: 600;
+}
+
+.jm .jm-tabs__item:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--jm-radius-sm);
+}
+
+.jm-tabs__icon {
+    display: flex;
+    flex: none;
+}
+
+.jm .jm-tabs__dot {
+    flex: none;
+    margin: 0;
+}
+
+.jm-tabs__more {
+    flex: none;
+}
+
+.jm .jm-tabs__more:has(:popover-open) > .jm-tabs__add {
+    background: var(--jm-surface-strong);
+    color: var(--jm-text-strong);
+}
+
+.jm-tabmenu {
+    display: none;
+    position: absolute;
+    inset: auto;
+    box-sizing: border-box;
+    width: 288px;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--jm-border);
+    border-radius: var(--jm-radius);
+    background: var(--jm-modal-bg);
+    color: var(--jm-text);
+}
+
+.jm-tabmenu:popover-open {
+    display: block;
+}
+
+.jm-tabmenu__title {
+    padding: 8px 10px 6px;
+    color: var(--jm-muted);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.jm .jm-tabmenu__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jm .jm-tabmenu__row {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--jm-radius-sm);
+    background: transparent;
+    color: var(--jm-text-strong);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.jm .jm-tabmenu__row:hover {
+    background: var(--jm-surface-strong);
+}
+
+.jm .jm-tabmenu__row:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--jm-radius-sm);
+}
+
+.jm-tabmenu__icon {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 18px;
+    color: var(--jm-muted);
+}
+
+.jm-tabmenu__name {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.jm-switch {
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
+    width: 34px;
+    height: 20px;
+    border: 1px solid var(--jm-pill-border);
+    border-radius: 999px;
+    background: var(--jm-surface);
+}
+
+.jm-switch__thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--jm-muted);
+}
+
+.jm-tabmenu__row[aria-checked="true"] > .jm-switch {
+    border-color: var(--jm-primary);
+    background: var(--jm-primary);
+}
+
+.jm-tabmenu__row[aria-checked="true"] > .jm-switch > .jm-switch__thumb {
+    left: 17px;
+    background: var(--jm-bg);
+}
+
 .jm-drawer {
     display: none;
     position: fixed;
@@ -1164,6 +1350,7 @@ body.jm .jm-header {
 }
 
 .jm-gliding .jm-main,
+.jm-gliding .jm-tabs,
 .jm-gliding .jm-header__inner {
     transition: max-width .35s cubic-bezier(.4, 0, .2, 1);
 }
@@ -7215,6 +7402,19 @@ body.jm .jm-full {
 }
 
 @media (forced-colors: active) {
+    .jm-switch__thumb {
+        background: ButtonText;
+    }
+
+    .jm-tabmenu__row[aria-checked="true"] > .jm-switch {
+        border-color: Highlight;
+        background: Highlight;
+    }
+
+    .jm-tabmenu__row[aria-checked="true"] > .jm-switch > .jm-switch__thumb {
+        background: HighlightText;
+    }
+
     .jm-wide__marker::before,
     .jm-wide__marker::after {
         background: ButtonText;

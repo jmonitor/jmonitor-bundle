@@ -23,10 +23,14 @@
     var SECOND = 1000;
     var PAGE_PARAMETERS = ['period', 'sort', 'dir'];
     var ROWS = '.jm-instances__row';
+    var PINS_COOKIE = 'jmonitor_tabs';
+    var PIN = /^[a-z][a-z-]*$/;
+    var NARROW = '(max-width: 720px)';
     var root = document.querySelector('[data-jm-live]');
     var glides = 0;
 
     revealCurrentInstances(document);
+    revealCurrentTab();
     restoreFolds(document);
     var missingPhotos = {};
     var photos = readAvatars() === 'gravatar';
@@ -392,6 +396,134 @@
     }, true);
 
     window.addEventListener('resize', placeSorts);
+
+    function readPins() {
+        var cookies = document.cookie.split('; ');
+
+        for (var i = 0; i < cookies.length; i++) {
+            if (cookies[i].indexOf(PINS_COOKIE + '=') === 0) {
+                return cookies[i].slice(PINS_COOKIE.length + 1).split('.').filter(function (id) {
+                    return PIN.test(id);
+                });
+            }
+        }
+
+        return [];
+    }
+
+    function writePins(pins) {
+        document.cookie = PINS_COOKIE + '=' + pins.join('.') + '; path=/; max-age=31536000; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
+    }
+
+    function showPins() {
+        var pins = readPins();
+        var tabs = document.querySelectorAll('[data-jm-pinnable]');
+        var buttons = document.querySelectorAll('[data-jm-pin]');
+
+        for (var t = 0; t < tabs.length; t++) {
+            tabs[t].hidden = pins.indexOf(tabs[t].getAttribute('data-jm-pinnable')) < 0 && !tabs[t].querySelector('[aria-current]');
+        }
+
+        for (var b = 0; b < buttons.length; b++) {
+            var pinned = pins.indexOf(buttons[b].getAttribute('data-jm-pin')) >= 0;
+            var on = buttons[b].querySelector('[data-jm-pinned]');
+            var off = buttons[b].querySelector('[data-jm-unpinned]');
+
+            if (buttons[b].hasAttribute('aria-checked')) {
+                buttons[b].setAttribute('aria-checked', pinned ? 'true' : 'false');
+            }
+
+            if (on && off) {
+                on.hidden = !pinned;
+                off.hidden = pinned;
+            }
+        }
+    }
+
+    function isShownAsTab(id) {
+        var tabs = document.querySelectorAll('[data-jm-pinnable]');
+
+        for (var i = 0; i < tabs.length; i++) {
+            if (tabs[i].getAttribute('data-jm-pinnable') === id) {
+                return tabs[i].querySelector('[aria-current]') !== null;
+            }
+        }
+
+        return false;
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-jm-pin]') : null;
+        var id = button ? button.getAttribute('data-jm-pin') : '';
+
+        if (!PIN.test(id)) {
+            return;
+        }
+
+        var pins = readPins();
+        var at = pins.indexOf(id);
+        var overview = document.getElementById('jm-tab-overview');
+
+        if (at < 0) {
+            pins.push(id);
+        } else {
+            pins.splice(at, 1);
+        }
+
+        writePins(pins);
+
+        if (at >= 0 && overview && isShownAsTab(id) && readPins().indexOf(id) < 0) {
+            window.location.assign(overview.href);
+
+            return;
+        }
+
+        showPins();
+        placeTabsMenu();
+    });
+
+    // a browser may keep a cookie a script wrote for a week only: each visit renews it
+    if (readPins().length > 0) {
+        writePins(readPins());
+    }
+
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            showPins();
+        }
+    });
+
+    function placeTabsMenu() {
+        var menu = document.querySelector('[data-jm-tabs-menu]');
+        var toggler = menu && isOpen(menu) ? togglerOf(menu) : null;
+        var row = toggler ? toggler.closest('.jm-tabs__row') : null;
+
+        if (!row) {
+            return;
+        }
+
+        var rect = toggler.getBoundingClientRect();
+        var page = document.documentElement;
+        var left = rect.left;
+
+        menu.style.width = '';
+
+        if (window.matchMedia(NARROW).matches) {
+            left = row.getBoundingClientRect().left;
+            menu.style.width = row.offsetWidth + 'px';
+        }
+
+        menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
+        menu.style.top = Math.round(window.scrollY + rect.bottom + 8) + 'px';
+    }
+
+    document.addEventListener('beforetoggle', function (event) {
+        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-tabs-menu]')) {
+            window.requestAnimationFrame(placeTabsMenu);
+        }
+    }, true);
+
+    window.addEventListener('resize', placeTabsMenu);
 
     var tipOpener = null;
 
@@ -808,6 +940,14 @@
         var rows = scope.querySelectorAll('.jm-instances__row');
         for (var r = 0; r < rows.length; r++) {
             reveal(rows[r], rows[r].querySelector('[aria-current="true"]'));
+        }
+    }
+
+    function revealCurrentTab() {
+        var list = document.querySelector('.jm-tabs__list');
+
+        if (list) {
+            reveal(list, list.querySelector('[aria-current="page"]'));
         }
     }
 
@@ -1273,6 +1413,7 @@
         followCurve();
         revealCurrentRows(row);
         fillSlots();
+        showPins();
         keepOpening();
         tellNodeChange(node);
         receivedAt = Date.now();
@@ -1304,13 +1445,27 @@
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
         var popover = slot.querySelector('[popover]');
         var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
+        var tabs = slot.querySelector('.jm-tabs__list');
+        var scrollLeft = tabs ? tabs.scrollLeft : 0;
 
         slot.innerHTML = html;
         slot.removeAttribute('data-jm-open');
+        tabs = slot.querySelector('.jm-tabs__list');
+
+        if (tabs) {
+            tabs.scrollLeft = scrollLeft;
+        }
 
         popover = opened ? findIn(slot, '[popover]', 'id', opened.id) : null;
 
         if (popover) {
+            var toggler = togglerOf(popover);
+
+            // the popover gives the focus back, once closed, to what held it when it opened
+            if (focused && toggler) {
+                toggler.focus({ preventScroll: true });
+            }
+
             popover.showPopover();
             popover.scrollTop = opened.scrollTop;
         }
@@ -1714,7 +1869,7 @@
     }
 
     function hidePopovers() {
-        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer], [data-jm-sorts]');
+        var opened = document.querySelectorAll('[data-jm-raised], [data-jm-drawer], [data-jm-sorts], [data-jm-tabs-menu]');
 
         for (var i = 0; i < opened.length; i++) {
             if (isOpen(opened[i])) {
@@ -1883,6 +2038,7 @@
                     restoreFolds(dialog);
                     showAvatars(dialog);
                     showTimes(dialog);
+                    showPins();
                     dialog.showModal();
                     receivedAt = Date.now();
                     tickAge();

@@ -8,6 +8,7 @@ use Jmonitor\JmonitorBundle\Aggregation\Period;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\ComposedScreen;
 use Jmonitor\JmonitorBundle\Dashboard\Screen\OverviewScreen;
 use Jmonitor\JmonitorBundle\Dashboard\View\Confirmation;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tabs;
 use Jmonitor\JmonitorBundle\Embed\HostUrlsInterface;
 use Jmonitor\JmonitorBundle\Embed\PageContent;
 use Jmonitor\JmonitorBundle\Flush\Flusher;
@@ -83,6 +84,9 @@ final class PageRenderer
                 'detail_actions' => $detail === null ? [] : $actions,
                 'detail_token' => $detail === null ? null : $token,
                 'detail_confirmations' => $detail === null ? [] : $confirmations,
+                'tabs_zone' => $this->screens->get(Tabs::ROOT) instanceof ParentScreenInterface,
+                'tabs' => $this->tabs($request, $page, $tab ? $screen : null),
+                'pin' => $detail === null ? null : $this->pinned($request, $screen, $path),
             ]),
             'JMonitor — ' . ($detail ?? $page)->screen->label(),
             $this->assets->stylesheets($request),
@@ -117,7 +121,8 @@ final class PageRenderer
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
             'under_modal' => false,
-        ] + ($detail ? ['as_page' => false, 'modal' => Modal::of($page), 'actions' => $actions, 'token' => $token, 'confirmations' => $confirmations] : [])), Response::HTTP_OK, self::HEADERS);
+            'tabs' => $detail ? null : $this->tabs($request, $page),
+        ] + ($detail ? ['as_page' => false, 'pin' => $this->pinned($request, $screen, $path), 'modal' => Modal::of($page), 'actions' => $actions, 'token' => $token, 'confirmations' => $confirmations] : [])), Response::HTTP_OK, self::HEADERS);
     }
 
     private function tabFragment(Request $request, TabScreenInterface $screen, string $path, HostUrlsInterface $urls, bool $hostHeader): Response
@@ -127,9 +132,12 @@ final class PageRenderer
         $display = $this->builder->display();
         $detail = $this->build($request, $screen, true, $storageFailed, $display);
         [$actions, $token, $confirmations] = $this->guarded($request, $screen, $path);
+        $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, true, null, $display);
 
         return new Response($this->twig()->render('@Jmonitor/dashboard/_tab.html.twig', [
-            'page' => $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, true, null, $display),
+            'page' => $page,
+            'tabs' => $this->tabs($request, $page, $screen),
+            'pin' => $this->pinned($request, $screen, $path),
             'urls' => $urls,
             'host_header' => $hostHeader,
             'screens' => $this->availableIds(),
@@ -291,6 +299,38 @@ final class PageRenderer
     private function detailIds(): array
     {
         return array_map(static fn(ScreenInterface $screen): string => $screen->id(), array_values(array_filter($this->screens->available(), $this->isDetail(...))));
+    }
+
+    /** The row of tabs of the page of the Overview, null when no screen leads to the page of a tab. */
+    private function tabs(Request $request, Page $home, ?ScreenInterface $shown = null): ?Tabs
+    {
+        return $this->screens->get(Tabs::ROOT) instanceof ParentScreenInterface ? $home->tabs(Pins::of($request), $shown?->id()) : null;
+    }
+
+    /** Whether the browser keeps the screen as a tab, null when no tab shows it. */
+    private function pinned(Request $request, ScreenInterface $screen, string $path): ?bool
+    {
+        if (!$screen instanceof TabScreenInterface) {
+            $root = $this->screens->get(Tabs::ROOT);
+
+            if (!$screen instanceof DetailScreenInterface || !$root instanceof ParentScreenInterface) {
+                return null;
+            }
+
+            try {
+                $tab = $root->child($screen->id());
+            } catch (\Throwable $e) {
+                $this->logger?->error(sprintf('JMonitor could not tell whether the "%s" screen has a tab: %s', $path, $e->getMessage()), ['exception' => $e]);
+
+                return null;
+            }
+
+            if (!$tab instanceof TabScreenInterface) {
+                return null;
+            }
+        }
+
+        return \in_array($screen->id(), Pins::of($request), true);
     }
 
     private function isDetail(ScreenInterface $screen): bool

@@ -75,6 +75,10 @@
     padding: 0;
 }
 
+.jm--easyadmin .jm-tabs {
+    margin-bottom: var(--ea-sp-16);
+}
+
 .jm--easyadmin .jm-toolbar {
     flex-wrap: nowrap;
     min-width: 0;

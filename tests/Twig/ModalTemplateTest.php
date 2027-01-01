@@ -298,6 +298,23 @@ final class ModalTemplateTest extends TestCase
         static::assertCount(0, $hosted->filter('h1'));
     }
 
+    public function testAScreenThatHasATabIsPinnedByAButtonThatTellsWhatItWillDo(): void
+    {
+        $blocks = [Block::componentHead(new ComponentHead('mysql.main', 'MySQL', 'ok'))];
+        $words = static fn(Crawler $button): array => $button->filter('span')->each(static fn(Crawler $word): string => $word->text() . ($word->attr('hidden') === null ? '' : ' (hidden)'));
+
+        $modal = (new Crawler($this->renderComponent($blocks, ['refresh' => 'Read again now'], pin: false)))->filter('.jm-modal__head');
+
+        static::assertSame(['form', 'button', 'a'], $modal->children()->slice(3)->each(static fn(Crawler $child): string => $child->nodeName()));
+        static::assertSame(['button', 'mysql', 'jm-button jm-modal__action'], [$modal->filter('#jm-modal-action-pin')->attr('type'), $modal->filter('#jm-modal-action-pin')->attr('data-jm-pin'), $modal->filter('#jm-modal-action-pin')->attr('class')]);
+        static::assertSame(['Unpin (hidden)', 'Pin as tab'], $words($modal->filter('#jm-modal-action-pin')));
+
+        $tab = (new Crawler($this->renderComponent($blocks, asPage: true, pin: true)))->filter('.jm-modal__head');
+
+        static::assertSame(['Unpin', 'Pin as tab (hidden)'], $words($tab->filter('button#jm-tab-action-pin[data-jm-pin="mysql"]')));
+        static::assertCount(0, (new Crawler($this->renderComponent($blocks)))->filter('[data-jm-pin]'));
+    }
+
     public function testAnActionThatAsksFirstOpensItsConfirmationWhichHoldsTheForm(): void
     {
         $html = $this->renderComponent([], ['delete' => 'Delete all data'], 'tok<en', ['delete' => new Confirmation('Delete <b>all</b>?', 'Lost <i>for good</i>.', 'Delete')]);
@@ -412,7 +429,7 @@ final class ModalTemplateTest extends TestCase
      * @param array<string, string>       $actions
      * @param array<string, Confirmation> $confirmations
      */
-    private function renderComponent(array $blocks, array $actions = [], ?string $token = null, array $confirmations = [], bool $asPage = false, bool $hostHeader = false): string
+    private function renderComponent(array $blocks, array $actions = [], ?string $token = null, array $confirmations = [], bool $asPage = false, bool $hostHeader = false, ?bool $pin = null): string
     {
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
@@ -430,6 +447,7 @@ final class ModalTemplateTest extends TestCase
             'modals' => [],
             'in_modal' => true,
             'as_page' => $asPage,
+            'pin' => $pin,
             'actions' => $actions,
             'token' => $token,
             'confirmations' => $confirmations,
@@ -461,6 +479,7 @@ final class ModalTemplateTest extends TestCase
             'modals' => ['requests', 'background'],
             'in_modal' => true,
             'as_page' => false,
+            'pin' => null,
             'actions' => [],
             'token' => null,
             'confirmations' => [],
