@@ -4,9 +4,6 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/jmonitor/jmonitor-bundle/tests.yml?branch=3.x&label=tests&style=flat-square)](https://github.com/jmonitor/jmonitor-bundle/actions)
 [![License](https://img.shields.io/github/license/jmonitor/jmonitor-bundle?style=flat-square)](LICENSE)
 
-> [!IMPORTANT]
-> Version 3.0 is not released yet: this page describes the `3.x` branch, which can still change.
-
 A monitoring page for your Symfony application and its stack, installed with Composer and nothing else.
 
 ![The Overview of JMonitor](docs/images/overview.png)
