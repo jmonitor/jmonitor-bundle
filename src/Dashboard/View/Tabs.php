@@ -13,10 +13,12 @@ final class Tabs
     public const ROOT = 'dashboards';
 
     /**
-     * @param list<Tab> $tabs in the order of the stack, those the row hides included
+     * @param list<Tab> $tabs       in the order of the stack, those the row hides included
+     * @param bool      $onOverview no tab is displayed, even one the stack does not show
      */
     public function __construct(
         public readonly array $tabs,
+        public readonly bool $onOverview = true,
     ) {}
 
     /**
@@ -37,18 +39,7 @@ final class Tabs
             }
         }
 
-        return $tabs === [] ? null : new self($tabs);
-    }
-
-    public function onOverview(): bool
-    {
-        foreach ($this->tabs as $tab) {
-            if ($tab->current) {
-                return false;
-            }
-        }
-
-        return true;
+        return $tabs === [] ? null : new self($tabs, $current === null);
     }
 
     /**

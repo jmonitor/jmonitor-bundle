@@ -417,11 +417,11 @@
 
     function showPins() {
         var pins = readPins();
-        var tabs = document.querySelectorAll('[data-jm-tab]');
+        var tabs = document.querySelectorAll('[data-jm-pinnable]');
         var buttons = document.querySelectorAll('[data-jm-pin]');
 
         for (var t = 0; t < tabs.length; t++) {
-            tabs[t].hidden = pins.indexOf(tabs[t].getAttribute('data-jm-tab')) < 0 && !tabs[t].querySelector('[aria-current]');
+            tabs[t].hidden = pins.indexOf(tabs[t].getAttribute('data-jm-pinnable')) < 0 && !tabs[t].querySelector('[aria-current]');
         }
 
         for (var b = 0; b < buttons.length; b++) {
@@ -441,10 +441,10 @@
     }
 
     function isShownAsTab(id) {
-        var tabs = document.querySelectorAll('[data-jm-tab]');
+        var tabs = document.querySelectorAll('[data-jm-pinnable]');
 
         for (var i = 0; i < tabs.length; i++) {
-            if (tabs[i].getAttribute('data-jm-tab') === id) {
+            if (tabs[i].getAttribute('data-jm-pinnable') === id) {
                 return tabs[i].querySelector('[aria-current]') !== null;
             }
         }
@@ -479,7 +479,13 @@
         }
 
         showPins();
+        placeTabsMenu();
     });
+
+    // a browser may keep a cookie a script wrote for a week only: each visit renews it
+    if (readPins().length > 0) {
+        writePins(readPins());
+    }
 
     window.addEventListener('pageshow', function (event) {
         if (event.persisted) {

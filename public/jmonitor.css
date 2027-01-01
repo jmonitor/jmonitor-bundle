@@ -572,6 +572,10 @@ body.jm .jm-header {
     padding: 0 var(--jm-gutter);
 }
 
+.jm-tabs:empty {
+    display: none;
+}
+
 .jm-tabs__row {
     display: flex;
     align-items: center;

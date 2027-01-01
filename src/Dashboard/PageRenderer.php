@@ -84,6 +84,7 @@ final class PageRenderer
                 'detail_actions' => $detail === null ? [] : $actions,
                 'detail_token' => $detail === null ? null : $token,
                 'detail_confirmations' => $detail === null ? [] : $confirmations,
+                'tabs_zone' => $this->screens->get(Tabs::ROOT) instanceof ParentScreenInterface,
                 'tabs' => $this->tabs($request, $page, $tab ? $screen : null),
                 'pin' => $detail === null ? null : $this->pinned($request, $screen, $path),
             ]),

@@ -24,7 +24,7 @@ final class TabsTest extends TestCase
             new Tab('php', 'PHP', 'ok', 'dashboards/php'),
             new Tab('redis', 'Redis', 'bad', 'dashboards/redis', pinned: true),
         ], $tabs->tabs);
-        static::assertTrue($tabs->onOverview());
+        static::assertTrue($tabs->onOverview);
     }
 
     public function testTheTabDisplayedIsCurrentWhetherPinnedOrNot(): void
@@ -33,7 +33,16 @@ final class TabsTest extends TestCase
 
         static::assertNotNull($tabs);
         static::assertSame([[false, false], [false, true], [true, false]], array_map(static fn(Tab $tab): array => [$tab->pinned, $tab->current], $tabs->tabs));
-        static::assertFalse($tabs->onOverview());
+        static::assertFalse($tabs->onOverview);
+    }
+
+    public function testTheOverviewIsNotTheTabDisplayedOnThePageOfAComponentTheStackDoesNotShow(): void
+    {
+        $tabs = Tabs::of(self::stack(), ['redis'], 'nginx');
+
+        static::assertNotNull($tabs);
+        static::assertFalse($tabs->onOverview);
+        static::assertSame([], array_filter($tabs->tabs, static fn(Tab $tab): bool => $tab->current));
     }
 
     public function testAComponentWithoutADetailHasNoTabAndAStackWithoutOneHasNoRow(): void

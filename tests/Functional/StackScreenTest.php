@@ -609,7 +609,7 @@ final class StackScreenTest extends WebTestCase
         $fragment = $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('template[data-jm-slot-content="tabs"]');
 
         static::assertSame(['jm-tab-overview', 'jm-tab-system', 'jm-tab-php', 'jm-tab-symfony'], $fragment->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
-        static::assertSame(['php'], $fragment->filter('[data-jm-tab]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-tab')));
+        static::assertSame(['php'], $fragment->filter('[data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable')));
         static::assertSame(
             $page->filter('a, button')->each(static fn(Crawler $control): string => (string) $control->attr('id')),
             $fragment->filter('a, button')->each(static fn(Crawler $control): string => (string) $control->attr('id')),
@@ -1164,7 +1164,7 @@ final class StackScreenTest extends WebTestCase
     /** @return list<string> the tabs of the components the row shows */
     private static function shownTabs(Crawler $crawler): array
     {
-        return $crawler->filter('nav.jm-tabs [data-jm-tab]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-tab'));
+        return $crawler->filter('nav.jm-tabs [data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable'));
     }
 
     /** @return array{?string, ?string, ?string} what the button pins, then the `hidden` of its two words: `Unpin`, `Pin as tab` */

@@ -560,7 +560,7 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertCount(1, $crawler->filter('#main .jm > nav.jm-tabs + [data-jm-live]'));
         static::assertCount(0, $crawler->filter('.content-header .jm-tabs'));
         static::assertSame(['/admin/jmonitor?period=6h', '/admin/jmonitor/dashboards/php?period=6h'], [$row->filter('#jm-tab-overview')->attr('href'), $row->filter('#jm-tab-php')->attr('href')]);
-        static::assertSame(['php'], $row->filter('[data-jm-tab]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-tab')));
+        static::assertSame(['php'], $row->filter('[data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable')));
 
         $crawler = $client->request('GET', '/admin/jmonitor/dashboards/php');
 

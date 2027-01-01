@@ -5,7 +5,7 @@
     <ul class="jm-tabs__list">
         <li><a class="jm-tabs__item" id="jm-tab-overview" href="{{ urls.page('', period_query) }}"{% if tabs.onOverview %} aria-current="page"{% endif %}><span class="jm-tabs__icon">{{ include('@Jmonitor/dashboard/icon/overview.html.twig', {}, with_context = false) }}</span>Overview</a></li>
 {% for tab in tabs.tabs %}
-        <li data-jm-tab="{{ tab.id }}"{% if not (tab.pinned or tab.current) %} hidden{% endif %}><a class="jm-tabs__item" id="jm-tab-{{ tab.id }}" href="{{ urls.page(tab.path, period_query) }}"{% if tab.current %} aria-current="page"{% endif %}><span class="jm-tabs__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: tab.id}, with_context = false) }}</span>{{ tab.name }}<span class="jm-visually-hidden"> {{ words[tab.tone] }}</span>{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: tab.tone, class: 'jm-tabs__dot'}, with_context = false) }}</a></li>
+        <li data-jm-pinnable="{{ tab.id }}"{% if not (tab.pinned or tab.current) %} hidden{% endif %}><a class="jm-tabs__item" id="jm-tab-{{ tab.id }}" href="{{ urls.page(tab.path, period_query) }}"{% if tab.current %} aria-current="page"{% endif %}><span class="jm-tabs__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: tab.id}, with_context = false) }}</span>{{ tab.name }}<span class="jm-visually-hidden"> {{ words[tab.tone] }}</span>{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: tab.tone, class: 'jm-tabs__dot'}, with_context = false) }}</a></li>
 {% endfor %}
     </ul>
     <div class="jm-tabs__more">
