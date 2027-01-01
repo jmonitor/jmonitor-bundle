@@ -479,7 +479,6 @@
         }
 
         showPins();
-        placeTabsMenu();
     });
 
     // a browser may keep a cookie a script wrote for a week only: each visit renews it
@@ -518,7 +517,15 @@
     }
 
     document.addEventListener('beforetoggle', function (event) {
-        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-tabs-menu]')) {
+        var menu = event.target.matches && event.target.matches('[data-jm-tabs-menu]') ? event.target : null;
+
+        if (!menu) {
+            return;
+        }
+
+        if (event.newState !== 'open') {
+            menu.style.cssText = '';
+        } else if (!menu.style.top) {
             window.requestAnimationFrame(placeTabsMenu);
         }
     }, true);
@@ -1444,7 +1451,7 @@
         var active = document.activeElement;
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
         var popover = slot.querySelector('[popover]');
-        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
+        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop, place: popover.style.cssText } : null;
         var tabs = slot.querySelector('.jm-tabs__list');
         var scrollLeft = tabs ? tabs.scrollLeft : 0;
 
@@ -1466,6 +1473,7 @@
                 toggler.focus({ preventScroll: true });
             }
 
+            popover.style.cssText = opened.place;
             popover.showPopover();
             popover.scrollTop = opened.scrollTop;
         }
