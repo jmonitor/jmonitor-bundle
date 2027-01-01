@@ -520,6 +520,32 @@ final class EasyAdminPageTest extends WebTestCase
         static::assertResponseRedirects('/admin/jmonitor/stack/php');
     }
 
+    public function testAComponentIsAPageUnderEasyAdmin(): void
+    {
+        $client = $this->client(['jmonitor' => ['stack' => self::STACK]]);
+
+        $crawler = $client->request('GET', '/admin/jmonitor/dashboards/php');
+
+        static::assertResponseIsSuccessful();
+        static::assertCount(1, $crawler->filter('body.ea'));
+        static::assertSame(['Monitoring'], [self::titleOf($crawler)]);
+        static::assertCount(1, $crawler->filter('.content-header .page-actions > .jm > .jm-toolbar .jm-period--off'));
+        static::assertCount(1, $crawler->filter('.content-header .page-actions > .jm > .jm-toolbar [data-jm-tv-toggle]'));
+        static::assertSame('/admin/jmonitor/_fragment/dashboards/php', $crawler->filter('#main [data-jm-live]')->attr('data-jm-fragment-url'));
+        static::assertSame(['php', 'PHP'], [$crawler->filter('#main .jm-tabpage > .jm-modal__head')->attr('data-jm-component'), $crawler->filter('#main h2#jm-tab-title')->text()]);
+        static::assertCount(1, $crawler->filter('#main form[action="/admin/jmonitor/_action/dashboards/php"] button#jm-tab-action-refresh'));
+        static::assertCount(0, $crawler->filter('.jm h1, .jm dialog, .jm .jm-stack, #main .jm-toolbar'));
+        foreach (self::urlsOf($crawler->filter('.jm')) as $url) {
+            static::assertStringStartsWith('/admin/jmonitor', $url);
+        }
+
+        static::assertCount(0, $client->request('GET', '/admin/jmonitor/_fragment/dashboards/php')->filter('h1, .jm-toolbar'));
+
+        $client->request('POST', '/admin/jmonitor/_action/dashboards/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
+        static::assertResponseStatusCodeSame(303);
+        static::assertResponseRedirects('/admin/jmonitor/dashboards/php');
+    }
+
     public function testAWebServerShowsUnderEasyAdmin(): void
     {
         $client = $this->client(['jmonitor' => ['stack' => self::STACK], 'fakeWebServer' => 'nginx']);

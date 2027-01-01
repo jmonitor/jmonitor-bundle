@@ -897,6 +897,7 @@
     var sorts = readSorts();
     var resorted = false;
     var tv = null;
+    var plainTv = root.hasAttribute('data-jm-tv-plain');
     var renderedPeriod = document.querySelector('a[data-jm-period][aria-current]');
     var chosenPeriod = null;
 
@@ -1672,10 +1673,10 @@
         moveToTv(document.querySelector('[data-jm-slot="version"]'), head);
         moveToTv(document.querySelector('[data-jm-slot="alerts"]'), head);
         moveToTv(button.closest('.jm-toolbar'), head);
-        pageContent.inert = true;
+        pageContent.inert = !plainTv;
         page.overflow = 'hidden';
         page.scrollbarGutter = 'auto';
-        root.classList.add('jm-tv');
+        root.classList.add(plainTv ? 'jm-full' : 'jm-tv');
         fitTv();
         waitForIdle();
         keepAwake();
@@ -1699,7 +1700,7 @@
         pageContent.inert = false;
         document.documentElement.style.overflow = left.overflow;
         document.documentElement.style.scrollbarGutter = left.gutter;
-        root.classList.remove('jm-tv', 'jm-tv--idle');
+        root.classList.remove('jm-tv', 'jm-full', 'jm-tv--idle');
         root.style.removeProperty('--jm-tv-zoom');
 
         if (left.lock) {
@@ -1733,7 +1734,7 @@
     }
 
     function fitTv() {
-        if (tv) {
+        if (tv && !plainTv) {
             root.style.setProperty('--jm-tv-zoom', Math.min(window.innerWidth / TV_WIDTH, window.innerHeight / TV_HEIGHT).toFixed(4));
         }
     }

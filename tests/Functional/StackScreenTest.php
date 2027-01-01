@@ -313,13 +313,15 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(0, $crawler->filter('.jm-stack, a[href^="/jmonitor/stack"]'));
         static::assertCount(1, $crawler->filter('.jm-toolbar #jm-drawer-configuration'));
 
-        foreach (['/jmonitor/stack', '/jmonitor/stack/php', '/jmonitor/_fragment/stack/php'] as $url) {
+        foreach (['/jmonitor/stack', '/jmonitor/stack/php', '/jmonitor/_fragment/stack/php', '/jmonitor/dashboards', '/jmonitor/dashboards/php', '/jmonitor/_fragment/dashboards/php'] as $url) {
             $client->request('GET', $url);
             static::assertResponseStatusCodeSame(404, $url);
         }
 
-        $client->request('POST', '/jmonitor/_action/stack/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
-        static::assertResponseStatusCodeSame(404);
+        foreach (['stack', 'dashboards'] as $parent) {
+            $client->request('POST', '/jmonitor/_action/' . $parent . '/php', ['action' => 'refresh'], server: self::SAME_ORIGIN);
+            static::assertResponseStatusCodeSame(404, $parent);
+        }
     }
 
     public function testEachComponentHasItsModal(): void
@@ -393,6 +395,119 @@ final class StackScreenTest extends WebTestCase
         $pill = $client->request('GET', '/jmonitor/')->filter('.jm-pill[data-jm-component="symfony"]');
         static::assertSame(['bad', '2 packages have known vulnerabilities'], [$pill->attr('data-jm-verdict'), $pill->attr('title')], 'the pill tells what its modal found');
         static::assertSame($pill->attr('title'), $pill->filter('.jm-visually-hidden')->last()->text());
+    }
+
+    public function testAComponentIsAPageUnderTheTopBarOfTheOverview(): void
+    {
+        $client = $this->client();
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/php?period=6h');
+        $main = $crawler->filter('main#jm-main');
+
+        static::assertResponseStatusCodeSame(200);
+        static::assertSame('JMonitor — PHP', $crawler->filter('title')->text());
+        static::assertCount(0, $crawler->filter('dialog, .jm-stack, .jm-screen, [data-jm-modal-content], [data-jm-modal-body], [data-jm-modal-close], [data-jm-opener]'));
+        static::assertSame('/jmonitor/_fragment/dashboards/php?period=6h', $main->attr('data-jm-fragment-url'));
+        static::assertSame(['php', 'PHP'], [$main->filter('.jm-tabpage > .jm-modal__head')->attr('data-jm-component'), $main->filter('h1#jm-tab-title')->text()]);
+        static::assertSame(['PHP'], $crawler->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $main->filter('form[action="/jmonitor/_action/dashboards/php"] button#jm-tab-action-refresh'));
+        static::assertContains('Config', $main->filter('section.jm-dcard > .jm-card__head > h3.jm-card__title')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(1, $crawler->filter('.jm-header [data-jm-slot="alerts"]'));
+        static::assertCount(1, $main->filter('template[data-jm-slot-content="alerts"]'));
+
+        $period = $crawler->filter('.jm-toolbar .jm-period');
+        $items = $period->filter('.jm-segmented__item');
+
+        static::assertSame('The stack is read live', $period->attr('title'));
+        static::assertGreaterThan(1, $items->count());
+        static::assertCount($items->count(), $period->filter('a[aria-disabled="true"]'));
+        static::assertCount(0, $period->filter('a[href], a[data-jm-period]'));
+        static::assertSame(['6h'], $period->filter('a[aria-current]')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertCount(0, $crawler->filter('.jm-toolbar__note'));
+
+        static::assertCount(1, $crawler->filter('.jm-toolbar [data-jm-tv-toggle]'));
+        static::assertCount(1, $crawler->filter('main[data-jm-tv-plain] > [data-jm-tv-head]'));
+        static::assertCount(0, $client->request('GET', '/jmonitor/')->filter('main[data-jm-tv-plain], .jm-period a[aria-disabled]'));
+    }
+
+    public function testTheDashboardOfTheServerKeepsItsPeriodWhichItsCurvesFollow(): void
+    {
+        $client = $this->client();
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/system?period=6h');
+        $period = $crawler->filter('.jm-toolbar .jm-period');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('jm-period', $period->attr('class'));
+        static::assertCount(0, $period->filter('a[aria-disabled]'));
+        static::assertSame(['6h'], $period->filter('a[aria-current]')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('/jmonitor/dashboards/system?period=24h', $period->filter('a[data-jm-period="24h"]')->attr('href'));
+        static::assertSame('/jmonitor/_fragment/dashboards/system?period=6h', $crawler->filter('main#jm-main')->attr('data-jm-fragment-url'));
+    }
+
+    public function testTheFragmentOfADashboardIsItsFrameAndWhatTheTopBarTells(): void
+    {
+        $client = $this->client();
+
+        $client->request('GET', '/jmonitor/_fragment/dashboards/php');
+        $html = (string) $client->getResponse()->getContent();
+
+        static::assertResponseIsSuccessful();
+        static::assertStringNotContainsString('<html', $html);
+        $fragment = new Crawler($html);
+        static::assertCount(1, $fragment->filter('.jm-tabpage > .jm-modal__head[data-jm-component="php"]'));
+        static::assertSame(['PHP'], $fragment->filter('h1')->each(static fn(Crawler $title): string => $title->text()));
+        static::assertCount(0, $fragment->filter('.jm-screen, .jm-stack, [data-jm-modal-content], [data-jm-modal-body], [data-jm-modal-close]'));
+        static::assertCount(1, $fragment->filter('template[data-jm-slot-content="alerts"]'));
+    }
+
+    public function testADashboardIsReadAgainAndComesBackToItsPage(): void
+    {
+        $client = $this->client();
+
+        $client->request('POST', '/jmonitor/_action/dashboards/php', ['action' => 'refresh', 'period' => '6h'], server: self::SAME_ORIGIN);
+        static::assertResponseStatusCodeSame(303);
+        static::assertResponseRedirects('/jmonitor/dashboards/php?period=6h');
+
+        $client->request('POST', '/jmonitor/_action/dashboards/php', ['action' => 'refresh'], server: ['HTTP_SEC_FETCH_SITE' => 'cross-site']);
+        static::assertResponseStatusCodeSame(403);
+
+        $client->request('POST', '/jmonitor/_action/dashboards/php', ['action' => 'forget'], server: self::SAME_ORIGIN);
+        static::assertResponseStatusCodeSame(404);
+    }
+
+    public function testOnlyADetectedComponentHasADashboard(): void
+    {
+        $client = $this->client(['fakeWebServer' => 'nginx']);
+        $client->disableReboot();
+        self::answerCommands($client);
+
+        foreach (['/jmonitor/dashboards/nginx' => 200, '/jmonitor/dashboards/apache' => 404, '/jmonitor/_fragment/dashboards/apache' => 404, '/jmonitor/dashboards/memcached' => 404, '/jmonitor/dashboards/php/x' => 404] as $url => $status) {
+            $client->request('GET', $url, server: self::NGINX);
+            static::assertResponseStatusCodeSame($status, $url);
+        }
+
+        $client->request('POST', '/jmonitor/_action/dashboards/apache', ['action' => 'refresh'], server: self::NGINX + self::SAME_ORIGIN);
+        static::assertResponseStatusCodeSame(404);
+
+        static::assertCount(1, $client->request('GET', '/jmonitor/dashboards', server: self::NGINX)->filter('.jm-stack'), 'the address of the dashboards is the Overview');
+    }
+
+    public function testTheConnectionsOfADashboardLeadToItsPage(): void
+    {
+        $client = $this->client(['connections' => self::twoConnections()]);
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/mysql?connection=reports');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('/jmonitor/_fragment/dashboards/mysql?connection=reports', $crawler->filter('main#jm-main')->attr('data-jm-fragment-url'));
+        static::assertSame(
+            ['/jmonitor/dashboards/mysql?connection=main', '/jmonitor/dashboards/mysql?connection=reports'],
+            $crawler->filter('.jm-instances__item')->each(static fn(Crawler $item): string => (string) $item->attr('href')),
+        );
+        static::assertSame(['reports'], $crawler->filter('.jm-instances__item[aria-current] .jm-instances__name')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('/jmonitor/_action/dashboards/mysql', $crawler->filter('form.jm-modal__action')->attr('action'));
+        static::assertSame('reports', $crawler->filter('form.jm-modal__action input[name="connection"]')->attr('value'));
     }
 
     public function testUnknownDetailsAreNotFound(): void

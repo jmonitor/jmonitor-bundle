@@ -19,7 +19,7 @@
     </div>
 </{{ header }}>
 {% endif %}
-<{{ main }} id="jm-main" class="jm-main" data-jm-live data-jm-fragment-url="{{ urls.fragment(path, page.query) }}">
+<{{ main }} id="jm-main" class="jm-main" data-jm-live data-jm-fragment-url="{{ as_page ? urls.fragment(detail_path, detail.query) : urls.fragment(path, page.query) }}"{% if as_page %} data-jm-tv-plain{% endif %}>
 {% if tv %}
     <div class="jm-tv__head" data-jm-tv-head>
         {{ include('@Jmonitor/dashboard/_logo.html.twig', {class: 'jm-tv__logo'}, with_context = false) }}
@@ -27,7 +27,11 @@
     </div>
 {% endif %}
     <div data-jm-content>
+{% if as_page %}
+        {{ include('@Jmonitor/dashboard/_tab.html.twig') }}
+{% else %}
         {{ include('@Jmonitor/dashboard/_screen.html.twig', {under_modal: detail is not null}) }}
+{% endif %}
     </div>
 {% if standalone and tv %}
     <div class="jm-wide" data-jm-wide hidden>
@@ -39,7 +43,7 @@
 {% set page_url = urls.page('', page.period ? {period: page.period.label} : {}) %}
 <dialog class="jm-modal" id="jm-modal" aria-labelledby="jm-modal-title" data-jm-dialog data-jm-page-url="{{ page_url }}" data-jm-page-title="JMonitor — {{ page.screen.label }}"{% if detail %} open{% endif %}>
 {% if detail %}
-    {{ include('@Jmonitor/dashboard/_modal.html.twig', {page: detail, modal: modal, path: detail_path, in_modal: true, actions: detail_actions, token: detail_token, confirmations: detail_confirmations}) }}
+    {{ include('@Jmonitor/dashboard/_modal.html.twig', {page: detail, modal: modal, path: detail_path, in_modal: true, as_page: false, actions: detail_actions, token: detail_token, confirmations: detail_confirmations}) }}
 {% endif %}
 </dialog>
 <a class="jm-modal__veil" href="{{ page_url }}" tabindex="-1" aria-hidden="true"></a>

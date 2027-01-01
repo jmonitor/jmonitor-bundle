@@ -46,6 +46,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
 
     /**
      * @param ContainerInterface $services gives StackReaderInterface and StackChecks under their class names
+     * @param ?string            $path     the address its links lead to, when it is not shown at its own
      */
     public function __construct(
         private readonly Component $component,
@@ -53,6 +54,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         ContainerInterface $services,
         private readonly CardBuilder $cards,
         ClockInterface $clock,
+        private readonly ?string $path = null,
     ) {
         $this->parts = new StackScreenParts($services, $clock);
     }
@@ -85,6 +87,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     public function isAvailable(): bool
     {
         return true;
+    }
+
+    public function readsPeriod(): bool
+    {
+        return $this->detail instanceof ServerDetail;
     }
 
     public function actions(): array
@@ -273,7 +280,7 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
     {
         $item = fn(InstanceState $instance, ?string $detail, bool $current): InstanceNavItem => new InstanceNavItem(
             $instance->id ?? $this->component->label(),
-            StackScreenParts::path($this->component),
+            $this->path ?? StackScreenParts::path($this->component),
             $instance->id === null ? [] : [ScreenRequest::INSTANCE => $instance->id],
             $current,
             $detail,

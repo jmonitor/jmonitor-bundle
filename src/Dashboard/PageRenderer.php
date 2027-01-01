@@ -40,14 +40,15 @@ final class PageRenderer
         [$screen, $path] = $this->resolve($path);
         $rest = self::query($request, 'rest') === '1';
         $detail = null;
+        $tab = $screen instanceof TabScreenInterface;
 
-        if ($this->isDetail($screen)) {
+        if ($tab || $this->isDetail($screen)) {
             $home = $this->screens->default();
             $storageFailed = $this->flushFor($home, $screen);
             $display = $this->builder->display();
             $detail = $this->build($request, $screen, $rest, $storageFailed, $display);
-            $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display, !$rest);
-            $shown = '';
+            $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display, !$tab && !$rest);
+            $shown = $tab ? $path : '';
         } else {
             $deferred = !$rest && $screen instanceof OverviewScreen;
             $page = $this->build($request, $screen, $rest, !$deferred && $this->flushFor($screen), deferred: $deferred);
@@ -66,6 +67,7 @@ final class PageRenderer
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
             'tv' => $page->screen instanceof OverviewScreen,
+            'period_off' => $screen instanceof TabScreenInterface && !$screen->readsPeriod(),
         ];
 
         return new PageContent(
@@ -73,7 +75,8 @@ final class PageRenderer
                 'standalone' => $standalone,
                 'host_header' => $hostHeader,
                 'in_modal' => false,
-                'hosts_modal' => $page->screen === $this->screens->default(),
+                'as_page' => $tab,
+                'hosts_modal' => !$tab && $page->screen === $this->screens->default(),
                 'detail' => $detail,
                 'modal' => $detail === null ? null : Modal::of($detail),
                 'detail_path' => $detail === null ? null : $path,
@@ -95,6 +98,11 @@ final class PageRenderer
     {
         $twig = $this->twig();
         [$screen, $path] = $this->resolve($path);
+
+        if ($screen instanceof TabScreenInterface) {
+            return $this->tabFragment($request, $screen, $path, $urls, $hostHeader);
+        }
+
         $cards = self::query($request, 'cards') === '1' && $screen instanceof OverviewScreen;
         $page = $this->build($request, $screen, !$cards, $this->flushFor($screen), cardSorts: self::cardSorts($request));
         $detail = $this->isDetail($screen);
@@ -109,7 +117,30 @@ final class PageRenderer
             'modals' => $this->detailIds(),
             'in_modal' => $detail,
             'under_modal' => false,
-        ] + ($detail ? ['modal' => Modal::of($page), 'actions' => $actions, 'token' => $token, 'confirmations' => $confirmations] : [])), Response::HTTP_OK, self::HEADERS);
+        ] + ($detail ? ['as_page' => false, 'modal' => Modal::of($page), 'actions' => $actions, 'token' => $token, 'confirmations' => $confirmations] : [])), Response::HTTP_OK, self::HEADERS);
+    }
+
+    private function tabFragment(Request $request, TabScreenInterface $screen, string $path, HostUrlsInterface $urls, bool $hostHeader): Response
+    {
+        $home = $this->screens->default();
+        $storageFailed = $this->flushFor($home, $screen);
+        $display = $this->builder->display();
+        $detail = $this->build($request, $screen, true, $storageFailed, $display);
+        [$actions, $token, $confirmations] = $this->guarded($request, $screen, $path);
+
+        return new Response($this->twig()->render('@Jmonitor/dashboard/_tab.html.twig', [
+            'page' => $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, true, null, $display),
+            'urls' => $urls,
+            'host_header' => $hostHeader,
+            'screens' => $this->availableIds(),
+            'modals' => $this->detailIds(),
+            'detail' => $detail,
+            'modal' => Modal::of($detail),
+            'detail_path' => $path,
+            'detail_actions' => $actions,
+            'detail_token' => $token,
+            'detail_confirmations' => $confirmations,
+        ]), Response::HTTP_OK, self::HEADERS);
     }
 
     public function action(Request $request, string $path, HostUrlsInterface $urls): Response
