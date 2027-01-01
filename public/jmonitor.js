@@ -502,17 +502,22 @@
         }
 
         var rect = toggler.getBoundingClientRect();
-        var page = document.documentElement;
-        var left = rect.left;
 
-        menu.style.width = '';
+        // pinning moves the button along the row: the open menu stays under the pointer
+        if (!menu.style.left) {
+            var page = document.documentElement;
+            var left = rect.left;
 
-        if (window.matchMedia(NARROW).matches) {
-            left = row.getBoundingClientRect().left;
-            menu.style.width = row.offsetWidth + 'px';
+            menu.style.width = '';
+
+            if (window.matchMedia(NARROW).matches) {
+                left = row.getBoundingClientRect().left;
+                menu.style.width = row.offsetWidth + 'px';
+            }
+
+            menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
         }
 
-        menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
         menu.style.top = Math.round(window.scrollY + rect.bottom + 8) + 'px';
     }
 
@@ -523,14 +528,22 @@
             return;
         }
 
-        if (event.newState !== 'open') {
-            menu.style.cssText = '';
-        } else if (!menu.style.top) {
+        if (event.newState === 'open') {
             window.requestAnimationFrame(placeTabsMenu);
+        } else {
+            menu.style.cssText = '';
         }
     }, true);
 
-    window.addEventListener('resize', placeTabsMenu);
+    window.addEventListener('resize', function () {
+        var menu = document.querySelector('[data-jm-tabs-menu]');
+
+        if (menu) {
+            menu.style.left = '';
+        }
+
+        placeTabsMenu();
+    });
 
     var tipOpener = null;
 
