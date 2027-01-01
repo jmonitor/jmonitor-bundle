@@ -479,7 +479,6 @@
         }
 
         showPins();
-        placeTabsMenu();
     });
 
     // a browser may keep a cookie a script wrote for a week only: each visit renews it
@@ -503,27 +502,48 @@
         }
 
         var rect = toggler.getBoundingClientRect();
-        var page = document.documentElement;
-        var left = rect.left;
 
-        menu.style.width = '';
+        // pinning moves the button along the row: the open menu stays under the pointer
+        if (!menu.style.left) {
+            var page = document.documentElement;
+            var left = rect.left;
 
-        if (window.matchMedia(NARROW).matches) {
-            left = row.getBoundingClientRect().left;
-            menu.style.width = row.offsetWidth + 'px';
+            menu.style.width = '';
+
+            if (window.matchMedia(NARROW).matches) {
+                left = row.getBoundingClientRect().left;
+                menu.style.width = row.offsetWidth + 'px';
+            }
+
+            menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
         }
 
-        menu.style.left = Math.round(window.scrollX + Math.max(8, Math.min(left, page.clientWidth - 8 - menu.offsetWidth))) + 'px';
         menu.style.top = Math.round(window.scrollY + rect.bottom + 8) + 'px';
     }
 
     document.addEventListener('beforetoggle', function (event) {
-        if (event.newState === 'open' && event.target.matches && event.target.matches('[data-jm-tabs-menu]')) {
+        var menu = event.target.matches && event.target.matches('[data-jm-tabs-menu]') ? event.target : null;
+
+        if (!menu) {
+            return;
+        }
+
+        if (event.newState === 'open') {
             window.requestAnimationFrame(placeTabsMenu);
+        } else {
+            menu.style.cssText = '';
         }
     }, true);
 
-    window.addEventListener('resize', placeTabsMenu);
+    window.addEventListener('resize', function () {
+        var menu = document.querySelector('[data-jm-tabs-menu]');
+
+        if (menu) {
+            menu.style.left = '';
+        }
+
+        placeTabsMenu();
+    });
 
     var tipOpener = null;
 
@@ -1444,7 +1464,7 @@
         var active = document.activeElement;
         var focused = active && slot.contains(active) ? { id: active.id || null, href: active.getAttribute('href') } : null;
         var popover = slot.querySelector('[popover]');
-        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop } : null;
+        var opened = popover && isOpen(popover) ? { id: popover.id, scrollTop: popover.scrollTop, place: popover.style.cssText } : null;
         var tabs = slot.querySelector('.jm-tabs__list');
         var scrollLeft = tabs ? tabs.scrollLeft : 0;
 
@@ -1466,6 +1486,7 @@
                 toggler.focus({ preventScroll: true });
             }
 
+            popover.style.cssText = opened.place;
             popover.showPopover();
             popover.scrollTop = opened.scrollTop;
         }

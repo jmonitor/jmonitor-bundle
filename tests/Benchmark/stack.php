@@ -668,7 +668,7 @@ if (!is_string($mysqlUrl) || $mysqlUrl === '') {
     echo "MySQL measures skipped: JMONITOR_TEST_MYSQL_URL is not set\n";
     (new Filesystem())->remove($dirs);
 
-    exit;
+    exit();
 }
 
 $stackConfig = ['stack' => ['end_of_life' => false, 'symfony' => ['flex' => false, 'advisories' => false]]];
