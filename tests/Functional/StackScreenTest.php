@@ -430,6 +430,21 @@ final class StackScreenTest extends WebTestCase
         static::assertCount(0, $client->request('GET', '/jmonitor/')->filter('main[data-jm-tv-plain], .jm-period a[aria-disabled]'));
     }
 
+    public function testTheDashboardOfTheServerKeepsItsPeriodWhichItsCurvesFollow(): void
+    {
+        $client = $this->client();
+
+        $crawler = $client->request('GET', '/jmonitor/dashboards/system?period=6h');
+        $period = $crawler->filter('.jm-toolbar .jm-period');
+
+        static::assertResponseIsSuccessful();
+        static::assertSame('jm-period', $period->attr('class'));
+        static::assertCount(0, $period->filter('a[aria-disabled]'));
+        static::assertSame(['6h'], $period->filter('a[aria-current]')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertSame('/jmonitor/dashboards/system?period=24h', $period->filter('a[data-jm-period="24h"]')->attr('href'));
+        static::assertSame('/jmonitor/_fragment/dashboards/system?period=6h', $crawler->filter('main#jm-main')->attr('data-jm-fragment-url'));
+    }
+
     public function testTheFragmentOfADashboardIsItsFrameAndWhatTheTopBarTells(): void
     {
         $client = $this->client();

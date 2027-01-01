@@ -89,6 +89,11 @@ final class ComponentScreen implements BlockScreenInterface, ActionScreenInterfa
         return true;
     }
 
+    public function readsPeriod(): bool
+    {
+        return $this->detail instanceof ServerDetail;
+    }
+
     public function actions(): array
     {
         return ['refresh' => StackScreenParts::READ_AGAIN];

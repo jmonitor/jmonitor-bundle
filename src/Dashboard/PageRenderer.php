@@ -48,7 +48,7 @@ final class PageRenderer
             $display = $this->builder->display();
             $detail = $this->build($request, $screen, $rest, $storageFailed, $display);
             $page = $this->builder->create($home, self::query($request, 'period'), null, null, $storageFailed, false, null, $display, !$tab && !$rest);
-            $shown = '';
+            $shown = $tab ? $path : '';
         } else {
             $deferred = !$rest && $screen instanceof OverviewScreen;
             $page = $this->build($request, $screen, $rest, !$deferred && $this->flushFor($screen), deferred: $deferred);
@@ -67,7 +67,7 @@ final class PageRenderer
             'screens' => $this->availableIds(),
             'modals' => $this->detailIds(),
             'tv' => $page->screen instanceof OverviewScreen,
-            'period_off' => $tab,
+            'period_off' => $screen instanceof TabScreenInterface && !$screen->readsPeriod(),
         ];
 
         return new PageContent(

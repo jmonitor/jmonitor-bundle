@@ -6591,8 +6591,7 @@ body.jm .jm-full {
     margin-left: auto;
 }
 
-.jm-tv .jm-raised__list,
-.jm-full .jm-raised__list {
+.jm-tv .jm-raised__list {
     width: min(400px, calc((100vw - 32px) / max(1, var(--jm-tv-zoom, 1))));
     max-height: calc((100dvh - var(--jm-raised-top, 64px) - 16px) / max(1, var(--jm-tv-zoom, 1)));
     transform: scale(max(1, var(--jm-tv-zoom, 1)));

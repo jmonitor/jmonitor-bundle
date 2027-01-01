@@ -38,6 +38,11 @@ final class ComponentTab implements BlockScreenInterface, ActionScreenInterface,
         return $this->detail->isAvailable();
     }
 
+    public function readsPeriod(): bool
+    {
+        return $this->detail->readsPeriod();
+    }
+
     public function actions(): array
     {
         return $this->detail->actions();

@@ -1734,10 +1734,8 @@
     }
 
     function fitTv() {
-        if (tv) {
-            var wide = window.innerWidth / TV_WIDTH;
-
-            root.style.setProperty('--jm-tv-zoom', (plainTv ? Math.max(1, wide) : Math.min(wide, window.innerHeight / TV_HEIGHT)).toFixed(4));
+        if (tv && !plainTv) {
+            root.style.setProperty('--jm-tv-zoom', Math.min(window.innerWidth / TV_WIDTH, window.innerHeight / TV_HEIGHT).toFixed(4));
         }
     }
 
