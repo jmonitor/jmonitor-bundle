@@ -6,4 +6,7 @@
 {% if page.drawer %}
 <template data-jm-slot-content="drawer">{{ include('@Jmonitor/dashboard/_drawer_content.html.twig', {drawer: page.drawer}, with_context = false) }}</template>
 {% endif %}
+{% if tabs %}
+<template data-jm-slot-content="tabs">{{ include('@Jmonitor/dashboard/_tabs.html.twig', {tabs: tabs, period: page.period, urls: urls}, with_context = false) }}</template>
+{% endif %}
 {% endautoescape %}

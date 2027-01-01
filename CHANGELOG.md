@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- A component of the stack also opens as a page of its own, at `/jmonitor/dashboards/<component>`, TV mode included.
+- Tabs: a component of the stack is pinned as a tab, a page of its own beside the Overview, from the `+` of the row of tabs or from its details. TV mode works on a tab too.
 
 ## [3.0.0] - 2027-01-01
 

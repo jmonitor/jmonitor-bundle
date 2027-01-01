@@ -770,6 +770,7 @@ final class TemplatesTest extends TestCase
             'background-commands' => $line,
             'clock' => $line,
             'late' => $line,
+            'overview' => $line,
             'recurrence' => $line,
             'preferences' => $line,
             'configuration' => $line,
@@ -3381,7 +3382,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false, 'period_off' => false, 'as_page' => false]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false, 'period_off' => false, 'as_page' => false, 'tabs' => null, 'pin' => null]);
     }
 
     private function page(ScreenView $view): Page

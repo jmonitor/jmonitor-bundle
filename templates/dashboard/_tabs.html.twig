@@ -1,0 +1,23 @@
+{% autoescape 'html' %}
+{% set words = {ok: 'Healthy', warn: 'Warning', bad: 'Critical', unknown: 'Unknown'} %}
+{% set period_query = period ? {period: period.label} : {} %}
+<div class="jm-tabs__row">
+    <ul class="jm-tabs__list">
+        <li><a class="jm-tabs__item" id="jm-tab-overview" href="{{ urls.page('', period_query) }}"{% if tabs.onOverview %} aria-current="page"{% endif %}><span class="jm-tabs__icon">{{ include('@Jmonitor/dashboard/icon/overview.html.twig', {}, with_context = false) }}</span>Overview</a></li>
+{% for tab in tabs.tabs %}
+        <li data-jm-tab="{{ tab.id }}"{% if not (tab.pinned or tab.current) %} hidden{% endif %}><a class="jm-tabs__item" id="jm-tab-{{ tab.id }}" href="{{ urls.page(tab.path, period_query) }}"{% if tab.current %} aria-current="page"{% endif %}><span class="jm-tabs__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: tab.id}, with_context = false) }}</span>{{ tab.name }}<span class="jm-visually-hidden"> {{ words[tab.tone] }}</span>{{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: tab.tone, class: 'jm-tabs__dot'}, with_context = false) }}</a></li>
+{% endfor %}
+    </ul>
+    <div class="jm-tabs__more">
+        <button type="button" class="jm-toolbar__icon jm-tabs__add" id="jm-tabs-add" popovertarget="jm-tabs-menu" aria-label="Pin a screen as a tab" title="Pin a screen as a tab"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
+        <div class="jm-tabmenu" id="jm-tabs-menu" popover aria-labelledby="jm-tabs-menu-title" data-jm-tabs-menu>
+            <div class="jm-tabmenu__title" id="jm-tabs-menu-title">Pin as a tab</div>
+            <ul class="jm-tabmenu__list">
+{% for tab in tabs.tabs %}
+                <li><button type="button" class="jm-tabmenu__row" id="jm-tabs-pin-{{ tab.id }}" role="switch" aria-checked="{{ tab.pinned ? 'true' : 'false' }}" data-jm-pin="{{ tab.id }}"><span class="jm-tabmenu__icon">{{ include('@Jmonitor/dashboard/_icon.html.twig', {name: tab.id}, with_context = false) }}</span><span class="jm-tabmenu__name">{{ tab.name }}</span><span class="jm-switch" aria-hidden="true"><span class="jm-switch__thumb"></span></span></button></li>
+{% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endautoescape %}

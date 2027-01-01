@@ -83,6 +83,9 @@
         </div>
 {% endif %}
 {% endfor %}
+{% if pin is not null %}
+        <button type="button" class="jm-button jm-modal__action" id="{{ named }}-action-pin" data-jm-pin="{{ page.screen.id }}"><span data-jm-pinned{% if not pin %} hidden{% endif %}>Unpin</span><span data-jm-unpinned{% if pin %} hidden{% endif %}>Pin as tab</span></button>
+{% endif %}
 {% if not as_page %}
         <a class="jm-modal__close" id="jm-modal-close" href="{{ urls.page('', period_query) }}" data-jm-modal-close aria-label="Close" autofocus><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></a>
 {% endif %}

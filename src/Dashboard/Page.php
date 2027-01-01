@@ -15,6 +15,7 @@ use Jmonitor\JmonitorBundle\Dashboard\View\Section;
 use Jmonitor\JmonitorBundle\Dashboard\View\Sheets;
 use Jmonitor\JmonitorBundle\Dashboard\View\StackGlance;
 use Jmonitor\JmonitorBundle\Dashboard\View\Table;
+use Jmonitor\JmonitorBundle\Dashboard\View\Tabs;
 use Jmonitor\JmonitorBundle\Dashboard\View\Version;
 
 final class Page
@@ -68,6 +69,23 @@ final class Page
         }
 
         return Alerts::of($alerts);
+    }
+
+    /**
+     * The row of tabs its stack gives, null when it shows no stack or none of its components has a page
+     *
+     * @param list<string> $pinned  the ids the browser keeps as tabs
+     * @param ?string      $current the id of the tab displayed, null on this page
+     */
+    public function tabs(array $pinned, ?string $current = null): ?Tabs
+    {
+        foreach ($this->blocks as $block) {
+            if ($block->content instanceof StackGlance) {
+                return Tabs::of($block->content, $pinned, $current);
+            }
+        }
+
+        return null;
     }
 
     public function state(): string
