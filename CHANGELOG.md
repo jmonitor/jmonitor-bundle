@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- A component of the stack also opens as a page of its own, at `/jmonitor/dashboards/<component>`, TV mode included.
+
 ## [3.0.0] - 2027-01-01
 
 3.0 starts afresh: see the [README](README.md) for what it does and, coming from 2.x, [UPGRADE-3.0.md](UPGRADE-3.0.md).

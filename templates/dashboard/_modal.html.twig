@@ -32,11 +32,13 @@
         </ul>
     </section>
 {% endset %}
-<div class="jm-modal__frame{{ modal.wide ? ' jm-modal__frame--wide' }}" data-jm-modal-content="{{ page.screen.id }}" data-jm-opener="{{ head ? 'jm-component-' ~ page.screen.id : (page.screen.id == 'jmonitor' ? 'jm-version-open' : 'jm-digest-' ~ page.screen.id ~ '-open') }}" data-jm-fragment-url="{{ urls.fragment(path, here) }}" data-jm-title="JMonitor — {{ page.screen.label }}" data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
+{% set named = as_page ? 'jm-tab' : 'jm-modal' %}
+{% set heading = as_page and not host_header ? 'h1' : 'h2' %}
+<div class="jm-modal__frame{{ modal.wide ? ' jm-modal__frame--wide' }}{{ as_page ? ' jm-tabpage' }}"{% if not as_page %} data-jm-modal-content="{{ page.screen.id }}" data-jm-opener="{{ head ? 'jm-component-' ~ page.screen.id : (page.screen.id == 'jmonitor' ? 'jm-version-open' : 'jm-digest-' ~ page.screen.id ~ '-open') }}" data-jm-fragment-url="{{ urls.fragment(path, here) }}" data-jm-title="JMonitor — {{ page.screen.label }}"{% endif %} data-jm-state="{{ page.state }}"{% if page.reading %} data-jm-reading{% endif %}>
     <div class="jm-modal__head"{% if head %} data-jm-component="{{ head.id }}" data-jm-verdict="{{ head.verdict }}"{% if head.readAt is not null %} data-jm-read-at="{{ head.readAt }}"{% endif %}{% if head.reading %} data-jm-reading{% endif %}{% endif %}>
         <span class="jm-visually-hidden">{{ words[modal.tone] }}</span>
         {{ include('@Jmonitor/dashboard/_dot.html.twig', {tone: modal.tone, class: null}, with_context = false) }}
-        <h2 class="jm-modal__title" id="jm-modal-title">{{ head ? head.name : page.screen.label }}</h2>
+        <{{ heading }} class="jm-modal__title" id="{{ named }}-title">{{ head ? head.name : page.screen.label }}</{{ heading }}>
 {% if head %}
 {% set notes = [head.version, head.address]|filter(note => note is not null)|merge(head.notes)|merge(head.reading ? ['Reading…'] : []) %}
 {% if notes is not empty %}
@@ -61,29 +63,31 @@
             <input type="hidden" name="token" value="{{ token }}">
 {% endif %}
 {% if confirmation is null %}
-            <button type="submit" class="jm-button" id="jm-modal-action-{{ name }}">{{ label }}</button>
+            <button type="submit" class="jm-button" id="{{ named }}-action-{{ name }}">{{ label }}</button>
 {% else %}
-            <button type="submit" class="jm-button jm-button--danger" id="jm-modal-confirm-{{ name }}-run">{{ confirmation.button }}</button>
+            <button type="submit" class="jm-button jm-button--danger" id="{{ named }}-confirm-{{ name }}-run">{{ confirmation.button }}</button>
 {% endif %}
         </form>
 {% endset %}
 {% if confirmation is null %}
 {{ form }}
 {% else %}
-        <button type="button" class="jm-button jm-button--danger jm-modal__action" id="jm-modal-action-{{ name }}" popovertarget="jm-modal-confirm-{{ name }}">{{ label }}</button>
-        <div class="jm-confirm" id="jm-modal-confirm-{{ name }}" popover role="alertdialog" aria-labelledby="jm-modal-confirm-{{ name }}-title" aria-describedby="jm-modal-confirm-{{ name }}-text" data-jm-confirm>
-            <h3 class="jm-confirm__title" id="jm-modal-confirm-{{ name }}-title">{{ confirmation.title }}</h3>
-            <div class="jm-confirm__text" id="jm-modal-confirm-{{ name }}-text">{{ confirmation.text }}</div>
+        <button type="button" class="jm-button jm-button--danger jm-modal__action" id="{{ named }}-action-{{ name }}" popovertarget="{{ named }}-confirm-{{ name }}">{{ label }}</button>
+        <div class="jm-confirm" id="{{ named }}-confirm-{{ name }}" popover role="alertdialog" aria-labelledby="{{ named }}-confirm-{{ name }}-title" aria-describedby="{{ named }}-confirm-{{ name }}-text" data-jm-confirm>
+            <h3 class="jm-confirm__title" id="{{ named }}-confirm-{{ name }}-title">{{ confirmation.title }}</h3>
+            <div class="jm-confirm__text" id="{{ named }}-confirm-{{ name }}-text">{{ confirmation.text }}</div>
             <div class="jm-confirm__buttons">
-                <button type="button" class="jm-button" popovertarget="jm-modal-confirm-{{ name }}" popovertargetaction="hide" autofocus>Cancel</button>
+                <button type="button" class="jm-button" popovertarget="{{ named }}-confirm-{{ name }}" popovertargetaction="hide" autofocus>Cancel</button>
 {{ form }}
             </div>
         </div>
 {% endif %}
 {% endfor %}
+{% if not as_page %}
         <a class="jm-modal__close" id="jm-modal-close" href="{{ urls.page('', period_query) }}" data-jm-modal-close aria-label="Close" autofocus><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></a>
+{% endif %}
     </div>
-    <div class="jm-modal__body{{ aside and modal.main is not empty ? ' jm-modal__body--split' }}" data-jm-modal-body>
+    <div class="jm-modal__body{{ aside and modal.main is not empty ? ' jm-modal__body--split' }}"{% if not as_page %} data-jm-modal-body{% endif %}>
 {% if modal.instances is not null %}
         <div class="jm-modal__nav">
             {{ include('@Jmonitor/dashboard/block/instances.html.twig', {block: {content: modal.instances}, in_modal: true}) }}

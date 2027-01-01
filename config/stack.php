@@ -28,6 +28,7 @@ use Jmonitor\JmonitorBundle\Stack\Detection\SystemDetector;
 use Jmonitor\JmonitorBundle\Stack\Read\LocalStackReader;
 use Jmonitor\JmonitorBundle\Stack\Read\StackReaderInterface;
 use Jmonitor\JmonitorBundle\Stack\Screen\CardBuilder;
+use Jmonitor\JmonitorBundle\Stack\Screen\DashboardsScreen;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\ApacheDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\FrankenPhpDetail;
 use Jmonitor\JmonitorBundle\Stack\Screen\Detail\MysqlDetail;
@@ -242,4 +243,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
             ]),
         ])
         ->tag('jmonitor.screen', ['priority' => 10]);
+
+    $services->set(DashboardsScreen::class)
+        ->args([service(StackScreen::class), service_locator([ComponentRegistry::class => service(ComponentRegistry::class)])])
+        ->tag('jmonitor.screen', ['priority' => 5]);
 };

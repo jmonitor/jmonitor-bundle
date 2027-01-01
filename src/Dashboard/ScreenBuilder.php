@@ -112,7 +112,7 @@ final class ScreenBuilder
 
         $query = $instance === null ? [] : [ScreenRequest::INSTANCE => $instance];
 
-        if ($screen instanceof DetailScreenInterface && $period === null && $asked !== null && $this->period($asked)->label() === $asked) {
+        if (($screen instanceof DetailScreenInterface || $screen instanceof TabScreenInterface) && $period === null && $asked !== null && $this->period($asked)->label() === $asked) {
             $query = ['period' => $asked] + $query;
         }
 

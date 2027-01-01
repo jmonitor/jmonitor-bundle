@@ -1,0 +1,4 @@
+{% autoescape 'html' %}
+{{ include('@Jmonitor/dashboard/_modal.html.twig', {page: detail, modal: modal, path: detail_path, in_modal: true, as_page: true, actions: detail_actions, token: detail_token, confirmations: detail_confirmations}) }}
+{{ include('@Jmonitor/dashboard/_slots.html.twig', {page: page, urls: urls, screens: screens, modals: modals}, with_context = false) }}
+{% endautoescape %}

@@ -1,6 +1,17 @@
 {% autoescape 'html' %}
 <div class="jm-toolbar">
-    {% if page.period %}
+    {% if period_off and page.period %}
+        <nav class="jm-period jm-period--off" aria-label="Period" title="The stack is read live">
+            <ul class="jm-segmented">
+                {% for period in periods %}
+                    <li>
+                        <a class="jm-segmented__item{{ period == page.period ? ' is-active' }}" role="link" aria-disabled="true"
+                           {% if period == page.period %}aria-current="true"{% endif %}>{{ period.label }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    {% elseif page.period %}
         <nav class="jm-period" aria-label="Period">
             <ul class="jm-segmented">
                 {% for period in periods %}

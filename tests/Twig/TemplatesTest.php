@@ -694,6 +694,22 @@ final class TemplatesTest extends TestCase
         static::assertCount(0, $hosted->filter('.jm-header, .jm-toolbar, .jm-raised'), 'the host shows the toolbar and the counters in its own header');
     }
 
+    public function testAPeriodThatIsOffIsShownWithoutALinkAndKeepsTheOneChosen(): void
+    {
+        $context = ['page' => new Page(new StubBlockScreen('overview'), [], Period::SixHours, '', '', []), 'path' => '', 'periods' => Period::cases()];
+        $period = (new Crawler($this->render('page.html.twig', $context + ['period_off' => true])))->filter('.jm-toolbar nav.jm-period');
+
+        static::assertSame(['jm-period jm-period--off', 'Period', 'The stack is read live'], [$period->attr('class'), $period->attr('aria-label'), $period->attr('title')]);
+        static::assertSame(array_map(static fn(Period $case): string => $case->label(), Period::cases()), $period->filter('a[role="link"][aria-disabled="true"]')->each(static fn(Crawler $item): string => $item->text()));
+        static::assertCount(0, $period->filter('a[href], a[data-jm-period]'));
+        static::assertSame(['6h'], $period->filter('a.is-active[aria-current="true"]')->each(static fn(Crawler $item): string => $item->text()));
+
+        $on = (new Crawler($this->render('page.html.twig', $context)))->filter('.jm-toolbar nav.jm-period');
+
+        static::assertSame('jm-period', $on->attr('class'));
+        static::assertCount(\count(Period::cases()), $on->filter('a[href][data-jm-period]'));
+    }
+
     public function testTheToolbarOfAScreenWithoutPeriodHoldsNoParagraph(): void
     {
         $page = new Page(new StubBlockScreen('stack'), [], null, '', '', []);
@@ -3365,7 +3381,7 @@ final class TemplatesTest extends TestCase
             $twig->addGlobal($name, $value);
         }
 
-        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false]);
+        return $twig->render('@Jmonitor/dashboard/' . $template, $context + ['urls' => new FakeHostUrls(), 'standalone' => false, 'host_header' => false, 'actions' => [], 'token' => null, 'screens' => ['stack'], 'modals' => [], 'in_modal' => false, 'under_modal' => false, 'hosts_modal' => false, 'detail' => null, 'detail_path' => null, 'modal' => null, 'tv' => false, 'period_off' => false, 'as_page' => false]);
     }
 
     private function page(ScreenView $view): Page

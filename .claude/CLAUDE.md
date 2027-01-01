@@ -87,16 +87,20 @@ The `jmonitor.easyadmin` option shows the screens under every EasyAdmin dashboar
 
 ## Dashboard
 
-The `/jmonitor` page. The Overview is the page; every other screen of the bundle opens in its modal (`dialog#jm-modal`), at an address that renders the Overview behind it.
+The `/jmonitor` page. The Overview is the page; every other screen of the bundle opens in its modal (`dialog#jm-modal`), at an address that renders the Overview behind it. A component of the stack is also a page of its own, a tab (`TabScreenInterface`), at `dashboards/<component>`.
 
 - The page of the Overview answers before it reads: it neither flushes nor reads the application, and its cards come by its fragment (`cards=1`).
 - Every variable a block template reads is set by the bundle, by `PageRenderer` or by the `include()` of the block (`block`, `page_title`, `host_header`, `in_modal`, and `section`, `null` outside a section), so that a Twig global of the host never stands in for one.
+- A tab takes the place of the Overview under its top bar, which is read whole at each display of the tab, its fragment included, so that it counts its raised checks; its period is shown off, without a link.
+- A tab is drawn in the frame of the modal (`_modal.html.twig` with `as_page`), without what `public/jmonitor.js` reads of a dialog (`data-jm-modal-content`, `data-jm-modal-body`, `data-jm-opener`): the script replaces it as the content of the page, and a link of a tab that opens a modal loads the page of that modal.
+- Only a detected component has a tab: the address of another answers 404, where its modal says why it is missing.
 - A link that opens a modal (`data-jm-modal`) is a real link: without `public/jmonitor.js` it loads the page of that address.
 - What a refresh replaces and the keyboard can reach carries an `id` made of what it is (its screen, its component, its table, its action), never of its rank nor of its text: `public/jmonitor.js` gives the focus back by it.
 - The tests and the end-to-end scripts find the page by `data-jm-figure`, `data-jm-value`, `data-jm-component`, `data-jm-verdict`, `data-jm-read-at`, `data-jm-check` and `data-jm-severity`: none is renamed without them.
 - A tone is never told by colour alone: a dot has a shape and a hidden word of its own, a tag and a part of a split carry their word. A dot takes its tone by `color`, and the border of a card is transparent, never absent, so that forced colours draw both.
 - A line icon of `templates/dashboard/icon/` is an icon of Lucide, named in the first line of `LICENSE-lucide` beside it, its shapes merged into one `path`: a host page restyles the other elements of an SVG.
 - The room and the rows of the tables are read from the catalog of MySQL and PostgreSQL, with `information_schema_stats_expiry` at 0 for the read, and counted on SQLite; never through the schema manager of Doctrine, whose filter (`SchemaAssetFilter`) hides the tables. Emptying them is a `TRUNCATE`, else a `DELETE`, then an `ANALYZE` so that the estimates follow.
+- In TV mode a tab keeps its layout and scrolls (`data-jm-tv-plain`, `.jm-full`): the rules under `.jm-tv` lay out the Overview alone, and a new rule of the shell of the mode is written for both.
 - In TV mode the scale is a `transform`, never a `zoom`, which freezes Chromium under EasyAdmin, whose style sheet sets `all: revert-layer` on the content. What the mode alone shows is rendered by the page and hidden outside the mode by the stylesheet, never added by `public/jmonitor.js`: a refresh brings it.
 - A check of the application (`src/Dashboard/Check/`) is only raised through `ApplicationChecks`, and its texts live in its class, the same wherever it shows.
 - `ignore_checks` holds the identifiers of both kinds of checks. A tag, a tone or an order that comes from a check of the application asks `ApplicationChecks::isIgnored()` first; the figure itself stays.
@@ -125,7 +129,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 - `jmonitor.stack.cache` is not declared under `framework.cache.pools`, or its reads would be counted on the Cache screen.
 - No test calls the network or `composer`: fake fetchers and process runners stand in for them, and the test kernel turns `stack.end_of_life`, `stack.symfony.flex`, `stack.symfony.advisories` and `stack.symfony.messenger` off unless a test sets `stack` itself. Its `auditReport` plays `composer audit`, packagist.org not answering.
 - No PHPUnit test starts the console in a process: the test kernel plays the command counting the queues (`queuesOutput`) and the web servers with their status pages (`fakeWebServer`). Only the kernel of `TestKernel::fromEnvironment()`, used by the end-to-end runs, starts the real command.
-- Its screens live in `src/Stack/Screen/`: `ComponentScreen` and `OverviewGlance` get the reader and the checks through a service locator, read by `StackScreenParts`, so that they are only built when the Overview screen or the modal of a component is displayed. `StackScreen` shows nothing: it only leads to the `ComponentScreen` of each component.
+- Its screens live in `src/Stack/Screen/`: `ComponentScreen` and `OverviewGlance` get the reader and the checks through a service locator, read by `StackScreenParts`, so that they are only built when the Overview screen or the modal of a component is displayed. `StackScreen` shows nothing: it only leads to the `ComponentScreen` of each component. `DashboardsScreen` leads to the same detail as a tab (`ComponentTab`), and asks `ComponentRegistry` through a locator whether the component is detected.
 - The Overview screen reads the stack through `StackGlanceInterface` (`OverviewGlance`): with `ReadMode::Page` when the page or its cards (`cards=1`) are displayed, which starts no slow collector, and with `ReadMode::Fragment` when it is asked again, by its fragment or with `rest=1`. Behind the modal of a detail it is read with `ReadMode::Page`.
 - The modal of an application screen reads nothing of the stack and builds no reader: at its address, only the Overview behind it reads the stack.
 - Every check of `StackChecks` has a stable identifier, which the page shows and users put in `ignore_checks`, and a case at its threshold and just below in `StackChecksTest`.
@@ -153,9 +157,7 @@ The engine that reads the server, PHP, Symfony, the web server, the databases an
 
 ## CHANGELOG
 
-3.0 starts afresh: until `v3.0.0` is tagged, nothing is recorded, and `## [Unreleased]` only points to the README and `UPGRADE-3.0.md`.
-
-From then on, record changes under `## [Unreleased]`, creating the section if absent: one short line per change, as the user sees it, without class names nor mechanism; the technical explanation goes in the commit message or the pull request.
+Record changes under `## [Unreleased]`, creating the section if absent: one short line per change, as the user sees it, without class names nor mechanism; the technical explanation goes in the commit message or the pull request.
 
 Never write a version number or a date in `CHANGELOG.md`, even when the task names a target version. Only the `release` skill assigns one, by renaming `## [Unreleased]` to `## [X.Y.Z] - DATE`.
 

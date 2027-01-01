@@ -49,6 +49,12 @@ final class StackScreen implements ParentScreenInterface
 
     public function child(string $id): ?ScreenInterface
     {
+        return $this->component($id);
+    }
+
+    /** @param ?string $path the address the links of the detail lead to, when it is not shown at its own */
+    public function component(string $id, ?string $path = null): ?ComponentScreen
+    {
         $component = Component::tryFrom($id);
 
         if ($component === null || !$this->details->has($component->value)) {
@@ -63,6 +69,7 @@ final class StackScreen implements ParentScreenInterface
             $this->services,
             $this->cards,
             $this->clock,
+            $path,
         );
     }
 }

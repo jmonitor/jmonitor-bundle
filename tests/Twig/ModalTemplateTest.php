@@ -274,6 +274,30 @@ final class ModalTemplateTest extends TestCase
         static::assertCount(0, $this->component([Block::componentHead($head)])->filter('form'), 'without an action, no form');
     }
 
+    public function testAsAPageTheFrameOfAComponentHasItsTitleOfThePageAndNeitherCrossNorWhatTheDialogReads(): void
+    {
+        $head = new ComponentHead('mysql.main', 'MySQL · main', 'warn', '8.4.0', [], false, 1_780_000_000, 'db1:3306', 'web-1');
+        $blocks = [Block::componentHead($head), Block::detailRow(new DetailRow([self::card('version')]))];
+        $frame = (new Crawler($this->renderComponent($blocks, ['refresh' => 'Read again now'], 'token', asPage: true)))->filter('.jm-modal__frame');
+        $bar = $frame->filter('.jm-modal__head');
+
+        static::assertStringContainsString('jm-tabpage', (string) $frame->attr('class'));
+        static::assertSame([null, null, null, null], [$frame->attr('data-jm-modal-content'), $frame->attr('data-jm-opener'), $frame->attr('data-jm-fragment-url'), $frame->attr('data-jm-title')]);
+        static::assertSame(
+            ['span.jm-visually-hidden', 'span.jm-card__dot jm-card__dot--warn', 'h1.jm-modal__title', 'span.jm-modal__notes', 'form.jm-modal__action'],
+            $bar->children()->each(static fn(Crawler $child): string => $child->nodeName() . '.' . $child->attr('class')),
+        );
+        static::assertSame(['mysql.main', 'MySQL · main'], [$bar->attr('data-jm-component'), $bar->filter('h1#jm-tab-title')->text()]);
+        static::assertSame(['/host/action/dashboards/mysql?menu=3', 'jm-tab-action-refresh'], [$bar->filter('form')->attr('action'), $bar->filter('form button')->attr('id')]);
+        static::assertCount(0, $frame->filter('[data-jm-modal-body], [data-jm-modal-close], [id^="jm-modal-action"], #jm-modal-title'));
+        static::assertCount(1, $frame->filter('.jm-modal__body'));
+
+        $hosted = new Crawler($this->renderComponent($blocks, asPage: true, hostHeader: true));
+
+        static::assertSame('MySQL · main', $hosted->filter('h2#jm-tab-title')->text(), 'the host page has its own title');
+        static::assertCount(0, $hosted->filter('h1'));
+    }
+
     public function testAnActionThatAsksFirstOpensItsConfirmationWhichHoldsTheForm(): void
     {
         $html = $this->renderComponent([], ['delete' => 'Delete all data'], 'tok<en', ['delete' => new Confirmation('Delete <b>all</b>?', 'Lost <i>for good</i>.', 'Delete')]);
@@ -388,7 +412,7 @@ final class ModalTemplateTest extends TestCase
      * @param array<string, string>       $actions
      * @param array<string, Confirmation> $confirmations
      */
-    private function renderComponent(array $blocks, array $actions = [], ?string $token = null, array $confirmations = []): string
+    private function renderComponent(array $blocks, array $actions = [], ?string $token = null, array $confirmations = [], bool $asPage = false, bool $hostHeader = false): string
     {
         $loader = new FilesystemLoader();
         $loader->addPath(__DIR__ . '/../../templates', 'Jmonitor');
@@ -400,11 +424,12 @@ final class ModalTemplateTest extends TestCase
             'page' => $page,
             'modal' => Modal::of($page),
             'urls' => new FakeHostUrls(),
-            'path' => 'stack/mysql',
-            'host_header' => false,
+            'path' => $asPage ? 'dashboards/mysql' : 'stack/mysql',
+            'host_header' => $hostHeader,
             'screens' => ['stack'],
             'modals' => [],
             'in_modal' => true,
+            'as_page' => $asPage,
             'actions' => $actions,
             'token' => $token,
             'confirmations' => $confirmations,
@@ -435,6 +460,7 @@ final class ModalTemplateTest extends TestCase
             'screens' => ['requests', 'background'],
             'modals' => ['requests', 'background'],
             'in_modal' => true,
+            'as_page' => false,
             'actions' => [],
             'token' => null,
             'confirmations' => [],
