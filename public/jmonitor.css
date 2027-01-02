@@ -2183,6 +2183,10 @@ body.jm .jm-table-wrap {
     font-variant-numeric: tabular-nums;
 }
 
+.jm-table td:has(> .jm-bar) {
+    width: 1px;
+}
+
 .jm-split {
     position: relative;
     display: inline-flex;

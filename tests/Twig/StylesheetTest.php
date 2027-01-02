@@ -623,7 +623,9 @@ final class StylesheetTest extends TestCase
     {
         static::assertContains(['display', 'flex'], self::declarationsOf('.jm-bar', null), 'the bars of a column start on one line');
         static::assertContains(['flex', 'none'], self::declarationsOf('.jm-bar svg', null), 'a long value leaves the bar its length');
-        static::assertSame(['flex', 'min-width', 'text-align', 'font-variant-numeric'], array_column(self::declarationsOf('.jm-bar__value', null), 0));
+        static::assertSame([['width', '1px']], self::declarationsOf('.jm-table td:has(> .jm-bar)', null), 'the room a table has to spare goes to its other columns, not between a bar and its value');
+        static::assertContains(['min-width', '58px'], self::declarationsOf('.jm-bar__value', null));
+        static::assertNotContains('width', array_column(self::declarationsOf('.jm-bar__value', null), 0));
     }
 
     public function testTheTableWithTheLegendKeepsItsWidthWithoutHas(): void
