@@ -424,6 +424,8 @@
             tabs[t].hidden = pins.indexOf(tabs[t].getAttribute('data-jm-pinnable')) < 0 && !tabs[t].querySelector('[aria-current]');
         }
 
+        orderTabs(pins);
+
         for (var b = 0; b < buttons.length; b++) {
             var pinned = pins.indexOf(buttons[b].getAttribute('data-jm-pin')) >= 0;
             var on = buttons[b].querySelector('[data-jm-pinned]');
@@ -437,6 +439,54 @@
                 on.hidden = !pinned;
                 off.hidden = pinned;
             }
+        }
+    }
+
+    // a tab already in its place is not moved: a move takes its focus
+    function orderTabs(pins) {
+        var rows = document.querySelectorAll('.jm-tabs__row');
+
+        for (var r = 0; r < rows.length; r++) {
+            var list = rows[r].querySelector('.jm-tabs__list');
+            var switches = rows[r].querySelectorAll('[data-jm-pin]');
+            var ids = [];
+            var next = list ? list.querySelector('[data-jm-pinnable]') : null;
+
+            for (var p = 0; p < pins.length; p++) {
+                if (ids.indexOf(pins[p]) < 0) {
+                    ids.push(pins[p]);
+                }
+            }
+
+            for (var s = 0; s < switches.length; s++) {
+                if (ids.indexOf(switches[s].getAttribute('data-jm-pin')) < 0) {
+                    ids.push(switches[s].getAttribute('data-jm-pin'));
+                }
+            }
+
+            for (var i = 0; list && i < ids.length; i++) {
+                var tab = list.querySelector('[data-jm-pinnable="' + ids[i] + '"]');
+
+                if (tab === null) {
+                    continue;
+                }
+
+                if (tab === next) {
+                    next = next.nextElementSibling;
+                } else {
+                    list.insertBefore(tab, next);
+                }
+            }
+        }
+    }
+
+    function revealTab(id) {
+        var tab = document.querySelector('.jm-tabs__list [data-jm-pinnable="' + id + '"]');
+        var list = tab ? tab.parentNode : null;
+        var over = list ? tab.getBoundingClientRect().right - list.getBoundingClientRect().right : 0;
+
+        if (over > 0) {
+            list.scrollLeft += over;
         }
     }
 
@@ -479,6 +529,10 @@
         }
 
         showPins();
+
+        if (at < 0) {
+            revealTab(id);
+        }
     });
 
     // a browser may keep a cookie a script wrote for a week only: each visit renews it
