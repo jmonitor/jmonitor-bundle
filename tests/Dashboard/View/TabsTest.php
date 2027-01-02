@@ -36,6 +36,16 @@ final class TabsTest extends TestCase
         static::assertFalse($tabs->onOverview);
     }
 
+    public function testTheRowPutsThePinnedTabsInTheOrderTheyWerePinnedThenTheOthers(): void
+    {
+        $tabs = Tabs::of(self::stack(), ['redis', 'memcached', 'system'], 'php');
+
+        static::assertNotNull($tabs);
+        static::assertSame(['redis', 'system', 'php'], array_map(static fn(Tab $tab): string => $tab->id, $tabs->row));
+        static::assertSame(['system', 'php', 'redis'], array_map(static fn(Tab $tab): string => $tab->id, $tabs->tabs), 'the menu keeps the order of the stack');
+        static::assertSame($tabs->tabs, (new Tabs($tabs->tabs))->row);
+    }
+
     public function testTheOverviewIsNotTheTabDisplayedOnThePageOfAComponentTheStackDoesNotShow(): void
     {
         $tabs = Tabs::of(self::stack(), ['redis'], 'nginx');

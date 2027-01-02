@@ -424,6 +424,8 @@
             tabs[t].hidden = pins.indexOf(tabs[t].getAttribute('data-jm-pinnable')) < 0 && !tabs[t].querySelector('[aria-current]');
         }
 
+        orderTabs(pins);
+
         for (var b = 0; b < buttons.length; b++) {
             var pinned = pins.indexOf(buttons[b].getAttribute('data-jm-pin')) >= 0;
             var on = buttons[b].querySelector('[data-jm-pinned]');
@@ -436,6 +438,38 @@
             if (on && off) {
                 on.hidden = !pinned;
                 off.hidden = pinned;
+            }
+        }
+    }
+
+    // a tab already in its place is not moved: a move takes its focus
+    function orderTabs(pins) {
+        var rows = document.querySelectorAll('.jm-tabs__row');
+
+        for (var r = 0; r < rows.length; r++) {
+            var list = rows[r].querySelector('.jm-tabs__list');
+            var switches = rows[r].querySelectorAll('[data-jm-pin]');
+            var ids = pins.slice();
+            var next = list ? list.querySelector('[data-jm-pinnable]') : null;
+
+            for (var s = 0; s < switches.length; s++) {
+                if (ids.indexOf(switches[s].getAttribute('data-jm-pin')) < 0) {
+                    ids.push(switches[s].getAttribute('data-jm-pin'));
+                }
+            }
+
+            for (var i = 0; list && i < ids.length; i++) {
+                var tab = list.querySelector('[data-jm-pinnable="' + ids[i] + '"]');
+
+                if (tab === null) {
+                    continue;
+                }
+
+                if (tab === next) {
+                    next = next.nextElementSibling;
+                } else {
+                    list.insertBefore(tab, next);
+                }
             }
         }
     }

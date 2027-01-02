@@ -12,14 +12,24 @@ final class Tabs
     /** The screen whose children are the pages of the tabs. */
     public const ROOT = 'dashboards';
 
+    /** @var list<Tab> the same tabs as the row lays them out: the pinned ones as the browser lists them, then the others */
+    public readonly array $row;
+
     /**
-     * @param list<Tab> $tabs       in the order of the stack, those the row hides included
-     * @param bool      $onOverview no tab is displayed, even one the stack does not show
+     * @param list<Tab>    $tabs       in the order of the stack, those the row hides included
+     * @param bool         $onOverview no tab is displayed, even one the stack does not show
+     * @param list<string> $pinned     the ids the browser keeps as tabs, the last one pinned at the end
      */
     public function __construct(
         public readonly array $tabs,
         public readonly bool $onOverview = true,
-    ) {}
+        array $pinned = [],
+    ) {
+        $rank = array_flip($pinned);
+        $row = $tabs;
+        usort($row, static fn(Tab $a, Tab $b): int => ($rank[$a->id] ?? \PHP_INT_MAX) <=> ($rank[$b->id] ?? \PHP_INT_MAX));
+        $this->row = $row;
+    }
 
     /**
      * @param list<string> $pinned  the ids the browser keeps as tabs
@@ -39,7 +49,7 @@ final class Tabs
             }
         }
 
-        return $tabs === [] ? null : new self($tabs, $current === null);
+        return $tabs === [] ? null : new self($tabs, $current === null, $pinned);
     }
 
     /**

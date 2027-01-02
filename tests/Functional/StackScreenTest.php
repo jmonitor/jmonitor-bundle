@@ -537,7 +537,8 @@ final class StackScreenTest extends WebTestCase
         $crawler = $client->request('GET', '/jmonitor/');
         $row = $crawler->filter('nav.jm-tabs');
 
-        static::assertSame(['php', 'symfony'], self::shownTabs($crawler), 'in the order of the stack, without a name that is unknown nor a component that is not detected');
+        static::assertSame(['symfony', 'php'], self::shownTabs($crawler), 'in the order they were pinned, without a name that is unknown nor a component that is not detected');
+        static::assertSame(['Server', 'PHP', 'Symfony'], $row->filter('#jm-tabs-menu .jm-tabmenu__name')->each(static fn(Crawler $name): string => $name->text()), 'the menu keeps the order of the stack');
         static::assertSame(
             ['jm-tabs-pin-system' => 'false', 'jm-tabs-pin-php' => 'true', 'jm-tabs-pin-symfony' => 'true'],
             array_column($row->filter('#jm-tabs-menu button[role="switch"]')->each(static fn(Crawler $switch): array => [$switch->attr('id'), $switch->attr('aria-checked')]), 1, 0),
@@ -564,7 +565,7 @@ final class StackScreenTest extends WebTestCase
 
         $crawler = $client->request('GET', '/jmonitor/dashboards/php');
 
-        static::assertSame(['php', 'symfony'], self::shownTabs($crawler));
+        static::assertSame(['symfony', 'php'], self::shownTabs($crawler));
         static::assertSame(['jm-tab-php'], $crawler->filter('.jm-tabs a[aria-current="page"]')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
         static::assertSame(['php', '', null], self::pinButton($crawler->filter('button#jm-tab-action-pin')));
 
@@ -608,7 +609,7 @@ final class StackScreenTest extends WebTestCase
         $page = $client->request('GET', '/jmonitor/')->filter('nav[data-jm-slot="tabs"]');
         $fragment = $client->request('GET', '/jmonitor/_fragment?cards=1')->filter('template[data-jm-slot-content="tabs"]');
 
-        static::assertSame(['jm-tab-overview', 'jm-tab-system', 'jm-tab-php', 'jm-tab-symfony'], $fragment->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
+        static::assertSame(['jm-tab-overview', 'jm-tab-php', 'jm-tab-system', 'jm-tab-symfony'], $fragment->filter('.jm-tabs__list a')->each(static fn(Crawler $tab): string => (string) $tab->attr('id')));
         static::assertSame(['php'], $fragment->filter('[data-jm-pinnable]')->reduce(static fn(Crawler $tab): bool => $tab->attr('hidden') === null)->each(static fn(Crawler $tab): string => (string) $tab->attr('data-jm-pinnable')));
         static::assertSame(
             $page->filter('a, button')->each(static fn(Crawler $control): string => (string) $control->attr('id')),
