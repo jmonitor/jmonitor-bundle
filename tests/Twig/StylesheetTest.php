@@ -612,11 +612,18 @@ final class StylesheetTest extends TestCase
     {
         static::assertSame([['padding-right', '6px'], ['padding-left', '6px']], self::declarationsOf('.jm-table.jm-table--legend :is(th, td).jm-num:not(:first-child)', null));
         static::assertSame([['min-width', '220px']], self::declarationsOf('.jm-table.jm-table--legend .jm-col-route', null));
-        static::assertSame([['width', '140px']], self::declarationsOf('.jm-table--legend .jm-bar', null));
+        static::assertSame([['width', '74px']], self::declarationsOf('.jm-table--legend .jm-bar svg', null));
         static::assertSame([['white-space', 'normal']], self::declarationsOf('.jm-table.jm-table--legend tbody td.jm-col-problems', null), 'the tags of a route wrap rather than widen the table');
         static::assertContains(['white-space', 'nowrap'], self::declarationsOf('.jm-tag', null), 'a tag never breaks inside itself');
         static::assertSame([['padding-left', '10px']], self::declarationsOf('.jm-table:has(.jm-split) :is(th, td):not(:first-child)', null), 'the tables of Background keep their room');
-        static::assertContains(['width', '160px'], self::declarationsOf('.jm-bar', null));
+        static::assertContains(['width', '94px'], self::declarationsOf('.jm-bar svg', null));
+    }
+
+    public function testTheValueOfABarWidensItsColumnRatherThanOverflowIntoTheNextOne(): void
+    {
+        static::assertContains(['display', 'flex'], self::declarationsOf('.jm-bar', null), 'the bars of a column start on one line');
+        static::assertContains(['flex', 'none'], self::declarationsOf('.jm-bar svg', null), 'a long value leaves the bar its length');
+        static::assertSame(['flex', 'min-width', 'text-align', 'font-variant-numeric'], array_column(self::declarationsOf('.jm-bar__value', null), 0));
     }
 
     public function testTheTableWithTheLegendKeepsItsWidthWithoutHas(): void

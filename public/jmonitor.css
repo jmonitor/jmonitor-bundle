@@ -2155,16 +2155,14 @@ body.jm .jm-table-wrap {
 }
 
 .jm-bar {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 8px;
-    width: 160px;
-    vertical-align: middle;
 }
 
 .jm-bar svg {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: none;
+    width: 94px;
     height: 6px;
     border-radius: 3px;
 }
@@ -2179,8 +2177,8 @@ body.jm .jm-table-wrap {
 }
 
 .jm-bar__value {
-    flex: none;
-    width: 58px;
+    flex: 1 0 auto;
+    min-width: 58px;
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
@@ -2266,8 +2264,8 @@ body.jm .jm-table-wrap {
     min-width: 220px;
 }
 
-.jm-table--legend .jm-bar {
-    width: 140px;
+.jm-table--legend .jm-bar svg {
+    width: 74px;
 }
 
 .jm-table.jm-table--legend tbody td.jm-col-problems {
@@ -5335,7 +5333,19 @@ body.jm .jm-table-wrap {
 }
 
 .jm-table:has(.jm-split--status) .jm-bar {
-    width: 104px;
+    gap: 6px;
+}
+
+.jm-table:has(.jm-split--status) .jm-bar svg {
+    width: 28px;
+}
+
+.jm-table:has(.jm-split--status) :is(th, td):not(:first-child) {
+    padding-left: 8px;
+}
+
+.jm-table:has(.jm-split--status) :is(th, td):not(:last-child) {
+    padding-right: 8px;
 }
 
 .jm-split__part--2xx {

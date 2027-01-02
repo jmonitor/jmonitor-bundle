@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Tabs: a component of the stack is pinned as a tab, a page of its own beside the Overview, from the `+` of the row of tabs or from its details. TV mode works on a tab too.
 
+### Fixed
+- Requests, Queries, HTTP calls: a total time of several minutes no longer runs into the next column.
+
 ## [3.0.0] - 2027-01-01
 
 3.0 starts afresh: see the [README](README.md) for what it does and, coming from 2.x, [UPGRADE-3.0.md](UPGRADE-3.0.md).
