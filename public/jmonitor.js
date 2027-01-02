@@ -449,8 +449,14 @@
         for (var r = 0; r < rows.length; r++) {
             var list = rows[r].querySelector('.jm-tabs__list');
             var switches = rows[r].querySelectorAll('[data-jm-pin]');
-            var ids = pins.slice();
+            var ids = [];
             var next = list ? list.querySelector('[data-jm-pinnable]') : null;
+
+            for (var p = 0; p < pins.length; p++) {
+                if (ids.indexOf(pins[p]) < 0) {
+                    ids.push(pins[p]);
+                }
+            }
 
             for (var s = 0; s < switches.length; s++) {
                 if (ids.indexOf(switches[s].getAttribute('data-jm-pin')) < 0) {
@@ -471,6 +477,16 @@
                     list.insertBefore(tab, next);
                 }
             }
+        }
+    }
+
+    function revealTab(id) {
+        var tab = document.querySelector('.jm-tabs__list [data-jm-pinnable="' + id + '"]');
+        var list = tab ? tab.parentNode : null;
+        var over = list ? tab.getBoundingClientRect().right - list.getBoundingClientRect().right : 0;
+
+        if (over > 0) {
+            list.scrollLeft += over;
         }
     }
 
@@ -513,6 +529,10 @@
         }
 
         showPins();
+
+        if (at < 0) {
+            revealTab(id);
+        }
     });
 
     // a browser may keep a cookie a script wrote for a week only: each visit renews it
